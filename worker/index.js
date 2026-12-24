@@ -2,6 +2,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { Table, freshState, clean, uid, VESSELS, DRINKS } from "../shared/engine.js";
 import { GAMES } from "../shared/games.js";
+import { okSeen } from "../shared/content.js";
 import { Live } from "../shared/live.js";
 
 const ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -117,6 +118,7 @@ export class Room extends DurableObject {
     if (m.t === "hi") {
       if (at.id) return; const me = await auth(this.env, m, true); if (!me) { w.send('{"t":"auth"}'); return w.close(4003, "auth"); }
       const p = this.T.addPlayer(me.id, clean(m.name, 8) || me.name, okAv(m.av)); if (!p) { w.send('{"t":"full"}'); return w.close(4009, "full"); }
+      (this.T.S.qz ||= {})[me.id] = okSeen(m.seen);
       for (const o of this.socks(me.id)) { try { o.serializeAttachment({}); o.send('{"t":"moved"}'); o.close(4001, "moved"); } catch {} }
       w.serializeAttachment({ id: me.id }); this.changed(); if (this.T.ink.length) w.send(JSON.stringify({ t: "ink", all: this.T.ink })); return;
     }

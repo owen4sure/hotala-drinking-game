@@ -1,12 +1,16 @@
 // 連線房間、單機輪流、電腦練習，三種玩法對畫面來說長得一樣。
 import { Table, freshState, uid } from "../shared/engine.js";
 import { Live } from "../shared/live.js";
+import { BANK, mark, okSeen } from "../shared/content.js";
 const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), dev = local && new URLSearchParams(location.search).get("api");
 export const API = dev && /^http:\/\/localhost:\d+$/.test(dev) ? dev : "https://hotala.splitwise-pro-sync.workers.dev";
 export const store = { get(k, d = null) { try { return JSON.parse(localStorage.getItem("ht." + k)) ?? d; } catch { return d; } }, set(k, v) { try { v === null ? localStorage.removeItem("ht." + k) : localStorage.setItem("ht." + k, JSON.stringify(v)); } catch {} } };
 export const me = store.get("me") || { id: uid(12), secret: uid(32), name: "", av: [Math.random() * 3 | 0, 0] };
 if (new URLSearchParams(location.search).has("guest") && local) Object.assign(me, { id: uid(12), secret: uid(32), name: new URLSearchParams(location.search).get("guest") });
 export const saveMe = () => { if (!new URLSearchParams(location.search).has("guest")) store.set("me", me); }; saveMe();
+// 這支手機玩過哪些題目。換局、換桌、隔天再玩都會避開
+let done = "";
+export function noteSeen(S) { const L = S?.lq || [], k = JSON.stringify(L); if (!L.length || k === done) return; done = k; const o = okSeen(store.get("seen")); for (const [q, i] of L) if (BANK[q]?.[i]) o[q] = mark(o[q], q, i); store.set("seen", o); }
 export async function api(path, body) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), 9000);
   try { const r = await fetch(API + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: me.id, secret: me.secret, ...body }), signal: c.signal } : { signal: c.signal }); const d = await r.json(); if (!r.ok) throw Object.assign(new Error(d.e), { code: d.e }); return d; } finally { clearTimeout(t); }
@@ -19,9 +23,9 @@ export class Room extends Bus {
   now() { return Date.now() + this.off; }
   open() {
     if (this.dead) return; const w = this.w = new WebSocket(API.replace(/^http/, "ws") + "/ws?room=" + this.code); this.seen = Date.now();
-    w.onopen = () => w.send(JSON.stringify({ t: "hi", id: me.id, secret: me.secret, name: me.name, av: me.av }));
+    w.onopen = () => w.send(JSON.stringify({ t: "hi", id: me.id, secret: me.secret, name: me.name, av: me.av, seen: okSeen(store.get("seen")) }));
     w.onmessage = e => { if (this.w !== w) return; this.seen = Date.now(); const m = JSON.parse(e.data);
-      if (m.t === "s") { if (!this.sync) this.off = m.now - Date.now(); this.S = m.S; this.up = true; this.tries = 0; this.emit("s"); if (!this.sync) this.ping(); }
+      if (m.t === "s") { if (!this.sync) this.off = m.now - Date.now(); this.S = m.S; noteSeen(m.S); this.up = true; this.tries = 0; this.emit("s"); if (!this.sync) this.ping(); }
       else if (m.t === "pong") { const rtt = Date.now() - m.c; if (!this.sync || rtt <= this.rtt + 20) { this.rtt = rtt; this.off = m.now + rtt / 2 - Date.now(); this.sync = 1; } this.lag = rtt; }
       else if (["none", "auth", "full", "moved", "kicked"].includes(m.t)) { this.close(); this.emit("bye", m.t); } else this.emit(m.t, m); };
     w.onclose = () => { if (this.w === w) this.lost(); }; clearTimeout(this.ot); this.ot = setTimeout(() => { if (this.w === w && !this.up) this.lost(); }, 9000);
@@ -41,12 +45,12 @@ export class Here extends Bus {
   constructor(mode, players, saved) {
     super(); this.mode = mode; this.up = true; this.off = 0; this.lag = 0; const S = saved || freshState(mode); this.T = new Table(S);
     if (!saved) players.forEach(p => this.T.addPlayer(p.id, p.name, p.av, p.bot)); this.L = new Live(this.T, m => this.emit(m.t, m), () => this.changed());
-    if (mode === "solo") { this.me = players[0].id; S.host = this.me; } else S.host = S.players[0]?.id; this.sel(); this.S = this.T.viewFor(this.me); this.plan();
+    if (mode === "solo") { this.me = players[0].id; S.host = this.me; } else S.host = S.players[0]?.id; S.qz = { [S.players[0]?.id]: okSeen(store.get("seen")) }; this.sel(); this.S = this.T.viewFor(this.me); this.plan();
   }
   now() { return Date.now(); }
   // 輪流玩的時候，現在手機該在誰手上
   sel() { if (this.mode !== "local") return; const S = this.T.S, g = S.g, first = S.players.find(p => p.on)?.id; if (!g || g.ph === "end") { this.me = first; return; } const full = this.T.viewFor(first).g, wait = full.need.filter(i => !(i in g.v)); this.me = wait[0] || (g.ph === "give" && g.by) || (g.ph === "ready" && g.from) || (g.t && this.T.on(g.t) ? g.t : first); }
-  changed() { this.L.sync(); this.sel(); this.T.S.v++; this.S = this.T.viewFor(this.me); if (this.mode === "local") store.set("table", this.T.S); this.emit("s"); this.plan(); }
+  changed() { this.L.sync(); this.sel(); this.T.S.v++; this.S = this.T.viewFor(this.me); noteSeen(this.T.S); if (this.mode === "local") store.set("table", this.T.S); this.emit("s"); this.plan(); }
   plan() { clearTimeout(this.tm); if (this.dead) return; const d = this.T.dueAt(); if (d < Infinity) this.tm = setTimeout(() => { if (this.T.pump()) this.changed(); else this.plan(); }, Math.max(0, d - Date.now())); }
   act(a, x) { if (this.T.act(this.me, a, x ?? null, this.T.S.g?.r)) this.changed(); }
   live(m) { this.L.msg(this.me, m); }

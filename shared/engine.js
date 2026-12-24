@@ -41,12 +41,13 @@ export class Table {
     for (let k = 1; k <= a.length; k++) { const p = a[(i + dir * k + a.length * 2) % a.length]; if (p.on && (!among || among.includes(p.id))) return p.id; }
     return id;
   }
-  // 抽題：自訂題庫先抽，抽完才抽內建的；每副牌抽完才重洗
+  // 抽題：自訂題庫先抽。內建題先挑這桌沒出過、在座的人也都沒玩過的；真的全部出完，才從最久以前的開始重複
   draw(kind, list) {
-    const pk = this.S.pack, use = pk?.kind === kind ? pk.items : null;
-    if (use) { const k = "x" + kind; this.S.decks[k] ??= this.shuf(use.map((_, i) => i)); if (this.S.decks[k].length) return use[this.S.decks[k].pop()]; }
-    if (!this.S.decks[kind]?.length) this.S.decks[kind] = this.shuf(list.map((_, i) => i));
-    return list[this.S.decks[kind].pop()];
+    const S = this.S, pk = S.pack, use = pk?.kind === kind ? pk.items : null;
+    if (use) { const k = "x" + kind; S.decks[k] ??= this.shuf(use.map((_, i) => i)); if (S.decks[k].length) return use[S.decks[k].pop()]; }
+    const used = (S.used ||= {})[kind] ||= [], at = new Map(used.map((x, i) => [x, i + 1])), B = S.players.filter(p => p.on && S.qz?.[p.id]?.[kind]).map(p => C.bits(S.qz[p.id][kind]));
+    let best = Infinity, L = []; list.forEach((_, i) => { const z = (at.get(i) || 0) * 100 + B.reduce((n, b) => n + C.saw(b, i), 0); if (z < best) { best = z; L = []; } if (z === best) L.push(i); });
+    const i = this.pick(L), o = used.indexOf(i); if (o >= 0) used.splice(o, 1); used.push(i); (S.lq ||= []).push([kind, i]); return list[i];
   }
   drink(who, n = 1, why = "") {
     who = who.filter(i => this.P(i)); if (!who.length) return;
@@ -94,7 +95,7 @@ export class Table {
   can(k) { const d = has(k) && GAMES[k]; return !!d && this.ids.length >= d.min && !(this.local && d.phones) && !(this.S.mode === "solo" && ["spy", "draw", "deep"].includes(k)); }
   begin(k, prev) {
     this.S.game = k; this.S.lob = null; this.S.wish = {}; this.ink = [];
-    this.S.g = { ph: "", v: {}, due: 0 };
+    this.S.g = { ph: "", v: {}, due: 0 }; this.S.lq = [];
     const o = GAMES[k].start(this, prev || {});
     this.S.g = { v: {}, due: 0, ...o };
     this.go({});
@@ -110,9 +111,10 @@ export class Table {
   finish() {
     this.clear(); this.S.plan = null;
     this.S.nid ??= uid(16);
-    this.S.rcp = { id: this.S.nid, at: this.now(), aw: awards(this.S), q: this.pick(C.DEEP[this.rnd(4)]).replace("【全場】", "") };
+    this.S.rcp = { id: this.S.nid, at: this.now(), aw: awards(this.S), q: this.closing() };
     this.onEnd?.(this.S);
   }
+  closing() { const lv = this.rnd(4); this.S.lq = []; return this.draw("deep" + lv, C.DEEP[lv]).replace("【全場】", ""); }
   settle() {
     for (let i = 0; i < 4; i++) {
       const g = this.S.g; if (!g || g.ph === "end") return;
@@ -197,7 +199,8 @@ export class Table {
       }
       delete g.due; g.need = d.need && S.g.ph !== "end" ? (d.need(this, S.g) || []) : [];
     }
-    return { ...S, g, decks: undefined, pack: S.pack && { title: S.pack.title, kind: S.pack.kind, n: S.pack.items.length } };
+    const hush = g && g.ph !== "end" && (S.game === "draw" || S.game === "spy");
+    return { ...S, g, decks: undefined, used: undefined, qz: undefined, lq: hush ? [] : S.lq, pack: S.pack && { title: S.pack.title, kind: S.pack.kind, n: S.pack.items.length } };
   }
 }
 

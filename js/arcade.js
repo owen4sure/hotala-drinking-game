@@ -7,8 +7,11 @@ import { sfx, buzz } from "./audio.js";
 
 const INK = "#2a1610", out = (x, w = 3, c = INK) => { x.strokeStyle = c; x.lineWidth = w; x.lineJoin = x.lineCap = "round"; x.stroke(); };
 
+const keys = matchMedia("(hover:hover) and (pointer:fine)").matches;
+const TIP = keys ? { snake: "滑鼠指到哪，酒蟲就鑽到哪", run: "點一下跳，空中再點一下跳更高", roach: "看到蟑螂就點，貓不要點", catch: "移動滑鼠，盤子跟著走", tug: "一直點畫面，越快越好" } : { snake: "手指拖到哪，酒蟲就鑽到哪", run: "點一下跳，空中再點一下跳更高", roach: "看到蟑螂就點，貓不要點", catch: "手指左右拖，盤子跟著走", tug: "兩根拇指一直點畫面" };
+const Tip = ({ k }) => k === "brawl" ? html`<div class="tp2"><div><b>走位</b><span>${keys ? "按 WASD 或方向鍵" : "左手按住拖"}</span></div><div><b>攻擊</b><span>${keys ? "點右半邊或按空白鍵" : "右手點一下"}</span></div></div>` : TIP[k] ? html`<div class="tp1">${TIP[k]}</div>` : null;
 export function Arcade({ c, kind }) {
-  const cv = useRef(), api = useRef({}), [n, setN] = useState(null), [ready, setR] = useState(!c.local), cnt = c.g.ph === "count"; Object.assign(api.current, { c });
+  const cv = useRef(), api = useRef({}), [n, setN] = useState(null), [ready, setR] = useState(!c.local), cnt = c.g.ph === "count", [tip, setTip] = useState(true); useEffect(() => { if (cnt || !ready) return; const t = setTimeout(() => setTip(false), 2600); return () => clearTimeout(t); }, [cnt, ready]); Object.assign(api.current, { c });
   useEffect(() => {
     const el = cv.current, x = el.getContext("2d"), fx = new FX(), a = api.current; let W = 1, H = 1, D = 1, raf, last = performance.now(), dead = false;
     const fit = () => { D = Math.min(devicePixelRatio || 1, 2); W = el.clientWidth; H = el.clientHeight; el.width = W * D; el.height = H * D; }; fit(); addEventListener("resize", fit);
@@ -18,7 +21,7 @@ export function Arcade({ c, kind }) {
     return () => { dead = true; cancelAnimationFrame(raf); removeEventListener("resize", fit); offs.forEach(f => f?.()); G.end?.(); };
   }, []);
   useEffect(() => { if (!cnt) { api.current.go = ready; if (ready && !c.local) sfx("go"); setN(null); return; } let p = null; const f = () => { const v = Math.ceil((c.g.since + 3400 - 350 - c.sess.now()) / 1000), k = v > 3 ? 3 : v < 1 ? null : v; if (k !== p) { p = k; setN(k); if (k) sfx("count"); } }, h = setInterval(f, 60); f(); return () => clearInterval(h); }, [c.g.ph, ready]);
-  return html`<div class="arc"><canvas ref=${cv}/>${n && html`<div class="ct"><span key=${n}>${n}</span></div>`}${!ready && html`<div style="position:absolute;inset:0;display:grid;place-items:center;background:rgba(22,8,4,.6);z-index:21"><div class="c" style="width:min(300px,80%)"><p style="font:400 46px/1.1 var(--sign);margin-bottom:18px">${c.nm(c.me)} 上場</p><button class="b" onClick=${() => { setR(true); sfx("go"); }}>開始</button></div></div>`}</div>`;
+  return html`<div class="arc"><canvas ref=${cv}/>${tip && html`<${Tip} k=${kind}/>`}${n && html`<div class="ct"><span key=${n}>${n}</span></div>`}${!ready && html`<div style="position:absolute;inset:0;display:grid;place-items:center;background:rgba(22,8,4,.6);z-index:21"><div class="c" style="width:min(300px,80%)"><p style="font:400 46px/1.1 var(--sign);margin-bottom:18px">${c.nm(c.me)} 上場</p><button class="b" onClick=${() => { setR(true); sfx("go"); }}>開始</button></div></div>`}</div>`;
 }
 // 其他人的即時分數
 function board(x, e, key, unit, W, top = 74, mid) { const L = e.c.S.players.filter(p => p.on && p.id !== e.me && e.pos[p.id]).map(p => [p.name, e.pos[p.id].d[key], e.pos[p.id].d[2]]).sort((a, b) => b[1] - a[1]).slice(0, 5); L.forEach(([n, v, d], i) => { const y = top + i * 25; x.globalAlpha = d ? .55 : 1; x.font = `700 14px ${BODY}`; const w = Math.min(150, x.measureText(n + " " + v).width + 22); x.fillStyle = "rgba(22,8,4,.62)"; const X = mid ? W / 2 - w / 2 : 10; rr(x, X, y - 11, w, 22, 7); x.fill(); txt(x, `${n} ${v}`, X + 11, y + 1, 14, "#fff3dc", { a: "left", w: 700, f: BODY }); }); x.globalAlpha = 1; }

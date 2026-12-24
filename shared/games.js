@@ -277,7 +277,7 @@ export const GAMES = {
 
   // ───── 聊真心 ─────
   deep: {
-    n: "深聊一百題", f: "talk", min: 1, mins: 10, free: 1, d: "四杯酒，從暖場聊到打烊後。",
+    n: "深聊到打烊", f: "talk", min: 1, mins: 10, free: 1, d: "四杯酒，從暖場聊到打烊後。",
     how: ["抽到題目的人先回答，其他人只聽、可以追問。", "不想答就換一題，不用說理由。", "四杯是四種深度，聊開了再往下一杯走。"],
     start(T, prev) { const lv = T.S.lv; return { ph: "talk", lv, t: prev.t ? T.next(prev.t) : T.any, q: T.draw("deep" + lv, C.DEEP[lv]) }; },
     act(T, g, p, a, x) { if (a === "swap") T.go({ q: T.draw("deep" + g.lv, C.DEEP[g.lv]) }); if (a === "pass") { const o = T.ids.filter(i => i !== g.t); if (o.length) T.go({ t: T.pick(o) }); } if (a === "lv" && [0, 1, 2, 3].includes(x)) { T.S.lv = x; T.go({ lv: x, q: T.draw("deep" + x, C.DEEP[x]) }); } },
