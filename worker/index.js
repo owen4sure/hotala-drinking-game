@@ -34,6 +34,7 @@ export default {
       if (u.pathname === "/ws") {
         if (req.headers.get("Upgrade") !== "websocket" || !okOrigin(o)) return send({ e: "bad" }, 400);
         const c = u.searchParams.get("room"); if (!ROOM.test(c)) return send({ e: "room" }, 400);
+        if (!(await env.LIMIT_WS.limit({ key: req.headers.get("CF-Connecting-IP") || "x" })).success) return send({ e: "slow" }, 429); // 擋掉亂猜桌號的程式
         return env.ROOMS.get(env.ROOMS.idFromName(c)).fetch(req);
       }
       const night = u.pathname.match(/^\/night\/([0-9a-f]{16})$/);
@@ -61,7 +62,7 @@ export default {
         return send({ name, av: JSON.parse(av), rounds: me.rounds, wins: me.wins, sips: me.sips, nights: me.nights, best: JSON.parse(me.best), log: n.results.map(r => { const d = JSON.parse(r.data); return { id: r.id, at: r.ended, who: d.players.map(x => x.name), rounds: r.rounds, wins: r.wins, sips: r.sips }; }), mates: f.results.map(m => ({ name: m.name, av: JSON.parse(m.av), n: m.n })), packs: p.results });
       }
       if (u.pathname === "/pack") {
-        const title = clean(b.title, 16), items = [...new Set((Array.isArray(b.items) ? b.items : []).slice(0, 100).map(x => clean(x, 60)).filter(Boolean))];
+        const title = clean(b.title, 16), items = [...new Set((Array.isArray(b.items) ? b.items : []).slice(0, 100).map(x => clean(x, b.kind === "draw" ? 12 : 60)).filter(Boolean))];
         if (!title || !KINDS.includes(b.kind) || items.length < 3) return send({ e: "input" }, 400);
         const c = code(6), r = await env.DB.prepare("INSERT INTO packs (code,owner,title,kind,items,created) SELECT ?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM packs WHERE owner=?)<20").bind(c, me.id, title, b.kind, JSON.stringify(items), Date.now(), me.id).run();
         return r.meta.changes ? send({ code: c }) : send({ e: "limit" }, 409);
@@ -115,6 +116,7 @@ export class Room extends DurableObject {
     if (!m || typeof m !== "object") return;
     // 每條連線每秒最多 60 則
     const sec = Math.floor(Date.now() / 1000); this.rate ??= new Map(); const q = this.rate.get(w) || [sec, 0]; if (q[0] !== sec) { q[0] = sec; q[1] = 0; } if (++q[1] > 60) return; this.rate.set(w, q);
+    (this.heard ??= new Map).set(w, Date.now());
     if (m.t === "hi") {
       if (at.id) return; const me = await auth(this.env, m, true); if (!me) { w.send('{"t":"auth"}'); return w.close(4003, "auth"); }
       const p = this.T.addPlayer(me.id, clean(m.name, 8) || me.name, okAv(m.av)); if (!p) { w.send('{"t":"full"}'); return w.close(4009, "full"); }
@@ -122,10 +124,13 @@ export class Room extends DurableObject {
       for (const o of this.socks(me.id)) { try { o.serializeAttachment({}); o.send('{"t":"moved"}'); o.close(4001, "moved"); } catch {} }
       w.serializeAttachment({ id: me.id }); this.changed(); if (this.T.ink.length) w.send(JSON.stringify({ t: "ink", all: this.T.ink })); return;
     }
-    const id = at.id; if (!id || !this.T.P(id)) return;
+    const id = at.id, who = id && this.T.P(id); if (!who) return;
+    // 手機只是睡著又醒來：連線還在，直接當他回來了
+    if (m.t !== "bye" && (who.off || !who.on)) { if (!this.T.addPlayer(id)) { w.serializeAttachment({}); w.send('{"t":"full"}'); return w.close(4009, "full"); } this.changed(); }
     const S = this.T.S, g = S.g;
+    if (m.t === "ping") this.quiet();
     if (m.t === "ping") return w.send(`{"t":"pong","c":${+m.c || 0},"now":${Date.now()}}`);
-    if (m.t === "bye") { w.serializeAttachment({}); this.T.drop(id, !S.rcp && !this.T.P(id).rounds); return this.changed(); }
+    if (m.t === "bye") { w.serializeAttachment({}); this.T.drop(id, !S.rcp && !this.T.P(id).rounds, true); return this.changed(); }
     if (m.t === "a") {
       if (m.a === "pack") { let x = null; if (m.x) { if (!PACK.test(m.x) || id !== S.host) return; const r = await this.env.DB.prepare("UPDATE packs SET plays=plays+1 WHERE code=? RETURNING title,kind,items").bind(m.x).first(); if (!r) return w.send('{"t":"say","m":"找不到這個題庫代碼"}'); x = { title: r.title, kind: r.kind, items: JSON.parse(r.items) }; } if (this.T.act(id, "pack", x)) this.changed(); return; }
       const kicked = m.a === "kick" ? this.socks(m.x) : []; if (this.T.act(id, m.a, m.x ?? null, m.r)) { if (m.a === "kick" && !this.T.P(m.x)) kicked.forEach(o => { o.serializeAttachment({}); o.send('{"t":"kicked"}'); o.close(4002, "kicked"); }); this.changed(); } return;
@@ -140,13 +145,19 @@ export class Room extends DurableObject {
       this.cast(m, id);
     }
   }
+  // 沒電、進電梯、手機睡著時連線不會馬上斷。超過 20 秒沒聲音就當斷線，別讓整桌等他
+  quiet() {
+    const now = Date.now(); let ch = false; this.heard ??= new Map;
+    for (const w of this.ctx.getWebSockets()) { const id = w.deserializeAttachment()?.id, p = id && this.T.P(id); if (!p?.on || p.off) continue; const at = this.heard.get(w); if (!at) this.heard.set(w, now); else if (now - at > 20000) { this.T.lost(id); ch = true; } }
+    if (ch) this.changed();
+  }
   webSocketClose(w) { this.left(w); }
   webSocketError(w) { this.left(w); }
-  left(w) { const id = w.deserializeAttachment()?.id; this.rate?.delete(w); if (!id || !this.T || this.socks(id).some(o => o !== w && o.readyState === 1)) return; this.T.lost(id); this.changed(); }
+  left(w) { const id = w.deserializeAttachment()?.id; this.rate?.delete(w); this.heard?.delete(w); if (!id || !this.T || this.socks(id).some(o => o !== w && o.readyState === 1)) return; this.T.lost(id); this.changed(); }
   // 散場：存收據、累計每個人的戰績
   record(S) {
     const ps = S.players.filter(p => !p.bot && p.rounds > 0); if (!ps.length || !S.rcp) return;
-    const id = S.rcp.id, now = Date.now(), data = JSON.stringify({ id, at: now, started: S.at, players: S.players.map(p => ({ name: p.name, av: p.av, sips: p.sips, wins: p.wins, rounds: p.rounds })), cnt: S.cnt, aw: S.rcp.aw, q: S.rcp.q }), DB = this.env.DB;
+    const id = S.rcp.id, now = Date.now(), data = JSON.stringify({ id, at: now, started: S.at, players: S.players.map(p => ({ name: p.name, av: p.av, sips: p.sips, wins: p.wins, rounds: p.rounds })), cnt: S.cnt, aw: S.rcp.aw, cups: S.rcp.cups, q: S.rcp.q }), DB = this.env.DB;
     // 同一晚可能結帳好幾次，只補上次結帳之後多出來的部分
     const add = ps.map(p => { const o = p.sv || [0, 0, 0], d = [p.rounds - o[0], p.wins - o[1], p.sips - o[2], p.sv ? 0 : 1]; p.sv = [p.rounds, p.wins, p.sips]; return d; });
     const job = async () => {
@@ -156,6 +167,7 @@ export class Room extends DurableObject {
         return [DB.prepare("INSERT OR REPLACE INTO night_players (night,player,ended,rounds,wins,sips) VALUES (?,?,?,?,?,?)").bind(id, p.id, now, p.rounds, p.wins, p.sips), DB.prepare("UPDATE players SET rounds=rounds+?,wins=wins+?,sips=sips+?,nights=nights+?,best=?,seen=? WHERE id=?").bind(...add[i], JSON.stringify(b), now, p.id)];
       })]);
     };
-    this.ctx.waitUntil(job().catch(e => console.error("record", e.stack)));
+    const run = async n => { try { await job(); } catch (e) { console.error("record", n, e.stack); if (n < 4) { await new Promise(r => setTimeout(r, 700 * 2 ** n)); return run(n + 1); } } };
+    this.ctx.waitUntil(run(0));
   }
 }

@@ -1,1 +1,1 @@
-{"name":"hotala-drinking-game","private":true,"type":"module","scripts":{"test":"node test/content.mjs && node test/sim.mjs","balance":"node test/balance.mjs"}}
+{"name":"hotala-drinking-game","private":true,"type":"module","scripts":{"test":"node test/content.mjs && node test/sim.mjs && node test/chaos.mjs 20","balance":"node test/balance.mjs"}}

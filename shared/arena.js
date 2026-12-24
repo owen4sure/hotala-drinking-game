@@ -33,7 +33,7 @@ export const sees = (x1, y1, x2, y2) => { const n = Math.ceil(Math.hypot(x2 - x1
 export function newWorld(list, teams) {
   // list: [{id, f}]
   const w = { t: 0, left: MATCH, seq: 1, b: {}, shots: [], caps: [], ev: [], capT: 0, teams: !!teams };
-  list.forEach((p, i) => { const [x, y] = SPAWN[i % SPAWN.length]; w.b[p.id] = { id: p.id, f: FIGHTERS[p.f] ? p.f : "shrimp", tm: teams ? i % 2 : i, x, y, hp: HP, am: AMMO, rl: 0, cd: 0, hurt: 9, down: 0, safe: 2, cap: 0, ko: 0, mx: 0, my: 0, a: 0, sp: i % SPAWN.length }; });
+  list.forEach((p, i) => { const [x, y] = SPAWN[i % SPAWN.length]; w.b[p.id] = { id: p.id, f: FIGHTERS[p.f] ? p.f : "shrimp", tm: teams ? p.tm ?? i % 2 : i, x, y, hp: HP, am: AMMO, rl: 0, cd: 0, hurt: 9, down: 0, safe: 2, cap: 0, ko: 0, mx: 0, my: 0, a: 0, sp: i % SPAWN.length }; });
   for (let i = 0; i < 6; i++) dropCap(w, W / 2 + (Math.random() - .5) * 300, H / 2 + (Math.random() - .5) * 300);
   return w;
 }

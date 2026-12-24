@@ -6,7 +6,7 @@ import * as C from "./content.js";
 export const VESSELS = ["beer", "mug", "wine", "shot", "whisky", "bamboo", "tea", "yakult"];
 export const DRINKS = ["beer", "stout", "red", "plum", "tea", "milk", "sour", "water"];
 export const MAX = 12;
-const GRACE = 25000;
+const GRACE = 25000, HOSTG = 12500, SEATS = 24; // 斷線多久算離桌、多久先換人當桌長、連離線的人最多記幾位
 
 const rnd32 = () => crypto.getRandomValues(new Uint32Array(1))[0];
 export const uid = (n = 12) => [...crypto.getRandomValues(new Uint8Array(n / 2))].map(x => x.toString(16).padStart(2, "0")).join("");
@@ -22,6 +22,17 @@ export function freshState(mode) {
   return { v: 0, mode, code: null, host: null, players: [], opt: {}, lob: null, game: null, g: null, plan: null, rcp: null, wish: {}, cnt: {}, decks: {}, pack: null, sip: null, at: Date.now(), lv: 0, last: {} };
 }
 
+// 分隊：A 是藍隊、B 是紅隊。還沒選的人自動補到人少的那隊
+export const TEAMS = ["藍隊", "紅隊"];
+export const teamName = (S, i) => S.cup?.name[i] || TEAMS[i];
+export function sides(S) { const L = [[], []], on = S.players.filter(p => p.on).map(p => p.id), at = S.side || {}; on.forEach(i => (at[i] === 0 || at[i] === 1) && L[at[i]].push(i)); on.forEach(i => at[i] !== 0 && at[i] !== 1 && L[L[1].length < L[0].length ? 1 : 0].push(i)); return L; }
+export const teamMode = (S, k) => (has(k) && GAMES[k].tm?.[S.opt[k] || 0]) || 0;
+export const teamMin = k => GAMES[k].live === "tug" ? 2 : 3;
+
+// 團隊對抗賽。單挑一分、團體戰兩分，先到目標分數的隊伍贏
+export const CUP = { duel: ["fist", "liar", "brawl", "react", "run", "roach", "catch", "stack", "snake", "tug", "timer", "bowl", "code", "mine", "bomb"], team: ["tug", "brawl", "snake", "run", "roach", "catch", "stack"], to: [5, 10, 15] };
+export const cupPool = (S, mode = S.cup?.mode) => (CUP[mode] || []).filter(k => !(S.mode === "local" && GAMES[k].phones));
+
 export class Table {
   constructor(S, { onEnd } = {}) { this.S = S; this.onEnd = onEnd; this.ink = []; }
 
@@ -31,14 +42,16 @@ export class Table {
   pick(a) { return a[this.rnd(a.length)]; }
   shuf(a) { a = [...a]; for (let i = a.length; i > 1;) { const j = this.rnd(i--); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   P(id) { return this.S.players.find(p => p.id === id); }
-  get ids() { return this.S.players.filter(p => p.on).map(p => p.id); }
+  // 在場的人；單挑的時候只算上場的兩個，其他人觀戰
+  get here() { return this.S.players.filter(p => p.on).map(p => p.id); }
+  get ids() { const o = this.S.only; return o ? this.here.filter(i => o.includes(i)) : this.here; }
   on(id) { return !!this.P(id)?.on; }
   get any() { return this.pick(this.ids); }
   get opt() { return this.S.opt[this.S.game || this.S.lob] || 0; }
   get local() { return this.S.mode === "local"; }
   next(id, among, dir = 1) {
     const a = this.S.players, i = Math.max(0, a.findIndex(p => p.id === id));
-    for (let k = 1; k <= a.length; k++) { const p = a[(i + dir * k + a.length * 2) % a.length]; if (p.on && (!among || among.includes(p.id))) return p.id; }
+    for (let k = 1; k <= a.length; k++) { const p = a[(i + dir * k + a.length * 2) % a.length]; if (p.on && (!this.S.only || this.S.only.includes(p.id)) && (!among || among.includes(p.id))) return p.id; }
     return id;
   }
   // 抽題：自訂題庫先抽。內建題先挑這桌沒出過、在座的人也都沒玩過的；真的全部出完，才從最久以前的開始重複
@@ -48,6 +61,13 @@ export class Table {
     const used = (S.used ||= {})[kind] ||= [], at = new Map(used.map((x, i) => [x, i + 1])), B = S.players.filter(p => p.on && S.qz?.[p.id]?.[kind]).map(p => C.bits(S.qz[p.id][kind]));
     let best = Infinity, L = []; list.forEach((_, i) => { const z = (at.get(i) || 0) * 100 + B.reduce((n, b) => n + C.saw(b, i), 0); if (z < best) { best = z; L = []; } if (z === best) L.push(i); });
     const i = this.pick(L), o = used.indexOf(i); if (o >= 0) used.splice(o, 1); used.push(i); (S.lq ||= []).push([kind, i]); return list[i];
+  }
+  // 開局時分隊。rand 每局重新打散，pick 照大家選的
+  split() {
+    const C = this.S.cup; if (C?.ph === "play") { if (C.mode === "duel") return { A: [C.pair[0]], B: [C.pair[1]] }; const [A, B] = sides(this.S); return { A, B }; }
+    const k = this.S.game, m = teamMode(this.S, k); if (!m || this.ids.length < teamMin(k)) return null;
+    if (m === "pick") { const [A, B] = sides(this.S); if (A.length && B.length) return { A, B }; }
+    const o = this.shuf(this.ids), h = this.rnd(2) ? Math.ceil(o.length / 2) : Math.floor(o.length / 2); return { A: o.slice(0, h), B: o.slice(h) };
   }
   drink(who, n = 1, why = "") {
     who = who.filter(i => this.P(i)); if (!who.length) return;
@@ -59,39 +79,101 @@ export class Table {
   best(id, key, v, low) { const p = this.P(id); if (!p) return; const o = p.b[key]; if (o === undefined || (low ? v < o : v > o)) p.b[key] = v; }
   go(patch) { const g = this.S.g; Object.assign(g, patch); g.r = rnd32() % 1e9; g.since = this.now(); }
   tally() { const S = this.S, k = S.game; S.cnt[k] = (S.cnt[k] || 0) + 1; S.last[k] = this.now(); this.ids.forEach(i => this.P(i).rounds++); }
-  end(patch = {}) { this.tally(); this.go({ ph: "end", due: 0, ...patch }); }
+  end(patch = {}) { this.tally(); this.go({ ph: "end", due: 0, ...patch }); if (this.S.cup?.ph === "play") this.score(); }
+
+  // ---- 團隊對抗賽 ----
+  score() {
+    const S = this.S, C = S.cup, g = S.g, duel = C.mode === "duel", L = g.lose || []; let w = null;
+    if (duel) { const l = C.pair.filter(i => L.includes(i)); if (l.length === 1) w = l[0] === C.pair[0] ? 1 : 0; } else if (g.A && L.length) w = g.A.includes(L[0]) ? 1 : 0;
+    const p = w === null ? 0 : duel ? 1 : 2; if (p) { C.pt[w] += p; if (duel) C.mvp[C.pair[w]] = (C.mvp[C.pair[w]] || 0) + 1; }
+    C.log.push({ k: S.game, m: C.mode, w, p, who: duel ? C.pair.map(i => this.P(i)?.name || "") : null }); g.cup = { w, p };
+  }
+  // 下一戰：團體戰和單挑輪流，盡量抽沒玩過的，每個人輪流上場
+  match(mode) {
+    const S = this.S, C = S.cup; C.ph = "pick"; C.mode = mode || (this.here.length > 2 && C.log.length % 2 === 0 ? "team" : "duel"); this.lot(); this.reps();
+  }
+  lot() { const C = this.S.cup, n = k => C.log.filter(x => x.k === k).length + (k === C.k ? .5 : 0), P = cupPool(this.S), m = Math.min(...P.map(n)); C.k = this.pick(P.filter(k => n(k) === m)); }
+  reps() { const S = this.S, C = S.cup; C.pair = sides(S).map(L => { if (S.mode === "solo" && L.includes(S.host)) return S.host; const l = this.shuf(L); return l.sort((a, b) => (C.ap[a] || 0) - (C.ap[b] || 0))[0] || null; }); }
+  cup(p, x, boss) {
+    const S = this.S, [o, v] = Array.isArray(x) ? x : [], C = S.cup;
+    if (o === "new") { if (!boss || this.here.length < 2) return false; const old = C || {}; this.clear(); S.plan = S.rcp = null; S.side = {}; this.shuf(this.here).forEach((i, n) => S.side[i] = n % 2); S.cup = { ph: "set", name: old.name || [...TEAMS], pt: [0, 0], to: old.to || 5, log: [], ap: {}, mvp: {}, mode: null, k: null, pair: [null, null] }; return true; }
+    if (!C || S.game) return false; const mine = S.side?.[p], full = sides(S).every(l => l.length);
+    if (o === "name") { if (!Array.isArray(v) || v[0] !== 0 && v[0] !== 1 || !boss && mine !== v[0]) return false; const n = clean(v[1], 8); if (!n || n === C.name[1 - v[0]]) return false; C.name[v[0]] = n; return true; }
+    if (o === "rep" && C.ph === "pick" && C.mode === "duel") { const L = sides(S), s = L.findIndex(l => l.includes(v)); if (s < 0 || !boss && v !== p) return false; C.pair[s] = v; return true; }
+    if (!boss) return false;
+    if (o === "quit") { this.clear(); S.cup = null; return true; }
+    if (o === "set") { C.ph = "set"; return true; }
+    if (C.ph === "set") {
+      if (o === "to" && CUP.to.includes(v)) { C.to = v; return true; }
+      if (o === "shuf") { S.side = {}; this.shuf(this.here).forEach((i, n) => S.side[i] = n % 2); return true; }
+      if (o === "ready" && full) { this.match(); return true; } return false;
+    }
+    if (C.ph === "over") { if (o !== "again") return false; Object.assign(C, { pt: [0, 0], log: [], ap: {}, mvp: {} }); this.match(); return true; }
+    if (o === "mode" && CUP[v] && (v === "duel" || this.here.length > 2)) { this.match(v); return true; }
+    if (o === "lot") { this.lot(); return true; }
+    if (o === "game" && cupPool(S).includes(v)) { C.k = v; return true; }
+    if (o === "go" && C.ph === "pick" && full) {
+      if (C.mode === "team" && this.here.length < 3) { this.match("duel"); return true; }
+      const L = sides(S); if (C.mode === "duel" && C.pair.some((i, s) => !L[s].includes(i))) { this.reps(); return true; }
+      const k = C.k; this.clear(); C.ph = "play"; if (C.mode === "duel") { S.only = [...C.pair]; C.pair.forEach(i => C.ap[i] = (C.ap[i] || 0) + 1); } this.begin(k); return true;
+    }
+    return false;
+  }
+  // 一戰打完：有人到目標分數就頒獎，不然排下一戰
+  onward() {
+    const S = this.S, C = S.cup; this.clear(); const w = C.pt.findIndex(n => n >= C.to); if (w < 0) return this.match();
+    C.ph = "over"; C.win = w; (S.cups ||= []).push({ name: [...C.name], pt: [...C.pt] }); const L = sides(S); this.win(L[w]); this.drink(L[1 - w], 2, "輸了對抗賽");
+  }
 
   // ---- 玩家 ----
   addPlayer(id, name, av, bot) {
     let p = this.P(id);
-    if (p) { p.on = true; p.off = 0; if (name) p.name = name; if (av) p.av = av; return p; }
-    if (this.S.players.length >= MAX) return null;
+    if (this.here.filter(i => i !== id).length >= MAX) return null;
+    if (p) { p.on = true; p.off = 0; if (name) p.name = name; if (av) p.av = av; this.seat(id); return p; }
+    // 離線的空位不佔名額：沒玩過的先讓，還是太多才請走玩最少的
+    const gone = this.S.players.filter(q => !q.on).sort((a, b) => a.rounds - b.rounds);
+    while (gone.length && (this.S.players.length >= SEATS || this.S.players.length >= MAX && !gone[0].rounds)) { const z = gone.shift().id; this.S.players = this.S.players.filter(q => q.id !== z); if (this.S.qz) delete this.S.qz[z]; }
     p = { id, name: name || "無名", av: av || [0, 0], on: true, off: 0, sips: 0, hits: 0, wins: 0, rounds: 0, k: {}, b: {} };
     if (bot) p.bot = 1;
-    this.S.players.push(p);
-    if (!this.S.host) this.S.host = id;
-    return p;
+    this.S.players.push(p); if (!bot && !this.S.owner) this.S.owner = this.on(this.S.host) ? this.S.host : id;
+    this.seat(id); return p;
   }
+  // 有人坐下（或回來）：桌長不能是空的，開桌的人回來就還給他；輪到的人不在，就接下去
+  seat(id) {
+    const S = this.S; if (S.owner === id || !this.on(S.host)) S.host = id; if (S.cup && S.side?.[id] === undefined) { const L = sides(S); S.side ||= {}; S.side[id] = L[0].includes(id) ? 0 : 1; }
+    const g = S.g, d = S.game && GAMES[S.game]; if (!g || g.ph === "end" || this.ids.length < this.floor()) return;
+    for (const k of ["t", "from", "by"]) if (g[k] && !this.on(g[k])) { const z = g[k], nx = this.next(z, g.ids); if (d.gone) d.gone(this, g, z, nx); else g[k] = nx; break; }
+    this.settle();
+  }
+  // 斷線多久才算離桌。只剩兩個人時多等一下，不然整局直接沒了
+  grace() { const g = this.S.g; return g && g.ph !== "end" && this.ids.length - 1 < this.floor() ? 90000 : GRACE; }
+  floor() { const d = GAMES[this.S.game]; return d.keep || Math.min(2, d.min); } // 少於這個人數就玩不下去
+  heir() { return this.S.players.find(q => q.on && !q.off && !q.bot && q.id !== this.S.host); }
   // 斷線先記時間，寬限內回來就當沒事
   lost(id) { const p = this.P(id); if (p?.on) p.off = this.now(); }
-  drop(id, remove) {
+  // left 是自己離席或被請走，不是斷線
+  drop(id, remove, left) {
     const p = this.P(id); if (!p) return;
     const was = p.on, nx = this.next(id, this.S.g?.ids);
     p.on = false; p.off = 0;
     delete this.S.wish[id];
-    if (this.S.host === id) { const h = this.S.players.find(q => q.on && !q.bot); if (h) this.S.host = h.id; }
+    if (this.S.host === id) { const h = this.heir() || this.S.players.find(q => q.on && !q.bot); if (h) this.S.host = h.id; }
+    if (left && this.S.owner === id) this.S.owner = this.S.host === id ? null : this.S.host;
     if (was && this.S.g && this.S.g.ph !== "end" && this.ids.length) {
       const d = GAMES[this.S.game];
-      if (this.ids.length < Math.min(2, d.min)) this.clear();
-      else if (d.gone) d.gone(this, this.S.g, id, nx);
+      if (this.ids.length < this.floor()) this.pause();
+      else if (d.gone) d.gone(this, this.S.g, id, nx, left);
       else if (this.S.g.t === id) this.S.g.t = nx;
+      const h = this.S.g; if (h && h.ph !== "end" && h.ids && this.ids.length && !h.ids.some(i => this.on(i))) this.begin(this.S.game); // 原本在玩的人全走了
       this.settle();
     }
-    if (remove) this.S.players = this.S.players.filter(q => q.id !== id);
+    if (remove) { this.S.players = this.S.players.filter(q => q.id !== id); if (this.S.qz) delete this.S.qz[id]; if (this.S.host === id) this.S.host = this.S.players.find(q => q.on)?.id || null; }
   }
 
   // ---- 流程 ----
-  clear() { this.S.g = this.S.game = this.S.lob = null; this.ink = []; }
+  clear() { this.S.g = this.S.game = this.S.lob = this.S.sip = this.S.only = null; this.ink = []; }
+  // 人不夠了：合菜停在這道菜的說明頁等人回來，單點就回菜單
+  pause() { const k = this.S.game; this.clear(); if (this.S.cup) return this.match(this.S.cup.mode); if (this.S.plan) this.S.lob = k; }
   can(k) { const d = has(k) && GAMES[k]; return !!d && this.ids.length >= d.min && !(this.local && d.phones) && !(this.S.mode === "solo" && ["spy", "draw", "deep"].includes(k)); }
   begin(k, prev) {
     this.S.game = k; this.S.lob = null; this.S.wish = {}; this.ink = [];
@@ -109,9 +191,9 @@ export class Table {
     this.finish();
   }
   finish() {
-    this.clear(); this.S.plan = null;
+    this.clear(); this.S.plan = null; const C = this.S.cup; if (C && C.ph !== "over" && C.log.length) (this.S.cups ||= []).push({ name: [...C.name], pt: [...C.pt] }); this.S.cup = null;
     this.S.nid ??= uid(16);
-    this.S.rcp = { id: this.S.nid, at: this.now(), aw: awards(this.S), q: this.closing() };
+    this.S.rcp = { id: this.S.nid, at: this.now(), aw: awards(this.S), cups: this.S.cups || [], q: this.closing() };
     this.onEnd?.(this.S);
   }
   closing() { const lv = this.rnd(4); this.S.lq = []; return this.draw("deep" + lv, C.DEEP[lv]).replace("【全場】", ""); }
@@ -129,28 +211,33 @@ export class Table {
     if (!this.P(p)) return false;
     switch (a) {
       case "wish": if (!S.lob && !S.game && (x === null || has(x))) { if (x && S.wish[p] !== x) S.wish[p] = x; else delete S.wish[p]; return true; } return false;
-      case "lob": if (boss && this.can(x)) { this.clear(); S.plan = null; S.rcp = null; S.lob = x; return true; } return false;
+      case "lob": if (boss && this.can(x)) { this.clear(); S.plan = null; S.rcp = null; S.cup = null; S.lob = x; return true; } return false;
       case "opt": if (boss && S.lob && Number.isInteger(x) && GAMES[S.lob]?.o?.[x]) { S.opt[S.lob] = x; return true; } return false;
-      case "start": if (!boss || !S.lob) return false; if (S.lob === "water") this.step(); else if (this.can(S.lob)) this.begin(S.lob); return true;
-      case "menu": if (!boss) return false; this.clear(); S.plan = null; S.rcp = null; return true;
-      case "plan": if (!boss || !Number.isInteger(x) || !PLANS[x]) return false; S.rcp = null; S.plan = { x, i: -1, done: 0, p: PLANS[x].p }; this.step(); return true;
+      case "side": { if (S.cup ? S.cup.ph !== "set" : !S.lob || teamMode(S, S.lob) !== "pick") return false; const [i, s] = Array.isArray(x) ? x : [p, x]; if (s !== 0 && s !== 1 || !this.on(i) || i !== p && !boss) return false; const L = sides(S); S.side = {}; L.forEach((l, n) => l.forEach(q => S.side[q] = n)); S.side[i] = s; return true; }
+      case "start": if (!boss || !S.lob) return false; if (S.lob === "water") this.step(); else if (teamMode(S, S.lob) === "pick" && this.ids.length >= teamMin(S.lob) && sides(S).some(l => !l.length)) return false; else if (this.can(S.lob)) this.begin(S.lob); else return false; return true;
+      case "cup": return this.cup(p, x, boss);
+      case "menu": if (!boss) return false; if (S.cup) { if (S.game) this.pause(); else return false; return true; } this.clear(); S.plan = null; S.rcp = null; return true;
+      case "plan": if (!boss || !Number.isInteger(x) || !PLANS[x]) return false; S.rcp = null; S.cup = null; S.plan = { x, i: -1, done: 0, p: PLANS[x].p }; this.step(); return true;
       case "skip": if (!boss || !S.plan) return false; this.step(); return true;
       case "bill": if (!boss || S.rcp) return false; this.finish(); return true;
-      case "fresh": if (!boss) return false; this.clear(); S.rcp = null; S.plan = null; S.cnt = {}; S.nid = null; S.at = this.now(); S.last = {}; S.players.forEach(q => Object.assign(q, { sips: 0, hits: 0, wins: 0, rounds: 0, k: {}, b: {}, sv: null })); return true;
-      case "kick": if (!boss || x === p) return false; this.drop(x, true); return true;
+      case "fresh": if (!boss) return false; this.clear(); S.rcp = null; S.plan = null; S.cup = null; S.cups = []; S.cnt = {}; S.nid = null; S.at = this.now(); S.last = {}; S.players.forEach(q => Object.assign(q, { sips: 0, hits: 0, wins: 0, rounds: 0, k: {}, b: {}, sv: null })); return true;
+      case "kick": if (!boss || x === p || !this.P(x)) return false; this.drop(x, true, true); return true;
+      case "host": if (!boss || S.mode !== "room" || !this.on(x) || this.P(x).bot) return false; S.host = S.owner = x; return true;
       case "pack": if (!boss) return false; S.pack = x; delete S.decks["x" + x?.kind]; return true;
     }
     const g = S.g; if (!S.game || !g || r !== g.r) return false;
     const d = GAMES[S.game];
+    if (S.only && !S.only.includes(p) && !this.local && !["next", "go", "light", "open"].includes(a)) return false; // 觀戰的人不能動手
+    if (a === "next" && S.cup) { if (g.ph !== "end") return false; this.onward(); return true; }
     if (a === "next" && (g.ph === "end" || d.free)) {
       const k = S.game; if (d.free) this.tally();
       if (S.plan && ++S.plan.done >= S.plan.p[S.plan.i][1]) this.step();
-      else if (!this.can(k)) this.clear();
+      else if (!this.can(k)) { if (S.plan && this.ids.length > 1) this.step(); else this.pause(); }
       else this.begin(k, g);
       return true;
     }
     if (g.ph === "end") return false;
-    if (a === "open") { const n = d.need?.(this, g); if (n && Object.keys(g.v).length && !d.phones) d.open(this, g); }
+    if (a === "open") { if (!boss) return false; const n = d.need?.(this, g); if (n && Object.keys(g.v).length && !d.phones) d.open(this, g); }
     else d.act?.(this, g, p, a, x);
     this.settle();
     return true;
@@ -160,7 +247,7 @@ export class Table {
     let t = Infinity; const g = this.S.g;
     if (g?.due) t = g.due;
     if (g && g.ph !== "end") this.S.players.forEach(p => { if (p.bot && p.on) { const at = this.botAt(p.id); if (at) t = Math.min(t, at); } });
-    this.S.players.forEach(p => { if (p.on && p.off) t = Math.min(t, p.off + (p.id === this.S.host ? GRACE / 2 : GRACE)); });
+    const gr = this.grace(); this.S.players.forEach(p => { if (p.on && p.off) t = Math.min(t, p.off + (p.id === this.S.host && this.heir() ? HOSTG : gr)); });
     return t;
   }
   botAt(id) {
@@ -181,7 +268,8 @@ export class Table {
         const b = this.S.players.find(p => { if (!p.bot || !p.on) return false; const at = this.botAt(p.id); return at && now >= at; });
         if (b) { const [a, x] = this.bw[b.id].a; this.bw[b.id].at = 0; this.act(b.id, a, x, g.r); ch = true; continue; }
       }
-      const z = this.S.players.find(p => p.on && p.off && now >= p.off + (p.id === this.S.host ? GRACE / 2 : GRACE));
+      const h = this.P(this.S.host), hr = this.heir(); if (h?.on && h.off && hr && now >= h.off + HOSTG) { this.S.host = hr.id; ch = true; continue; }
+      const gr = this.grace(), z = this.S.players.find(p => p.on && p.off && now >= p.off + gr);
       if (z) { this.drop(z.id); ch = true; continue; }
       break;
     }

@@ -19,6 +19,11 @@ name = "LIMIT"
 namespace_id = "2401"
 simple = { limit = 40, period = 60 }
 
+[[ratelimits]]
+name = "LIMIT_WS"
+namespace_id = "2402"
+simple = { limit = 300, period = 60 }
+
 [[d1_databases]]
 binding = "DB"
 database_name = "hotala"

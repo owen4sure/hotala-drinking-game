@@ -12,7 +12,7 @@ export class Live {
     const S = this.T.S, g = S.g, d = S.game && GAMES[S.game], want = g?.ph === "play" && d?.live ? d.live + g.r : null;
     if (want === this.key) return; this.stop(); if (!want) return; this.key = want; this.kind = d.live; this.at = Date.now();
     const ids = (g.order || this.T.ids).filter(i => this.T.on(i));
-    if (this.kind === "brawl") this.w = A.newWorld(ids.map(id => ({ id, f: g.fs[id] })), g.team);
+    if (this.kind === "brawl") this.w = A.newWorld(ids.map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), g.team);
     if (this.kind === "snake") this.w = N.newPit(ids);
     if (this.kind === "tug") this.w = { pos: 0, taps: {}, last: {}, left: 14 };
     this.last = Date.now(); this.n = 0; this.tm = setInterval(() => this.loop(), 1000 / HZ);
@@ -22,12 +22,12 @@ export class Live {
   loop() {
     const now = Date.now(), dt = Math.min(.1, (now - this.last) / 1000), T = this.T, w = this.w; this.last = now; if (!w || dt <= 0) return; this.n++;
     if (this.kind === "brawl") {
-      for (const p of T.S.players) { const b = w.b[p.id]; if (!b) continue; if (p.bot) A.botThink(w, p.id, dt, .5); else if (!p.on) A.setInput(w, p.id, 0, 0); }
+      for (const p of T.S.players) { const b = w.b[p.id]; if (!b) continue; if (p.bot) A.botThink(w, p.id, dt, .5); else if (!p.on || p.off) A.setInput(w, p.id, 0, 0); }
       A.step(w, dt); if (this.n % 2 === 0) this.out({ t: "w", k: "brawl", at: now, ...A.snap(w) });
       if (w.left <= 0) this.done(Object.values(w.b).map(b => ({ id: b.id, cap: b.cap, ko: b.ko, tm: b.tm, f: b.f })));
     } else if (this.kind === "snake") {
       for (const p of T.S.players) if (p.bot) N.botSnake(w, p.id, dt);
-      const end = N.stepPit(w, dt); if (this.n % 2 === 0 || end) this.out({ t: "w", k: "snake", at: now, ...N.snapPit(w) });
+      let end = N.stepPit(w, dt); const g = T.S.g; if (g.A && [g.A, g.B].some(L => !L.some(i => w.s[i]?.alive))) end = true; if (this.n % 2 === 0 || end) this.out({ t: "w", k: "snake", at: now, ...N.snapPit(w) });
       if (end) this.done(N.resultPit(w));
     } else if (this.kind === "tug") {
       const g = T.S.g; for (const p of T.S.players) if (p.bot && this.n % 6 === 0) w.taps[p.id] = (w.taps[p.id] || 0) + 1 + (Math.random() < .35 ? 1 : 0);

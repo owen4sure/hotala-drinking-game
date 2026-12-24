@@ -19,24 +19,28 @@ export async function api(path, body) {
 class Bus { constructor() { this.h = {}; } on(k, f) { (this.h[k] ||= new Set).add(f); return () => this.h[k].delete(f); } emit(k, ...a) { this.h[k]?.forEach(f => f(...a)); } }
 
 export class Room extends Bus {
-  constructor(code) { super(); this.code = code; this.mode = "room"; this.me = me.id; this.S = null; this.off = 0; this.up = false; this.tries = 0; this.open(); this.pg = setInterval(() => this.ping(), 5000); this.vis = () => { if (document.hidden || this.dead) return; if (this.up) { this.ping(); return; } clearTimeout(this.rt); if (this.w?.readyState !== 0) this.open(); }; document.addEventListener("visibilitychange", this.vis); addEventListener("online", this.vis); }
+  constructor(code) { super(); this.code = code; this.mode = "room"; this.me = me.id; this.S = null; this.ink = []; this.off = 0; this.up = false; this.tries = 0; this.open(); this.pg = setInterval(() => this.ping(), 5000); this.vis = () => { if (document.hidden || this.dead) return; if (this.up) { this.ping(); return; } clearTimeout(this.rt); if (this.w?.readyState !== 0) this.open(); }; document.addEventListener("visibilitychange", this.vis); addEventListener("online", this.vis); this.gone = () => { if (this.up) this.lost(); }; addEventListener("offline", this.gone); }
   now() { return Date.now() + this.off; }
   open() {
     if (this.dead) return; const w = this.w = new WebSocket(API.replace(/^http/, "ws") + "/ws?room=" + this.code); this.seen = Date.now();
     w.onopen = () => w.send(JSON.stringify({ t: "hi", id: me.id, secret: me.secret, name: me.name, av: me.av, seen: okSeen(store.get("seen")) }));
     w.onmessage = e => { if (this.w !== w) return; this.seen = Date.now(); const m = JSON.parse(e.data);
-      if (m.t === "s") { if (!this.sync) this.off = m.now - Date.now(); this.S = m.S; noteSeen(m.S); this.up = true; this.tries = 0; this.emit("s"); if (!this.sync) this.ping(); }
+      if (m.t === "s") { if (!this.sync) this.off = m.now - Date.now(); const back = !this.up; this.S = m.S; noteSeen(m.S); this.up = true; this.tries = 0; if (m.S.game !== "draw" || m.S.g?.ph !== "draw" && m.S.g?.ph !== "end") this.ink = []; this.redo(back); this.emit("s"); if (!this.sync) this.ping(); }
       else if (m.t === "pong") { const rtt = Date.now() - m.c; if (!this.sync || rtt <= this.rtt + 20) { this.rtt = rtt; this.off = m.now + rtt / 2 - Date.now(); this.sync = 1; } this.lag = rtt; }
-      else if (["none", "auth", "full", "moved", "kicked"].includes(m.t)) { this.close(); this.emit("bye", m.t); } else this.emit(m.t, m); };
+      else if (["none", "auth", "full", "moved", "kicked"].includes(m.t)) { this.close(); this.emit("bye", m.t); } else { if (m.t === "ink") this.inked(m); this.emit(m.t, m); } };
     w.onclose = () => { if (this.w === w) this.lost(); }; clearTimeout(this.ot); this.ot = setTimeout(() => { if (this.w === w && !this.up) this.lost(); }, 9000);
   }
   // 不等瀏覽器走完關閉流程，網路半死不活時那要等很久
   lost() { if (this.dead) return; const w = this.w; this.w = null; try { w?.close(); } catch {} this.up = false; this.sync = 0; this.emit("s"); clearTimeout(this.rt); this.rt = setTimeout(() => this.open(), Math.min(8000, 400 * 2 ** this.tries++)); }
-  send(m) { if (this.w?.readyState === 1) this.w.send(JSON.stringify(m)); }
+  // 斷線瞬間按的那一下會消失。連回來時，如果還是同一回合、伺服器也沒收到，就補送一次
+  redo(back) { const p = this.pend; if (!p) return; const g = this.S?.g; if (!g || g.r !== p.r || g.ph === "end" || this.me in g.v || Date.now() - p.at > 120000) { this.pend = null; return; } if (back) this.send({ t: "a", a: p.a, x: p.x, r: p.r }); }
+  // 畫布內容留一份在這裡，畫面重開時才補得回來
+  inked(m) { if (m.all) this.ink = [...m.all]; else if (m.c === "clear") this.ink = []; else if (m.c === "undo") { const k = this.ink.at(-1)?.k; this.ink = this.ink.filter(s => s.k !== k); } else this.ink.push(m); }
+  send(m) { if (m.t === "ink") this.inked(m); if (this.w?.readyState === 1) this.w.send(JSON.stringify(m)); }
   ping() { if (this.up && Date.now() - this.seen > 14000) return this.lost(); this.send({ t: "ping", c: Date.now() }); }
-  act(a, x) { this.send({ t: "a", a, x: x ?? null, r: this.S?.g?.r }); }
+  act(a, x) { const r = this.S?.g?.r; if (r !== undefined && !["menu", "kick", "host", "bill", "skip", "wish"].includes(a)) this.pend = { a, x: x ?? null, r, at: Date.now() }; this.send({ t: "a", a, x: x ?? null, r }); }
   live(m) { this.send({ t: "l", ...m }); }
-  close() { this.dead = true; clearInterval(this.pg); clearTimeout(this.rt); clearTimeout(this.ot); document.removeEventListener("visibilitychange", this.vis); removeEventListener("online", this.vis); this.w?.close(); }
+  close() { this.dead = true; clearInterval(this.pg); clearTimeout(this.rt); clearTimeout(this.ot); document.removeEventListener("visibilitychange", this.vis); removeEventListener("online", this.vis); removeEventListener("offline", this.gone); this.w?.close(); }
   leave() { this.send({ t: "bye" }); setTimeout(() => this.close(), 120); }
 }
 

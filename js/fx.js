@@ -4,10 +4,11 @@ export const rng = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imu
 export const HUES = ["#e8472b", "#2f7fd0", "#f0a81f", "#2f9e5b", "#a04fc0", "#ef6fa0", "#1fa9a5", "#8a5a3a", "#6b7bd6", "#b7c53a", "#d98a5a", "#5b6470"];
 const cache = new Map();
 // 以原點為中心的圖，畫一次之後重複貼
+document.fonts?.addEventListener?.("loadingdone", () => cache.clear());
 export function sprite(key, w, h, draw, q = 3) { let c = cache.get(key); if (!c) { c = document.createElement("canvas"); c.width = Math.ceil(w * q); c.height = Math.ceil(h * q); const x = c.getContext("2d"); x.scale(q, q); x.translate(w / 2, h / 2); draw(x, w, h); c.W = w; c.H = h; cache.set(key, c); } return c; }
 export const put = (x, s, X, Y, k = 1, r = 0, a = 1) => { if (a <= 0) return; const o = x.globalAlpha; x.globalAlpha = o * a; if (r) { x.save(); x.translate(X, Y); x.rotate(r); x.drawImage(s, -s.W * k / 2, -s.H * k / 2, s.W * k, s.H * k); x.restore(); } else x.drawImage(s, X - s.W * k / 2, Y - s.H * k / 2, s.W * k, s.H * k); x.globalAlpha = o; };
 export const shade = (c, k) => { const n = parseInt(c.slice(1), 16), f = v => clamp(Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k)), 0, 255); return `rgb(${f(n >> 16)},${f(n >> 8 & 255)},${f(n & 255)})`; };
-export const rr = (x, X, Y, w, h, r) => { x.beginPath(); x.roundRect(X, Y, w, h, r); };
+export const rr = (x, X, Y, w, h, r) => { x.beginPath(); if (x.roundRect) return x.roundRect(X, Y, w, h, r); const q = Math.min(r, w / 2, h / 2); x.moveTo(X + q, Y); x.arcTo(X + w, Y, X + w, Y + h, q); x.arcTo(X + w, Y + h, X, Y + h, q); x.arcTo(X, Y + h, X, Y, q); x.arcTo(X, Y, X + w, Y, q); x.closePath(); };
 export const ell = (x, X, Y, a, b, r = 0) => { x.beginPath(); x.ellipse(X, Y, a, b, r, 0, TAU); };
 export const lg = (x, x0, y0, x1, y1, ...s) => { const g = x.createLinearGradient(x0, y0, x1, y1); s.forEach((c, i) => g.addColorStop(i / (s.length - 1), c)); return g; };
 export const rg = (x, X, Y, r0, r1, ...s) => { const g = x.createRadialGradient(X, Y, r0, X, Y, r1); s.forEach((c, i) => g.addColorStop(i / (s.length - 1), c)); return g; };
