@@ -1,0 +1,57 @@
+// 連線房間、單機輪流、電腦練習，三種玩法對畫面來說長得一樣。
+import { Table, freshState, uid } from "../shared/engine.js";
+import { Live } from "../shared/live.js";
+const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), dev = local && new URLSearchParams(location.search).get("api");
+export const API = dev && /^http:\/\/localhost:\d+$/.test(dev) ? dev : "https://hotala.splitwise-pro-sync.workers.dev";
+export const store = { get(k, d = null) { try { return JSON.parse(localStorage.getItem("ht." + k)) ?? d; } catch { return d; } }, set(k, v) { try { v === null ? localStorage.removeItem("ht." + k) : localStorage.setItem("ht." + k, JSON.stringify(v)); } catch {} } };
+export const me = store.get("me") || { id: uid(12), secret: uid(32), name: "", av: [Math.random() * 3 | 0, 0] };
+if (new URLSearchParams(location.search).has("guest") && local) Object.assign(me, { id: uid(12), secret: uid(32), name: new URLSearchParams(location.search).get("guest") });
+export const saveMe = () => { if (!new URLSearchParams(location.search).has("guest")) store.set("me", me); }; saveMe();
+export async function api(path, body) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 9000);
+  try { const r = await fetch(API + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: me.id, secret: me.secret, ...body }), signal: c.signal } : { signal: c.signal }); const d = await r.json(); if (!r.ok) throw Object.assign(new Error(d.e), { code: d.e }); return d; } finally { clearTimeout(t); }
+}
+
+class Bus { constructor() { this.h = {}; } on(k, f) { (this.h[k] ||= new Set).add(f); return () => this.h[k].delete(f); } emit(k, ...a) { this.h[k]?.forEach(f => f(...a)); } }
+
+export class Room extends Bus {
+  constructor(code) { super(); this.code = code; this.mode = "room"; this.me = me.id; this.S = null; this.off = 0; this.up = false; this.tries = 0; this.open(); this.pg = setInterval(() => this.ping(), 5000); this.vis = () => { if (document.hidden || this.dead) return; if (this.up) { this.ping(); return; } clearTimeout(this.rt); if (this.w?.readyState !== 0) this.open(); }; document.addEventListener("visibilitychange", this.vis); addEventListener("online", this.vis); }
+  now() { return Date.now() + this.off; }
+  open() {
+    if (this.dead) return; const w = this.w = new WebSocket(API.replace(/^http/, "ws") + "/ws?room=" + this.code); this.seen = Date.now();
+    w.onopen = () => w.send(JSON.stringify({ t: "hi", id: me.id, secret: me.secret, name: me.name, av: me.av }));
+    w.onmessage = e => { if (this.w !== w) return; this.seen = Date.now(); const m = JSON.parse(e.data);
+      if (m.t === "s") { if (!this.sync) this.off = m.now - Date.now(); this.S = m.S; this.up = true; this.tries = 0; this.emit("s"); if (!this.sync) this.ping(); }
+      else if (m.t === "pong") { const rtt = Date.now() - m.c; if (!this.sync || rtt <= this.rtt + 20) { this.rtt = rtt; this.off = m.now + rtt / 2 - Date.now(); this.sync = 1; } this.lag = rtt; }
+      else if (["none", "auth", "full", "moved", "kicked"].includes(m.t)) { this.close(); this.emit("bye", m.t); } else this.emit(m.t, m); };
+    w.onclose = () => { if (this.w === w) this.lost(); }; clearTimeout(this.ot); this.ot = setTimeout(() => { if (this.w === w && !this.up) this.lost(); }, 9000);
+  }
+  // 不等瀏覽器走完關閉流程，網路半死不活時那要等很久
+  lost() { if (this.dead) return; const w = this.w; this.w = null; try { w?.close(); } catch {} this.up = false; this.sync = 0; this.emit("s"); clearTimeout(this.rt); this.rt = setTimeout(() => this.open(), Math.min(8000, 400 * 2 ** this.tries++)); }
+  send(m) { if (this.w?.readyState === 1) this.w.send(JSON.stringify(m)); }
+  ping() { if (this.up && Date.now() - this.seen > 14000) return this.lost(); this.send({ t: "ping", c: Date.now() }); }
+  act(a, x) { this.send({ t: "a", a, x: x ?? null, r: this.S?.g?.r }); }
+  live(m) { this.send({ t: "l", ...m }); }
+  close() { this.dead = true; clearInterval(this.pg); clearTimeout(this.rt); clearTimeout(this.ot); document.removeEventListener("visibilitychange", this.vis); removeEventListener("online", this.vis); this.w?.close(); }
+  leave() { this.send({ t: "bye" }); setTimeout(() => this.close(), 120); }
+}
+
+// 單機：mode 是 local（一支手機輪流）或 solo（跟電腦練）
+export class Here extends Bus {
+  constructor(mode, players, saved) {
+    super(); this.mode = mode; this.up = true; this.off = 0; this.lag = 0; const S = saved || freshState(mode); this.T = new Table(S);
+    if (!saved) players.forEach(p => this.T.addPlayer(p.id, p.name, p.av, p.bot)); this.L = new Live(this.T, m => this.emit(m.t, m), () => this.changed());
+    if (mode === "solo") { this.me = players[0].id; S.host = this.me; } else S.host = S.players[0]?.id; this.sel(); this.S = this.T.viewFor(this.me); this.plan();
+  }
+  now() { return Date.now(); }
+  // 輪流玩的時候，現在手機該在誰手上
+  sel() { if (this.mode !== "local") return; const S = this.T.S, g = S.g, first = S.players.find(p => p.on)?.id; if (!g || g.ph === "end") { this.me = first; return; } const full = this.T.viewFor(first).g, wait = full.need.filter(i => !(i in g.v)); this.me = wait[0] || (g.ph === "give" && g.by) || (g.ph === "ready" && g.from) || (g.t && this.T.on(g.t) ? g.t : first); }
+  changed() { this.L.sync(); this.sel(); this.T.S.v++; this.S = this.T.viewFor(this.me); if (this.mode === "local") store.set("table", this.T.S); this.emit("s"); this.plan(); }
+  plan() { clearTimeout(this.tm); if (this.dead) return; const d = this.T.dueAt(); if (d < Infinity) this.tm = setTimeout(() => { if (this.T.pump()) this.changed(); else this.plan(); }, Math.max(0, d - Date.now())); }
+  act(a, x) { if (this.T.act(this.me, a, x ?? null, this.T.S.g?.r)) this.changed(); }
+  live(m) { this.L.msg(this.me, m); }
+  send(m) { if (m.t === "e") this.emit("e", { p: this.me, e: m.e }); if (m.t === "pos" && this.mode === "solo") this.ghosts(); }
+  // 練習模式：電腦的即時進度，照它最後的分數往前推
+  ghosts() { const S = this.T.S, g = S.g; if (g?.ph !== "play") return; const s = (Date.now() - g.since) / 1000; for (const p of S.players) { const w = p.bot && this.T.bw?.[p.id]; if (!w?.a || w.a[0] !== "score") continue; const n = w.a[1], k = Math.min(1, s * 1000 / w.a[2]), run = S.game === "run", px = run ? Math.min(n * 50, 300 / .021 * (Math.exp(.021 * s) - 1)) : 0, end = k >= 1; this.emit("pos", { p: p.id, d: run ? [Math.floor(px / 50), end ? 0 : Math.round(Math.max(0, Math.sin(s * 2.4 + p.id.charCodeAt(3))) * 90), end ? 1 : 0, Math.round(px)] : [Math.floor(n * k), 0, end ? 1 : 0] }); } }
+  close() { this.dead = true; clearTimeout(this.tm); this.L.stop(); } leave() { if (this.mode === "local") store.set("table", null); this.close(); }
+}

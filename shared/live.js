@@ -1,0 +1,46 @@
+// 即時對戰的迴圈。伺服器房間和瀏覽器練習模式共用。
+// out(msg) 是廣播；結束時把成績交回規則引擎。
+import { GAMES } from "./games.js";
+import * as A from "./arena.js";
+import * as N from "./snake.js";
+
+const HZ = 30;
+export class Live {
+  constructor(table, out, onChange) { this.T = table; this.out = out; this.onChange = onChange; this.kind = null; this.tm = null; this.pos = {}; }
+  // 每次狀態改變後呼叫：該開就開、該停就停
+  sync() {
+    const S = this.T.S, g = S.g, d = S.game && GAMES[S.game], want = g?.ph === "play" && d?.live ? d.live + g.r : null;
+    if (want === this.key) return; this.stop(); if (!want) return; this.key = want; this.kind = d.live; this.at = Date.now();
+    const ids = (g.order || this.T.ids).filter(i => this.T.on(i));
+    if (this.kind === "brawl") this.w = A.newWorld(ids.map(id => ({ id, f: g.fs[id] })), g.team);
+    if (this.kind === "snake") this.w = N.newPit(ids);
+    if (this.kind === "tug") this.w = { pos: 0, taps: {}, last: {}, left: 14 };
+    this.last = Date.now(); this.n = 0; this.tm = setInterval(() => this.loop(), 1000 / HZ);
+  }
+  stop() { clearInterval(this.tm); this.tm = null; this.key = null; this.kind = null; this.w = null; }
+  done(r) { const k = this.T.S.game, g = this.T.S.g; this.stop(); if (g) GAMES[k].over(this.T, g, r); this.onChange(); }
+  loop() {
+    const now = Date.now(), dt = Math.min(.1, (now - this.last) / 1000), T = this.T, w = this.w; this.last = now; if (!w || dt <= 0) return; this.n++;
+    if (this.kind === "brawl") {
+      for (const p of T.S.players) { const b = w.b[p.id]; if (!b) continue; if (p.bot) A.botThink(w, p.id, dt, .5); else if (!p.on) A.setInput(w, p.id, 0, 0); }
+      A.step(w, dt); if (this.n % 2 === 0) this.out({ t: "w", k: "brawl", at: now, ...A.snap(w) });
+      if (w.left <= 0) this.done(Object.values(w.b).map(b => ({ id: b.id, cap: b.cap, ko: b.ko, tm: b.tm, f: b.f })));
+    } else if (this.kind === "snake") {
+      for (const p of T.S.players) if (p.bot) N.botSnake(w, p.id, dt);
+      const end = N.stepPit(w, dt); if (this.n % 2 === 0 || end) this.out({ t: "w", k: "snake", at: now, ...N.snapPit(w) });
+      if (end) this.done(N.resultPit(w));
+    } else if (this.kind === "tug") {
+      const g = T.S.g; for (const p of T.S.players) if (p.bot && this.n % 6 === 0) w.taps[p.id] = (w.taps[p.id] || 0) + 1 + (Math.random() < .35 ? 1 : 0);
+      const avg = L => { const o = L.filter(i => T.on(i)); return o.reduce((s, i) => s + (w.taps[i] || 0) - (w.last[i] || 0), 0) / Math.max(1, o.length); };
+      if (this.n % 3 === 0) { w.pos += (avg(g.B) - avg(g.A)) * 1.9; w.last = { ...w.taps }; this.out({ t: "w", k: "tug", at: now, pos: +w.pos.toFixed(2), left: +(w.left).toFixed(1), taps: w.taps }); }
+      w.left -= dt; if (Math.abs(w.pos) >= 100 || w.left <= 0) this.done({ pos: Math.round(Math.max(-100, Math.min(100, w.pos))), taps: w.taps });
+    }
+  }
+  // 玩家送來的即時訊息
+  msg(id, m) {
+    const w = this.w;
+    if (this.kind === "brawl") { if (m.k === "i") A.setInput(w, id, m.x, m.y); if (m.k === "f") { if (A.fire(w, id, typeof m.a === "number" ? m.a : null, m.d)) return; } }
+    if (this.kind === "snake" && m.k === "i") N.steer(w, id, m.a);
+    if (this.kind === "tug" && m.k === "n") { const n = Math.max(0, Math.min(6, m.n | 0)); w.taps[id] = (w.taps[id] || 0) + n; }
+  }
+}

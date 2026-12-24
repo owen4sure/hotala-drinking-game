@@ -1,0 +1,25 @@
+name = "hotala"
+main = "worker/index.js"
+compatibility_date = "2026-06-01"
+workers_dev = true
+
+[observability]
+enabled = true
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "2401"
+simple = { limit = 40, period = 60 }
+
+[[d1_databases]]
+binding = "DB"
+database_name = "hotala"
+database_id = "e21e3cf2-d97b-4020-ab2e-116ad7679c36"

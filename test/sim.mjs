@@ -1,0 +1,41 @@
+// 讓電腦把每一款遊戲各玩很多局：不能卡住、不能洩漏祕密、一定要有結果。
+import { Table, freshState, awards, PLANS } from "../shared/engine.js";
+import { GAMES } from "../shared/games.js";
+import * as A from "../shared/arena.js";
+import * as N from "../shared/snake.js";
+let clock = 1e12; Date.now = () => clock;
+let fail = 0; const ok = (c, m) => { if (!c) { fail++; if (fail < 25) console.log("失敗：" + m); } };
+const table = (n, mode = "room") => { const T = new Table(freshState(mode)); for (let i = 0; i < n; i++) T.addPlayer("p" + i, "玩家" + i, [0, 0], true); T.S.host = "p0"; return T; };
+const SECRET = { liar: (g, id) => Object.keys(g.d).every(k => k === id), spy: g => !g.w && !g.spy, code: g => g.num === undefined, mine: g => g.bad === undefined, truth: (g, id) => id === g.t || g.lie === undefined, wave: (g, id) => id === g.t || g.tg === undefined, draw: (g, id) => id === g.t || g.word === undefined, quip: g => g.box.every(b => b[0] === ""), king: g => !g.deck, shrimp: g => !g.rk, react: g => !g.seq };
+function live(T, k) {
+  const g = T.S.g; if (GAMES[k].live === "brawl") { const w = A.newWorld(g.order.map(id => ({ id, f: g.fs[id] })), g.team); while (w.left > 0) { for (const i in w.b) A.botThink(w, i, 1 / 30); A.step(w, 1 / 30); A.snap(w); } GAMES[k].over(T, g, Object.values(w.b).map(b => ({ id: b.id, cap: b.cap, ko: b.ko, tm: b.tm, f: b.f }))); }
+  else if (GAMES[k].live === "snake") { const w = N.newPit(g.order); let e = false, n = 0; while (!e) { for (const i in w.s) N.botSnake(w, i, 1 / 30); e = N.stepPit(w, 1 / 30); N.snapPit(w); n++; } GAMES[k].over(T, g, N.resultPit(w)); (globalThis.snakeT ??= []).push(n / 30); }
+  else GAMES[k].over(T, g, { pos: T.rnd(200) - 100, taps: {} });
+}
+const stat = {};
+for (const k in GAMES) for (const n of [2, 3, 5, 8, 12]) {
+  if (n < GAMES[k].min) continue; for (let o = 0; o < (GAMES[k].o?.length || 1); o++) {
+    const T = table(n); T.act("p0", "lob", k); T.act("p0", "opt", o); T.act("p0", "start"); let rounds = 0, idle = 0; const t0 = clock;
+    for (let s = 0; s < 6000 && rounds < (GAMES[k].live ? 2 : 12); s++) {
+      const g = T.S.g; ok(g, k + " 沒有局面"); if (!g) break;
+      for (const p of T.S.players) { const v = T.viewFor(p.id); JSON.stringify(v); if (g.ph !== "end" && SECRET[k]) ok(SECRET[k](v.g, p.id), `${k} 洩漏祕密 ph=${g.ph}`); }
+      if (g.ph === "end" || GAMES[k].free) { const st = stat[k] ??= { r: 0, d: 0, t: 0 }; st.r++; st.d += T.S.sip ? 1 : 0; rounds++; T.S.sip = null; T.act("p0", "next", null, g.r); T.bw = {}; continue; }
+      if (g.ph === "play" && GAMES[k].live) { live(T, k); clock += 6e4; continue; }
+      const before = g.r + g.ph + JSON.stringify(g.v), hint = { ready: ["go"], set: ["light"], talk: ["tovote"], out: ["more"], show: ["more"] }[g.ph];
+      const at = T.dueAt(); if (at === Infinity) { if (hint) T.act("p0", hint[0], null, g.r); } else { clock = Math.max(clock, at); T.pump(); if (hint && !T.S.g?.due && T.rnd(3) === 0) T.act("p0", hint[0], null, T.S.g?.r); }
+      const h = T.S.g; idle = h && h.r + h.ph + JSON.stringify(h.v) === before ? idle + 1 : 0; if (idle > 60) { ok(false, `${k} ${n} 人 選項${o} 卡在 ${g.ph}`); break; }
+    }
+    ok(rounds >= (GAMES[k].live ? 2 : 12), `${k} ${n} 人 選項${o} 只跑了 ${rounds} 局`); 
+  }
+}
+// 玩到一半有人離開，不能卡死或爆掉
+for (const k in GAMES) for (let z = 0; z < 40; z++) {
+  const T = table(6); T.act("p0", "lob", k); T.act("p0", "start"); try { for (let s = 0; s < 260; s++) { const g = T.S.g; if (!g) break; if (s === 5 + z % 20) T.drop("p" + (1 + z % 5), z % 2 === 0); if (s === 60) T.drop("p" + (1 + (z + 2) % 5)); if (!T.S.g) break; if (T.S.g.ph === "end" || GAMES[k].free) { T.act("p0", "next", null, T.S.g.r); continue; } if (T.S.g.ph === "play" && GAMES[k].live) { if (T.S.g.fs || T.S.g.order || T.S.g.A) { if (GAMES[k].live !== "tug") break; } live(T, k); continue; } const at = T.dueAt(); if (at < Infinity) { clock = Math.max(clock, at); T.pump(); } const h = { ready: "go", set: "light", talk: "tovote", out: "more", show: "more" }[T.S.g?.ph]; if (h) T.act("p0", h, null, T.S.g.r); if (T.S.g?.t) ok(T.P(T.S.g.t)?.on || T.S.g.ph === "end", `${k} 輪到已離開的人 ph=${T.S.g.ph}`); } } catch (e) { ok(false, `${k} 有人離開時出錯：${e.stack.split("\n").slice(0, 3).join(" ")}`); }
+}
+// 套餐能從頭走到收據；亂送資料不會壞
+for (let x = 0; x < PLANS.length; x++) { const T = table(5); T.act("p0", "plan", x); let n = 0; while (T.S.plan && n++ < 99) { T.act("p0", "start"); T.act("p0", "skip"); } ok(T.S.rcp?.id && Array.isArray(awards(T.S)), "套餐沒有走到收據"); }
+const junk = [null, undefined, -1, 1e9, "x", "__proto__", {}, [], [NaN, 1], { s: [1, 2] }, "<b>", true];
+for (const k in GAMES) { const T = table(4); T.act("p0", "lob", k); T.act("p0", "start"); for (let i = 0; i < 500; i++) { const g = T.S.g; if (!g) break; try { T.act("p" + T.rnd(4), T.pick(["vote", "score", "bid", "catch", "text", "word", "say", "guess", "clue", "shoot", "give", "cap", "pick", "bet", "fist", "three", "lv", "kind", "opt", "lob", "constructor"]), T.pick(junk), g.r); JSON.stringify(T.viewFor("p1")); } catch (e) { ok(false, `${k} 被亂資料弄壞：${e.message} ${e.stack.split("\n")[1]}`); break; } } }
+{ const T = table(3); T.act("p1", "lob", "bowl"); ok(!T.S.lob, "不是桌長也能換遊戲"); T.act("p0", "lob", "bowl"); T.act("p0", "start"); const r = T.S.g.r; T.act("p1", "roll", null, r - 1); ok(!("p1" in T.S.g.v), "舊回合的動作被接受"); }
+for (const k in stat) console.log(GAMES[k].n.padEnd(8, "　"), "局數", String(stat[k].r).padStart(3), "有人喝", (stat[k].d / stat[k].r * 100).toFixed(0) + "%");
+const m = globalThis.snakeT; console.log("酒蟲一場平均", (m.reduce((a, b) => a + b) / m.length).toFixed(0), "秒"); console.log(fail ? `共 ${fail} 個失敗` : "全部通過"); process.exit(fail ? 1 : 0);

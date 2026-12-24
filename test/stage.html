@@ -1,0 +1,6 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><style>body{margin:0;background:#222}canvas{position:fixed;inset:0;width:100%;height:100%}#l{position:fixed;inset:0;pointer-events:none}.tag{position:absolute;font:700 13px sans-serif;background:#fff;padding:2px 6px;border-radius:6px}</style>
+<link rel=stylesheet href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@500;700;900&family=WDXL+Lubrifont+TC&display=block">
+<canvas id=c></canvas><div id=l></div><script type=module>
+await Promise.all(['700 40px "WDXL Lubrifont TC"','900 40px "Chiron GoRound TC"'].map(f=>document.fonts.load(f,"呼乾啦吹牛爆乾了再說A2345678910JQK")));
+const {Stage,portraits}=await import("../js/stage.js");const s=window.s=new Stage(c,l);window.portraits=portraits;
+s.setFrame({x:0,y:40,w:innerWidth,h:innerHeight*.5});s.seats([0,1,2,3,4,5,6,7].map(i=>({id:"p"+i,name:"玩家"+i,av:[i,i],on:true,sips:i%3})),"p0");s.set("idle");window.ready=1</script>

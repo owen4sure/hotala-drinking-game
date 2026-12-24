@@ -1,0 +1,159 @@
+// 呼乾啦的伺服器：每個房間一個 Durable Object 當裁判，D1 存戰績、收據和自訂題庫。
+import { DurableObject } from "cloudflare:workers";
+import { Table, freshState, clean, uid, VESSELS, DRINKS } from "../shared/engine.js";
+import { GAMES } from "../shared/games.js";
+import { Live } from "../shared/live.js";
+
+const ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const code = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => ABC[x % ABC.length]).join("");
+const ID = /^[0-9a-f]{12}$/, SEC = /^[0-9a-f]{32}$/, ROOM = /^[A-Z]{4}$/, PACK = /^[A-Z]{6}$/;
+const KINDS = ["never", "likely", "ask", "dare", "quip", "letter", "bomb", "draw"];
+const hash = async s => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("hotala:" + s)))].map(b => b.toString(16).padStart(2, "0")).join("");
+const okAv = a => Array.isArray(a) && VESSELS[a[0]] && DRINKS[a[1]] ? [a[0] | 0, a[1] | 0] : [0, 0];
+const okOrigin = o => o === "https://owen4sure.github.io" || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o || "");
+
+// 驗證身分；第一次出現的就建立
+async function auth(env, b, create) {
+  if (!ID.test(b?.id) || !SEC.test(b?.secret)) return null;
+  const h = await hash(b.secret), row = await env.DB.prepare("SELECT * FROM players WHERE id=?").bind(b.id).first(), now = Date.now();
+  if (row) return row.secret === h ? row : null;
+  if (!create) return null;
+  const name = clean(b.name, 8) || "無名", av = JSON.stringify(okAv(b.av));
+  await env.DB.prepare("INSERT INTO players (id,secret,name,av,created,seen) VALUES (?,?,?,?,?,?)").bind(b.id, h, name, av, now, now).run();
+  return { id: b.id, name, av, rounds: 0, wins: 0, sips: 0, nights: 0, best: "{}" };
+}
+
+export default {
+  async fetch(req, env) {
+    const u = new URL(req.url), o = req.headers.get("Origin");
+    const cors = okOrigin(o) ? { "Access-Control-Allow-Origin": o, "Access-Control-Allow-Headers": "content-type", "Access-Control-Allow-Methods": "GET,POST", "Access-Control-Max-Age": "86400", Vary: "Origin" } : {};
+    const send = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...cors } });
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    try {
+      if (u.pathname === "/ws") {
+        if (req.headers.get("Upgrade") !== "websocket" || !okOrigin(o)) return send({ e: "bad" }, 400);
+        const c = u.searchParams.get("room"); if (!ROOM.test(c)) return send({ e: "room" }, 400);
+        return env.ROOMS.get(env.ROOMS.idFromName(c)).fetch(req);
+      }
+      const night = u.pathname.match(/^\/night\/([0-9a-f]{16})$/);
+      if (night) { const r = await env.DB.prepare("SELECT data FROM nights WHERE id=?").bind(night[1]).first(); return r ? send(JSON.parse(r.data)) : send({ e: "none" }, 404); }
+      const pk = u.pathname.match(/^\/pack\/([A-Z]{6})$/);
+      if (pk && req.method === "GET") { const r = await env.DB.prepare("SELECT code,title,kind,items FROM packs WHERE code=?").bind(pk[1]).first(); return r ? send({ ...r, items: JSON.parse(r.items) }) : send({ e: "none" }, 404); }
+      if (u.pathname === "/") return send({ ok: 1, name: "hotala" });
+      if (req.method !== "POST" || !okOrigin(o)) return send({ e: "none" }, 404);
+      if (!(await env.LIMIT.limit({ key: (req.headers.get("CF-Connecting-IP") || "x") + u.pathname })).success) return send({ e: "slow" }, 429);
+      const raw = await req.text(); if (raw.length > 20000) return send({ e: "big" }, 413);
+      const b = JSON.parse(raw), me = await auth(env, b, u.pathname === "/me" || u.pathname === "/room");
+      if (!me) return send({ e: "auth" }, 403);
+      if (u.pathname === "/room") {
+        for (let i = 0; i < 8; i++) { const c = code(4); if (await env.ROOMS.get(env.ROOMS.idFromName(c)).open(c)) return send({ code: c }); }
+        return send({ e: "full" }, 503);
+      }
+      if (u.pathname === "/me") {
+        const name = clean(b.name, 8) || me.name, av = JSON.stringify(okAv(b.av ?? JSON.parse(me.av)));
+        await env.DB.prepare("UPDATE players SET name=?,av=?,seen=? WHERE id=?").bind(name, av, Date.now(), me.id).run();
+        const [n, f, p] = await env.DB.batch([
+          env.DB.prepare("SELECT n.id,n.ended,n.data,p.sips,p.wins,p.rounds FROM night_players p JOIN nights n ON n.id=p.night WHERE p.player=? ORDER BY p.ended DESC LIMIT 20").bind(me.id),
+          env.DB.prepare("SELECT q.player AS id,pl.name,pl.av,COUNT(*) AS n FROM night_players p JOIN night_players q ON q.night=p.night AND q.player<>p.player JOIN players pl ON pl.id=q.player WHERE p.player=? GROUP BY q.player ORDER BY n DESC,MAX(p.ended) DESC LIMIT 6").bind(me.id),
+          env.DB.prepare("SELECT code,title,kind,json_array_length(items) AS n,plays FROM packs WHERE owner=? ORDER BY created DESC LIMIT 20").bind(me.id),
+        ]);
+        return send({ name, av: JSON.parse(av), rounds: me.rounds, wins: me.wins, sips: me.sips, nights: me.nights, best: JSON.parse(me.best), log: n.results.map(r => { const d = JSON.parse(r.data); return { id: r.id, at: r.ended, who: d.players.map(x => x.name), rounds: r.rounds, wins: r.wins, sips: r.sips }; }), mates: f.results.map(m => ({ name: m.name, av: JSON.parse(m.av), n: m.n })), packs: p.results });
+      }
+      if (u.pathname === "/pack") {
+        const title = clean(b.title, 16), items = [...new Set((Array.isArray(b.items) ? b.items : []).slice(0, 100).map(x => clean(x, 60)).filter(Boolean))];
+        if (!title || !KINDS.includes(b.kind) || items.length < 3) return send({ e: "input" }, 400);
+        const c = code(6), r = await env.DB.prepare("INSERT INTO packs (code,owner,title,kind,items,created) SELECT ?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM packs WHERE owner=?)<20").bind(c, me.id, title, b.kind, JSON.stringify(items), Date.now(), me.id).run();
+        return r.meta.changes ? send({ code: c }) : send({ e: "limit" }, 409);
+      }
+      if (u.pathname === "/pack/delete" && PACK.test(b.code)) { await env.DB.prepare("DELETE FROM packs WHERE code=? AND owner=?").bind(b.code, me.id).run(); return send({ ok: 1 }); }
+      return send({ e: "none" }, 404);
+    } catch (e) { console.error(e.stack); return send({ e: "server" }, 500); }
+  },
+};
+
+const IDLE = 6 * 3600e3;
+export class Room extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => {
+      const S = await ctx.storage.get("S"); if (S) this.boot(S);
+      if (this.T) { const here = new Set(ctx.getWebSockets().map(w => w.deserializeAttachment()?.id)); this.T.S.players.forEach(p => { if (p.on && !p.bot && !here.has(p.id)) this.T.lost(p.id); }); this.L.sync(); }
+    });
+  }
+  boot(S) { this.T = new Table(S, { onEnd: s => this.record(s) }); this.L = new Live(this.T, m => this.cast(m), () => this.changed()); }
+  // 開新房間。還有人在用的代碼不會被搶走。
+  async open(c) {
+    if (this.T && this.ctx.getWebSockets().length) return false;
+    if (this.T && Date.now() - (this.T.S.seen || 0) < IDLE) return false;
+    const S = freshState("room"); S.code = c; S.seen = Date.now(); this.boot(S); this.saved = false;
+    await this.ctx.storage.put("S", S); await this.ctx.storage.setAlarm(Date.now() + IDLE); return true;
+  }
+  async fetch() {
+    const [a, b] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(b); b.serializeAttachment({});
+    if (!this.T) { b.send('{"t":"none"}'); b.close(4004, "none"); }
+    return new Response(null, { status: 101, webSocket: a });
+  }
+  socks(id) { return this.ctx.getWebSockets().filter(w => w.deserializeAttachment()?.id === id); }
+  cast(m, except) { const s = JSON.stringify(m); for (const w of this.ctx.getWebSockets()) { const id = w.deserializeAttachment()?.id; if (id && id !== except) try { w.send(s); } catch {} } }
+  changed() {
+    const S = this.T.S; S.v++; S.seen = Date.now(); this.L.sync();
+    for (const w of this.ctx.getWebSockets()) { const id = w.deserializeAttachment()?.id; if (id) try { w.send(JSON.stringify({ t: "s", now: Date.now(), S: this.T.viewFor(id) })); } catch {} }
+    this.ctx.storage.put("S", S); this.plan();
+  }
+  plan() { const d = this.T.dueAt(); this.ctx.storage.setAlarm(d < Infinity ? Math.max(Date.now() + 1, d) : Date.now() + IDLE); }
+  async alarm() {
+    if (!this.T) return;
+    if (this.T.pump()) return this.changed();
+    if (!this.ctx.getWebSockets().length && Date.now() - (this.T.S.seen || 0) >= IDLE - 1000) { this.L.stop(); this.T = null; await this.ctx.storage.deleteAll(); return; }
+    this.plan();
+  }
+  async webSocketMessage(w, raw) {
+    if (typeof raw !== "string" || raw.length > 9000 || !this.T) return;
+    const at = w.deserializeAttachment() || {}; let m; try { m = JSON.parse(raw); } catch { return; }
+    if (!m || typeof m !== "object") return;
+    // 每條連線每秒最多 60 則
+    const sec = Math.floor(Date.now() / 1000); this.rate ??= new Map(); const q = this.rate.get(w) || [sec, 0]; if (q[0] !== sec) { q[0] = sec; q[1] = 0; } if (++q[1] > 60) return; this.rate.set(w, q);
+    if (m.t === "hi") {
+      if (at.id) return; const me = await auth(this.env, m, true); if (!me) { w.send('{"t":"auth"}'); return w.close(4003, "auth"); }
+      const p = this.T.addPlayer(me.id, clean(m.name, 8) || me.name, okAv(m.av)); if (!p) { w.send('{"t":"full"}'); return w.close(4009, "full"); }
+      for (const o of this.socks(me.id)) { try { o.serializeAttachment({}); o.send('{"t":"moved"}'); o.close(4001, "moved"); } catch {} }
+      w.serializeAttachment({ id: me.id }); this.changed(); if (this.T.ink.length) w.send(JSON.stringify({ t: "ink", all: this.T.ink })); return;
+    }
+    const id = at.id; if (!id || !this.T.P(id)) return;
+    const S = this.T.S, g = S.g;
+    if (m.t === "ping") return w.send(`{"t":"pong","c":${+m.c || 0},"now":${Date.now()}}`);
+    if (m.t === "bye") { w.serializeAttachment({}); this.T.drop(id, !S.rcp && !this.T.P(id).rounds); return this.changed(); }
+    if (m.t === "a") {
+      if (m.a === "pack") { let x = null; if (m.x) { if (!PACK.test(m.x) || id !== S.host) return; const r = await this.env.DB.prepare("UPDATE packs SET plays=plays+1 WHERE code=? RETURNING title,kind,items").bind(m.x).first(); if (!r) return w.send('{"t":"say","m":"找不到這個題庫代碼"}'); x = { title: r.title, kind: r.kind, items: JSON.parse(r.items) }; } if (this.T.act(id, "pack", x)) this.changed(); return; }
+      const kicked = m.a === "kick" ? this.socks(m.x) : []; if (this.T.act(id, m.a, m.x ?? null, m.r)) { if (m.a === "kick" && !this.T.P(m.x)) kicked.forEach(o => { o.serializeAttachment({}); o.send('{"t":"kicked"}'); o.close(4002, "kicked"); }); this.changed(); } return;
+    }
+    if (m.t === "l") return this.L.msg(id, m);
+    if (m.t === "e" && Number.isInteger(m.e) && m.e >= 0 && m.e < 12) return this.cast({ t: "e", p: id, e: m.e, to: this.T.P(m.to) ? m.to : null });
+    if (m.t === "drank") return this.cast({ t: "drank", p: id }, id);
+    if (m.t === "pos" && Array.isArray(m.d) && m.d.length <= 6 && g?.ph === "play") return this.cast({ t: "pos", p: id, d: m.d.map(x => +x || 0) }, id);
+    if (m.t === "ink" && S.game === "draw" && g?.ph === "draw" && g.t === id) {
+      if (m.c === "clear") this.T.ink = []; else if (m.c === "undo") { const k = this.T.ink.at(-1)?.k; this.T.ink = this.T.ink.filter(s => s.k !== k); }
+      else { if (!Array.isArray(m.p) || m.p.length > 400 || this.T.ink.length > 1500) return; m = { t: "ink", k: m.k | 0, h: m.h | 0, w: Math.max(1, Math.min(40, m.w | 0)), p: m.p.map(x => Math.round(+x || 0)) }; this.T.ink.push(m); }
+      this.cast(m, id);
+    }
+  }
+  webSocketClose(w) { this.left(w); }
+  webSocketError(w) { this.left(w); }
+  left(w) { const id = w.deserializeAttachment()?.id; this.rate?.delete(w); if (!id || !this.T || this.socks(id).some(o => o !== w && o.readyState === 1)) return; this.T.lost(id); this.changed(); }
+  // 散場：存收據、累計每個人的戰績
+  record(S) {
+    const ps = S.players.filter(p => !p.bot && p.rounds > 0); if (!ps.length || !S.rcp) return;
+    const id = S.rcp.id, now = Date.now(), data = JSON.stringify({ id, at: now, started: S.at, players: S.players.map(p => ({ name: p.name, av: p.av, sips: p.sips, wins: p.wins, rounds: p.rounds })), cnt: S.cnt, aw: S.rcp.aw, q: S.rcp.q }), DB = this.env.DB;
+    // 同一晚可能結帳好幾次，只補上次結帳之後多出來的部分
+    const add = ps.map(p => { const o = p.sv || [0, 0, 0], d = [p.rounds - o[0], p.wins - o[1], p.sips - o[2], p.sv ? 0 : 1]; p.sv = [p.rounds, p.wins, p.sips]; return d; });
+    const job = async () => {
+      const rows = await DB.batch(ps.map(p => DB.prepare("SELECT best FROM players WHERE id=?").bind(p.id)));
+      await DB.batch([DB.prepare("INSERT OR REPLACE INTO nights (id,started,ended,data) VALUES (?,?,?,?)").bind(id, S.at, now, data), ...ps.flatMap((p, i) => {
+        const b = JSON.parse(rows[i].results[0]?.best || "{}"); for (const k in p.b) b[k] = b[k] === undefined ? p.b[k] : k === "react" ? Math.min(b[k], p.b[k]) : Math.max(b[k], p.b[k]);
+        return [DB.prepare("INSERT OR REPLACE INTO night_players (night,player,ended,rounds,wins,sips) VALUES (?,?,?,?,?,?)").bind(id, p.id, now, p.rounds, p.wins, p.sips), DB.prepare("UPDATE players SET rounds=rounds+?,wins=wins+?,sips=sips+?,nights=nights+?,best=?,seen=? WHERE id=?").bind(...add[i], JSON.stringify(b), now, p.id)];
+      })]);
+    };
+    this.ctx.waitUntil(job().catch(e => console.error("record", e.stack)));
+  }
+}
