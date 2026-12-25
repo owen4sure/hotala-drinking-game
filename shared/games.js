@@ -71,6 +71,14 @@ export const GAMES = {
       const f = x => x.pt * 1e3 + x.ko, v = r.map(f), lo = Math.min(...v), hi = Math.max(...v), lose = lo === hi ? [] : r.filter(x => f(x) === lo).map(x => x.id); if (lose.length) { T.drink(lose, 1, "分數最低"); T.win(r.filter(x => f(x) === hi).map(x => x.id)); } T.end({ lose, tab: [...r].sort((a, b) => f(b) - f(a)) });
     },
   }),
+  tag: versus({
+    n: "鞭炮鬼抓人", d: "鞭炮點著了，碰到誰就丟給誰，別留在身上。", mins: 1, live: "tag",
+    how: ["左邊拖著走，右邊點一下往前衝。身上有鞭炮的人跑比較快。", "碰到別人，鞭炮就換到他身上。引信燒完還拿著就爆炸。", "出局會變成鬼，可以衝去嚇人，被嚇到會慢下來。最早出局的人喝。"],
+    tm: [0, "rand", "pick"], o: SOLO4, fill: 1,
+    start(T, prev) { const t = T.split(), g = fill(T, { ph: "count", map: prev.map === undefined ? T.rnd(MAPS.length) : (prev.map + 1) % MAPS.length, order: T.shuf(T.ids), seed: T.rnd(1e9), due: T.now() + 3400, ...t }), L = [...g.order, ...Object.keys(g.cpu || {})], o = T.rnd(FK.length); g.fs = Object.fromEntries(L.map((id, i) => [id, FK[(i + o) % FK.length]])); g.lv = L.length <= 4 ? 2 : 1; return g; },
+    tick(T, g) { if (g.ph === "count") T.go({ ph: "play" }); },
+    over(T, g, r) { if (g.A) { const w = g.A.includes(r[0].id) ? 1 : 0; return beat(T, g, [w, 1 - w], "整隊先被炸光", { tab: r }); } const lose = r.length > 1 ? [r[r.length - 1].id] : []; T.drink(lose, 1, "最早被炸出局"); T.win([r[0].id]); T.end({ lose, tab: r }); },
+  }),
   snake: versus({
     n: "酒蟲大戰", d: "大家同一鍋，撞到別人的身體就出局。", mins: 1, live: "snake",
     how: ["手指往哪拖，酒蟲就往哪鑽。吃到酒滴會變長。", "頭撞到別人的身體或鍋邊就出局，鍋子會越縮越小。", "最早出局的人喝。撐到最後的是酒蟲王。"],

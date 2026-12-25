@@ -4,12 +4,14 @@ import { GAMES } from "../shared/games.js";
 import * as A from "../shared/arena.js";
 import * as N from "../shared/snake.js";
 import * as U from "../shared/sumo.js";
+import * as TG from "../shared/tag.js";
 let clock = 1e12; Date.now = () => clock;
 let fail = 0; const ok = (c, m) => { if (!c) { fail++; if (fail < 25) console.log("失敗：" + m); } };
 const table = (n, mode = "room") => { const T = new Table(freshState(mode)); for (let i = 0; i < n; i++) T.addPlayer("p" + i, "玩家" + i, [0, 0], true); T.S.host = "p0"; return T; };
 const SECRET = { liar: (g, id) => Object.keys(g.d).every(k => k === id), spy: g => !g.w && !g.spy, code: g => g.num === undefined, mine: g => g.bad === undefined, truth: (g, id) => id === g.t || g.lie === undefined, wave: (g, id) => id === g.t || g.tg === undefined, draw: (g, id) => id === g.t || g.word === undefined, quip: g => g.box.every(b => b[0] === ""), king: g => !g.deck, shrimp: g => !g.rk, react: g => !g.seq };
 function live(T, k) {
   const g = T.S.g; if (GAMES[k].live === "brawl") { const w = A.newWorld(g.order.map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), g.team, g.map); while (w.left > 0) { for (const i in w.b) A.botThink(w, i, 1 / 30); A.step(w, 1 / 30); A.snap(w); } GAMES[k].over(T, g, Object.values(w.b).map(b => ({ id: b.id, cap: b.cap, ko: b.ko, tm: b.tm, f: b.f }))); }
+  else if (GAMES[k].live === "tag") { const w = TG.newTag(g.order.map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), !!g.A, g.map); while (!TG.done(w)) { for (const i in w.b) TG.bot(w, i, 1 / 30); TG.step(w, 1 / 30); TG.snap(w); } GAMES[k].over(T, g, TG.result(w)); }
   else if (GAMES[k].live === "sumo") { const w = U.newRing(g.order.map((id, i) => ({ id, tm: g.A ? (g.B.includes(id) ? 1 : 0) : i })), Math.random, g.tb); while (!U.done(w)) { for (const i in w.b) U.bot(w, i, 1 / 30); U.step(w, 1 / 60); U.step(w, 1 / 60); U.snap(w); } GAMES[k].over(T, g, U.result(w)); }
   else if (GAMES[k].live === "snake") { const w = N.newPit(g.order); let e = false, n = 0; while (!e) { for (const i in w.s) N.botSnake(w, i, 1 / 30); e = N.stepPit(w, 1 / 30); N.snapPit(w); n++; } GAMES[k].over(T, g, N.resultPit(w)); (globalThis.snakeT ??= []).push(n / 30); }
   else GAMES[k].over(T, g, { pos: T.rnd(200) - 100, taps: {} });

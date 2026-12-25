@@ -3,6 +3,7 @@ import { html } from "../vendor/preact.js";
 const L = {
   brawl: `<circle class="a" cx="19" cy="29" r="15"/><circle class="m" cx="19" cy="29" r="10.500"/><path class="l w" d="M30 18L43 5"/><path class="a" d="M37 25l2.500 5 5.500-1.500-3 5 4 4-6 .5-.5 6-4-4.500-5 3 1-6-5-2.500 5.500-2z"/>`,
   sumo: `<path class="a" d="M3 17l15-6 9 23-15 6zM45 17l-15-6-3 8 6 17 3 4z"/><path class="m" d="M10 21l5 13M16 19l5 13M35 20l-3 9"/><path class="l" d="M24 9V3M16 7l-3-4M32 7l3-4"/>`,
+  tag: `<path class="m" d="M24 14v28"/><path class="a" d="M12 17l9 3-3 9-9-3zM36 17l-9 3 3 9 9-3zM12 31l9 3-3 9-9-3zM36 31l-9 3 3 9 9-3z"/><path class="l" d="M24 14c0-6 5-5 6-9M33 3l3-1M34 8l4 1M28 2l-1-1"/>`,
   snake: `<path class="l x" d="M6 38c6 7 12 3 11-4s4-12 10-8 9 1 8-6"/><circle class="a" cx="36" cy="14" r="9.500"/><circle class="b" cx="33" cy="12" r="2.600"/><circle class="b" cx="40" cy="12" r="2.600"/>`,
   run: `<circle class="a" cx="27" cy="8.500" r="6"/><path class="l w" d="M25 18l-5 13 9 5-2 10M20 31l-7 5-7-3M24 20l9 6 6-5M23 19l-9 4-2 7"/><path class="a" d="M38 21l3-10h3l-1 10z"/>`,
   roach: `<ellipse class="a" cx="24" cy="29" rx="10.500" ry="15"/><circle class="a" cx="24" cy="12" r="6"/><path class="m" d="M24 18v24M17 25q7 4 14 0"/><path class="l" d="M21 7Q17 1 11 3M27 7q4-6 10-4M14 23l-9-4M34 23l9-4M13 31H4M35 31h9M15 38l-8 6M33 38l8 6"/>`,

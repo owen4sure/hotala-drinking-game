@@ -33,7 +33,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export function walk(b, dt) {
   let dx, dy;
   if (b.dash > 0) { const t = Math.min(dt, b.dash); b.dash -= dt; b.vx = Math.cos(b.da) * SPEED * 3; b.vy = Math.sin(b.da) * SPEED * 3; dx = b.vx * t; dy = b.vy * t; }
-  else { const sp = SPEED * (b.spin > 0 ? 1.35 : b.cd > 0 ? .7 : 1) * (b.fast > 0 ? 1.32 : 1) * (MAP.mud.some(m => Math.hypot(b.x - m[0], b.y - m[1]) < m[2]) ? .6 : 1), G = MAP.slip, k = 1 - Math.exp(-dt * G), tx = b.mx * sp, ty = b.my * sp; dx = tx * dt + (b.vx - tx) * k / G; dy = ty * dt + (b.vy - ty) * k / G; b.vx += (tx - b.vx) * k; b.vy += (ty - b.vy) * k; }
+  else { const sp = SPEED * (b.spin > 0 ? 1.35 : b.cd > 0 ? .7 : 1) * (b.fast > 0 ? 1.32 : 1) * (b.hold ? 1.14 : 1) * (b.stun > 0 ? .25 : 1) * (MAP.mud.some(m => Math.hypot(b.x - m[0], b.y - m[1]) < m[2]) ? .6 : 1), G = MAP.slip, k = 1 - Math.exp(-dt * G), tx = b.mx * sp, ty = b.my * sp; dx = tx * dt + (b.vx - tx) * k / G; dy = ty * dt + (b.vy - ty) * k / G; b.vx += (tx - b.vx) * k; b.vy += (ty - b.vy) * k; }
   if (b.kx || b.ky) { const k = 1 - Math.exp(-dt * 9); dx += b.kx * k / 9; dy += b.ky * k / 9; b.kx *= 1 - k; b.ky *= 1 - k; if (Math.abs(b.kx) + Math.abs(b.ky) < 3) b.kx = b.ky = 0; }
   b.x = clamp(b.x + dx, R, W - R); b.y = clamp(b.y + dy, R, H - R);
   b.cd -= dt; if (b.fast > 0) b.fast -= dt; if (b.spin > 0) b.spin -= dt;
@@ -44,7 +44,7 @@ export function walk(b, dt) {
     else { const o = [[b.x - x, -1, 0], [x + w - b.x, 1, 0], [b.y - y, 0, -1], [y + h - b.y, 0, 1]].sort((a, c) => a[0] - c[0])[0]; b.x += o[1] * (o[0] + R); b.y += o[2] * (o[0] + R); }
   }
 }
-const inWall = (x, y, r = 0) => MAP.w.some(([a, b, w, h]) => x > a - r && x < a + w + r && y > b - r && y < b + h + r);
+export const inWall = (x, y, r = 0) => MAP.w.some(([a, b, w, h]) => x > a - r && x < a + w + r && y > b - r && y < b + h + r);
 export const sees = (x1, y1, x2, y2) => { const n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 30); for (let i = 1; i < n; i++) if (inWall(x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n)) return false; return true; };
 
 export function newWorld(list, teams, map = 0) { use(map);

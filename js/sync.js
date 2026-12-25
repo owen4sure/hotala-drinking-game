@@ -35,12 +35,12 @@ export class Walker {
   }
   // q 是快照裡自己那一列
   ack(q, now) {
-    this.b.fast = q[16] || 0;
+    this.b.fast = q[16] || 0; this.b.hold = q[18] || 0;
     const t0 = this.sent.get(q[11]); if (t0 === undefined || !this.h.length) return null; const t = t0 + q[12] * 1000, h = this.h; if (t < h[0][0]) return now - t; let i = h.length - 1; while (i > 0 && h[i][0] > t) i--;
     const a = h[i], c = h[i + 1] || a, k = c === a ? 0 : (t - a[0]) / (c[0] - a[0]), dx = q[1] - (a[1] + (c[1] - a[1]) * k), dy = q[2] - (a[2] + (c[2] - a[2]) * k), d = Math.hypot(dx, dy); this.err = d;
     if (d > .8) { this.b.x += dx; this.b.y += dy; for (let j = i; j < h.length; j++) { h[j][1] += dx; h[j][2] += dy; } if (d > 260) this.ex = this.ey = 0; else { this.ex -= dx; this.ey -= dy; } } return now - t;
   }
-  warp(x, y) { Object.assign(this.b, { x, y, vx: 0, vy: 0, kx: 0, ky: 0, dash: 0, spin: 0, cd: 0, fast: 0 }); this.ex = this.ey = 0; this.h = []; }
+  warp(x, y) { Object.assign(this.b, { x, y, vx: 0, vy: 0, kx: 0, ky: 0, dash: 0, spin: 0, cd: 0, fast: 0, stun: 0 }); this.ex = this.ey = 0; this.h = []; }
 }
 
 // 碰杯相撲：手機跑同一套物理，把整張桌子往前算到「我現在按下去，伺服器收到的那一刻」。

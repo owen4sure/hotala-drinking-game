@@ -12,6 +12,14 @@ const LIST = {
     [r => top(r, "out", 3), "地板常客", x => `躺了 ${x.out} 次`],
     [r => low(r, "dmg"), "來交朋友的", x => `只打掉 ${x.dmg || 0} 點血`],
   ],
+  tag: [
+    [r => top(r, "near", 1), "千鈞一髮", x => `爆炸前一秒丟出去 ${x.near} 次`],
+    [r => top(r, "pass", 2), "甩鍋大師", x => `丟出去 ${x.pass} 次`],
+    [r => top(r, "scare", 1), "最兇的鬼", x => `嚇到 ${x.scare} 個人`],
+    [r => only(r, x => !x.time), "沒碰過鞭炮", () => "整場都沒被丟到"],
+    [r => top(r, "time", 5), "抱著不放", x => `總共拿了 ${Math.round(x.time)} 秒`],
+    [r => low(r, "time"), "溜得最快", x => `只拿了 ${Math.round(x.time)} 秒`],
+  ],
   sumo: [
     [r => top(r, "ko", 2), "清桌高手", x => `撞下 ${x.ko} 個人`],
     [r => top(r, "self", 2), "自己跳下去", x => `沒人推，自己掉了 ${x.self} 次`],
