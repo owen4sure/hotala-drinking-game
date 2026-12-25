@@ -43,7 +43,7 @@ export const GAMES = {
   // ───── 比手腳 ─────
   brawl: versus({
     n: "熱炒大亂鬥", d: "左手走位、右手開打，搶場上的瓶蓋。", mins: 2, live: "brawl",
-    how: ["左邊拖著走，右邊點一下自動瞄準，按住拖曳可以自己瞄。", "場上的瓶蓋碰到就撿走。被打倒會掉一半，三秒後復活。", "七十五秒後，瓶蓋最少的人喝。四個角色一樣強，挑順手的就好。"],
+    how: ["左邊拖著走，右邊點一下自動瞄準，按住拖曳可以自己瞄。打中人會集氣，集滿就能放大招。", "場上的瓶蓋碰到就撿走。被打倒會掉一半，三秒後復活。", "九十秒後，瓶蓋最少的人喝。最後十五秒瓶蓋會加倍掉。"],
     tm: [0, "rand", "pick"], o: ["各打各的", "隨機分隊", "自己選隊"],
     start(T, prev) { const f = {}; T.ids.forEach(i => f[i] = prev.fs?.[i] || T.pick(FK)); return { ph: "ready", fs: f }; },
     act(T, g, p, a, x) { if (a === "pick" && g.ph === "ready" && FK.includes(x)) g.fs[p] = x; if (a === "go" && g.ph === "ready") { T.ids.forEach(i => g.fs[i] ??= T.pick(FK)); const t = T.split(); T.go({ ph: "count", order: T.shuf(T.ids), seed: T.rnd(1e9), due: T.now() + 3400, team: t ? 1 : 0, ...t }); } },

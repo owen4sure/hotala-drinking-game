@@ -171,7 +171,7 @@ export const VIEW = {
   brawl(c) {
     const { g, me } = c;
     if (g.ph === "ready" && c.S.only && !c.S.only.includes(me)) return html`<${Gap}/><${Pan} c><h2>${c.S.only.map(c.raw).join(" 對 ")}</h2><${Dots}>他們正在挑角色<//>${c.boss && html`<button class="b mt" onClick=${() => { sfx("ok"); c.act("go"); }}>開打</button>`}<//>`;
-    if (g.ph === "ready") return html`<${Gap}/><${Pan} c><h2>挑一個角色</h2><p>四個一樣強，差在攻擊方式</p><div class="pk two mt">${FK.map(f => html`<button class="o col2" style="min-height:142px;padding:8px 6px 13px" aria-pressed=${g.fs[me] === f} onClick=${() => { sfx("tap"); c.act("pick", f); }}><${Fighter} f=${f}/><span style="font:400 22px/1 var(--sign)">${FIGHTERS[f].n}</span><em>${FIGHTERS[f].d}</em></button>`)}</div>${c.boss ? html`<button class="b mt" onClick=${() => { sfx("ok"); c.act("go"); }}>開打</button>` : html`<${Dots}>等桌長開打<//>`}<//>`;
+    if (g.ph === "ready") return html`<${Gap}/><${Pan} c><h2>挑一個角色</h2><p>四個一樣強，差在攻擊方式</p><div class="pk two mt">${FK.map(f => html`<button class="o col2" style="min-height:142px;padding:8px 6px 13px" aria-pressed=${g.fs[me] === f} onClick=${() => { sfx("tap"); c.act("pick", f); }}><${Fighter} f=${f}/><span style="font:400 22px/1 var(--sign)">${FIGHTERS[f].n}</span><em>${FIGHTERS[f].d}</em><em>大招：${FIGHTERS[f].s}</em></button>`)}</div>${c.boss ? html`<button class="b mt" onClick=${() => { sfx("ok"); c.act("go"); }}>開打</button>` : html`<${Dots}>等桌長開打<//>`}<//>`;
     if (g.ph === "end") return html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : "平分秋色，沒人喝"} p=${g.A ? "" : "瓶蓋最少的喝。"}/><${Board} c=${c} rows=${g.tab.map(r => [r.id, `${r.cap} 蓋　${r.ko} 倒`])}/><${Next} c=${c} t="再打一場"/><//>`;
     return html`<${Arcade} c=${c} kind="brawl" key=${g.seed}/>`;
   },

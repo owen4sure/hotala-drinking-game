@@ -23,7 +23,7 @@ export class Live {
     const now = Date.now(), dt = Math.min(.1, (now - this.last) / 1000), T = this.T, w = this.w; this.last = now; if (!w || dt <= 0) return; this.n++;
     if (this.kind === "brawl") {
       for (const p of T.S.players) { const b = w.b[p.id]; if (!b) continue; if (p.bot) A.botThink(w, p.id, dt, .5); else if (!p.on || p.off) A.setInput(w, p.id, 0, 0); }
-      A.step(w, dt); if (this.n % 2 === 0) this.out({ t: "w", k: "brawl", at: now, ...A.snap(w) });
+      A.step(w, dt); this.out({ t: "w", k: "brawl", at: now, ...A.snap(w) });
       if (w.left <= 0) this.done(Object.values(w.b).map(b => ({ id: b.id, cap: b.cap, ko: b.ko, tm: b.tm, f: b.f })));
     } else if (this.kind === "snake") {
       for (const p of T.S.players) if (p.bot) N.botSnake(w, p.id, dt);
@@ -39,7 +39,7 @@ export class Live {
   // 玩家送來的即時訊息
   msg(id, m) {
     const w = this.w;
-    if (this.kind === "brawl") { if (m.k === "i") A.setInput(w, id, m.x, m.y); if (m.k === "f") { if (A.fire(w, id, typeof m.a === "number" ? m.a : null, m.d)) return; } }
+    if (this.kind === "brawl") { if (m.k === "i") A.setInput(w, id, m.x, m.y, m.n | 0); if (m.k === "f") A.fire(w, id, typeof m.a === "number" ? m.a : null, m.d, m.s, !!m.u); }
     if (this.kind === "snake" && m.k === "i") N.steer(w, id, m.a);
     if (this.kind === "tug" && m.k === "n") { const n = Math.max(0, Math.min(6, m.n | 0)); w.taps[id] = (w.taps[id] || 0) + n; }
   }
