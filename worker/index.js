@@ -102,12 +102,14 @@ export class Room extends DurableObject {
     return new Response(null, { status: 101, webSocket: a });
   }
   socks(id) { return this.ctx.getWebSockets().filter(w => w.deserializeAttachment()?.id === id); }
-  cast(m, except) { const s = JSON.stringify(m); for (const w of this.ctx.getWebSockets()) { const id = w.deserializeAttachment()?.id; if (id && id !== except) try { w.send(s); } catch {} } }
+  cast(m, except) { const s = JSON.stringify(m); for (const w of this.ctx.getWebSockets()) { const t = w.deserializeAttachment(); if (t?.tv || t?.id && t.id !== except) try { w.send(s); } catch {} } }
   changed() {
     const S = this.T.S; S.v++; S.seen = Date.now(); this.L.sync();
-    for (const w of this.ctx.getWebSockets()) { const id = w.deserializeAttachment()?.id; if (id) try { w.send(JSON.stringify({ t: "s", now: Date.now(), S: this.T.viewFor(id) })); } catch {} }
+    const W = this.ctx.getWebSockets().map(w => [w, w.deserializeAttachment()]), tv = W.filter(([, t]) => t?.tv).length;
+    for (const [w, t] of W) if (t?.id || t?.tv) try { w.send(this.state(t.id || "tv", tv)); } catch {}
     this.ctx.storage.put("S", S); this.plan();
   }
+  state(id, tv) { return JSON.stringify({ t: "s", now: Date.now(), tv, S: this.T.viewFor(id) }); }
   plan() { const d = this.T.dueAt(); this.ctx.storage.setAlarm(d < Infinity ? Math.max(Date.now() + 1, d) : Date.now() + IDLE); }
   async alarm() {
     if (!this.T) return;
@@ -122,6 +124,12 @@ export class Room extends DurableObject {
     // 每條連線每秒最多 60 則
     const sec = Math.floor(Date.now() / 1000); this.rate ??= new Map(); const q = this.rate.get(w) || [sec, 0]; if (q[0] !== sec) { q[0] = sec; q[1] = 0; } if (++q[1] > 60) return; this.rate.set(w, q);
     (this.heard ??= new Map).set(w, Date.now());
+    // 大螢幕：只看不玩，不佔座位、不進資料庫。看到的和沒上場的人一樣
+    if (m.t === "tv") {
+      if (at.id || at.tv) return; if (this.ctx.getWebSockets().filter(o => o.deserializeAttachment()?.tv).length >= 4) { w.send('{"t":"full"}'); return w.close(4009, "full"); }
+      w.serializeAttachment({ tv: 1 }); this.changed(); if (this.T.ink.length) w.send(JSON.stringify({ t: "ink", all: this.T.ink })); return;
+    }
+    if (at.tv) { if (m.t === "ping") { this.quiet(); w.send(`{"t":"pong","c":${+m.c || 0},"now":${Date.now()}}`); } return; }
     if (m.t === "hi") {
       if (at.id) return; const me = await auth(this.env, m, true); if (!me) { w.send('{"t":"auth"}'); return w.close(4003, "auth"); }
       const p = this.T.addPlayer(me.id, clean(m.name, 8) || me.name, okAv(m.av)); if (!p) { w.send('{"t":"full"}'); return w.close(4009, "full"); }
@@ -158,7 +166,7 @@ export class Room extends DurableObject {
   }
   webSocketClose(w) { this.left(w); }
   webSocketError(w) { this.left(w); }
-  left(w) { const id = w.deserializeAttachment()?.id; this.rate?.delete(w); this.heard?.delete(w); if (!id || !this.T || this.socks(id).some(o => o !== w && o.readyState === 1)) return; this.T.lost(id); this.changed(); }
+  left(w) { const t = w.deserializeAttachment(), id = t?.id; this.rate?.delete(w); this.heard?.delete(w); if (t?.tv && this.T) { try { w.serializeAttachment({}); } catch {} this.changed(); return; } if (!id || !this.T || this.socks(id).some(o => o !== w && o.readyState === 1)) return; this.T.lost(id); this.changed(); }
   // 散場：存收據、累計每個人的戰績
   record(S) {
     const ps = S.players.filter(p => !p.bot && p.rounds > 0); if (!ps.length || !S.rcp) return;

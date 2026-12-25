@@ -140,3 +140,10 @@ main.home::before{content:"";position:absolute;z-index:-1;inset:-70px -50vw 0;ba
 @media(prefers-reduced-motion:reduce){.snt .rays,.hnd,.brt .bod,.brt .chk,.shk,.snt.go .mug{animation:none!important}}
 @media(max-height:640px){.brt{flex-basis:190px}.hds svg{height:44px}}
 .pod{display:block;width:100%;height:178px;margin-top:0}.aw{margin-top:2px}.aw+.b{position:sticky;bottom:12px;z-index:2}.aw small{display:block;font-size:14px;font-weight:700;color:#7a5a3c;overflow:hidden;text-overflow:ellipsis}.aw small b{color:var(--red);margin-right:6px}@media (max-height:640px){.pod{height:160px}}
+/* 大螢幕：右邊面板整塊放大，按鈕都收起來 */
+.tvp{position:fixed;right:calc(24px * var(--z));top:0;width:430px;height:calc(100vh / var(--z));padding:18px 0;display:flex;flex-direction:column;transform:scale(var(--z));transform-origin:100% 0;pointer-events:none}
+.tvp *{pointer-events:none!important}.tvp .bar .ic,.tvp .b,.tvp .lk,.tvp .prog{display:none}.tvs{position:absolute;inset:0;z-index:-1}.tvp .bar h1,.tvt{font:400 46px/1.15 var(--sign);text-align:center;width:100%}.tvt{padding:6px 0 2px}.tvp .pan{border-radius:22px;max-height:82%;overflow:hidden}.tvp .rc{max-height:none}
+.tvh{display:flex;justify-content:center;font:400 104px/1 var(--sign);color:var(--yel);text-shadow:0 5px 0 #a4660a;padding-top:12px}
+.tvj{position:fixed;left:calc(20px * var(--z));bottom:calc(20px * var(--z));display:flex;align-items:center;gap:12px;padding:10px 18px 10px 10px;border-radius:18px;background:rgba(22,8,4,.82);transform:scale(var(--z));transform-origin:0 100%;z-index:14}.tvj .qr{width:92px;margin:0;padding:7px;border-radius:11px}.tvj small{display:block;font-size:15px;font-weight:700;color:var(--dim)}.tvj strong{font:400 40px/1 var(--sign);letter-spacing:.1em}.tvj.s{padding:7px 14px 7px 7px}.tvj.s .qr{width:58px;padding:4px}.tvj.s strong{font-size:26px}.tvj.s small{font-size:14px}
+.tvp textarea,.tvp input{display:none!important}.tvc{position:fixed;right:20px;bottom:20px;display:flex;gap:8px;z-index:14;opacity:.35;transition:opacity .2s;pointer-events:auto}.tvc:hover,.tvc:focus-within{opacity:1}
+.tvc.u{right:auto;bottom:auto;left:20px;top:20px}

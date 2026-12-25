@@ -22,7 +22,7 @@ for (const k in GAMES) for (const n of [2, 3, 5, 8, 12]) {
     const T = table(n); T.act("p0", "lob", k); T.act("p0", "opt", o); T.act("p0", "start"); let rounds = 0, idle = 0; const t0 = clock;
     for (let s = 0; s < 6000 && rounds < (GAMES[k].live ? 2 : 12); s++) {
       const g = T.S.g; ok(g, k + " 沒有局面"); if (!g) break;
-      for (const p of T.S.players) { const v = T.viewFor(p.id); JSON.stringify(v); if (g.ph !== "end" && SECRET[k]) ok(SECRET[k](v.g, p.id), `${k} 洩漏祕密 ph=${g.ph}`); }
+      for (const p of T.S.players) { const v = T.viewFor(p.id); JSON.stringify(v); if (g.ph !== "end" && SECRET[k]) ok(SECRET[k](v.g, p.id), `${k} 洩漏祕密 ph=${g.ph}`); } { const v = T.viewFor("tv"); JSON.stringify(v); if (g.ph !== "end" && SECRET[k]) ok(SECRET[k](v.g, "tv"), `${k} 大螢幕看得到祕密 ph=${g.ph}`); if (g.ph !== "end" && k === "spy") ok(!v.g.word, "spy 大螢幕看得到詞"); }
       if (g.ph === "end" || GAMES[k].free) { const st = stat[k] ??= { r: 0, d: 0, t: 0 }; st.r++; st.d += T.S.sip ? 1 : 0; rounds++; T.S.sip = null; T.act("p0", "next", null, g.r); T.bw = {}; continue; }
       if (g.ph === "play" && GAMES[k].live) { live(T, k); clock += 6e4; continue; }
       const before = g.r + g.ph + JSON.stringify(g.v), hint = { ready: ["go"], set: ["light"], talk: ["tovote"], out: ["more"], show: ["more"] }[g.ph];
