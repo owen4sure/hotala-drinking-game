@@ -14,7 +14,7 @@ export const clean = (s, n) => String(s ?? "").replace(/[\u0000-\u001f\u007f\u20
 
 export const PLANS = [
   { n: "熱身小菜", d: "約 20 分鐘，兩個人就能開。", min: 2, p: [["bottle", 2], ["roach", 1], ["never", 3], ["code", 1], ["stack", 1]] },
-  { n: "招牌合菜", d: "約 60 分鐘，四個人以上最熱鬧。", min: 3, p: [["react", 2], ["likely", 3], ["mine", 1], ["snake", 2], ["liar", 2], ["water", 1], ["draw", 3], ["shrimp", 2], ["quip", 2], ["tug", 1], ["bomb", 2]] },
+  { n: "招牌合菜", d: "約 60 分鐘，四個人以上最熱鬧。", min: 3, p: [["react", 2], ["likely", 3], ["mine", 1], ["sumo", 2], ["liar", 2], ["water", 1], ["draw", 3], ["shrimp", 2], ["quip", 2], ["tug", 1], ["bomb", 2]] },
   { n: "打烊不走", d: "約 50 分鐘，越玩越慢，越聊越深。", min: 3, p: [["never", 3], ["know", 3], ["deep", 3, 1], ["letter", 1], ["water", 1], ["wave", 2], ["deep", 3, 2], ["deep", 3, 3]] },
 ];
 
@@ -30,7 +30,7 @@ export const teamMode = (S, k) => (has(k) && GAMES[k].tm?.[S.opt[k] || 0]) || 0;
 export const teamMin = k => GAMES[k].live === "tug" ? 2 : 3;
 
 // 團隊對抗賽。單挑一分、團體戰兩分，先到目標分數的隊伍贏
-export const CUP = { duel: ["fist", "liar", "brawl", "react", "run", "roach", "catch", "stack", "snake", "tug", "timer", "bowl", "code", "mine", "bomb"], team: ["tug", "brawl", "snake", "run", "roach", "catch", "stack"], to: [5, 10, 15] };
+export const CUP = { duel: ["fist", "liar", "brawl", "sumo", "react", "run", "roach", "catch", "stack", "snake", "tug", "timer", "bowl", "code", "mine", "bomb"], team: ["tug", "brawl", "sumo", "snake", "run", "roach", "catch", "stack"], to: [5, 10, 15] };
 export const cupPool = (S, mode = S.cup?.mode) => (CUP[mode] || []).filter(k => !(S.mode === "local" && GAMES[k].phones));
 
 export class Table {
@@ -72,7 +72,7 @@ export class Table {
   drink(who, n = 1, why = "") {
     who = who.filter(i => this.P(i)); if (!who.length) return;
     who.forEach(i => { const p = this.P(i); p.sips += n; p.hits++; });
-    this.S.sip = { id: uid(8), who, n, why };
+    this.S.sip = { id: uid(8), who, n, why }; who.forEach(i => { this.P(i).du = [this.S.sip.id, n]; });
   }
   win(who) { who.forEach(i => { const p = this.P(i); if (p) p.wins++; }); }
   knew(p, t, ok) { const q = this.P(p); if (!q) return; const k = q.k[t] ||= [0, 0]; k[1]++; if (ok) k[0]++; }
@@ -211,7 +211,7 @@ export class Table {
     if (!this.P(p)) return false;
     switch (a) {
       case "wish": if (!S.lob && !S.game && (x === null || has(x))) { if (x && S.wish[p] !== x) S.wish[p] = x; else delete S.wish[p]; return true; } return false;
-      case "lob": if (boss && this.can(x)) { this.clear(); S.plan = null; S.rcp = null; S.cup = null; S.lob = x; return true; } return false;
+      case "lob": if (boss && this.can(x)) { this.clear(); S.plan = null; S.rcp = null; S.cup = null; S.lob = x; if (GAMES[x].fill && S.opt[x] === undefined && S.mode === "room" && this.ids.length < 4) S.opt[x] = 3; return true; } return false;
       case "opt": if (boss && S.lob && Number.isInteger(x) && GAMES[S.lob]?.o?.[x]) { S.opt[S.lob] = x; return true; } return false;
       case "side": { if (S.cup ? S.cup.ph !== "set" : !S.lob || teamMode(S, S.lob) !== "pick") return false; const [i, s] = Array.isArray(x) ? x : [p, x]; if (s !== 0 && s !== 1 || !this.on(i) || i !== p && !boss) return false; const L = sides(S); S.side = {}; L.forEach((l, n) => l.forEach(q => S.side[q] = n)); S.side[i] = s; return true; }
       case "start": if (!boss || !S.lob) return false; if (S.lob === "water") this.step(); else if (teamMode(S, S.lob) === "pick" && this.ids.length >= teamMin(S.lob) && sides(S).some(l => !l.length)) return false; else if (this.can(S.lob)) this.begin(S.lob); else return false; return true;
@@ -220,7 +220,10 @@ export class Table {
       case "plan": if (!boss || !Number.isInteger(x) || !PLANS[x]) return false; S.rcp = null; S.cup = null; S.plan = { x, i: -1, done: 0, p: PLANS[x].p }; this.step(); return true;
       case "skip": if (!boss || !S.plan) return false; this.step(); return true;
       case "bill": if (!boss || S.rcp) return false; this.finish(); return true;
-      case "fresh": if (!boss) return false; this.clear(); S.rcp = null; S.plan = null; S.cup = null; S.cups = []; S.cnt = {}; S.nid = null; S.at = this.now(); S.last = {}; S.players.forEach(q => Object.assign(q, { sips: 0, hits: 0, wins: 0, rounds: 0, k: {}, b: {}, sv: null })); return true;
+      case "fresh": if (!boss) return false; this.clear(); S.rcp = null; S.plan = null; S.cup = null; S.cups = []; S.cnt = {}; S.nid = null; S.at = this.now(); S.last = {}; S.players.forEach(q => Object.assign(q, { owe: 0, du: null, sips: 0, hits: 0, wins: 0, rounds: 0, k: {}, b: {}, sv: null })); return true;
+      // 這口先欠著，之後想到再還。同一口只能欠一次
+      case "owe": { const q = this.P(p); if (!q.du || q.du[0] !== x) return false; q.owe = (q.owe || 0) + q.du[1]; q.du = null; return true; }
+      case "pay": { const q = this.P(p); if (!(q.owe > 0)) return false; q.owe--; return true; }
       case "kick": if (!boss || x === p || !this.P(x)) return false; this.drop(x, true, true); return true;
       case "host": if (!boss || S.mode !== "room" || !this.on(x) || this.P(x).bot) return false; S.host = S.owner = x; return true;
       case "pack": if (!boss) return false; S.pack = x; delete S.decks["x" + x?.kind]; return true;

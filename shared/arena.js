@@ -5,10 +5,10 @@ export const W = 1500, H = 1500, R = 34, SPEED = 190, HP = 100, AMMO = 3, RELOAD
 // tough 是受到傷害的倍率。數值由 test/balance.mjs 模擬對戰調出來
 // 大招靠打中人集氣，集滿 1 才能放
 export const FIGHTERS = {
-  shrimp: { n: "蝦兵", d: "泡泡直線打得遠", s: "大浪", sd: "一顆大泡泡穿過所有人，把人沖開", dmg: 22.2, tough: .99, spd: 600, range: 610, rad: 18 },
-  wok: { n: "鍋鏟師傅", d: "衝一步揮一大片，能打掉飛來的東西", s: "旋風鏟", sd: "轉一秒，邊跑邊掃", dmg: 33, tough: .77, arc: 1.05, range: 215, dash: .2 },
+  shrimp: { n: "蝦兵", d: "泡泡直線打得遠", s: "大浪", sd: "一顆大泡泡穿過所有人，把人沖開", dmg: 22.2, tough: .96, spd: 600, range: 610, rad: 18 },
+  wok: { n: "鍋鏟師傅", d: "衝一步揮一大片，能打掉飛來的東西", s: "旋風鏟", sd: "轉一秒，邊跑邊掃", dmg: 33, tough: .8, arc: 1.05, range: 215, dash: .2 },
   bottle: { n: "酒瓶仔", d: "丟過桌子，落地炸開", s: "滿桌乾杯", sd: "一次砸五瓶，蓋住一大片", dmg: 33, tough: .82, lob: .8, range: 445, rad: 86 },
-  chop: { n: "竹筷俠", d: "一次射三根，靠近更痛", s: "筷子雨", sd: "九根筷子扇形射出去", dmg: 12, tough: .95, spd: 660, range: 480, rad: 14, n3: 3, spread: .15 },
+  chop: { n: "竹筷俠", d: "一次射三根，靠近更痛", s: "筷子雨", sd: "九根筷子扇形射出去", dmg: 12, tough: .9, spd: 660, range: 480, rad: 14, n3: 3, spread: .15 },
 };
 export const FK = Object.keys(FIGHTERS);
 

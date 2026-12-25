@@ -5,8 +5,8 @@ export function setMuted(v) { muted = v; try { localStorage.setItem("ht.mute", v
 export function unlock() { if (ac) { if (ac.state !== "running") ac.resume(); return; } try { ac = new (window.AudioContext || window.webkitAudioContext)(); const c = ac.createDynamicsCompressor(); c.threshold.value = -16; c.ratio.value = 5; out = ac.createGain(); out.gain.value = .85; out.connect(c).connect(ac.destination); } catch {} }
 ["pointerdown", "touchend", "click", "keydown"].forEach(e => addEventListener(e, unlock, { passive: true }));
 const R = Math.random;
-function tone(f, d = .1, v = .15, w = 0, ty = "sine", f2) { const t = ac.currentTime + w, o = ac.createOscillator(), g = ac.createGain(); o.type = ty; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v, t + .004); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g).connect(out); o.start(t); o.stop(t + d + .02); }
-let nb; function noise(d, v, f, w = 0, ty = "lowpass", q = 1, f2) { if (!nb) { nb = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const x = nb.getChannelData(0); for (let i = 0; i < x.length; i++) x[i] = R() * 2 - 1; } const t = ac.currentTime + w, s = ac.createBufferSource(), l = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = nb; l.type = ty; l.Q.value = q; l.frequency.setValueAtTime(f, t); if (f2) l.frequency.exponentialRampToValueAtTime(f2, t + d); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); s.connect(l).connect(g).connect(out); s.start(t, R()); s.stop(t + d + .02); }
+function tone(f, d = .1, v = .15, w = 0, ty = "sine", f2, to = out) { const t = ac.currentTime + w, o = ac.createOscillator(), g = ac.createGain(); o.type = ty; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v, t + .004); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g).connect(to); o.start(t); o.stop(t + d + .02); }
+let nb; function noise(d, v, f, w = 0, ty = "lowpass", q = 1, f2, to = out) { if (!nb) { nb = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const x = nb.getChannelData(0); for (let i = 0; i < x.length; i++) x[i] = R() * 2 - 1; } const t = ac.currentTime + w, s = ac.createBufferSource(), l = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = nb; l.type = ty; l.Q.value = q; l.frequency.setValueAtTime(f, t); if (f2) l.frequency.exponentialRampToValueAtTime(f2, t + d); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); s.connect(l).connect(g).connect(to); s.start(t, R()); s.stop(t + d + .02); }
 const glass = (f, v, w = 0) => { tone(f, .75, v, w); tone(f * 2.76, .5, v * .5, w); tone(f * 5.4, .22, v * .28, w); noise(.02, v * .6, 6000, w, "highpass"); };
 const S = {
   tap() { noise(.03, .22, 2400); tone(520, .05, .07, 0, "triangle", 380); }, back() { tone(420, .07, .07, 0, "triangle", 260); }, ok() { tone(660, .09, .12, 0, "triangle"); tone(990, .16, .12, .07, "triangle"); },
@@ -22,4 +22,20 @@ const S = {
 export function sfx(n, ...a) { if (muted || !ac || ac.state !== "running" || document.hidden) return; try { S[n]?.(...a); } catch {} }
 let tk; export function startTick(rate) { stopTick(); const t0 = Date.now(), f = () => { sfx("tick"); tk = setTimeout(f, Math.max(150, 640 - (Date.now() - t0) * .013 * (rate || 1))); }; f(); }
 export function stopTick() { clearTimeout(tk); tk = null; }
+// ── 配樂 ── 也是即時合成。比音效小聲，只在動作遊戲時響
+let mg, song = null, mt, nt = 0, st = 0, hot = 1, mus = true; try { mus = localStorage.getItem("ht.music") !== "0"; } catch {}
+const N = { G: 67, a: 69, c: 72, d: 74, e: 76, g: 79, A: 81 }, hz = m => 440 * 2 ** ((m - 69) / 12);
+const SONG = {
+  fight: { b: 138, v: .15, k: "x...x...x...x.x.", s: "....x.......x..x", h: "..x...x...x...xx", ch: [[45, 0], [45, 0], [41, 1], [43, 1]], bs: "x..x..x.x..x.xx.", ld: ["a..a..c.d.c.a...", "e..e..d.c.d.e...", "c..c..d.e.d.c.a.", "d.d.e.d.c.a.G...", "A..A..g.e.g.A...", "e.e.g.e.d.c.d...", "c.d.e.g.e.d.c.a.", "d.e.d.c.a.G.a..."], ty: "square" },
+  party: { b: 116, v: .15, k: "x.....x.x.......", s: "....x.......x...", h: "x.xxx.x.x.xxx.x.", ch: [[48, 1], [45, 0], [41, 1], [43, 1]], bs: "x...x.x.x...x.x.", ld: ["e.g.A.g.e...c...", "d.e.d.c.a.......", "a.c.d.c.a...c...", "d...e.d.G.......", "e.g.A.g.e.g.A...", "g.e.d.c.d.......", "c.d.e.d.c.a.G...", "a.c.d.e.c......."], ty: "triangle" },
+};
+function bar16(w) { const s = SONG[song], b = (st >> 4) % 4, i = st % 16, [r, maj] = s.ch[b], on = p => p[i] === "x";
+  if (on(s.k)) tone(150, .16, .85, w, "sine", 42, mg); if (on(s.s)) { noise(.11, .5, 1900, w, "bandpass", .7, undefined, mg); tone(210, .07, .3, w, "triangle", 120, mg); } if (on(s.h)) noise(.03, .22, 7500, w, "highpass", 1, undefined, mg);
+  if (on(s.bs)) tone(hz(r + (i === 14 ? 12 : 0)), .16, .5, w, "triangle", undefined, mg); if (i % 8 === 4) for (const q of [12, maj ? 16 : 15, 19]) tone(hz(r + q), .1, .11, w, "square", undefined, mg);
+  const n = N[s.ld[(st >> 4) % 8][i]]; if (n && (st >> 7) % 3 !== 2) { tone(hz(n), .17, .2, w, s.ty, undefined, mg); tone(hz(n) * 2, .06, .07, w, "sine", undefined, mg); } }
+function beat() { clearTimeout(mt); if (!song) return; mt = setTimeout(beat, 90); if (!ac || ac.state !== "running" || document.hidden || muted || !mus) { nt = 0; return; } try { if (!mg) { mg = ac.createGain(); mg.connect(out); } const t = ac.currentTime; mg.gain.setTargetAtTime(SONG[song].v, t, .2); if (nt < t) { nt = t + .06; } while (nt < t + .24) { bar16(nt - t); nt += 15 / (SONG[song].b * hot); st++; } } catch {} }
+export function music(n) { if (n === song) return; song = SONG[n] ? n : null; st = 0; nt = 0; hot = 1; clearTimeout(mt); if (song) beat(); else if (mg) try { mg.gain.setTargetAtTime(0, ac.currentTime, .12); } catch {} }
+export const heat = v => { hot = v ? 1.14 : 1; };
+export const hasMusic = () => mus;
+export function setMusic(v) { mus = v; try { localStorage.setItem("ht.music", v ? "1" : "0"); } catch {} if (!v && mg) try { mg.gain.setTargetAtTime(0, ac.currentTime, .08); } catch {} }
 export const buzz = p => { try { navigator.vibrate?.(p); } catch {} };

@@ -157,7 +157,7 @@ export class Room extends DurableObject {
   // 散場：存收據、累計每個人的戰績
   record(S) {
     const ps = S.players.filter(p => !p.bot && p.rounds > 0); if (!ps.length || !S.rcp) return;
-    const id = S.rcp.id, now = Date.now(), data = JSON.stringify({ id, at: now, started: S.at, players: S.players.map(p => ({ name: p.name, av: p.av, sips: p.sips, wins: p.wins, rounds: p.rounds })), cnt: S.cnt, aw: S.rcp.aw, cups: S.rcp.cups, q: S.rcp.q }), DB = this.env.DB;
+    const id = S.rcp.id, now = Date.now(), data = JSON.stringify({ id, at: now, started: S.at, players: S.players.map(p => ({ name: p.name, av: p.av, sips: p.sips, owe: p.owe || 0, wins: p.wins, rounds: p.rounds })), cnt: S.cnt, aw: S.rcp.aw, cups: S.rcp.cups, q: S.rcp.q }), DB = this.env.DB;
     // 同一晚可能結帳好幾次，只補上次結帳之後多出來的部分
     const add = ps.map(p => { const o = p.sv || [0, 0, 0], d = [p.rounds - o[0], p.wins - o[1], p.sips - o[2], p.sv ? 0 : 1]; p.sv = [p.rounds, p.wins, p.sips]; return d; });
     const job = async () => {
