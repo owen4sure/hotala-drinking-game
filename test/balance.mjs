@@ -1,7 +1,8 @@
 // 四個角色互打，看勝率是不是接近。勝負看瓶蓋，跟真的比賽一樣。用法：node test/balance.mjs [場數]
-import { newWorld, step, botThink, FK, FIGHTERS } from "../shared/arena.js";
+import { newWorld, step, botThink, FK, FIGHTERS, MAPS } from "../shared/arena.js";
 const N = +process.argv[2] || 1000, dt = 1 / 30;
-export const play = fs => { const w = newWorld(fs.map((f, i) => ({ id: "p" + i, f }))); while (w.left > 0) { for (const id in w.b) botThink(w, id, dt); step(w, dt); w.ev = []; } return Object.values(w.b); };
+let turn = 0; const only = process.argv[3]; // 第二個參數可以只測某一張地圖
+export const play = fs => { const w = newWorld(fs.map((f, i) => ({ id: "p" + i, f })), 0, only ?? turn++ % MAPS.length); while (w.left > 0) { for (const id in w.b) botThink(w, id, dt); step(w, dt); w.ev = []; } return Object.values(w.b); };
 export const duel = (a, b, n) => { let s = 0; for (let i = 0; i < n; i++) { const r = play(i % 2 ? [a, b] : [b, a]), x = r.find(p => p.f === a), y = r.find(p => p.f === b); s += x.cap > y.cap ? 1 : x.cap === y.cap ? .5 : 0; } return s / n; };
 export const ffa = n => { const t = Object.fromEntries(FK.map(f => [f, { cap: 0, ko: 0, last: 0, win: 0 }])); for (let i = 0; i < n; i++) { const o = [...FK].sort(() => Math.random() - .5), r = play(o), m = Math.max(...r.map(p => p.cap)), l = Math.min(...r.map(p => p.cap)); r.forEach(p => { const f = t[p.f]; f.cap += p.cap / n; f.ko += p.ko / n; if (p.cap === m) f.win += 1 / n; if (p.cap === l) f.last += 1 / n; }); } return t; };
 if (process.argv[1].endsWith("balance.mjs")) {

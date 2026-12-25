@@ -17,7 +17,12 @@ const okOrigin = o => o === "https://owen4sure.github.io" || /^http:\/\/(localho
 async function auth(env, b, create) {
   if (!ID.test(b?.id) || !SEC.test(b?.secret)) return null;
   const h = await hash(b.secret), row = await env.DB.prepare("SELECT * FROM players WHERE id=?").bind(b.id).first(), now = Date.now();
-  if (row) return row.secret === h ? row : null;
+  if (row) {
+    if (row.secret !== h) return null;
+    // 改過名字就跟著改，不然「最常同桌」會一直是舊名字或無名
+    const n = create && clean(b.name, 8); if (n && n !== row.name) { row.name = n; await env.DB.prepare("UPDATE players SET name=?,seen=? WHERE id=?").bind(n, now, row.id).run(); }
+    return row;
+  }
   if (!create) return null;
   const name = clean(b.name, 8) || "無名", av = JSON.stringify(okAv(b.av));
   await env.DB.prepare("INSERT INTO players (id,secret,name,av,created,seen) VALUES (?,?,?,?,?,?)").bind(b.id, h, name, av, now, now).run();

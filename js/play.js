@@ -3,10 +3,12 @@ import { html, useState, useEffect, useRef } from "../vendor/preact.js";
 import { GAMES, bidOk, rank, sibala } from "../shared/games.js";
 import * as C from "../shared/content.js";
 import { teamName, teamMode } from "../shared/engine.js";
-import { FIGHTERS, FK } from "../shared/arena.js";
+import { FIGHTERS, FK, MAPS } from "../shared/arena.js";
 import { SHRIMP } from "./models.js";
 import { sfx, startTick, stopTick, buzz } from "./audio.js";
-import { Arcade, drawFighter } from "./arcade.js";
+import { Arcade, drawFighter, poseS } from "./arcade.js";
+import { Podium } from "./podium.js";
+import { titles } from "../shared/award.js";
 import { Snatch, Breath } from "./art.js";
 
 // 中文斷行：一個詞不拆成兩行
@@ -34,6 +36,8 @@ const side = (g, i) => g.A?.includes(i) ? 0 : g.B?.includes(i) ? 1 : -1;
 const Res = ({ c, h, p, lose = c.g.lose, n = 1 }) => c.g.A && lose?.length && !c.S.only ? html`<div class="c" role="status"><h2>${teamName(c.S, side(c.g, lose[0]))}喝${SIPS(n)}</h2><p>${side(c.g, c.me) < 0 || c.local ? "" : lose.includes(c.me) ? "你們這隊輸了。" : "你們這隊贏了！"}${c.g.avg && c.S.game !== "snake" ? `平均 ${teamName(c.S, 0)} ${c.g.avg[0]}，${teamName(c.S, 1)} ${c.g.avg[1]}` : p || ""}</p></div>` : html`<div class="c" role="status"><h2>${h || (lose?.length ? `${c.names(lose)} 喝${SIPS(n)}` : "這局沒人喝")}</h2>${p && html`<p>${p}</p>`}</div>`;
 const Me = ({ c, id, children }) => html`<b>${id === c.me ? "你" : c.nm(id)}</b>${children}`;
 const Late = () => html`<${Pan} c><p>這局已經開始，下一局就換你加入。</p><//>`;
+// 頒獎台加稱號
+const TAU = Math.PI * 2, Awards = ({ c, kind, v, draw }) => { const g = c.g, tab = g.tab, t = titles(kind, tab); return html`${tab.length > 1 && html`<${Podium} rows=${tab} draw=${draw} pic=${i => c.pic(c.P(i)?.av)}/>`}<ul class="li aw">${tab.map(r => html`<li class=${g.lose?.includes(r.id) ? "hi" : ""}><img class="cup" src=${c.pic(c.P(r.id)?.av)} alt=""/>${side(g, r.id) >= 0 && html`<u class=${"t" + side(g, r.id)} aria-label=${teamName(c.S, side(g, r.id))}></u>`}<span>${c.nm(r.id)}${t[r.id] && html`<small><b>${t[r.id][0]}</b>${t[r.id][1]}</small>`}</span><em>${v(r)}</em></li>`)}</ul>`; };
 const Board = ({ c, rows, unit }) => html`<ul class="li">${rows.map(([i, v], k) => html`<li class=${c.g.lose?.includes(i) ? "hi" : ""}><img class="cup" src=${c.pic(c.P(i)?.av)} alt=""/>${side(c.g, i) >= 0 && html`<u class=${"t" + side(c.g, i)} aria-label=${teamName(c.S, side(c.g, i))}></u>`}<span>${c.nm(i)}</span><em>${v}${unit ? " " + unit : ""}</em></li>`)}</ul>`;
 
 const HAND = { 0: "拳", 5: "掌", 10: "雙掌" };
@@ -177,11 +181,11 @@ export const VIEW = {
   brawl(c) {
     const { g, me } = c;
     if (g.ph === "ready" && c.S.only && !c.S.only.includes(me)) return html`<${Gap}/><${Pan} c><h2>${c.S.only.map(c.raw).join(" 對 ")}</h2><${Dots}>他們正在挑角色<//>${c.boss && html`<button class="b mt" onClick=${() => { sfx("ok"); c.act("go"); }}>開打</button>`}<//>`;
-    if (g.ph === "ready") return html`<${Gap}/><${Pan} c><h2>挑一個角色</h2><p>四個一樣強，差在攻擊方式</p><div class="pk two mt">${FK.map(f => html`<button class="o col2" style="min-height:142px;padding:8px 6px 13px" aria-pressed=${g.fs[me] === f} onClick=${() => { sfx("tap"); c.act("pick", f); }}><${Fighter} f=${f}/><span style="font:400 22px/1 var(--sign)">${FIGHTERS[f].n}</span><em>${FIGHTERS[f].d}</em><em>大招：${FIGHTERS[f].s}</em></button>`)}</div>${c.boss ? html`<button class="b mt" onClick=${() => { sfx("ok"); c.act("go"); }}>開打</button>` : html`<${Dots}>等桌長開打<//>`}<//>`;
-    if (g.ph === "end") return html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : "平分秋色，沒人喝"} p=${g.A ? "" : "瓶蓋最少的喝，一樣多就比打倒幾個。"}/><${Board} c=${c} rows=${g.tab.map(r => [r.id, `${r.cap} 蓋　${r.ko} 倒`])}/><${Next} c=${c} t="再打一場"/><//>`;
+    if (g.ph === "ready") return html`<${Gap}/><${Pan} c><h2>挑一個角色</h2><p>這場在<b>${MAPS[g.map || 0].n}</b>，${MAPS[g.map || 0].s}。</p><div class="pk two mt">${FK.map(f => html`<button class="o col2" style="min-height:142px;padding:8px 6px 13px" aria-pressed=${g.fs[me] === f} onClick=${() => { sfx("tap"); c.act("pick", f); }}><${Fighter} f=${f}/><span style="font:400 22px/1 var(--sign)">${FIGHTERS[f].n}</span><em>${FIGHTERS[f].d}</em><em>大招：${FIGHTERS[f].s}</em></button>`)}</div>${c.boss ? html`<button class="b mt" onClick=${() => { sfx("ok"); c.act("go"); }}>開打</button>` : html`<${Dots}>等桌長開打<//>`}<//>`;
+    if (g.ph === "end") return html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : "平分秋色，沒人喝"} p=${g.A ? "" : "瓶蓋最少的喝，一樣多就比打倒幾個。"}/><${Awards} c=${c} kind="brawl" v=${r => `${r.cap} 蓋`} draw=${(x, r, X, Y, t, s) => { const p = poseS(r.f, 0, Math.floor(t / TAU * 5 * 8) & 7); x.drawImage(p, X - p.W * s / 2, Y - p.H * s / 2 + 4, p.W * s, p.H * s); }}/><${Next} c=${c} t="再打一場"/><//>`;
     return html`<${Arcade} c=${c} kind="brawl" key=${g.seed}/>`;
   },
-  sumo(c) { const { g } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : "平分秋色，沒人喝"} p=${g.A ? "" : "分數最低的喝，同分比撞下幾個。"}/><${Board} c=${c} rows=${g.tab.map(r => [r.id, `${r.pt} 分　撞下 ${r.ko}`])}/><${Next} c=${c} t="再撞一場"/><//>` : html`<${Arcade} c=${c} kind="sumo" key=${g.seed}/>`; },
+  sumo(c) { const { g } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : "平分秋色，沒人喝"} p=${g.A ? "" : "分數最低的喝，同分比撞下幾個。"}/><${Awards} c=${c} kind="sumo" v=${r => `${r.pt} 分`}/><${Next} c=${c} t="再撞一場"/><//>` : html`<${Arcade} c=${c} kind="sumo" key=${g.seed}/>`; },
   snake(c) { const { g } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${null} p=${`${c.nm(g.tab[0].id)} 撐到最後，酒蟲王。`} /><${Board} c=${c} rows=${g.tab.map((r, i) => [r.id, `第${K[i] || i + 1}　吃 ${r.n}`])}/><${Next} c=${c} t="再鑽一鍋"/><//>` : html`<${Arcade} c=${c} kind="snake" key=${g.seed}/>`; },
   tug(c) { const { g, me } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : "拉成平手，碰個杯"}/><${Board} c=${c} rows=${[...g.A, ...g.B].map(i => [i, g.taps[i] || 0]).sort((a, b) => b[1] - a[1])} unit="下"/><${Next} c=${c} t="再拉一次"/><//>` : html`<${Arcade} c=${c} kind="tug" key=${g.seed}/>`; },
 };

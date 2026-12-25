@@ -5,8 +5,8 @@ export const W = 1500, H = 1500, R = 34, SPEED = 190, HP = 100, AMMO = 3, RELOAD
 // tough 是受到傷害的倍率。數值由 test/balance.mjs 模擬對戰調出來
 // 大招靠打中人集氣，集滿 1 才能放
 export const FIGHTERS = {
-  shrimp: { n: "蝦兵", d: "泡泡直線打得遠", s: "大浪", sd: "一顆大泡泡穿過所有人，把人沖開", dmg: 22.2, tough: .96, spd: 600, range: 610, rad: 18 },
-  wok: { n: "鍋鏟師傅", d: "衝一步揮一大片，能打掉飛來的東西", s: "旋風鏟", sd: "轉一秒，邊跑邊掃", dmg: 33, tough: .8, arc: 1.05, range: 215, dash: .2 },
+  shrimp: { n: "蝦兵", d: "泡泡直線打得遠", s: "大浪", sd: "一顆大泡泡穿過所有人，把人沖開", dmg: 22.6, tough: .93, spd: 600, range: 610, rad: 18 },
+  wok: { n: "鍋鏟師傅", d: "衝一步揮一大片，能打掉飛來的東西", s: "旋風鏟", sd: "轉一秒，邊跑邊掃", dmg: 33, tough: .83, arc: 1.05, range: 215, dash: .2 },
   bottle: { n: "酒瓶仔", d: "丟過桌子，落地炸開", s: "滿桌乾杯", sd: "一次砸五瓶，蓋住一大片", dmg: 33, tough: .82, lob: .8, range: 445, rad: 86 },
   chop: { n: "竹筷俠", d: "一次射三根，靠近更痛", s: "筷子雨", sd: "九根筷子扇形射出去", dmg: 12, tough: .9, spd: 660, range: 480, rad: 14, n3: 3, spread: .15 },
 };
@@ -14,7 +14,16 @@ export const FK = Object.keys(FIGHTERS);
 
 // 桌椅擋路，上下左右對稱
 const q = (x, y, w, h) => [[x, y, w, h], [W - x - w, y, w, h], [x, H - y - h, w, h], [W - x - w, H - y - h, w, h]];
-export const WALLS = [...q(290, 300, 190, 80), ...q(210, 560, 80, 150), [660, 330, 180, 80], [660, 1090, 180, 80], [470, 690, 80, 120], [950, 690, 80, 120]];
+const as = (k, L) => L.map(w => [...w, k]);
+// 三張地圖。slip 是腳步抓地力，越小越滑；mud 是積水，踩到會變慢。牆最後一格是樣子
+export const MAPS = [
+  { n: "熱炒店", s: "老地方，桌子後面最安全", slip: 15, mud: [], w: [...as("t", q(290, 300, 190, 80)), ...as("b", q(210, 560, 80, 150)), ...as("t", [[660, 330, 180, 80], [660, 1090, 180, 80], [470, 690, 80, 120], [950, 690, 80, 120]])] },
+  { n: "夜市街", s: "踩到積水會變慢", slip: 15, mud: [[750, 505, 92], [750, 995, 92], [365, 750, 78], [1135, 750, 78], [575, 170, 66], [925, 1330, 66]], w: [...as("s", q(270, 340, 250, 84)), ...as("b", q(420, 590, 80, 90)), ...as("s", [[630, 235, 240, 84], [630, 1181, 240, 84]]), ...as("t", [[170, 690, 80, 120], [1250, 690, 80, 120]])] },
+  { n: "冷凍庫", s: "地板很滑，早點轉彎", slip: 7.5, mud: [], w: [...as("f", q(235, 325, 84, 190)), ...as("i", q(440, 430, 140, 76)), ...as("i", [[480, 712, 76, 76], [944, 712, 76, 76]]), ...as("f", [[655, 205, 190, 84], [655, 1211, 190, 84]])] },
+];
+// 同一台伺服器會同時跑好幾桌，所以每次計算前都先換成那一桌的地圖
+export let MAP = MAPS[0]; export const use = i => { MAP = MAPS[i] || MAPS[0]; };
+export const ITEMS = [["紅豆湯", "補血"], ["提神飲料", "跑快"], ["鍋蓋", "擋傷害"], ["辣椒", "大招集氣"]];
 // 人少時站近一點，不用走半天才碰到人
 const NEAR = [[250, 230], [1250, 1270], [1250, 230], [250, 1270]];
 const SPAWN = [[140, 140], [1360, 1360], [1360, 140], [140, 1360], [750, 120], [750, 1380], [110, 750], [1390, 750], [430, 160], [1070, 1340], [1070, 160], [430, 1340]];
@@ -24,24 +33,24 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export function walk(b, dt) {
   let dx, dy;
   if (b.dash > 0) { const t = Math.min(dt, b.dash); b.dash -= dt; b.vx = Math.cos(b.da) * SPEED * 3; b.vy = Math.sin(b.da) * SPEED * 3; dx = b.vx * t; dy = b.vy * t; }
-  else { const sp = SPEED * (b.spin > 0 ? 1.35 : b.cd > 0 ? .7 : 1), k = 1 - Math.exp(-dt * 15), tx = b.mx * sp, ty = b.my * sp; dx = tx * dt + (b.vx - tx) * k / 15; dy = ty * dt + (b.vy - ty) * k / 15; b.vx += (tx - b.vx) * k; b.vy += (ty - b.vy) * k; }
+  else { const sp = SPEED * (b.spin > 0 ? 1.35 : b.cd > 0 ? .7 : 1) * (b.fast > 0 ? 1.32 : 1) * (MAP.mud.some(m => Math.hypot(b.x - m[0], b.y - m[1]) < m[2]) ? .6 : 1), G = MAP.slip, k = 1 - Math.exp(-dt * G), tx = b.mx * sp, ty = b.my * sp; dx = tx * dt + (b.vx - tx) * k / G; dy = ty * dt + (b.vy - ty) * k / G; b.vx += (tx - b.vx) * k; b.vy += (ty - b.vy) * k; }
   if (b.kx || b.ky) { const k = 1 - Math.exp(-dt * 9); dx += b.kx * k / 9; dy += b.ky * k / 9; b.kx *= 1 - k; b.ky *= 1 - k; if (Math.abs(b.kx) + Math.abs(b.ky) < 3) b.kx = b.ky = 0; }
   b.x = clamp(b.x + dx, R, W - R); b.y = clamp(b.y + dy, R, H - R);
-  b.cd -= dt; if (b.spin > 0) b.spin -= dt;
-  for (const [x, y, w, h] of WALLS) {
+  b.cd -= dt; if (b.fast > 0) b.fast -= dt; if (b.spin > 0) b.spin -= dt;
+  for (const [x, y, w, h] of MAP.w) {
     const cx = clamp(b.x, x, x + w), cy = clamp(b.y, y, y + h); let dx = b.x - cx, dy = b.y - cy; const d = Math.hypot(dx, dy);
     if (d >= R) continue;
     if (d > .001) { b.x = cx + dx / d * R; b.y = cy + dy / d * R; }
     else { const o = [[b.x - x, -1, 0], [x + w - b.x, 1, 0], [b.y - y, 0, -1], [y + h - b.y, 0, 1]].sort((a, c) => a[0] - c[0])[0]; b.x += o[1] * (o[0] + R); b.y += o[2] * (o[0] + R); }
   }
 }
-const inWall = (x, y, r = 0) => WALLS.some(([a, b, w, h]) => x > a - r && x < a + w + r && y > b - r && y < b + h + r);
+const inWall = (x, y, r = 0) => MAP.w.some(([a, b, w, h]) => x > a - r && x < a + w + r && y > b - r && y < b + h + r);
 export const sees = (x1, y1, x2, y2) => { const n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 30); for (let i = 1; i < n; i++) if (inWall(x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n)) return false; return true; };
 
-export function newWorld(list, teams) {
+export function newWorld(list, teams, map = 0) { use(map);
   // list: [{id, f}]
-  const w = { t: 0, left: MATCH, seq: 1, b: {}, shots: [], caps: [], ev: [], capT: 0, capV: 1, teams: !!teams };
-  list.forEach((p, i) => { const [x, y] = (list.length <= 4 ? NEAR : SPAWN)[i % (list.length <= 4 ? 4 : SPAWN.length)]; w.b[p.id] = { id: p.id, f: FIGHTERS[p.f] ? p.f : "shrimp", tm: teams ? p.tm ?? i % 2 : i, x, y, hp: HP, am: AMMO, rl: 0, cd: 0, hurt: 9, down: 0, safe: 2, cap: 0, ko: 0, mx: 0, my: 0, vx: 0, vy: 0, kx: 0, ky: 0, dash: 0, da: 0, spin: 0, sc: 0, st: 0, n: 0, nt: 0, a: 0, sp: i % SPAWN.length }; });
+  const w = { t: 0, left: MATCH, seq: 1, b: {}, shots: [], caps: [], ev: [], capT: 0, capV: 1, map, items: [], itT: 7, itV: 1, teams: !!teams };
+  list.forEach((p, i) => { const [x, y] = (list.length <= 4 ? NEAR : SPAWN)[i % (list.length <= 4 ? 4 : SPAWN.length)]; w.b[p.id] = { id: p.id, f: FIGHTERS[p.f] ? p.f : "shrimp", tm: teams ? p.tm ?? i % 2 : i, x, y, hp: HP, am: AMMO, rl: 0, cd: 0, hurt: 9, down: 0, safe: 2, cap: 0, ko: 0, dmg: 0, it: 0, out: 0, bst: 0, mx: 0, my: 0, vx: 0, vy: 0, kx: 0, ky: 0, dash: 0, da: 0, spin: 0, fast: 0, sh: 0, sc: 0, st: 0, n: 0, nt: 0, a: 0, sp: i % SPAWN.length }; });
   for (let i = 0; i < 6; i++) dropCap(w, W / 2 + (Math.random() - .5) * 300, H / 2 + (Math.random() - .5) * 300);
   return w;
 }
@@ -69,6 +78,7 @@ export function volley(f, x, y, ang, dist, sup) {
 export function flyShot(s, dt) { s.x += s.vx * dt; s.y += s.vy * dt; s.d += Math.hypot(s.vx, s.vy) * dt; return s.d > s.range || !s.thru && inWall(s.x, s.y) || s.x < 0 || s.y < 0 || s.x > W || s.y > H; }
 // tag 是手機那一下的編號，用來把先畫的子彈和伺服器的對起來
 export function fire(w, id, ang, dist, tag, sup) {
+  use(w.map);
   const b = w.b[id]; if (b && tag) b.lt = tag | 0; if (!b || b.down > 0 || b.cd > .14 || w.left <= 0 || (sup ? b.sc < 1 : b.am < 1)) return false;
   const F = FIGHTERS[b.f];
   if (!Number.isFinite(ang)) { const t = autoAim(b, Object.values(w.b).filter(o => o.tm !== b.tm && o.down <= 0), sup); ang = t ? t[0] : b.a; dist = t ? t[1] : F.range; }
@@ -90,16 +100,16 @@ function swing(w, id, ang, arc, range, dmg, push) {
   }
 }
 function hit(w, o, dmg, by, ang, push = 0) {
-  if (o.safe > 0 || o.down > 0) return; const raw = dmg; dmg *= FIGHTERS[o.f].tough || 1; o.hp -= dmg; o.hurt = 0; const k = w.b[by]; w.ev.push(["hit", o.id, Math.round(dmg), r2(ang), by]);
+  if (o.safe > 0 || o.down > 0) return; const raw = dmg; dmg *= FIGHTERS[o.f].tough || 1; if (o.sh > 0) { const s = Math.min(o.sh, dmg); o.sh -= s; dmg -= s; if (o.sh <= 0) w.ev.push(["brk", o.id]); } o.hp -= dmg; o.hurt = 0; const k = w.b[by]; if (k && k !== o) k.dmg += Math.min(dmg, dmg + o.hp); w.ev.push(["hit", o.id, Math.round(dmg), r2(ang), by]);
   o.kx = Math.cos(ang) * push; o.ky = Math.sin(ang) * push; if (k && k !== o) k.sc = Math.min(1, k.sc + raw / 150);
   if (o.hp <= 0) {
-    o.hp = 0; o.down = DOWN; o.st = 0; o.kx = o.ky = o.vx = o.vy = o.dash = o.spin = 0; if (k) { k.ko++; k.st++; }
+    o.hp = 0; o.down = DOWN; o.st = 0; o.kx = o.ky = o.vx = o.vy = o.dash = o.spin = o.fast = o.sh = 0; o.out++; if (k) { k.ko++; k.st++; k.bst = Math.max(k.bst, k.st); }
     const lose = Math.ceil(o.cap / 2); o.cap -= lose; w.ev.push(["ko", o.id, by, k?.st || 0]);
     for (let i = 0; i < lose + 1; i++) { const a = Math.random() * 6.28; dropCap(w, o.x + Math.cos(a) * 60, o.y + Math.sin(a) * 60); }
   }
 }
 export function step(w, dt) {
-  if (w.left <= 0) return; w.t += dt; w.left = Math.max(0, w.left - dt);
+  if (w.left <= 0) return; use(w.map); w.t += dt; w.left = Math.max(0, w.left - dt);
   const B = Object.values(w.b);
   for (const b of B) {
     if (b.down > 0) {
@@ -116,6 +126,7 @@ export function step(w, dt) {
     b.safe -= dt; b.hurt += dt; b.sc = Math.min(1, b.sc + dt / 50); if (b.hurt > REGEN_WAIT) b.hp = Math.min(HP, b.hp + 22 * dt);
     if (b.am < AMMO) { b.rl += dt; if (b.rl >= RELOAD) { b.rl = 0; b.am++; } }
     w.caps = w.caps.filter(c => { if (Math.hypot(c.x - b.x, c.y - b.y) > R + 34) return true; b.cap++; w.capV++; w.ev.push(["cap", b.id, r0(c.x), r0(c.y)]); return false; });
+    w.items = w.items.filter(c => { if (Math.hypot(c.x - b.x, c.y - b.y) > R + 30) return true; if (c.k === 0) b.hp = Math.min(HP, b.hp + 55); if (c.k === 1) b.fast = 6; if (c.k === 2) b.sh = 45; if (c.k === 3) b.sc = Math.min(1, b.sc + .6); b.it++; w.itV++; w.itT = Math.max(w.itT, 6); w.ev.push(["item", b.id, c.k, r0(c.x), r0(c.y)]); return false; });
   }
   if (w.sw) w.sw = w.sw.filter(s => { s[2] -= dt; if (s[2] > 0) return true; const F = FIGHTERS[w.b[s[0]].f]; swing(w, s[0], s[1], F.arc, F.range, F.dmg, 230); return false; });
   w.shots = w.shots.filter(s => {
@@ -129,21 +140,24 @@ export function step(w, dt) {
       for (const o of B) if (o.tm !== own.tm && o.down <= 0 && !s.got?.includes(o.id) && Math.hypot(o.x - s.x, o.y - s.y) < R + s.rad) { hit(w, o, s.dmg, s.o, Math.atan2(s.vy, s.vx), s.push); if (s.thru) { (s.got ??= []).push(o.id); continue; } w.ev.push(["x", s.i, r0(s.x), r0(s.y)]); return false; }
     } return true;
   });
+  // 道具：場上最多兩個，出在大家都走得到的空地
+  w.itT -= dt; if (w.itT <= 0) { w.itT = 9; if (w.items.length < 2 && w.left > 6) for (let i = 0; i < 12; i++) { const x = 330 + Math.random() * 840, y = 330 + Math.random() * 840; if (inWall(x, y, 44) || w.items.some(c => Math.hypot(c.x - x, c.y - y) < 350)) continue; w.items.push({ i: w.seq++, k: Math.floor(Math.random() * 4), x, y }); w.itV++; break; } }
   w.capT -= dt; if (w.capT <= 0) { const rush = w.left < RUSH; w.capT = rush ? .7 : 1.6; if (w.caps.length < CAP_MAX + (rush ? 8 : 0)) { const a = Math.random() * 6.28, r = Math.random() * 260; dropCap(w, W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r); } }
 }
 // 傳給手機的快照。子彈只在射出和結束時各說一次，瓶蓋有變才傳，其他時間手機自己算
 const r0 = Math.round, r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100;
 export function snap(w) {
-  const ev = w.ev; w.ev = []; const m = { l: r2(w.left), b: Object.values(w.b).map(b => [b.id, r1(b.x), r1(b.y), r2(b.a), r0(b.hp), b.am, b.down > 0 ? r2(b.down) : 0, b.safe > 0 ? 1 : 0, b.cap, b.f, b.tm, b.n, Math.round(b.nt * 1000) / 1000, r2(b.sc), b.spin > 0 ? 1 : 0, b.lt || 0]), e: ev };
-  w.sn = (w.sn || 0) + 1; if (w.capV !== w.capS || w.sn % 30 === 0) { w.capS = w.capV; m.c = w.caps.map(c => [c.i, r0(c.x), r0(c.y)]); } return m;
+  const ev = w.ev; w.ev = []; const m = { l: r2(w.left), b: Object.values(w.b).map(b => [b.id, r1(b.x), r1(b.y), r2(b.a), r0(b.hp), b.am, b.down > 0 ? r2(b.down) : 0, b.safe > 0 ? 1 : 0, b.cap, b.f, b.tm, b.n, Math.round(b.nt * 1000) / 1000, r2(b.sc), b.spin > 0 ? 1 : 0, b.lt || 0, b.fast > 0 ? r1(b.fast) : 0, r0(b.sh || 0)]), e: ev };
+  w.sn = (w.sn || 0) + 1; if (w.capV !== w.capS || w.sn % 30 === 0) { w.capS = w.capV; m.c = w.caps.map(c => [c.i, r0(c.x), r0(c.y)]); } if (w.itV !== w.itS || w.sn % 30 === 0) { w.itS = w.itV; m.i = w.items.map(c => [c.i, c.k, r0(c.x), r0(c.y)]); } return m;
 }
 // 電腦玩家：撿瓶蓋、保持自己武器的距離、有角度就打
 export function botThink(w, id, dt, skill = .6) {
-  const b = w.b[id]; if (!b || b.down > 0) return; const F = FIGHTERS[b.f]; b.th = (b.th || 0) - dt; if (b.th > 0) return; b.th = .16 + Math.random() * .14;
+  use(w.map); const b = w.b[id]; if (!b || b.down > 0) return; const F = FIGHTERS[b.f]; b.th = (b.th || 0) - dt; if (b.th > 0) return; b.th = .16 + Math.random() * .14;
   let foe = null, fd = 1e9; for (const o of Object.values(w.b)) { if (o.tm === b.tm || o.down > 0 || o.safe > 0) continue; const d = Math.hypot(o.x - b.x, o.y - b.y); if (d < fd) { fd = d; foe = o; } }
   let cap = null, cd = 1e9; for (const c of w.caps) { const d = Math.hypot(c.x - b.x, c.y - b.y); if (d < cd) { cd = d; cap = c; } }
   const want = F.range * (F.arc ? .7 : .72); let tx = W / 2, ty = H / 2;
   if (b.hp < 38 && foe && fd < 520) { tx = b.x * 2 - foe.x; ty = b.y * 2 - foe.y; }
+  else if (w.items.length && Math.min(...w.items.map(c => Math.hypot(c.x - b.x, c.y - b.y))) < 330) { const c = w.items.reduce((a, c) => Math.hypot(c.x - b.x, c.y - b.y) < Math.hypot(a.x - b.x, a.y - b.y) ? c : a); tx = c.x; ty = c.y; }
   else if (cap && (cd < 260 || !foe || fd > 700)) { tx = cap.x; ty = cap.y; }
   else if (foe) { const k = fd > want ? 1 : -1, s = Math.sin(w.t * 1.3 + b.sp) * 1.1, a = Math.atan2(foe.y - b.y, foe.x - b.x) + s; tx = b.x + Math.cos(a) * 200 * k; ty = b.y + Math.sin(a) * 200 * k; }
   if (b.f === "wok" && b.spin > 0 && foe) { tx = foe.x; ty = foe.y; }

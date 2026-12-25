@@ -139,3 +139,4 @@ main.home::before{content:"";position:absolute;z-index:-1;inset:-70px -50vw 0;ba
 .hds{display:grid;grid-template-columns:1fr 1fr 1.35fr;gap:9px;margin-top:6px}.hds .o{flex-direction:column;gap:2px;padding:9px 4px 13px}.hds svg{height:62px;max-width:100%}.hds b{font:400 24px/1 var(--sign)}.seg.sums button{font:400 22px/1 var(--sign);min-height:50px;padding:4px 2px}
 @media(prefers-reduced-motion:reduce){.snt .rays,.hnd,.brt .bod,.brt .chk,.shk,.snt.go .mug{animation:none!important}}
 @media(max-height:640px){.brt{flex-basis:190px}.hds svg{height:44px}}
+.pod{display:block;width:100%;height:178px;margin-top:0}.aw{margin-top:2px}.aw+.b{position:sticky;bottom:12px;z-index:2}.aw small{display:block;font-size:14px;font-weight:700;color:#7a5a3c;overflow:hidden;text-overflow:ellipsis}.aw small b{color:var(--red);margin-right:6px}@media (max-height:640px){.pod{height:160px}}

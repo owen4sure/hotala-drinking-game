@@ -13,9 +13,9 @@ export class Live {
     const S = this.T.S, g = S.g, d = S.game && GAMES[S.game], want = g?.ph === "play" && d?.live ? d.live + g.r : null;
     if (want === this.key) return; this.stop(); if (!want) return; this.key = want; this.kind = d.live; this.at = Date.now();
     const ids = (g.order || this.T.ids).filter(i => this.T.on(i)), cpu = Object.keys(g.cpu || {}); this.cpu = cpu; // 電腦來湊人數
-    if (this.kind === "brawl") this.w = A.newWorld([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), g.team);
+    if (this.kind === "brawl") this.w = A.newWorld([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), g.team, g.map || 0);
     if (this.kind === "snake") this.w = N.newPit(ids);
-    if (this.kind === "sumo") { this.w = U.newRing([...ids, ...cpu].map((id, i) => ({ id, tm: g.A ? (g.B.includes(id) ? 1 : 0) : i }))); this.due = 0; }
+    if (this.kind === "sumo") { this.w = U.newRing([...ids, ...cpu].map((id, i) => ({ id, tm: g.A ? (g.B.includes(id) ? 1 : 0) : i })), Math.random, g.tb || 0); this.due = 0; }
     if (this.kind === "tug") this.w = { pos: 0, taps: {}, last: {}, left: 14 };
     this.last = Date.now(); this.n = 0; this.tm = setInterval(() => this.loop(), 1000 / HZ);
   }
@@ -27,7 +27,7 @@ export class Live {
       for (const p of T.S.players) { const b = w.b[p.id]; if (!b) continue; if (p.bot) A.botThink(w, p.id, dt, .5); else if (!p.on || p.off) A.setInput(w, p.id, 0, 0); }
       for (const id of this.cpu) A.botThink(w, id, dt, .5);
       A.step(w, dt); this.out({ t: "w", k: "brawl", at: now, ...A.snap(w) });
-      if (w.left <= 0) this.done(Object.values(w.b).filter(b => !this.cpu.includes(b.id)).map(b => ({ id: b.id, cap: b.cap, ko: b.ko, tm: b.tm, f: b.f })));
+      if (w.left <= 0) this.done(Object.values(w.b).filter(b => !this.cpu.includes(b.id)).map(b => ({ id: b.id, cap: b.cap, ko: b.ko, tm: b.tm, f: b.f, dmg: Math.round(b.dmg), it: b.it, out: b.out, bst: b.bst })));
     } else if (this.kind === "snake") {
       for (const p of T.S.players) if (p.bot) N.botSnake(w, p.id, dt);
       let end = N.stepPit(w, dt); const g = T.S.g; if (g.A && [g.A, g.B].some(L => !L.some(i => w.s[i]?.alive))) end = true; if (this.n % 2 === 0 || end) this.out({ t: "w", k: "snake", at: now, ...N.snapPit(w) });

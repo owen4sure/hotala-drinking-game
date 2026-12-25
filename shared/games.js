@@ -2,7 +2,8 @@
 // f 分類、min 最少人數、phones 一定要各拿手機、o 玩法選項、how 規則、live 即時對戰種類
 // start 開局、need 還在等誰、open 到齊後結算、act 玩家動作、tick 計時到、hide 先遮住的資訊、bot 電腦玩家
 import * as C from "./content.js";
-import { FK } from "./arena.js";
+import { FK, MAPS } from "./arena.js";
+import { TABLES } from "./sumo.js";
 
 export const CATS = [
   { id: "arcade", n: "比手腳", d: "同時開打，輸的喝" },
@@ -47,9 +48,9 @@ export const GAMES = {
   // ───── 比手腳 ─────
   brawl: versus({
     n: "熱炒大亂鬥", d: "左手走位、右手開打，搶場上的瓶蓋。", mins: 2, live: "brawl",
-    how: ["左邊拖著走，右邊點一下自動瞄準，按住拖曳可以自己瞄。打中人會集氣，集滿就能放大招。", "場上的瓶蓋碰到就撿走。被打倒會掉一半，三秒後復活。", "九十秒後，瓶蓋最少的人喝。最後十五秒瓶蓋會加倍掉。"],
+    how: ["左邊拖著走，右邊點一下自動瞄準，按住拖曳可以自己瞄。打中人會集氣，集滿就能放大招。", "瓶蓋和道具碰到就撿走。被打倒會掉一半瓶蓋，三秒後復活。", "九十秒後，瓶蓋最少的人喝。最後十五秒瓶蓋會加倍掉。"],
     tm: [0, "rand", "pick"], o: SOLO4, fill: 1,
-    start(T, prev) { const f = {}; T.ids.forEach(i => f[i] = prev.fs?.[i] || T.pick(FK)); return { ph: "ready", fs: f }; },
+    start(T, prev) { const f = {}; T.ids.forEach(i => f[i] = prev.fs?.[i] || T.pick(FK)); return { ph: "ready", fs: f, map: prev.map === undefined ? T.rnd(MAPS.length) : (prev.map + 1) % MAPS.length }; },
     act(T, g, p, a, x) { if (a === "pick" && g.ph === "ready" && FK.includes(x)) g.fs[p] = x; if (a === "go" && g.ph === "ready") { T.ids.forEach(i => g.fs[i] ??= T.pick(FK)); const t = T.split(); fill(T, g); for (const i in g.cpu) g.fs[i] = T.pick(FK); T.go({ ph: "count", order: T.shuf(T.ids), seed: T.rnd(1e9), due: T.now() + 3400, team: t ? 1 : 0, ...t }); } },
     tick(T, g) { if (g.ph === "count") T.go({ ph: "play" }); },
     over(T, g, r) {
@@ -61,9 +62,9 @@ export const GAMES = {
   }),
   sumo: versus({
     n: "碰杯相撲", d: "拉一下就衝出去，把別人的杯子撞下桌。", mins: 1, live: "sumo",
-    how: ["手指往想去的方向拉，放開就衝。拉越遠衝越快。", "撞別人下桌得兩分，自己掉下去扣一分，馬上會回來。撿到大杯會變重。", "六十秒後，分數最低的人喝。最後二十秒桌子會變小，同分就驟死。"],
+    how: ["手指往想去的方向拉，放開就衝。拉越遠衝越快。", "撞別人下桌得兩分，自己掉下去扣一分，馬上會回來。每場換一種桌子，小心洞和轉盤。", "六十秒後，分數最低的人喝。最後二十秒桌子會變小，同分就驟死。"],
     tm: [0, "rand", "pick"], o: SOLO4, fill: 1,
-    start(T) { const t = T.split(); return fill(T, { ph: "count", order: T.shuf(T.ids), seed: T.rnd(1e9), due: T.now() + 3400, ...t }); },
+    start(T, prev) { const t = T.split(); return fill(T, { ph: "count", tb: prev.tb === undefined ? T.rnd(TABLES.length) : (prev.tb + 1) % TABLES.length, order: T.shuf(T.ids), seed: T.rnd(1e9), due: T.now() + 3400, ...t }); },
     tick(T, g) { if (g.ph === "count") T.go({ ph: "play" }); },
     over(T, g, r) {
       r.forEach(x => T.best(x.id, "sumo", x.ko)); if (g.A) { const c = Object.fromEntries(r.map(x => [x.id, x.pt])); return beat(T, g, avg(g, i => c[i]), "整隊分數最低", { tab: r }); }

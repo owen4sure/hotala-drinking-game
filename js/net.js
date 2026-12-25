@@ -13,7 +13,7 @@ let done = "";
 export function noteSeen(S) { const L = S?.lq || [], k = JSON.stringify(L); if (!L.length || k === done) return; done = k; const o = okSeen(store.get("seen")); for (const [q, i] of L) if (BANK[q]?.[i]) o[q] = mark(o[q], q, i); store.set("seen", o); }
 export async function api(path, body) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), 9000);
-  try { const r = await fetch(API + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: me.id, secret: me.secret, ...body }), signal: c.signal } : { signal: c.signal }); const d = await r.json(); if (!r.ok) throw Object.assign(new Error(d.e), { code: d.e }); return d; } finally { clearTimeout(t); }
+  try { const r = await fetch(API + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: me.id, secret: me.secret, ...(me.name ? { name: me.name, av: me.av } : {}), ...body }), signal: c.signal } : { signal: c.signal }); const d = await r.json(); if (!r.ok) throw Object.assign(new Error(d.e), { code: d.e }); return d; } finally { clearTimeout(t); }
 }
 
 class Bus { constructor() { this.h = {}; } on(k, f) { (this.h[k] ||= new Set).add(f); return () => this.h[k].delete(f); } emit(k, ...a) { this.h[k]?.forEach(f => f(...a)); } }
