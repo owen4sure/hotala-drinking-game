@@ -209,7 +209,7 @@ const water = wet => sprite("spWater"+wet,64,64,x=>{
 export function splash(e) {
   const { me, fx, see } = e, map = e.g.map, team = !!e.g.A, net = new SplashSync(me, map, m => e.sess.live(m));
   const keys = {}, ids = [...e.g.order, ...Object.keys(e.g.cpu || {})], backdrop = floor(map), chest = [null, crate(1,map), crate(2,map), crate(3,map)];
-  for (const id of ids) e.who?.(id, "run");
+  for (const id of ids) e.who?.(id, "kid");
   const before = G.snap(G.fromGame(e.g, () => .36));
   let t = 0, joy, press = 0, hint = "", hintT = 0, pattern, lastRound = 0;
   const name = id => id === me ? "你" : [...(e.g.cpu?.[id]?.name || e.c.raw(id))].slice(0,3).join("");
@@ -280,11 +280,11 @@ export function splash(e) {
     oval(x,a,b+6,25,12,"#30150b77");
     oval(x,a,b,R,R,mine?"#ffc2248c":c+"77",mine?10:8,INK);
     oval(x,a,b,R,R,"transparent",mine?7:4,mine?GOLD:c);
-    const actor = e.who?.(id, "run"), moving = p.m > .12 && !q[4] && !side;
+    const actor = e.who?.(id, "kid"), moving = p.m > .12 && !q[4] && !side;
     x.save(); x.translate(a,b-jump-(q[4]?9+4*pulse:0));
     const h = 1+hit*.17+pulse*.028;
     x.scale(h,1/h); if (q[7]) x.globalAlpha = .73 + .23*Math.sin(t*21);
-    if (actor) actor.draw(x,0,3,88,{ a:p.a, ph:p.ph, m:moving });
+    if (actor) actor.draw(x,0,11,128,{ a:p.a, ph:p.ph, m:moving });
     else { x.translate(0,-15); x.rotate(p.a); x.scale(.77,Math.cos(p.a)<0?-.77:.77); put(x,poseS(q[9],+moving,Math.floor(p.ph*8/TAU)&7),0,0); }
     x.restore();
     if (mine) { x.beginPath(); x.arc(a,b,R,.15,Math.PI-.15); stroke(x,6,GOLD); }
@@ -293,7 +293,7 @@ export function splash(e) {
       x.beginPath(); x.arc(a,b-25,39,-Math.PI/2,TAU*q[4]/5-Math.PI/2); stroke(x,5,GOLD);
     }
     if (q[17]) put(x,water(false),a,b,.36,0,.78);
-    p.px = a; p.py = b; p.high = actor || q[4] ? 85 : 61;
+    p.px = a; p.py = b; p.high = actor ? 104 : q[4] ? 85 : 61;
   }
   // 名牌最後貼，先留自己的位置。撞到別人的名牌或頭就換邊。
   function badge(x,p,z,people) {
@@ -350,7 +350,7 @@ export function splash(e) {
       x.save(); x.translate(a,b); x.scale(1+pulse,1-pulse); put(x,balloon(),0,0); x.restore();
       x.beginPath(); x.arc(a,b,28,-Math.PI/2,TAU*time/G.FUSE-Math.PI/2); stroke(x,5,time<.8?RED:id===me?GOLD:CREAM);
     }
-    for (const v of net.jets) for (const i of v.cells) put(x,water(false),X(i),Y(i),1,0,Math.min(1,v.life*6));
+    for (const v of net.jets || []) for (const i of v.cells) put(x,water(false),X(i),Y(i),1,0,Math.min(1,v.life*6));
     const people = Object.values(net.players);
     for (const p of people) if (p.id!==me) player(x,p);
     if (net.players[me]) player(x,net.players[me]);

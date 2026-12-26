@@ -295,8 +295,8 @@ function rider(x, e, p, c, t, dt) {
   }
   x.scale(z*(1+.14*p.pop),z*(1-.17*p.pop)); x.translate(0,-5+1.1*Math.sin(t*19+q[9]));
   put(x,scooter(c),0,0,1,a);
-  const actor = e.who?.(p.id,"run");
-  if (actor) actor.draw(x,0,8,64,{a,ph:t*5,m:false});
+  const actor = e.who?.(p.id,"bust");
+  if (actor) actor.draw(x,-4*Math.cos(a),6,74,{a,ph:t*5,m:false});
   else {
     x.save(); if(Math.cos(a)<0)x.scale(-1,1);
     put(x,poseS(FK[q[9]%FK.length],0,Math.floor(t*5)%8),0,-24,.69);
@@ -337,7 +337,7 @@ function mini(m) {
 }
 export function race2(e) {
   const { me, fx, see, sess } = e, net = new RaceSync(me,e.g.map,m=>sess.live(m)), m = net.map, scene = scenery(m,e.g.map);
-  for (const id of [...e.g.order,...Object.keys(e.g.cpu)]) e.who?.(id,"run");
+  for (const id of [...e.g.order,...Object.keys(e.g.cpu)]) e.who?.(id,"bust");
   const grid = G.snap(G.fromGame(e.g)), idle = grid.b.map(q=>({q,id:q[0],x:q[1],y:q[2],a:q[3],spin:0,pop:0}));
   let t=0, cam=null, steer=null, brake=null, rank=0, jump=0, banner="", life=0, final=false, beat=0, slow=0, follow=null;
   const keys = {}, color = q => e.g.A ? ["#3285c5",RED][q[10]] : PAINT[q[9]%12];

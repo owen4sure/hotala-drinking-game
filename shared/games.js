@@ -395,14 +395,14 @@ export const GAMES = {
       if (a === "mark" && (x === null || Number.isInteger(x) && x >= 0 && x < 20 && !(x in g.op))) { if (x === null || g.mark[p] === x) delete g.mark[p]; else g.mark[p] = x; }
       if (a === "stop" && g.log.at(-1)[3].length) this.turn(T, g);
       if (a === "tap" && Number.isInteger(x) && x >= 0 && x < 20 && !(x in g.op)) {
-        g.op[x] = p; g.log.at(-1)[3].push(x); g.mark = {}; g.last = x; const k = g.key[x]; if (k === 3) return this.fin(T, g, 1 - g.tm, true);
+        g.op[x] = p; g.idle = 0; g.log.at(-1)[3].push(x); g.mark = {}; g.last = x; const k = g.key[x]; if (k === 3) return this.fin(T, g, 1 - g.tm, true);
         for (const s of [g.tm, 1 - g.tm]) if (!this.left(g, s)) return this.fin(T, g, s);
         if (k !== g.tm || !--g.left) return this.turn(T, g); g.due = g.endAt = Math.max(g.endAt, T.now() + 45000);
       }
     },
-    tick(T, g) { this.turn(T, g); },
+    tick(T, g) { g.idle = (g.idle || 0) + 1; if (g.idle > 3) return T.end({ lose: [], winner: null, idle: 4 }); this.turn(T, g); }, // 連四次沒人動就收桌
     gone(T, g, id) { const s = g.cap.indexOf(id), L = [g.A, g.B].map(l => l.filter(i => T.on(i) && i !== id)); if (L.some(l => l.length < 2)) return T.begin("cipher", { was: g.was }); if (s >= 0) { g.cap[s] = T.pick(L[s]); if (g.ph === "clue" && g.tm === s) g.due = g.endAt = Math.max(g.endAt, T.now() + 60000); } },
-    bot(T, g, id) { const L = [g.A, g.B][g.tm], cap = g.cap[g.tm]; if (g.ph === "clue") return id === cap ? ["clue", ["嗯嗯嗯", 1 + T.rnd(2)], 2500] : null; if (g.ph !== "guess" || id === cap || L.find(i => i !== cap && T.P(i)?.bot) !== id) return null; return g.log.at(-1)[3].length && T.rnd(3) === 0 ? ["stop", null, 2500] : ["tap", T.pick(g.key.map((_, i) => i).filter(i => !(i in g.op))), 2500]; },
+    bot(T, g, id) { const L = [g.A, g.B][g.tm], cap = g.cap[g.tm]; if (g.ph === "clue") return id === cap ? ["clue", ["嗯嗯嗯", 1 + T.rnd(2)], 2500] : null; if (g.ph !== "guess" || id === cap || L.find(i => i !== cap && T.on(i)) !== id) return null; return g.log.at(-1)[3].length && T.rnd(3) === 0 ? ["stop", null, 2500] : ["tap", T.pick(g.key.map((_, i) => i).filter(i => !(i in g.op))), 2500]; },
   },
   wave: {
     n: "心電感應", f: "wit", min: 2, mins: 3, d: "給一個提示，看朋友能不能把指針轉到你心裡的位置。",

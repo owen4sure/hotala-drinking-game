@@ -273,7 +273,7 @@ function control(jump) {
 const LEVEL = ["頂層","中層","底層"], FLAVOR = ["蜂蜜","抹茶","草莓"];
 export function floor(e) {
   const me=e.me, fx=e.fx, net=new FloorSync(me, m=>e.sess.live(m)), keys={};
-  for(const id of [...(e.g.order || []), ...Object.keys(e.g.cpu || {})]) e.who?.(id,"run");
+  for(const id of [...(e.g.order || []), ...Object.keys(e.g.cpu || {})]) e.who?.(id,"kid");
   if(e.g.ph==="count") {
     const m=F.snap(F.fromGame(e.g));
     net.push({...m,ph:"count",at:0,r:e.g.r},performance.now());
@@ -356,15 +356,15 @@ export function floor(e) {
     }
     x.save(); x.translate(X,Y-h-Math.abs(Math.sin(p.ph))*(p.m?1.8:.5));
     x.rotate(p.drop?fall*TAU:.15*Math.sin(hurt*Math.PI)); x.scale(1+squash*.24,1-squash*.2);
-    const A=e.who?.(p.id,"run");
-    if(A) A.draw(x,0,0,height,{a:p.a,ph:p.ph,m:p.m&&!p.air});
+    const A=e.who?.(p.id,"kid");
+    if(A) A.draw(x,0,height*.06,height*1.55,{a:p.a,ph:p.ph,m:p.m&&!p.air});
     else {x.translate(0,-height*.3);x.rotate(p.a); put(x,poseS(p.f,+!!p.m,Math.floor(p.ph*8/TAU)&7),0,0,height/99);}
     x.restore();
     if(mine) {
       x.beginPath(); x.ellipse(X,Y,r,r*PITCH,0,.05,Math.PI-.05);
       line(x,6); line(x,3.5,GOLD);
     }
-    p.X=X; p.Y=Y; p.tagY=Y-h-height*(A ? .83 : .76)-10;
+    p.X=X; p.Y=Y; p.tagY=Y-h-height*(A ? 1.2 : .76)-10;
     if(ghost) {
       const dir=p.z<z?-1:1; p.tagY=Math.max(50,p.tagY);
       path(x,[X-5,p.tagY,X,p.tagY+dir*6,X+5,p.tagY]); line(x,6);line(x,3,PAPER);
