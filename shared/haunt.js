@@ -33,7 +33,7 @@ export function judge({ ids, pos, dead, A, B }) {
 
 const secs = T => LIMIT[T.S.cup || T.S.opt.haunt !== 1 ? 0 : 1];
 export const haunt = {
-  n: "抓交替", f: "wit", min: 2, phones: 1, mins: 4, clip: 1, cv: 1, fmt: n => n + " 格", tm: [0, 0, "rand", "pick"], o: ["一般", "急急如律令", "隨機分隊", "自己選隊"],
+  n: "抓交替", f: "wit", min: 2, phones: 1, mins: 4, clip: 1, cv: 1, fmt: n => n + " 格", tm: [0, 0, "rand", "pick"], o: ["一般", "八秒快答", "隨機分隊", "自己選隊"],
   d: "鬧鬼的老旅社，答對才跑得掉。被抓到就換你當鬼，再抓別人來替。",
   how: ["每題四選一。答對往前跑兩格，最快答對的多跑一格，答錯就跌倒。", "鬼一直在後面追，而且越走越快。被追上，你就變成鬼。", "當鬼也要答題。你答對、又有人答錯，就抓他來替你，換你活過來。", "有人衝出大門就結束，還在當鬼的喝一口。"],
   start(T) { const t = T.split(), ids = [...T.ids]; T.hz = []; return { ph: "count", ids, seed: T.rnd(1e9), n: 0, pos: Object.fromEntries(ids.map(i => [i, 0])), dead: {}, gp: START, A: null, B: null, ...t, cnt: {}, due: T.now() + 3400 }; },

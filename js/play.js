@@ -46,7 +46,9 @@ export const Next = ({ c, t = "再來一局" }) => { if (c.S.cup) return html`<$
 // 結算：誰喝、為什麼
 const side = (g, i) => g.A?.includes(i) ? 0 : g.B?.includes(i) ? 1 : -1;
 const verdict = (c, h) => c.g.void ? "上場的人都斷線了，這局不算。" : c.g.winner != null ? teamName(c.S, c.g.winner) + "贏了，沒人喝" : h;
-export const Res = ({ c, h, p, lose = c.g.lose, n = 1 }) => c.g.A && lose?.length && !c.S.only ? html`<div class="c" role="status"><h2>${teamName(c.S, side(c.g, lose[0]))}喝${SIPS(n)}</h2><p>${side(c.g, c.me) < 0 || c.local ? "" : lose.includes(c.me) ? "你們這隊輸了。" : "你們這隊贏了！"}${c.g.avg && c.S.game !== "snake" ? `平均 ${teamName(c.S, 0)} ${GAMES[c.S.game].fmt?.(c.g.avg[0]) ?? c.g.avg[0]}，${teamName(c.S, 1)} ${GAMES[c.S.game].fmt?.(c.g.avg[1]) ?? c.g.avg[1]}` : p || ""}</p></div>` : html`<div class="c" role="status"><h2>${lose?.length ? h || `${lose.length > 3 && c.ids.every(i => lose.includes(i)) ? "全桌" : c.names(lose)} 喝${SIPS(n)}` : verdict(c, h || "這局沒人喝")}</h2>${!c.g.void && p && html`<p>${p}</p>`}</div>`;
+// 很多人一起喝就不一個一個念
+const crowd = (c, lose) => { const rest = c.ids.filter(i => !lose.includes(i)); return lose.length > 3 && !rest.length ? "全桌" : lose.length > 4 && rest.length < 3 ? `除了${c.names(rest)}，全桌` : c.names(lose); };
+export const Res = ({ c, h, p, lose = c.g.lose, n = 1 }) => c.g.A && lose?.length && !c.S.only ? html`<div class="c" role="status"><h2>${teamName(c.S, side(c.g, lose[0]))}喝${SIPS(n)}</h2><p>${side(c.g, c.me) < 0 || c.local ? "" : lose.includes(c.me) ? "你們這隊輸了。" : "你們這隊贏了！"}${c.g.avg && c.S.game !== "snake" ? `平均 ${teamName(c.S, 0)} ${GAMES[c.S.game].fmt?.(c.g.avg[0]) ?? c.g.avg[0]}，${teamName(c.S, 1)} ${GAMES[c.S.game].fmt?.(c.g.avg[1]) ?? c.g.avg[1]}` : p || ""}</p></div>` : html`<div class="c" role="status"><h2>${lose?.length ? h || `${crowd(c, lose)} 喝${SIPS(n)}` : verdict(c, h || "這局沒人喝")}</h2>${!c.g.void && p && html`<p>${p}</p>`}</div>`;
 const Me = ({ c, id, children }) => html`<b>${id === c.me ? "你" : c.nm(id)}</b>${children}`;
 export const Late = () => html`<${Pan} c><p>這局已經開始，下一局就換你加入。</p><//>`;
 // 頒獎台加稱號
