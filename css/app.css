@@ -412,3 +412,4 @@ html:not(.tvon) .net{left:62px;transform:none;top:calc(12px + var(--st));min-wid
 .tvp .sup:before{display:none}.tvp:has(.sup){width:560px}.tvp .spg{display:none}
 .spe{gap:0}.spe .lk{padding:6px 7px}
 .tvp .sph li{font-size:21px;padding:9px 16px}.tvp .sph b{font-size:21px}.tvp .spL{font-size:19px}
+@media(orientation:portrait){.tp1.up.floor{bottom:auto;top:19.500%}.tp1.up.dodge{bottom:22%}}
