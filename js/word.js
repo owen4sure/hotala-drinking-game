@@ -19,7 +19,7 @@ export function fib(c) {
   const { g, me } = c, end = g.ph === "end";
   if (g.ph === "write") {
     const mine = g.v[me];
-    return html`<${Gap}/><${Q} k=${g.q} t="這件事是真的，空格是什麼？">${g.q}<//><${Pan} c>${me in g.v && !c.local ? html`<h2>你掰的是「${mine}」</h2><${Wait} c=${c} min="2"/>` : html`${g.hit && html`<div class="tip dk" role="alert">你居然寫中真的答案了！換一個假的，去騙別人。</div>`}<${Text} key=${g.r + me} c=${c} max="16" rows="1" ph="掰一個像真的答案" btn="就掰這個"/>`}<//>`;
+    return html`<${Gap}/><${Q} k=${g.q} t="這件事是真的，空格是什麼？">${g.q}<//><${Pan} c>${c.sess.screen ? html`<h2>大家正在掰答案</h2><${Wait} c=${c} min="2"/>` : me in g.v && !c.local ? html`<h2>你掰的是「${mine}」</h2><${Wait} c=${c} min="2"/>` : html`${g.hit && html`<div class="tip dk" role="alert">你居然寫中真的答案了！換一個假的，去騙別人。</div>`}<${Text} key=${g.r + me} c=${c} max="16" rows="1" ph="掰一個像真的答案" btn="就掰這個"/>`}<//>`;
   }
   if (!end) return html`<${Gap}/><${Q} k=${g.q} s t="哪一個是真的？">${g.q}<//><${Pan} c><div class=${"pk w fb" + (g.box.length > 5 ? " two" : "")}>${g.box.map((b, i) => html`<button class="o" key=${i} disabled=${g.mine === i} aria-pressed=${g.v[me] === i} onClick=${() => { sfx("tap"); c.act("vote", i); }}><span>${b[0]}</span>${g.mine === i && html`<em>你掰的</em>`}</button>`)}</div><${Wait} c=${c}/><//>`;
   const hit = i => Object.keys(g.votes).filter(p => g.votes[p] === i), rows = g.box.map((b, i) => ({ i, t: b[0], by: b[1], v: hit(i), ok: i === g.ok })).sort((a, b) => a.ok - b.ok || a.v.length - b.v.length), show = rows.filter(r => r.ok || r.v.length), rest = rows.filter(r => !r.ok && !r.v.length), mine = !c.local && me in g.votes;
