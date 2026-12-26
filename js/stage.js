@@ -22,7 +22,7 @@ export class Stage {
     const s = this.s = new T.Scene(); s.background = new T.Color("#241009"); s.fog = new T.Fog("#241009", 17, 40); s.environment = M.makeEnv(r); s.environmentIntensity = .5;
     this.c = new T.PerspectiveCamera(32, 1, .1, 90);
     const k = this.key = new T.SpotLight("#ffdfae", 560, 40, .4, .85, 1.8); k.position.set(-3.2, 13, 3.4); k.target.position.set(0, 0, 0); k.castShadow = true; k.shadow.mapSize.set(2048, 2048); k.shadow.camera.near = 5; k.shadow.camera.far = 24; k.shadow.bias = -.0004; k.shadow.normalBias = .02; k.shadow.radius = 4; k.shadow.intensity = 1; s.add(k, k.target);
-    const f = new T.DirectionalLight("#ff6b3d", .5); f.position.set(8, 5, -7); const face = new T.DirectionalLight("#ffe9cf", .85); face.position.set(1.5, 4.5, 11); s.add(face); s.add(f, new T.HemisphereLight("#ffe3c0", "#4a140c", .3));
+    const f = new T.DirectionalLight("#ff6b3d", .5); f.position.set(8, 5, -7); const face = new T.DirectionalLight("#ffe9cf", .85); face.position.set(1.5, 4.5, 11); this.face = face; s.add(face); s.add(f, new T.HemisphereLight("#ffe3c0", "#4a140c", .3));
     this.table = M.makeTable(); s.add(this.table, M.makeFloor(), this.prop); this.spin = this.table.userData.spin; this.prop.position.y = .16;
     this.stools = [...Array(12)].map((_, i) => { const o = M.makeStool(i % 2 ? "#d5261c" : "#1d6aa8"); o.position.y = SEAT - .08; o.visible = false; s.add(o); return o; });
     this.mark = M.mesh(new T.ConeGeometry(.34, .5, 4), new T.MeshStandardMaterial({ color: "#ffcf33", emissive: "#ff9d00", emissiveIntensity: .55, roughness: .35 }), { r: [Math.PI, 0, 0], recv: false }); this.mark.visible = false; s.add(this.mark);
@@ -30,6 +30,8 @@ export class Stage {
     this.initDots(); this.ray = new T.Raycaster(); this.last = performance.now(); this.resize(); addEventListener("resize", () => this.resize()); if (window.ResizeObserver) new ResizeObserver(() => this.resize()).observe(canvas); // Safari 會先跑程式才套版面，所以要一直盯著畫布大小
     canvas.addEventListener("pointerup", e => this.tap(e)); requestAnimationFrame(t => this.loop(t));
   }
+  // 天黑天亮
+  dusk(on) { if (!this.ok || !!on === !!this.dk) return; this.dk = !!on; const a = this.dv || 0, b = on ? 1 : 0, C = new T.Color("#ffdfae"), D = new T.Color("#7f9dff"); this.go(on ? 1.4 : .9, k => { const v = this.dv = lerp(a, b, k); this.key.intensity = lerp(560, 150, v); this.key.color.copy(C).lerp(D, v); this.face.intensity = lerp(.85, .2, v); this.s.environmentIntensity = lerp(.5, .13, v); }, ease.io); }
   // 補間動畫。d 秒數、f 收到 0 到 1、w 延遲
   go(d, f, e = ease.out, w = 0) { return new Promise(ok => { if (!this.ok) { f(1); return ok(); } this.an.push({ t: -w, d: this.calm ? Math.min(d, .25) : d, f, e, ok }); }); }
   wait(s) { return this.go(s, () => {}, ease.lin); }

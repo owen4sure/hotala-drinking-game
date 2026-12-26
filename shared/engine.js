@@ -14,7 +14,7 @@ export const clean = (s, n) => String(s ?? "").replace(/[\u0000-\u001f\u007f\u20
 
 export const PLANS = [
   { n: "熱身小菜", d: "約 20 分鐘，兩個人就能開。", min: 2, p: [["bottle", 2], ["never", 3], ["far", 3], ["mine", 1], ["stack", 1], ["bang", 1], ["tray", 1], ["order", 1], ["slide", 1]] },
-  { n: "招牌合菜", d: "約 60 分鐘，四個人以上最熱鬧。", min: 3, p: [["rush", 1], ["react", 1], ["likely", 3], ["mine", 1], ["gun", 1], ["splash", 1], ["race2", 1], ["dodge", 1], ["floor", 1], ["sumo", 1], ["liar", 2], ["water", 1], ["draw", 2], ["stroke", 2], ["fib", 2], ["shrimp", 2], ["quip", 2], ["tug", 1], ["bomb", 2]] },
+  { n: "招牌合菜", d: "約 60 分鐘，四個人以上最熱鬧。", min: 3, p: [["rush", 1], ["react", 1], ["likely", 3], ["mine", 1], ["gun", 1], ["splash", 1], ["race2", 1], ["dodge", 1], ["floor", 1], ["sumo", 1], ["liar", 2], ["water", 1], ["draw", 2], ["stroke", 2], ["sneak", 1], ["fib", 2], ["shrimp", 2], ["quip", 2], ["tug", 1], ["bomb", 2]] },
   { n: "打烊不走", d: "約 50 分鐘，越玩越慢，越聊越深。", min: 3, p: [["never", 3], ["know", 3], ["deep", 3, 1], ["letter", 1], ["water", 1], ["wave", 2], ["deep", 3, 2], ["deep", 3, 3]] },
 ];
 
@@ -27,7 +27,7 @@ export const TEAMS = ["藍隊", "紅隊"];
 export const teamName = (S, i) => S.cup?.name[i] || TEAMS[i];
 export function sides(S) { const L = [[], []], on = S.players.filter(p => p.on).map(p => p.id), at = S.side || {}; on.forEach(i => (at[i] === 0 || at[i] === 1) && L[at[i]].push(i)); on.forEach(i => at[i] !== 0 && at[i] !== 1 && L[L[1].length < L[0].length ? 1 : 0].push(i)); return L; }
 export const teamMode = (S, k) => (has(k) && GAMES[k].tm?.[S.opt[k] || 0]) || 0;
-export const NOBOT = ["spy", "draw", "deep", "chain", "cipher", "stroke"]; // 一定要跟真人玩
+export const NOBOT = ["spy", "draw", "deep", "chain", "cipher", "stroke", "sneak"]; // 一定要跟真人玩
 export const teamMin = k => k === "cipher" ? 4 : ["tank", "dodge", "splash", "race2", "floor"].includes(k) || GAMES[k].live === "tug" ? 2 : 3;
 
 // 團隊對抗賽。單挑一分、團體戰兩分，先到目標分數的隊伍贏

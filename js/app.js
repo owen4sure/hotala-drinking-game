@@ -36,7 +36,7 @@ let bid = 0; function bubble(p, t, e) { const s = stage.seat?.get(p); let x = in
 
 // 每次局面更新：有人要喝就排「喝！」的畫面
 let lastSip, sipQ = [], sipTs = []; const sipOff = () => { sipTs.forEach(clearTimeout); sipTs = []; sipQ = []; App.sip = null; };
-const RUSH = k => GAMES[k].f === "arcade" || ["draw", "bomb", "chain", "cipher", "stroke"].includes(k);
+const RUSH = k => GAMES[k].f === "arcade" || ["draw", "bomb", "chain", "cipher", "stroke", "sneak"].includes(k);
 // 自己還沒喝完就先排隊，不會被下一個人的蓋掉
 function nextSip() { const s = App.sess; if (!s || !sipQ.length) return; const c = App.sip; if (c && (s.mode === "local" || c.who.includes(s.me))) return; App.sip = sipQ.shift(); upd(); }
 function onState(s) {
@@ -71,7 +71,7 @@ const lucky = c => { const L = Object.keys(GAMES).filter(k => k !== c.S.lob && !
 // 欠的酒，想到再還
 const Owe = ({ c }) => { const n = c.sess.mode !== "local" && c.P(c.me)?.owe; return n > 0 && html`<div class="owe"><p>你還欠 <b>${SIPS(n)}</b></p><button class="b red sm" onClick=${() => { sfx("gulp"); c.act("pay"); toast(n > 1 ? `還了一口，剩 ${SIPS(n - 1)}` : "還清了，好漢"); }}>還一口</button></div>`; };
 // 照人數推薦三款，還沒玩過的排前面
-const PICKS = [["gun", "far", "sumo", "bang", "splash", "liar", "know"], ["stroke", "splash", "brawl", "fib", "tank", "race2", "far"], ["stroke", "dodge", "quip", "splash", "floor", "draw", "far"]];
+const PICKS = [["gun", "far", "sumo", "bang", "splash", "liar", "know"], ["stroke", "splash", "brawl", "fib", "tank", "race2", "far"], ["sneak", "dodge", "quip", "splash", "floor", "draw", "far"]];
 const picks = c => { const n = c.ids.length, L = PICKS[n < 3 ? 0 : n < 6 ? 1 : 2].filter(k => !whyNot(c, k)), q = k => c.S.cnt[k] || 0; return L.map((k, i) => [k, q(k) * 10 + i]).sort((a, b) => a[1] - b[1]).slice(0, 3).map(x => x[0]); };
 // 四類的捷徑，黏在菜單最上面，滑到哪一類就亮哪一個
 function Jump() {
@@ -201,9 +201,9 @@ function Root() {
   const [, up] = useReducer(x => x + 1, 0); App.up = up; const s = App.sess, S = s?.S, c = S ? ctx(s) : null;
   useLayoutEffect(() => {
     const wide = innerWidth >= 900 || s?.screen || innerHeight <= 480 && innerWidth > innerHeight, el = document.querySelector("[data-stage]") || (wide && !document.querySelector(".arc") ? document.querySelector("#app .bar") : null), b = el?.getBoundingClientRect(); stage.hidden = !el; stage.cv.style.visibility = stage.lb.style.visibility = el ? "" : "hidden"; if (b) { const h = Math.max(b.height, 190); stage.setFrame(wide ? { x: innerWidth * .02, y: innerHeight * .06, w: Math.max(200, b.left - innerWidth * .04), h: innerHeight * .88 } : { x: b.left, y: b.top, w: b.width, h }); }
-    if (!stage.ok) return; if (!c) { if (scene !== "home") { scene = "home"; seatSig = ""; stage.mode = ""; stage.set("home"); } if (!seatSig) { seatSig = "home"; stage.seats(HOME(me.name ? me.av : null), "h0"); } return; }
+    if (!stage.ok) return; if (!c) { stage.dusk(0); if (scene !== "home") { scene = "home"; seatSig = ""; stage.mode = ""; stage.set("home"); } if (!seatSig) { seatSig = "home"; stage.seats(HOME(me.name ? me.av : null), "h0"); } return; }
     const L = S.players.filter(p => p.on), sig = c.me + "|" + L.map(p => [p.id, p.name, p.av, !!p.off, p.sips].join()).join("|"); if (sig !== seatSig) { if (seatSig && seatSig !== "home" && L.length > stage.seat.size) sfx("join"); seatSig = sig; stage.seats(L, c.local ? L[0]?.id : c.me); }
-    const g = S.g, k = S.game, f = SCENE[k]; stage.marks(g && g.ph !== "end" ? (g.need || []).filter(i => i in g.v) : [], g && g.ph !== "end" ? g.t || (g.ph === "ready" ? g.from : null) || null : null); const hid = c.local && g && HAND[k]?.includes(g.ph) && App.ack !== g.r + g.ph + c.me + (k === "letter" ? g.i : "");
+    const g = S.g, k = S.game, f = SCENE[k]; stage.dusk(k === "sneak" && g?.ph === "night"); stage.marks(g && g.ph !== "end" ? (g.need || []).filter(i => i in g.v) : [], g && g.ph !== "end" ? g.t || (g.ph === "ready" ? g.from : null) || null : null); const hid = c.local && g && HAND[k]?.includes(g.ph) && App.ack !== g.r + g.ph + c.me + (k === "letter" ? g.i : "");
     if (f && g && !hid) { const first = scene !== k; scene = k; f(stage, g, c, first); } else if (stage.mode !== "idle") { scene = "idle"; stage.set("idle"); }
   });
   const body = App.page === "home" ? html`<${Home}/>` : App.page === "night" ? html`<${Night}/>` : !S ? html`<div class="bar"><${Ic} n="back" l="回首頁" on=${() => stand()}/><h1>找位子中</h1></div><div class="gap" data-stage></div><div class="wait" style="color:var(--cream);padding-bottom:60px"><i><u/></i>${s.tries > 2 ? "網路不太穩，再試一次" : "老闆在擦桌子"}</div>` : s.screen ? html`<${Tv} c=${c}/>` : S.rcp ? html`<${Bill} c=${c}/>` : S.g ? html`<${Play} c=${c}/>` : S.lob ? html`<${Intro} c=${c}/>` : S.cup ? html`<${Cup} c=${c}/>` : html`<${Lobby} c=${c}/>`;

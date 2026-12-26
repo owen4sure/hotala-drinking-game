@@ -8,12 +8,12 @@ import { sfx, buzz } from "./audio.js";
 import { one, Keep } from "./keep.js";
 
 // 倒數。歸零的時候叫一次 zero
-function useLeft(c, zero) {
+export function useLeft(c, zero) {
   const end = c.g.endAt || 0, [n, set] = useState(() => Math.max(0, Math.ceil((end - c.sess.now()) / 1000))), z = useRef(); z.current = zero;
   useEffect(() => { if (!end) return; let done = false; const f = () => { const v = Math.max(0, Math.ceil((end - c.sess.now()) / 1000)); set(o => { if (v !== o && v < 6 && v > 0) sfx("tick"); return v; }); if (!v && !done) { done = true; z.current?.(); } }, h = setInterval(f, 200); f(); return () => clearInterval(h); }, [end]);
   return n;
 }
-const Clk = ({ n }) => html`<b class=${"clk" + (n < 11 ? " hot" : "")} role="timer" aria-label=${`剩 ${n} 秒`}>${n}</b>`;
+export const Clk = ({ n }) => html`<b class=${"clk" + (n < 11 ? " hot" : "")} role="timer" aria-label=${`剩 ${n} 秒`}>${n}</b>`;
 
 // ── 唬爛大王 ──
 const fill = (q, a) => { const [l, r] = q.split("＿＿"); return html`${Zh(l)}<mark>${a}</mark>${Zh(r)}`; };
