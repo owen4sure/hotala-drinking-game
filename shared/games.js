@@ -13,7 +13,8 @@ import { goalOf } from "./gun.js";
 import { trayBot, orderBot, TRAY_LIMIT, ORDER_LIMIT } from "./mini.js";
 
 export const CATS = [
-  { id: "arcade", n: "比手腳", d: "同時開打，輸的喝" },
+  { id: "vs", n: "大亂鬥", d: "全桌在同一個場子裡對打" },
+  { id: "arcade", n: "比手腳", d: "各玩各的，成績最差的喝" },
   { id: "wit", n: "拚輸贏", d: "吹牛、猜心、比膽量" },
   { id: "party", n: "炒氣氛", d: "不用動腦，直接開喝" },
   { id: "talk", n: "聊真心", d: "話匣子打開，酒慢慢喝" },
