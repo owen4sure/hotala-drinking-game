@@ -55,7 +55,7 @@ const solo = () => need(() => { sheet(); sit(new Here("solo", [{ id: me.id, name
 const localGo = names => { NAMES.splice(0, 99, ...names); store.set("names", names); sheet(); sit(new Here("local", names.map((n, i) => ({ id: uid(12), name: n, av: cast(i) }))), ""); };
 
 // ── 給各遊戲面板用的資料 ──
-function ctx(s) { const S = s.S, my = s.me, P = i => S.players.find(p => p.id === i), raw = i => P(i)?.name || S.g?.cpu?.[i]?.name || "離席的人", nm = i => s.mode !== "local" && i === my ? "你" : raw(i); return { S, g: S.g, me: my, sess: s, P, raw, nm, names: L => (L || []).map(nm).join("、"), ids: S.players.filter(p => p.on).map(p => p.id), pic, tub: av => shot.tub(av), actor: (i, k) => shot.actor((P(i) || S.g?.cpu?.[i] || {}).av, k), local: s.mode === "local", boss: s.mode !== "room" || S.host === my, act: (a, x) => s.act(a, x), cur: () => ctx(App.sess) }; }
+function ctx(s) { const S = s.S, my = s.me, P = i => S.players.find(p => p.id === i), raw = i => P(i)?.name || S.g?.cpu?.[i]?.name || "離席的人", nm = i => s.mode !== "local" && i === my ? "你" : raw(i); return { S, g: S.g, me: my, sess: s, P, raw, nm, names: L => (L || []).map(i => [...nm(i)].join("\u2060")).join("、") /* 名字中間不換行 */, ids: S.players.filter(p => p.on).map(p => p.id), pic, tub: av => shot.tub(av), full: i => shot.body((P(i) || S.g?.cpu?.[i] || {}).av, 420), actor: (i, k) => shot.actor((P(i) || S.g?.cpu?.[i] || {}).av, k), local: s.mode === "local", boss: s.mode !== "room" || S.host === my, act: (a, x) => s.act(a, x), cur: () => ctx(App.sess) }; }
 
 // ═════ 畫面 ═════
 const Home = () => { const [c, set] = useState(""), old = store.get("table");
@@ -75,7 +75,7 @@ const lucky = c => { const L = Object.keys(GAMES).filter(k => k !== c.S.lob && !
 // 欠的酒，想到再還
 const Owe = ({ c }) => { const n = c.sess.mode !== "local" && c.P(c.me)?.owe; return n > 0 && html`<div class="owe"><p>你還欠 <b>${SIPS(n)}</b></p><button class="b red sm" onClick=${() => { sfx("gulp"); c.act("pay"); toast(n > 1 ? `還了一口，剩 ${SIPS(n - 1)}` : "還清了，好漢"); }}>還一口</button></div>`; };
 // 照人數推薦三款，還沒玩過的排前面
-const PICKS = [["gun", "far", "sumo", "bang", "splash", "liar", "know"], ["stroke", "splash", "brawl", "fib", "tank", "race2", "far"], ["sneak", "dodge", "quip", "splash", "floor", "draw", "far"]];
+const PICKS = [["gun", "far", "shout", "sumo", "bang", "splash", "liar", "know"], ["shout", "stroke", "splash", "brawl", "fib", "tank", "race2", "far"], ["shout", "sneak", "dodge", "quip", "splash", "floor", "draw", "far"]];
 const picks = c => { const n = c.ids.length, L = PICKS[n < 3 ? 0 : n < 6 ? 1 : 2].filter(k => !whyNot(c, k)), q = k => c.S.cnt[k] || 0; return L.map((k, i) => [k, q(k) * 10 + i]).sort((a, b) => a[1] - b[1]).slice(0, 3).map(x => x[0]); };
 // 分類的捷徑，黏在菜單最上面，滑到哪一類就亮哪一個
 function Jump() {

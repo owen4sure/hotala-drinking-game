@@ -1,4 +1,5 @@
 // 讓電腦把每一款遊戲各玩很多局：不能卡住、不能洩漏祕密、一定要有結果。
+import * as SH from "../shared/shout.js";
 import { Table, freshState, awards, PLANS, CUP } from "../shared/engine.js";
 import { GAMES } from "../shared/games.js";
 import { titles } from "../shared/award.js";
@@ -29,6 +30,7 @@ function live(T, k) {
   else if (GAMES[k].live === "seat") { const w = ST.newSeat(g.order.map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), !!g.A, g.map); while (!ST.done(w)) { for (const i in w.b) ST.bot(w, i, 1 / 30); ST.step(w, 1 / 30); ST.snap(w); } ok(w.left > 0, "搶板凳玩太久沒結束"); GAMES[k].over(T, g, ST.result(w)); }
   else if (GAMES[k].live === "sumo") { const w = U.newRing(g.order.map((id, i) => ({ id, tm: g.A ? (g.B.includes(id) ? 1 : 0) : i })), Math.random, g.tb); while (!U.done(w)) { for (const i in w.b) U.bot(w, i, 1 / 30); U.step(w, 1 / 60); U.step(w, 1 / 60); U.snap(w); } GAMES[k].over(T, g, U.result(w)); }
   else if (GAMES[k].live === "snake") { const cp = Object.keys(g.cpu || {}), w = N.newPit([...g.order, ...cp]); let e = false, n = 0; while (!e) { for (const i in w.s) N.botSnake(w, i, 1 / 30); e = N.stepPit(w, 1 / 30); N.snapPit(w); n++; } GAMES[k].over(T, g, N.resultPit(w).filter(s => !cp.includes(s.id))); (globalThis.snakeT ??= []).push(n / 30); }
+  else if (GAMES[k].live === "shout") { const w = SH.newShout(g.A ? [g.A, g.B] : [g.order], g.pan, g.hard); while (!SH.done(w)) { for (const i in w.p) SH.bot(w, i); SH.step(w, 1 / 30); SH.snap(w); } GAMES[k].over(T, g, SH.result(w)); }
   else GAMES[k].over(T, g, { pos: T.rnd(200) - 100, taps: {} });
 }
 for (const [k, n, score] of [["tray", 234, "23.4 秒"], ["order", 12, "12 道"]]) {

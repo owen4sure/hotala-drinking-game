@@ -13,6 +13,7 @@ import * as RC from "./race2.js";
 import * as FL from "./floor.js";
 import * as GN from "./gun.js";
 import * as TU from "./tug.js";
+import * as SH from "./shout.js";
 
 const HZ = 30;
 const LIM = { x: 1, y: 1, a: 0, d: 3000, n: 2e9, s: 2e9, l: 5000, p: 10, tile: 4096, rd: 1e6, r: 1e9 };
@@ -36,6 +37,7 @@ export class Live {
     if (this.kind === "dodge") this.w = DG.fromGame(g);
     if (this.kind === "gun") this.w = GN.newGun([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: g.tms[id] ?? 0 })), { md: g.md, n: g.nt, map: g.map || 0 });
     if (this.kind === "tug") { this.w = TU.newTug(g.A, g.B); this.w.t = Math.max(0, Date.now() - g.since) / 1000; }
+    if (this.kind === "shout") this.w = SH.newShout(g.A ? [g.A, g.B] : [g.order], g.pan, g.hard);
     this.last = Date.now(); this.n = 0; this.tm = setInterval(() => this.loop(), 1000 / HZ);
   }
   stop() { clearInterval(this.tm); this.tm = null; this.key = null; this.kind = null; this.w = null; }
@@ -105,6 +107,9 @@ export class Live {
     } else if (this.kind === "tug") {
       for (const id in w.p) { const p = T.P(id); w.p[id].on = !!p?.on && !p.off; if (p?.bot) TU.bot(w, id); }
       TU.step(w, dt); if (w.ev.length || this.n % 3 === 0) this.out({ t: "w", k: "tug", at: now, ...TU.snap(w) }); if (TU.done(w)) this.done(TU.result(w));
+    } else if (this.kind === "shout") {
+      for (const id in w.p) { const p = T.P(id); SH.away(w, id, !p?.on || p.off); if (p?.bot) SH.bot(w, id); }
+      SH.step(w, dt); if (w.ev.length || this.n % 5 === 0) this.out({ t: "w", k: "shout", at: now, ...SH.snap(w) }); if (SH.done(w)) this.done(SH.result(w));
     }
   }
   // 玩家送來的即時訊息
@@ -128,5 +133,6 @@ export class Live {
     if (this.kind === "snake" && m.k === "i" && m.a !== undefined) N.steer(w, id, m.a);
     if (this.kind === "sumo" && m.k === "d") U.dash(w, id, typeof m.a === "number" ? m.a : NaN, m.p, m.n);
     if (this.kind === "tug") { if (m.k === "h") TU.hit(w, id, m.n, m.s); if (m.k === "n") TU.mash(w, id, m.n); }
+    if (this.kind === "shout") { if (m.k === "c") SH.press(w, id, m.n, m.s); if (m.k === "n") SH.tap(w, id, m.n); }
   }
 }

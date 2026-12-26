@@ -33,7 +33,7 @@ function start(T) {
   return L;
 }
 for (const k of live) {
-  for (const mode of ["team", "duel"]) for (const lost of [true, false]) {
+  for (const mode of k === "shout" ? ["team"] : ["team", "duel"]) for (const lost of [true, false]) {
     const T = count(k, mode), C = T.S.cup;
     for (const id of mode === "duel" ? [C.pair[1]] : ["p1", "p3"]) lost ? T.lost(id) : T.drop(id, true, true);
     const L = start(T);
@@ -53,7 +53,7 @@ for (const k of live) {
     T.addPlayer("late", "觀眾");
     if (empty) for (const id of g.order || [...g.A, ...g.B]) T.lost(id);
     const rows = [...g.A, ...g.B].map(id => ({ id, tm: +g.B.includes(id), cap: 1, pt: 1, n: 1, k: 1 }));
-    L.done(k === "tug" ? { pos: -1, taps: {} } : Object.assign(rows, { sc: [2, 0], kt: [0, 0] }));
+    L.done(k === "tug" ? { pos: -1, taps: {} } : k === "shout" ? { win: 0, sc: [2, 0], miss: [0, 0], tab: {} } : Object.assign(rows, { sc: [2, 0], kt: [0, 0] }));
     ok(g.ph === "end" && !T.P("late").rounds && T.P("p0").rounds === +!empty && (empty ? !T.S.cnt[k] && !T.S.cup.log.length && !T.S.players.some(p => p.rounds || p.wins || p.sips) : T.S.cnt[k] === 1), "18 " + (empty ? "全斷作廢 " : "觀眾零場 ") + k);
   }
 }
@@ -69,7 +69,7 @@ for (const k of live) for (const md of k === "gun" ? [0, 1, 2] : [0]) {
     for (let i = 0; i < 120 && L.w; i++) { L.last = Date.now() - 100; L.loop(); }
   } else {
     const rows = [...g.A, ...g.B].map(id => ({ id, tm: +g.B.includes(id), cap: +g.A.includes(id), pt: +g.A.includes(id), k: 0 }));
-    L.done(k === "tug" ? { pos: -10, taps: {} } : Object.assign(rows, { sc: [2, 0] }));
+    L.done(k === "tug" ? { pos: -10, taps: {} } : k === "shout" ? { win: 0, sc: [2, 0], miss: [0, 0], tab: {} } : Object.assign(rows, { sc: [2, 0] }));
   }
   ok(g.ph === "end" && g.cup?.w === 0 && T.S.cup.pt.join() === "2,0" && !g.lose.length && T.P("p0").wins === 1, "9 裁判勝方 " + k + md);
 }

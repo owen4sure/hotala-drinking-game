@@ -21,6 +21,7 @@ import { sfx, buzz, music, heat, isMuted, hasMusic } from "./audio.js";
 import { tray, order, askTilt } from "./mini.js";
 import { rush } from "./rushview.js";
 import { tug } from "./tugview.js";
+import { shout } from "./shoutview.js";
 import { teamName } from "../shared/engine.js";
 
 const INK = "#2a1610", out = (x, w = 3, c = INK) => { x.strokeStyle = c; x.lineWidth = w; x.lineJoin = x.lineCap = "round"; x.stroke(); };
@@ -45,7 +46,7 @@ const outside = c => { const g = c.g, L = g.order || g.ids || (g.A && [...g.A, .
 const watching = c => c.sess.screen ? null : c.S.only ? `觀戰中：${c.S.only.map(c.raw).join(" 對 ")}` : "這局先觀戰，下一局換你";
 export function Arcade({ c, kind }) {
   const turn = c.g.ph === "aim" || c.g.ph === "roll";
-  const cv = useRef(), api = useRef({}), [n, setN] = useState(null), [ready, setR] = useState(turn || !c.local), cnt = c.g.ph === "count", [tip, setTip] = useState(true); useEffect(() => { if (cnt || !ready) return; const t = setTimeout(() => setTip(false), 2600); return () => clearTimeout(t); }, [cnt, ready]); Object.assign(api.current, { c }); const see = outside(c), showTip = ["splash", "race2", "floor", "bang"].includes(kind) || kind === "tank" || kind === "dodge" || kind === "tray" || kind === "order" || kind === "rush" || kind === "tug" ? cnt : tip;
+  const cv = useRef(), api = useRef({}), [n, setN] = useState(null), [ready, setR] = useState(turn || !c.local), cnt = c.g.ph === "count", [tip, setTip] = useState(true); useEffect(() => { if (cnt || !ready) return; const t = setTimeout(() => setTip(false), 2600); return () => clearTimeout(t); }, [cnt, ready]); Object.assign(api.current, { c }); const see = outside(c), showTip = ["splash", "race2", "floor", "bang"].includes(kind) || kind === "tank" || kind === "dodge" || kind === "tray" || kind === "order" || kind === "rush" || kind === "tug" || kind === "shout" ? cnt : tip;
   useEffect(() => {
     const el = cv.current, x = el.getContext("2d"), fx = new FX(), a = api.current; let W = 1, H = 1, D = 1, B = 1, cap = 2, slow = 0, raf, last = performance.now(), dead = false;
     // 大螢幕沒有人在上面操作，畫布用小一點的座標再整張放大，計分板和名字遠看才清楚
@@ -58,7 +59,7 @@ export function Arcade({ c, kind }) {
   // 配樂只從一支手機出來，不然整桌會亂成一團
   useEffect(() => { if (api.current.dj = c.sess.mode !== "room" || (c.sess.tv ? !!c.sess.screen : c.boss)) music(kind === "bang" || kind === "tug" ? null : ["run", "roach", "catch", "stack", "tray", "order"].includes(kind) ? "party" : "fight"); return () => music(null); }, [c.boss, c.sess.tv > 0]);
   useEffect(() => { if (!cnt) { api.current.go = ready; if (!turn && ready && !c.local) sfx("go"); setN(null); return; } let p = null; const f = () => { const v = Math.ceil((c.g.since + 3400 - 350 - c.sess.now()) / 1000), k = v > 3 ? 3 : v < 1 ? null : v; if (k !== p) { p = k; setN(k); if (k) sfx("count"); } }, h = setInterval(f, 60); f(); return () => clearInterval(h); }, [c.g.ph, ready]);
-  return html`<div class="arc"><canvas key=${GAMES[kind].live && see} ref=${cv}/>${turn ? null : see ? kind !== "tug" && !c.sess.screen && html`<div class="tp1">${watching(c)}</div>` : showTip && html`<${Tip} k=${kind} c=${c}/>`}${n && html`<div class="ct"><span key=${n}>${n}</span></div>`}${(cnt || showTip) && c.g.A && (c.g.A.includes(c.me) || c.g.B.includes(c.me)) && html`<div class=${"myt t" + (c.g.B.includes(c.me) ? 1 : 0)}>${c.local ? c.raw(c.me) : "你"}是${teamName(c.S, c.g.B.includes(c.me) ? 1 : 0)}</div>`}${!ready && html`<div style="position:absolute;inset:0;display:grid;place-items:center;background:rgba(22,8,4,.6);z-index:21"><div class="c" style="width:min(300px,80%)"><p style="font:400 46px/1.1 var(--sign);margin-bottom:18px">${c.nm(c.me)} 上場</p><button class="b" onClick=${() => { if (kind === "tray") askTilt(); setR(true); sfx("go"); }}>開始</button></div></div>`}</div>`;
+  return html`<div class="arc"><canvas key=${GAMES[kind].live && see} ref=${cv}/>${turn ? null : see ? kind !== "tug" && kind !== "shout" && !c.sess.screen && html`<div class="tp1">${watching(c)}</div>` : showTip && html`<${Tip} k=${kind} c=${c}/>`}${n && html`<div class="ct"><span key=${n}>${n}</span></div>`}${(cnt || showTip) && c.g.A && (c.g.A.includes(c.me) || c.g.B.includes(c.me)) && html`<div class=${"myt t" + (c.g.B.includes(c.me) ? 1 : 0)}>${c.local ? c.raw(c.me) : "你"}是${teamName(c.S, c.g.B.includes(c.me) ? 1 : 0)}</div>`}${!ready && html`<div style="position:absolute;inset:0;display:grid;place-items:center;background:rgba(22,8,4,.6);z-index:21"><div class="c" style="width:min(300px,80%)"><p style="font:400 46px/1.1 var(--sign);margin-bottom:18px">${c.nm(c.me)} 上場</p><button class="b" onClick=${() => { if (kind === "tray") askTilt(); setR(true); sfx("go"); }}>開始</button></div></div>`}</div>`;
 }
 // 其他人的即時分數
 function board(x, e, key, unit, W, top = 74, mid) { const L = e.c.S.players.filter(p => p.on && p.id !== e.me && e.pos[p.id]).map(p => [p.name, e.pos[p.id].d[key], e.pos[p.id].d[2], e.g.A ? e.g.B.includes(p.id) ? "#ffb3a3" : "#a9d3ff" : "#fff3dc"]).sort((a, b) => b[1] - a[1]).slice(0, 5); L.forEach(([n, v, d, col], i) => { const y = top + i * 25; x.globalAlpha = d ? .55 : 1; x.font = `700 14px ${BODY}`; const w = Math.min(150, x.measureText(n + " " + v).width + 22); x.fillStyle = "rgba(22,8,4,.62)"; const X = mid ? W / 2 - w / 2 : 10; rr(x, X, y - 11, w, 22, 7); x.fill(); txt(x, `${n} ${v}`, X + 11, y + 1, 14, col, { a: "left", w: 700, f: BODY }); }); x.globalAlpha = 1; }
@@ -512,7 +513,7 @@ function tag(e, seat) {
   };
   function ban(x, W, H, rt) { banner.l -= rt; banner.t0 = (banner.t0 || 0) + rt; const k = Math.min(1, banner.t0 * 6), n = [...banner.t].length; x.globalAlpha = Math.max(0, Math.min(1, banner.l * 3)); label(x, banner.t, W / 2, H * .22, Math.min(48, (W - 50) / n), "#ffcf33", { o: INK, lw: 12 }, 1.5 - k * .5); if (banner.s) label(x, banner.s, W / 2, H * .22 + 42, 20, "#fff3dc", { w: 900, f: BODY, o: "rgba(42,22,16,.85)", lw: 6 }); x.globalAlpha = 1; if (banner.l <= 0) banner = null; }
 }
-const KIND = { rush, tray, order, slide, gun, tank, dodge, splash, race2, floor, brawl, tag, seat: e => tag(e, 1), sumo, snake, run, roach, catch: catchG, stack, tug, bang };
+const KIND = { shout, rush, tray, order, slide, gun, tank, dodge, splash, race2, floor, brawl, tag, seat: e => tag(e, 1), sumo, snake, run, roach, catch: catchG, stack, tug, bang };
 // 選了遊戲就先把畫面上會出現的字載好，不要開打了才從系統字跳成招牌字
 const warmed = new Set();
 export const warm = k => { if (warmed.has(k) || !KIND[k] || !document.fonts?.load) return; warmed.add(k); const t = [...new Set((KIND[k].toString() + (k === "seat" ? tag.toString() : "") + GAMES[k].n + "你是藍隊紅準備拉開始").match(/[\u4e00-\u9fff]/g))].join("") + "0123456789"; window.fontCss?.then(() => { for (const f of [`40px ${SIGN}`, `900 13px ${BODY}`]) document.fonts.load(f, t).catch(() => {}); }); };

@@ -263,3 +263,5 @@ html:not(.tvon) .net{left:62px;transform:none;top:calc(12px + var(--st));min-wid
 @media (orientation:landscape) and (max-height:500px){.pan:has(>.clip){max-height:calc(100% - 50px)}.pan>.clip{float:right;width:176px;max-height:none;margin:0 0 8px 12px}.pan>.clip~.how{clear:both}}
 .go{display:flex;gap:10px;margin-top:8px}.go .b{flex:1;width:auto}.go .pap{flex:0 0 auto;padding:0 18px}.go .wait{flex:1}.tms~.go .b{position:static}
 .go .pap{padding:0 14px}.go .pap+.pap{margin-left:-2px}
+.aw+.b{box-shadow:inset 0 -6px 0 var(--e),inset 0 2px 0 rgba(255,255,255,.42),0 26px 0 5px var(--paper)}.aw+.b+.b{z-index:3}
+.o{text-wrap:balance}

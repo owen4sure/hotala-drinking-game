@@ -10,6 +10,7 @@ import { FK, MAPS } from "./arena.js";
 import { TABLES } from "./sumo.js";
 import { MAPS as COURTS } from "./dodge.js";
 import { goalOf } from "./gun.js";
+import * as SH from "./shout.js";
 import { trayBot, orderBot, TRAY_LIMIT, ORDER_LIMIT } from "./mini.js";
 
 export const CATS = [
@@ -290,6 +291,18 @@ export const GAMES = {
     open(T, g) { const e = Object.entries(g.v), bad = e.filter(x => x[1] < 0).map(x => x[0]), ok = e.filter(x => x[1] > 0); ok.forEach(([i, ms]) => ms < 3000 && T.best(i, "react", ms, true)); const m = Math.max(...ok.map(x => x[1])), fast = Math.min(...ok.map(x => x[1])); const lose = bad.length ? bad : ok.filter(x => x[1] === m).map(x => x[0]); T.drink(lose, 1, bad.length ? "搶拍" : "手最慢"); if (ok.length) T.win(ok.filter(x => x[1] === fast).map(x => x[0])); T.end({ lose, early: bad.length > 0, tab: e.sort((a, b) => (a[1] < 0 ? 9e9 : a[1]) - (b[1] < 0 ? 9e9 : b[1])) }); },
     gone() {}, bot: (T, g) => g.ph === "hit" ? ["slap", 240 + T.rnd(380), 240 + T.rnd(380)] : null,
   },
+  shout: versus({
+    n: "喊菜", d: "單子在你手上，東西在別人檯子上。大聲喊！", mins: 2, live: "shout",
+    how: ["你手上會有一張單，像「辣度調到 3」。那個開關多半在別人手機上，喊出來叫他按。", "同時聽別人在喊什麼，有喊到你檯子上的就趕快動手。", "單子拖太久客人會發火，火氣滿了廚房就炸，全桌喝。撐到打烊，只有最會擺爛的人喝。"],
+    tm: [0, 0, "rand", "pick"], o: ["一般", "尖峰時段", "隨機分隊", "自己選隊"],
+    start(T) { let s = T.split(); if (s && !T.S.cup && [s.A, s.B].some(l => l.length < 2)) { const o = T.shuf(T.ids), h = o.length >> 1; s = { A: o.slice(0, h), B: o.slice(h) }; } const order = s ? [...s.A, ...s.B] : [...T.ids]; return { ph: "count", seed: T.rnd(1e9), ...s, order, hard: T.opt === 1 ? 1 : 0, pan: SH.panels(order, a => T.shuf(a)), due: T.now() + 3400 }; },
+    over(T, g, r) {
+      const has = i => T.P(i), late = i => r.tab[i]?.[1] || 0; let lose = [], bad = [], winner = null, hi = 0;
+      if (g.A) { winner = r.win === 2 ? null : r.win; lose = winner === null ? [] : (winner ? g.A : g.B).filter(has); T.drink(lose, 1, "出菜比較慢"); if (winner !== null) T.win(winner ? g.B : g.A); }
+      else { const m = Math.max(0, ...g.order.map(late)); bad = m ? g.order.filter(i => has(i) && late(i) === m) : []; if (r.win < 0) { lose = g.order.filter(has); T.drink(lose, 1, "廚房炸了"); } else { lose = bad; T.drink(lose, 1, "檯子最常晾著"); T.win(g.order.filter(i => !bad.includes(i))); } const H = T.S.hi ??= {}, k = "shout" + (g.hard ? 1 : 0) + "_" + g.order.length; hi = H[k] || 0; if (r.win > 0 && r.sc[0] > hi) H[k] = r.sc[0]; }
+      T.end({ lose, bad, winner, win: r.win, sc: r.sc, miss: r.miss, hi, tab: r.tab, pan: undefined });
+    },
+  }),
   tug: versus({
     n: "拔河", wide: 1, d: "跟著鼓聲一起拉，輸的整隊掉進麻辣鍋。", mins: 1, live: "tug",
     how: ["大家分成兩隊，隨機分或自己選。人數不同會自動換算，不吃虧。", "圈圈縮到鼓邊的瞬間點一下，越準越有力。全隊同一拍都拉中，再多一股力。", "打完十八拍，最後五秒狂點。輸的整隊掉進麻辣鍋，一起喝。"],
