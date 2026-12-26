@@ -87,7 +87,8 @@ export class Stage {
     for (const [, s] of this.seat) { const { x, z } = s.g.position, near = z > 2.2, k = near ? 1.13 : 1; v.set(x * k, near ? .5 : 4.55, z * k).project(this.c); const X = (v.x * .5 + .5) * this.W, half = (s.el.offsetWidth || 60) / 2 + 4; s.el.style.transform = `translate(-50%,-50%) translate(${clamp(X, half, R - half).toFixed(1)}px,${((-v.y * .5 + .5) * this.H).toFixed(1)}px)`; }
   }
   marks(done, turn) { for (const [id, s] of this.seat) { s.el.classList.toggle("done", done.includes(id)); s.el.classList.toggle("turn", id === turn); } this.turn(turn); }
-  turn(id) { if (!this.ok) return; const s = this.seat.get(id), nu = id && this.tid !== id; this.tid = s ? id : null; this.ring.visible = this.mark.visible = !!s; if (s) { const [x, z] = this.spot(s); this.ring.position.x = x; this.ring.position.z = z; this.mark.position.set(s.g.position.x, 5.1, s.g.position.z); if (nu) this.say(id, .7); } this.gaze(); this.dirty = 2; }
+  turn(id) { if (!this.ok) return; const s = this.seat.get(id), nu = id && this.tid !== id; this.tid = s ? id : null; this.ring.visible = !!s; this.mark.visible = !!s && s.g.position.z < 2.2; if (s) { // 坐在鏡頭前面的那個人不放箭頭，會擋到桌上的東西
+    const [x, z] = this.spot(s); this.ring.position.x = x; this.ring.position.z = z; this.mark.position.set(s.g.position.x, 5.1, s.g.position.z); if (nu) this.say(id, .7); } this.gaze(); this.dirty = 2; }
   // ── 喝！ 鏡頭轉到那個人正面，舉杯、仰頭、酒面往下掉 ──
   async drink(ids, sips) {
     const L = ids.map(i => this.seat.get(i)).filter(Boolean); if (!L.length || !this.ok) return; const back = this.cn, at = this.at, yw = this.yaw, one = L.length === 1 && ["idle", "bottle", "bomb"].includes(this.mode), md = this.mode; this.busy = 1;

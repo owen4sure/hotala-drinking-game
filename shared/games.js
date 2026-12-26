@@ -1,6 +1,7 @@
 // 每款遊戲的規則。
 // f 分類、min 最少人數、phones 一定要各拿手機、o 玩法選項、how 規則、live 即時對戰種類
 // start 開局、need 還在等誰、open 到齊後結算、act 玩家動作、tick 計時到、hide 先遮住的資訊、bot 電腦玩家
+import { LIMIT as BANG_LIMIT, CAP as BANG_CAP } from "./bang.js";
 import { cast } from "./look.js";
 import { slide } from "./slide.js";
 import * as C from "./content.js";
@@ -258,6 +259,10 @@ export const GAMES = {
     n: "疊蒸籠", d: "蒸籠左右晃，點一下放，歪了就變小。", mins: 1, limit: 95000, unit: "層", why: "疊最矮",
     how: ["蒸籠會左右滑，點一下放下去。", "沒對齊的部分會掉下去，下一籠就變小。連續對準三次會長回來。", "完全沒疊到就結束。疊最矮的人喝。"],
   }, 200, T => 5 + T.rnd(14)),
+  bang: arcade("bang", {
+    n: "敲碗", d: "跟著歌敲碗、敲杯、敲盤子，越準分越高。", mins: 1, limit: BANG_LIMIT, unit: "分", why: "拍子最歪", bot: (T, g) => ["score", 150 + T.rnd(420), BANG_LIMIT - 9500],
+    how: ["東西會順著桌子滑過來，碰到圈圈的那一刻，敲那一格。", "敲得剛好三分，差一點一分。連敲十下開始加倍，最多四倍，漏掉或敲歪就重算。", "最後一小節隨便敲，越快越多分。分數最低的人喝。"],
+  }, BANG_CAP),
   tray: arcade("tray", {
     n: "端酒不灑", d: "手機當托盤，別讓啤酒滑出去。", mins: 1, limit: TRAY_LIMIT * 1000 + 2000, unit: "秒", why: "撐最短",
     fmt: n => (n / 10).toFixed(Number.isInteger(n) ? 1 : 2) + " 秒", bot: trayBot,

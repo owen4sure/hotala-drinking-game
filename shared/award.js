@@ -99,6 +99,7 @@ const LIST = {
   roach: [[r => top(r, "n"), "蟑螂剋星", (x, r) => lead(x, r, "分")], [r => low(r, "n"), "愛護動物", x => `只拿 ${x.n || 0} 分`]],
   catch: [[r => top(r, "n"), "一盤無影手", (x, r) => lead(x, r, "分")], [r => low(r, "n"), "專接空氣", x => `只接到 ${x.n || 0} 分`]],
   stack: [[r => top(r, "n"), "疊籠師傅", (x, r) => lead(x, r, "層")], [r => low(r, "n"), "地基不穩", x => `${x.n || 0} 層就垮了`]],
+  bang: [[r => top(r, "n"), "熱炒店鼓手", (x, r) => lead(x, r, "分")], [r => low(r, "n"), "拍子走路回家", x => `只敲到 ${x.n || 0} 分`]],
   tray: [[r => top(r, "n"), "鐵手神功", x => `穩穩端了 ${GAMES.tray.fmt(x.n)}`], [r => low(r, "n"), "手在抖", x => `只撐了 ${GAMES.tray.fmt(x.n)}`]],
   order: [[r => top(r, "n"), "人體點菜機", x => `點對 ${GAMES.order.fmt(x.n)}`], [r => low(r, "n"), "忘了點什麼", x => `只點對 ${GAMES.order.fmt(x.n)}`]],
   slide: [

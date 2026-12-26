@@ -1,0 +1,29 @@
+// 敲碗的譜。整桌用同一個種子，拿到同一首歌、同一份譜。曲子是自己寫的，配樂由 audio.js 即時合成
+export const NOTE = { E: 64, G: 67, a: 69, c: 72, d: 74, e: 76, g: 79, A: 81, C: 84 };
+export const TUNES = [
+  { n: "夜市小步", b: 120, k: "x.....x.x.......", s: "....x.......x..x", h: "x.xxx.x.x.xxx.x.", ch: [[48, 1], [45, 0], [41, 1], [43, 1]], bs: "x...x.x.x...x.x.", ty: "triangle",
+    ld: ["c...e...g...e...", "a...c...a..G....", "a.a.c...d...c...", "d...e...d.......", "g...g...e.g.A...", "e...d...c...a...", "c.d.e...d.c.a...", "G...a...c......."] },
+  { n: "快炒進行曲", b: 130, k: "x...x...x...x.x.", s: "....x.......x..x", h: "..x...x...x...xx", ch: [[45, 0], [41, 1], [48, 1], [43, 1]], bs: "x..x..x.x..x.xx.", ty: "square",
+    ld: ["a...a...c...d...", "e...d...c...a...", "g...e...g...A...", "g...e...d.......", "a.a.c...a.a.d...", "e.e.g...e.d.c...", "c.d.e...g.e.d...", "d...d.e.a......."] },
+  { n: "末班車", b: 138, k: "x...x...x..xx...", s: "....x.......x.x.", h: "x.x.x.x.x.x.x.xx", ch: [[45, 0], [43, 1], [41, 1], [40, 0]], bs: "x.xx..x.x.xx..x.", ty: "square",
+    ld: ["A...g...e...g...", "e...d...e.......", "c...d...e...g...", "d...c...a.......", "A.g.e...g.e.d...", "e.d.c...d.c.a...", "a...c...d...e...", "g...e...a......."] },
+];
+export const LEAD = 2.6, BARS = 16, PERFECT = .06, GOOD = .14, CAP = 3000, GAP = [.42, .3, .2];
+const rng = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+export function chart(seed) {
+  const r = rng(seed), T = TUNES[Math.floor(r() * TUNES.length)], S = 15 / T.b, flip = r() < .5, L = []; let last = -9, lane = 1, pitch = 72, same = 0;
+  for (let i = 0; i < BARS * 16; i++) {
+    const bar = i >> 4, q = i % 16, lv = bar < 4 ? 0 : bar < 10 ? 1 : 2, m = NOTE[T.ld[bar % 8][q]], sn = T.s[q] === "x", kd = T.k[q] === "x", t = i * S;
+    // 前面只敲主旋律的正拍，越後面連小鼓、大鼓也要敲
+    if (!(m && (lv || q % 4 === 0) || lv && sn || lv === 2 && kd) || t - last < GAP[lv] - 1e-6) continue;
+    const was = lane; if (m) { lane = m > pitch ? Math.min(2, lane + 1) : m < pitch ? Math.max(0, lane - 1) : lane; if (m > pitch && was === 2) lane = 1; if (m < pitch && was === 0) lane = 1; pitch = m; } else lane = sn ? 2 : 0;
+    same = lane === was ? same + 1 : 0; if (same > 2) { lane = (lane + 1 + Math.floor(r() * 2)) % 3; same = 0; }
+    L.push({ t, l: lane }); if (lv && q === 0 && bar % 2 === 0) L.push({ t, l: (lane + 1 + Math.floor(r() * 2)) % 3, two: 1 }); last = t;
+  }
+  if (flip) for (const n of L) n.l = 2 - n.l;
+  const roll = BARS * 16 * S; return { tune: T, notes: L, step: S, roll, end: roll + 16 * S };
+}
+export const LIMIT = Math.ceil((LEAD + Math.max(...TUNES.map(t => (BARS + 1) * 240 / t.b)) + 9) * 1000);
+export const mult = c => 1 + Math.min(3, Math.floor(c / 10));
+// 全部完美能拿幾分，測試和電腦對手用
+export const best = c => c.notes.reduce((s, _, i) => s + 3 * mult(i + 1), 0);

@@ -13,7 +13,7 @@ export const uid = (n = 12) => [...crypto.getRandomValues(new Uint8Array(n / 2))
 export const clean = (s, n) => String(s ?? "").replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e]/g, " ").trim().slice(0, n);
 
 export const PLANS = [
-  { n: "熱身小菜", d: "約 20 分鐘，兩個人就能開。", min: 2, p: [["bottle", 2], ["never", 3], ["mine", 1], ["stack", 1], ["tray", 1], ["order", 1], ["slide", 1]] },
+  { n: "熱身小菜", d: "約 20 分鐘，兩個人就能開。", min: 2, p: [["bottle", 2], ["never", 3], ["mine", 1], ["stack", 1], ["bang", 1], ["tray", 1], ["order", 1], ["slide", 1]] },
   { n: "招牌合菜", d: "約 60 分鐘，四個人以上最熱鬧。", min: 3, p: [["react", 2], ["likely", 3], ["mine", 1], ["gun", 1], ["splash", 1], ["race2", 1], ["dodge", 1], ["floor", 1], ["sumo", 1], ["liar", 2], ["water", 1], ["draw", 3], ["fib", 2], ["shrimp", 2], ["quip", 2], ["tug", 1], ["bomb", 2]] },
   { n: "打烊不走", d: "約 50 分鐘，越玩越慢，越聊越深。", min: 3, p: [["never", 3], ["know", 3], ["deep", 3, 1], ["letter", 1], ["water", 1], ["wave", 2], ["deep", 3, 2], ["deep", 3, 3]] },
 ];
@@ -31,7 +31,7 @@ export const NOBOT = ["spy", "draw", "deep", "chain", "cipher"]; // 一定要跟
 export const teamMin = k => k === "cipher" ? 4 : ["tank", "dodge", "splash", "race2", "floor"].includes(k) || GAMES[k].live === "tug" ? 2 : 3;
 
 // 團隊對抗賽。單挑一分、團體戰兩分，先到目標分數的隊伍贏
-export const CUP = { duel: ["liar", "gun", "tank", "dodge", "splash", "race2", "floor", "brawl", "sumo", "tag", "seat", "react", "run", "roach", "catch", "stack", "tray", "order", "snake", "tug", "timer", "bowl", "mine", "bomb", "slide"], team: ["gun", "tank", "dodge", "splash", "race2", "floor", "tug", "brawl", "sumo", "tag", "seat", "snake", "run", "roach", "catch", "stack", "tray", "order"], to: [5, 10, 15] };
+export const CUP = { duel: ["liar", "gun", "tank", "dodge", "splash", "race2", "floor", "brawl", "sumo", "tag", "seat", "react", "run", "roach", "catch", "stack", "bang", "tray", "order", "snake", "tug", "timer", "bowl", "mine", "bomb", "slide"], team: ["gun", "tank", "dodge", "splash", "race2", "floor", "tug", "brawl", "sumo", "tag", "seat", "snake", "run", "roach", "catch", "stack", "bang", "tray", "order"], to: [5, 10, 15] };
 export const cupPool = (S, mode = S.cup?.mode) => (CUP[mode] || []).filter(k => !(S.mode === "local" && GAMES[k].phones));
 
 export class Table {

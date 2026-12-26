@@ -1,4 +1,5 @@
 // 所有聲音都是即時合成的，沒有音檔
+import { NOTE } from "../shared/bang.js";
 let ac, out, muted = false; try { muted = localStorage.getItem("ht.mute") === "1"; } catch {}
 export const isMuted = () => muted;
 export function setMuted(v) { muted = v; try { localStorage.setItem("ht.mute", v ? "1" : "0"); } catch {} if (v) stopTick(); }
@@ -18,6 +19,7 @@ const S = {
   card() { noise(.09, .32, 3600, 0, "bandpass", .8, 1600); noise(.03, .3, 1000, .3); }, tick() { tone(1500, .025, .08, 0, "square"); }, ding() { glass(1180, .15); }, whoosh() { noise(.26, .22, 500, 0, "bandpass", 1.4, 2400); },
   cap() { noise(.05, .55, 1900, 0, "highpass"); tone(900, .07, .16, 0, "triangle", 2600); noise(.4, .13, 5200, .04, "highpass"); }, spray() { noise(1.3, .55, 3800, 0, "bandpass", .6, 900); tone(130, .4, .3, 0, "sine", 48); }, boom() { noise(1.5, 1, 900, 0, "lowpass", 1, 70); tone(95, .95, .75, 0, "sine", 28); noise(.12, .7, 4200, 0, "highpass"); },
   race() { [392, 392, 392, 587].forEach((f, i) => tone(f, i === 3 ? .5 : .14, .12, i * .17, "square")); }, step() { noise(.025, .1, 2300, 0, "bandpass", 3); }, slam() { noise(.3, .75, 480, 0, "lowpass", 1, 90); tone(140, .3, .5, 0, "sine", 46); }, win() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, .3, .11, i * .085, "triangle")); glass(2093, .06, .42); },
+  bowl() { tone(330, .2, .3, 0, "sine", 210); noise(.03, .5, 1500); tone(840, .08, .1, 0, "triangle"); }, mug() { glass(1480, .17); noise(.02, .4, 3000); }, dish() { glass(2350, .12); noise(.04, .45, 4200, 0, "highpass"); },
   count() { tone(620, .13, .18, 0, "square"); }, go() { tone(1240, .36, .2, 0, "square"); noise(.1, .25, 3000, 0, "highpass"); }, jump() { tone(300, .15, .13, 0, "triangle", 720); }, hop2() { tone(440, .16, .13, 0, "triangle", 1040); }, land() { noise(.06, .3, 600); }, crash() { noise(.35, .7, 1500, 0, "lowpass", 1, 200); glass(1300, .12); glass(1750, .1, .05); }, eat() { tone(700 + R() * 260, .07, .11, 0, "triangle", 1250); }, combo(n = 1) { tone(520 * 2 ** (Math.min(n, 14) / 12), .11, .13, 0, "triangle"); },
   hit() { noise(.09, .5, 1800, 0, "bandpass", .8); tone(230, .09, .26, 0, "square", 90); }, shoot() { noise(.07, .2, 2600, 0, "bandpass", 1.2, 900); tone(760, .08, .09, 0, "triangle", 300); }, swing() { noise(.17, .32, 900, 0, "bandpass", 1.2, 2800); }, throw() { noise(.2, .18, 600, 0, "bandpass", 1.4, 1500); }, smash() { noise(.22, .5, 3600, 0, "bandpass", .7, 900); glass(1650, .1); }, ko() { tone(520, .42, .22, 0, "square", 70); noise(.3, .4, 1200, 0, "lowpass", 1, 200); }, coin() { tone(1319, .06, .1, 0, "square"); tone(1760, .16, .1, .055, "square"); }, plate(n = 0) { glass(720 + n * 24, .13); noise(.05, .3, 1400); }, perfect(n = 1) { glass(900 * 2 ** (Math.min(n, 12) / 12), .16); tone(1200 * 2 ** (Math.min(n, 12) / 12), .2, .07, .05, "triangle"); }, squish() { noise(.12, .5, 700, 0, "lowpass", 2, 200); tone(170, .1, .2, 0, "sawtooth", 60); }, meow() { tone(620, .28, .12, 0, "sawtooth", 430); }, spicy() { tone(880, .3, .13, 0, "sawtooth", 220); }, emote() { tone(780, .07, .12, 0, "triangle", 1180); },
 };
@@ -31,12 +33,17 @@ const SONG = {
   fight: { b: 138, v: .15, k: "x...x...x...x.x.", s: "....x.......x..x", h: "..x...x...x...xx", ch: [[45, 0], [45, 0], [41, 1], [43, 1]], bs: "x..x..x.x..x.xx.", ld: ["a..a..c.d.c.a...", "e..e..d.c.d.e...", "c..c..d.e.d.c.a.", "d.d.e.d.c.a.G...", "A..A..g.e.g.A...", "e.e.g.e.d.c.d...", "c.d.e.g.e.d.c.a.", "d.e.d.c.a.G.a..."], ty: "square" },
   party: { b: 116, v: .15, k: "x.....x.x.......", s: "....x.......x...", h: "x.xxx.x.x.xxx.x.", ch: [[48, 1], [45, 0], [41, 1], [43, 1]], bs: "x...x.x.x...x.x.", ld: ["e.g.A.g.e...c...", "d.e.d.c.a.......", "a.c.d.c.a...c...", "d...e.d.G.......", "e.g.A.g.e.g.A...", "g.e.d.c.d.......", "c.d.e.d.c.a.G...", "a.c.d.e.c......."], ty: "triangle" },
 };
-function bar16(w) { const s = SONG[song], b = (st >> 4) % 4, i = st % 16, [r, maj] = s.ch[b], on = p => p[i] === "x";
+function bar16(w, s = SONG[song], st1 = st, all = 0) { const st = st1, b = (st >> 4) % 4, i = st % 16, [r, maj] = s.ch[b], on = p => p[i] === "x";
   if (on(s.k)) tone(150, .16, .85, w, "sine", 42, mg); if (on(s.s)) { noise(.11, .5, 1900, w, "bandpass", .7, undefined, mg); tone(210, .07, .3, w, "triangle", 120, mg); } if (on(s.h)) noise(.03, .22, 7500, w, "highpass", 1, undefined, mg);
   if (on(s.bs)) tone(hz(r + (i === 14 ? 12 : 0)), .16, .5, w, "triangle", undefined, mg); if (i % 8 === 4) for (const q of [12, maj ? 16 : 15, 19]) tone(hz(r + q), .1, .11, w, "square", undefined, mg);
-  const n = N[s.ld[(st >> 4) % 8][i]]; if (n && (st >> 7) % 3 !== 2) { tone(hz(n), .17, .2, w, s.ty, undefined, mg); tone(hz(n) * 2, .06, .07, w, "sine", undefined, mg); } }
+  const n = (all ? NOTE : N)[s.ld[(st >> 4) % 8][i]]; if (n && (all || (st >> 7) % 3 !== 2)) { tone(hz(n), .17, .2, w, s.ty, undefined, mg); tone(hz(n) * 2, .06, .07, w, "sine", undefined, mg); } }
 function beat() { clearTimeout(mt); if (!song) return; mt = setTimeout(beat, 90); if (!ac || ac.state !== "running" || document.hidden || muted || !mus) { nt = 0; return; } try { if (!mg) { mg = ac.createGain(); mg.connect(out); } const t = ac.currentTime; mg.gain.setTargetAtTime(SONG[song].v, t, .2); if (nt < t) { nt = t + .06; } while (nt < t + .24) { bar16(nt - t); nt += 15 / (SONG[song].b * hot); st++; } } catch {} }
 export function music(n) { if (n === song) return; song = SONG[n] ? n : null; st = 0; nt = 0; hot = 1; clearTimeout(mt); if (song) beat(); else if (mg) try { mg.gain.setTargetAtTime(0, ac.currentTime, .12); } catch {} }
+// 敲碗用的整首歌：clock() 回傳歌播到第幾秒。喇叭會慢半拍，照瀏覽器說的延遲提早送出去
+export function jam(s, bars, clock) {
+  let k = 0, off = false, id; const S = 15 / s.b, f = () => { if (off) return; id = setTimeout(f, 60); if (!ac || ac.state !== "running" || document.hidden || muted || !mus) return; try { if (!mg) { mg = ac.createGain(); mg.connect(out); } mg.gain.setTargetAtTime(.34, ac.currentTime, .05); const now = clock() + (ac.outputLatency || ac.baseLatency || 0); while (k < bars * 16 + 1 && k * S < now + .26) { const w = k * S - now; if (w > -.01) { if (k < bars * 16) bar16(Math.max(0, w), s, k, 1); else { tone(hz(s.ch[0][0]), .9, .5, Math.max(0, w), "triangle", undefined, mg); noise(.5, .5, 5200, Math.max(0, w), "highpass", 1, undefined, mg); } } k++; } } catch {} }; f();
+  return () => { off = true; clearTimeout(id); try { mg?.gain.setTargetAtTime(0, ac.currentTime, .1); } catch {} };
+}
 export const heat = v => { hot = v ? 1.14 : 1; };
 export const hasMusic = () => mus;
 export function setMusic(v) { mus = v; try { localStorage.setItem("ht.music", v ? "1" : "0"); } catch {} if (!v && mg) try { mg.gain.setTargetAtTime(0, ac.currentTime, .08); } catch {} }
