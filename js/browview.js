@@ -9,7 +9,7 @@ import { useLeft, Clk } from "./word.js";
 
 const good = L => L.filter(x => x === 1).length, team = (g, i) => g.A ? g.A.includes(i) ? 0 : 1 : -1;
 // 本人額頭上貼一張菜單。word 不給就是問號
-const Head = ({ c, i, k = "hold", w = "？", s = "" }) => { const src = useMemo(() => c.pose(i, k), [i, k]); return html`<div class=${"bhd " + s}><img src=${src} alt=""/><b class=${w === "？" ? "q" : ""}>${w}</b></div>`; };
+const Head = ({ c, i, k = "hold", w = "？", s = "" }) => { const src = useMemo(() => c.pose(i, k), [i, k]); return html`<div class=${"bhd " + s}><img src=${src} alt=""/><b>${w}</b></div>`; };
 const Actor = ({ c, i, k = "act" }) => { const src = useMemo(() => c.pose(i, k), [i, k]); return html`<div class="bhd"><img src=${src} alt=""/></div>`; };
 const Score = ({ c }) => { const { g } = c, add = i => g.ph === "recap" && team(g, g.t) === i ? g.n : 0; return g.A ? html`<p class="bsc">${[0, 1].map(i => html`<span class=${"t" + i}>${teamName(c.S, i)} <b>${g.pt[i] + add(i)}</b></span>`)}</p>` : null; };
 

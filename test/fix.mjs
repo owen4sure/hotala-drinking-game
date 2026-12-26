@@ -162,4 +162,7 @@ console.log("即時回歸 7 8 9 18", live.join(), bad ? "FAIL" : "PASS");
 { const { readFileSync: rd } = await import("node:fs"), at = f => rd(new URL("../" + f, import.meta.url), "utf8"), C = await import("../shared/content.js");
   ok(/x\.rel !== "modulepreload"/.test(at("index.html")) && /css\.addEventListener\("error", dress\)/.test(at("index.html")), "弄丟檔案不會自己補"); ok(/saveDraft\(dk, pack/.test(at("js/word.js")) && /useDraft\(c\)/.test(at("js/play.js")), "畫到一半重新整理會不見");
   for (const k in C.BANK) { const T = new Table(freshState("room")), L = C.BANK[k]; T.addPlayer("a", "a", [0, 0]); const S = new Set(L.map(() => JSON.stringify(T.draw(k, L)))); ok(S.size === L.length, k + " 還沒出完就重複"); } }
+// 喝酒畫面每款都會用到，裡面的類別不能被某一款遊戲的樣式蓋到；地板兩側要融進背景
+{ const { readFileSync: rd } = await import("node:fs"), css = rd(new URL("../css/app.css", import.meta.url), "utf8").replace(/\/\*.*?\*\//gs, ""), sel = [...css.matchAll(/([^{}]+)\{/g)].flatMap(m => m[1].split(",")).map(s => s.trim());
+  ok(!sel.some(s => /^\.(who|n|ft|sip)(:|\s|$)/.test(s) && !/^\.sip/.test(s)), "有遊戲的樣式會漏到喝酒畫面 " + sel.filter(s => /^\.(who|n|ft)(:|\s|$)/.test(s))); ok(/smoothstep\(12\., 32\., length\(vFar\)\)/.test(rd(new URL("../js/models.js", import.meta.url), "utf8")), "橫向會看到地板盡頭"); }
 console.log(bad ? `有 ${bad} 項壞了` : `修過的 ${n} 項都還在`); process.exit(bad ? 1 : 0);
