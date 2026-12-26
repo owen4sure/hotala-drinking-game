@@ -101,8 +101,8 @@ export function stroke(c) {
 
 // ── 暗號點菜 ──
 export function cipher(c) {
-  const { g, me } = c, end = g.ph === "end", my = g.A.includes(me) ? 0 : g.B.includes(me) ? 1 : -1, cap = g.cap.includes(me), turn = my === g.tm, [t, set] = useState(""), [n, setN] = useState(2), [sel, pick] = useState(null), left = useLeft(c);
-  useEffect(() => { set(""); setN(2); pick(null); }, [g.r]); useEffect(() => { if (g.last !== undefined && !end) sfx(g.key[g.last] === g.log.at(-1)?.[0] ? "ok" : "bad"); if (sel !== null && sel in g.op) pick(null); }, [Object.keys(g.op).length]);
+  const { g, me } = c, end = g.ph === "end", my = g.A.includes(me) ? 0 : g.B.includes(me) ? 1 : -1, cap = g.cap.includes(me), turn = my === g.tm, [t, set] = useDraft(c), [n, setN] = useState(2), [sel, pick] = useState(null), left = useLeft(c);
+  useEffect(() => { setN(2); pick(null); }, [g.r]); useEffect(() => { if (g.last !== undefined && !end) sfx(g.key[g.last] === g.log.at(-1)?.[0] ? "ok" : "bad"); if (sel !== null && sel in g.op) pick(null); }, [Object.keys(g.op).length]);
   const rem = s => (s === g.fst ? 7 : 6) - Object.keys(g.op).filter(i => g.key[i] === s).length, bad = t.trim() && (hitWord(g, t) || /\d/.test(t)), can = !end && g.ph === "guess" && turn && !cap, team = s => html`<div class=${`t${s}${!end && g.tm === s ? " on" : ""}`}><b>${teamName(c.S, s)}</b><strong>${rem(s)}</strong><small>${my === s ? html`<u>你這隊</u>` : ""}隊長 ${c.nm(g.cap[s])}</small></div>`;
   const who = i => Object.keys(g.mark).filter(p => g.mark[p] === i);
   const board = html`<div class=${"cb" + (cap || end ? " all" : "")}>${g.words.map((w, i) => { const k = g.key[i], op = i in g.op, m = who(i); return html`<button key=${g.fst + w} class=${`${k === null ? "" : "k" + k}${op ? " op" : ""}${sel === i ? " sel" : ""}${g.last === i && !end ? " new" : ""}`} disabled=${!can || op} aria-pressed=${sel === i} aria-label=${w + (op ? "，已經點掉" : "")} onClick=${() => { sfx("tap"); pick(sel === i ? null : i); c.act("mark", i); }}><span class=${[...w].length > 3 ? "s" : ""}>${w}</span>${k === 3 && (op || cap || end) && html`<em>假酒</em>`}${m.length > 0 && html`<i>${m.length}</i>`}</button>`; })}</div>`;

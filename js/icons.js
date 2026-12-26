@@ -14,6 +14,7 @@ const L = {
   tag: `<path class="m" d="M24 14v28"/><path class="a" d="M12 17l9 3-3 9-9-3zM36 17l-9 3 3 9 9-3zM12 31l9 3-3 9-9-3zM36 31l-9 3 3 9 9-3z"/><path class="l" d="M24 14c0-6 5-5 6-9M33 3l3-1M34 8l4 1M28 2l-1-1"/>`,
   snake: `<path class="l x" d="M6 38c6 7 12 3 11-4s4-12 10-8 9 1 8-6"/><circle class="a" cx="36" cy="14" r="9.500"/><circle class="b" cx="33" cy="12" r="2.600"/><circle class="b" cx="40" cy="12" r="2.600"/>`,
   run: `<circle class="a" cx="27" cy="8.500" r="6"/><path class="l w" d="M25 18l-5 13 9 5-2 10M20 31l-7 5-7-3M24 20l9 6 6-5M23 19l-9 4-2 7"/><path class="a" d="M38 21l3-10h3l-1 10z"/>`,
+  rush: `<path class="a" d="M27 3L11 26h11l-3 19 18-25H26z"/><path class="l" d="M3 13h9M1 22h6M4 34h9M36 9h9M40 32h7M37 41h6"/>`,
   roach: `<ellipse class="a" cx="24" cy="29" rx="10.500" ry="15"/><circle class="a" cx="24" cy="12" r="6"/><path class="m" d="M24 18v24M17 25q7 4 14 0"/><path class="l" d="M21 7Q17 1 11 3M27 7q4-6 10-4M14 23l-9-4M34 23l9-4M13 31H4M35 31h9M15 38l-8 6M33 38l8 6"/>`,
   catch: `<path class="a" d="M3 31h42q-3 13-14 13H17Q6 44 3 31z"/><path class="m" d="M10 36h20"/><path class="a" d="M9 21Q14 7 27 5q2 11-12 17-4 2-6-1zM28 25q1-10 11-15 5 9-5 16-4 2-6-1z"/><circle class="b" cx="15.500" cy="17" r="2.300"/><circle class="b" cx="21" cy="11.500" r="2.300"/><circle class="b" cx="34" cy="19.500" r="2.200"/>`,
   bang: `<path class="a" d="M5 25h30q-2 17-11 17h-8Q7 42 5 25z"/><path class="m" d="M10 31h20"/><path class="a" d="M43 5l3 3-20 15-2-2zM45 20l1 4-19 4-1-3z"/><path class="l" d="M8 18l-4-4M17 15l-2-6"/>`,

@@ -19,6 +19,7 @@ import * as ST from "../shared/seat.js";
 import { Playout, Walker, Ring, between, Shots, Crowd } from "./sync.js";
 import { sfx, buzz, music, heat, isMuted, hasMusic } from "./audio.js";
 import { tray, order, askTilt } from "./mini.js";
+import { rush } from "./rushview.js";
 import { teamName } from "../shared/engine.js";
 
 const INK = "#2a1610", out = (x, w = 3, c = INK) => { x.strokeStyle = c; x.lineWidth = w; x.lineJoin = x.lineCap = "round"; x.stroke(); };
@@ -32,6 +33,7 @@ TIP.splash = keys ? "按 WASD 走，空白鍵放水球" : "左手拖著走，右
 TIP.floor = keys ? "WASD 走，空白鍵跳，E 推人" : "左手拖著走，右手跳，靠近就推";
 TIP.dodge = keys ? "WASD 走位，滑鼠丟接，空白鍵翻滾" : "左手走，右手按住瞄，放開丟";
 TIP.tray = keys ? "滑鼠拖曳或按方向鍵" : "拿穩手機，開始時抓水平";
+TIP.rush = "看到口令馬上動手，一關只有兩三秒";
 TIP.order = "先看老闆報菜，再照順序點";
 TIP.slide = keys ? "按住滑鼠往後拉，放開滑出去" : "按住往後拉，放開滑出去";
 const Tip = ({ k, c }) => k === "gun" ? html`<div class="tp2"><div><b>走位</b><span>${keys ? "按 WASD" : "左手按住拖"}</span></div><div><b>開槍</b><span>${keys ? "滑鼠瞄準按住，E 丟鞭炮" : "右手按住就連發"}</span></div></div>` : k === "brawl" || k === "tag" || k === "seat" ? html`<div class="tp2"><div><b>走位</b><span>${keys ? "按 WASD 或方向鍵" : "左手按住拖"}</span></div><div><b>${k !== "brawl" ? "衝刺" : "攻擊"}</b><span>${keys ? k !== "brawl" ? "按空白鍵" : "按空白鍵，大招按 E" : "右手點一下"}</span></div></div>` : TIP[k] ? html`<div class="tp1">${TIP[k]}${k === "bang" && html`<small>${from(c)}</small>`}</div>` : null;
@@ -42,7 +44,7 @@ const outside = c => { const g = c.g, L = g.order || g.ids || (g.A && [...g.A, .
 const watching = c => c.sess.screen ? null : c.S.only ? `觀戰中：${c.S.only.map(c.raw).join(" 對 ")}` : "這局先觀戰，下一局換你";
 export function Arcade({ c, kind }) {
   const turn = c.g.ph === "aim" || c.g.ph === "roll";
-  const cv = useRef(), api = useRef({}), [n, setN] = useState(null), [ready, setR] = useState(turn || !c.local), cnt = c.g.ph === "count", [tip, setTip] = useState(true); useEffect(() => { if (cnt || !ready) return; const t = setTimeout(() => setTip(false), 2600); return () => clearTimeout(t); }, [cnt, ready]); Object.assign(api.current, { c }); const see = outside(c), showTip = ["splash", "race2", "floor", "bang"].includes(kind) || kind === "tank" || kind === "dodge" || kind === "tray" || kind === "order" ? cnt : tip;
+  const cv = useRef(), api = useRef({}), [n, setN] = useState(null), [ready, setR] = useState(turn || !c.local), cnt = c.g.ph === "count", [tip, setTip] = useState(true); useEffect(() => { if (cnt || !ready) return; const t = setTimeout(() => setTip(false), 2600); return () => clearTimeout(t); }, [cnt, ready]); Object.assign(api.current, { c }); const see = outside(c), showTip = ["splash", "race2", "floor", "bang"].includes(kind) || kind === "tank" || kind === "dodge" || kind === "tray" || kind === "order" || kind === "rush" ? cnt : tip;
   useEffect(() => {
     const el = cv.current, x = el.getContext("2d"), fx = new FX(), a = api.current; let W = 1, H = 1, D = 1, B = 1, cap = 2, slow = 0, raf, last = performance.now(), dead = false;
     // 大螢幕沒有人在上面操作，畫布用小一點的座標再整張放大，計分板和名字遠看才清楚
@@ -514,7 +516,7 @@ function tag(e, seat) {
   };
   function ban(x, W, H, rt) { banner.l -= rt; banner.t0 = (banner.t0 || 0) + rt; const k = Math.min(1, banner.t0 * 6), n = [...banner.t].length; x.globalAlpha = Math.max(0, Math.min(1, banner.l * 3)); label(x, banner.t, W / 2, H * .22, Math.min(48, (W - 50) / n), "#ffcf33", { o: INK, lw: 12 }, 1.5 - k * .5); if (banner.s) label(x, banner.s, W / 2, H * .22 + 42, 20, "#fff3dc", { w: 900, f: BODY, o: "rgba(42,22,16,.85)", lw: 6 }); x.globalAlpha = 1; if (banner.l <= 0) banner = null; }
 }
-const KIND = { tray, order, slide, gun, tank, dodge, splash, race2, floor, brawl, tag, seat: e => tag(e, 1), sumo, snake, run, roach, catch: catchG, stack, tug, bang };
+const KIND = { rush, tray, order, slide, gun, tank, dodge, splash, race2, floor, brawl, tag, seat: e => tag(e, 1), sumo, snake, run, roach, catch: catchG, stack, tug, bang };
 // 選了遊戲就先把畫面上會出現的字載好，不要開打了才從系統字跳成招牌字
 const warmed = new Set();
 export const warm = k => { if (warmed.has(k) || !KIND[k] || !document.fonts?.load) return; warmed.add(k); const t = [...new Set((KIND[k].toString() + (k === "seat" ? tag.toString() : "") + GAMES[k].n + "你是藍隊紅準備拉開始").match(/[\u4e00-\u9fff]/g))].join("") + "0123456789"; window.fontCss?.then(() => { for (const f of [`40px ${SIGN}`, `900 13px ${BODY}`]) document.fonts.load(f, t).catch(() => {}); }); };
