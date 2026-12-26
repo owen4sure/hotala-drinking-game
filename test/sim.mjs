@@ -5,13 +5,15 @@ import * as A from "../shared/arena.js";
 import * as N from "../shared/snake.js";
 import * as U from "../shared/sumo.js";
 import * as TG from "../shared/tag.js";
+import * as ST from "../shared/seat.js";
 let clock = 1e12; Date.now = () => clock;
 let fail = 0; const ok = (c, m) => { if (!c) { fail++; if (fail < 25) console.log("失敗：" + m); } };
 const table = (n, mode = "room") => { const T = new Table(freshState(mode)); for (let i = 0; i < n; i++) T.addPlayer("p" + i, "玩家" + i, [0, 0], true); T.S.host = "p0"; return T; };
-const SECRET = { liar: (g, id) => Object.keys(g.d).every(k => k === id), spy: g => !g.w && !g.spy, code: g => g.num === undefined, mine: g => g.bad === undefined, truth: (g, id) => id === g.t || g.lie === undefined, wave: (g, id) => id === g.t || g.tg === undefined, draw: (g, id) => id === g.t || g.word === undefined, quip: g => g.box.every(b => b[0] === ""), king: g => !g.deck, shrimp: g => !g.rk, react: g => !g.seq };
+const SECRET = { liar: (g, id) => Object.keys(g.d).every(k => k === id), spy: g => !g.w && !g.spy, mine: g => g.bad === undefined, wave: (g, id) => id === g.t || g.tg === undefined, draw: (g, id) => id === g.t || g.word === undefined, quip: g => g.box.every(b => b[0] === ""), king: g => !g.deck, shrimp: g => !g.rk, react: g => !g.seq };
 function live(T, k) {
   const g = T.S.g; if (GAMES[k].live === "brawl") { const w = A.newWorld(g.order.map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), g.team, g.map); while (w.left > 0) { for (const i in w.b) A.botThink(w, i, 1 / 30); A.step(w, 1 / 30); A.snap(w); } GAMES[k].over(T, g, Object.values(w.b).map(b => ({ id: b.id, cap: b.cap, ko: b.ko, tm: b.tm, f: b.f }))); }
   else if (GAMES[k].live === "tag") { const w = TG.newTag(g.order.map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), !!g.A, g.map); while (!TG.done(w)) { for (const i in w.b) TG.bot(w, i, 1 / 30); TG.step(w, 1 / 30); TG.snap(w); } GAMES[k].over(T, g, TG.result(w)); }
+  else if (GAMES[k].live === "seat") { const w = ST.newSeat(g.order.map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), !!g.A, g.map); while (!ST.done(w)) { for (const i in w.b) ST.bot(w, i, 1 / 30); ST.step(w, 1 / 30); ST.snap(w); } ok(w.left > 0, "搶板凳玩太久沒結束"); GAMES[k].over(T, g, ST.result(w)); }
   else if (GAMES[k].live === "sumo") { const w = U.newRing(g.order.map((id, i) => ({ id, tm: g.A ? (g.B.includes(id) ? 1 : 0) : i })), Math.random, g.tb); while (!U.done(w)) { for (const i in w.b) U.bot(w, i, 1 / 30); U.step(w, 1 / 60); U.step(w, 1 / 60); U.snap(w); } GAMES[k].over(T, g, U.result(w)); }
   else if (GAMES[k].live === "snake") { const w = N.newPit(g.order); let e = false, n = 0; while (!e) { for (const i in w.s) N.botSnake(w, i, 1 / 30); e = N.stepPit(w, 1 / 30); N.snapPit(w); n++; } GAMES[k].over(T, g, N.resultPit(w)); (globalThis.snakeT ??= []).push(n / 30); }
   else GAMES[k].over(T, g, { pos: T.rnd(200) - 100, taps: {} });
@@ -36,6 +38,8 @@ for (const k in GAMES) for (const n of [2, 3, 5, 8, 12]) {
 for (const k in GAMES) for (let z = 0; z < 40; z++) {
   const T = table(6); T.act("p0", "lob", k); T.act("p0", "start"); try { for (let s = 0; s < 260; s++) { const g = T.S.g; if (!g) break; if (s === 5 + z % 20) T.drop("p" + (1 + z % 5), z % 2 === 0); if (s === 60) T.drop("p" + (1 + (z + 2) % 5)); if (!T.S.g) break; if (T.S.g.ph === "end" || GAMES[k].free) { T.act("p0", "next", null, T.S.g.r); continue; } if (T.S.g.ph === "play" && GAMES[k].live) { if (T.S.g.fs || T.S.g.order || T.S.g.A) { if (GAMES[k].live !== "tug") break; } live(T, k); continue; } const at = T.dueAt(); if (at < Infinity) { clock = Math.max(clock, at); T.pump(); } const h = { ready: "go", set: "light", talk: "tovote", out: "more", show: "more" }[T.S.g?.ph]; if (h) T.act("p0", h, null, T.S.g.r); if (T.S.g?.t) ok(T.P(T.S.g.t)?.on || T.S.g.ph === "end", `${k} 輪到已離開的人 ph=${T.S.g.ph}`); } } catch (e) { ok(false, `${k} 有人離開時出錯：${e.stack.split("\n").slice(0, 3).join(" ")}`); }
 }
+// 桌子停在已經下架的遊戲：要能回到菜單繼續玩
+{ const S = freshState("room"); S.game = "fist"; S.g = { ph: "pick", v: {}, due: 1 }; S.lob = null; S.wish = { p0: "truth" }; S.plan = { i: 0, done: 0, p: [["code", 1]] }; const T = new Table(S); T.addPlayer("p0", "甲", [0, 0], true); T.addPlayer("p1", "乙", [0, 0], true); S.host = "p0"; T.pump(); T.viewFor("p0"); ok(!S.game && !S.g && !S.plan && !S.wish.p0, "下架的遊戲沒有清乾淨"); T.act("p0", "lob", "liar"); T.act("p0", "start"); ok(S.g?.ph === "bid", "清掉後不能開新局"); }
 // 套餐能從頭走到收據；亂送資料不會壞
 for (let x = 0; x < PLANS.length; x++) { const T = table(5); T.act("p0", "plan", x); let n = 0; while (T.S.plan && n++ < 99) { T.act("p0", "start"); T.act("p0", "skip"); } ok(T.S.rcp?.id && Array.isArray(awards(T.S)), "套餐沒有走到收據"); }
 // 團隊對抗賽：自動打到分出勝負，積分要對得起來；中途有人離開也不能卡住

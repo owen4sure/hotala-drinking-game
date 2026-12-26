@@ -689,22 +689,6 @@ const LETTER0=["寫一件你做過、在座應該沒人知道的小壞事。",
 "你其實很擅長、但從沒說過的事？",
 "你為了合群而假裝過什麼？",
 "你希望這個晚上怎麼結束？"];
-const TRUTH0=["小時候的事",
-"旅行中發生的事",
-"感情裡發生的事",
-"做過的工作或打工",
-"喝醉後的事",
-"家裡的事",
-"最丟臉的經驗",
-"遇過的怪人",
-"你的才藝或怪癖",
-"最幸運的時刻",
-"學生時代",
-"差點出大事的時候",
-"吃過的東西",
-"你跟名人或大人物的距離",
-"你收集或沉迷過的東西",
-"什麼都可以"];
 
 // 以下是新版加的題目
 const ASK0=[
@@ -766,10 +750,9 @@ export const QUIP = [...QUIP0, ...T.QUIP];
 export const PAIRS = [...PAIRS0, ...W.PAIRS];
 export const WAVE = [...WAVE0, ...W.WAVE];
 export const BOMB = [...BOMB0, ...W.BOMB];
-export const TRUTH = [...TRUTH0, ...W.TRUTH];
 export const DRAW = [...DRAW0, ...W.DRAW];
 // 抽題代號對應的題庫
-export const BANK = { never: NEVER, likely: LIKELY, minor: MINOR, know: KNOW, letter: LETTER, ask: ASK, dare: DARE, quip: QUIP, spy: PAIRS, wave: WAVE, bomb: BOMB, truth: TRUTH, draw: DRAW, deep0: DEEP[0], deep1: DEEP[1], deep2: DEEP[2], deep3: DEEP[3] };
+export const BANK = { never: NEVER, likely: LIKELY, minor: MINOR, know: KNOW, letter: LETTER, ask: ASK, dare: DARE, quip: QUIP, spy: PAIRS, wave: WAVE, bomb: BOMB, draw: DRAW, deep0: DEEP[0], deep1: DEEP[1], deep2: DEEP[2], deep3: DEEP[3] };
 // 玩過的題目記成一串 0 和 1，每題一個位元，再轉成文字存放
 export const bits = s => { try { return Uint8Array.from(atob(s || ""), c => c.charCodeAt(0)); } catch { return new Uint8Array(0); } };
 export const saw = (b, i) => b[i >> 3] >> (i & 7) & 1;

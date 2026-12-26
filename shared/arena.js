@@ -93,10 +93,10 @@ function parry(w, b, ang, arc, range) {
 }
 function swing(w, id, ang, arc, range, dmg, push) {
   const b = w.b[id]; if (b.down > 0) return;
-  parry(w, b, ang, arc, range);
+  parry(w, b, ang, arc, range); let n = 0; // 一鏟掃到第二個人，力道就弱了
   for (const o of Object.values(w.b)) {
     if (o.tm === b.tm || o.down > 0) continue; const dx = o.x - b.x, dy = o.y - b.y, d = Math.hypot(dx, dy); if (d > range + R * .5) continue;
-    let da = Math.atan2(dy, dx) - ang; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.abs(da) < arc && sees(b.x, b.y, o.x, o.y)) hit(w, o, dmg, id, Math.atan2(dy, dx), push);
+    let da = Math.atan2(dy, dx) - ang; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.abs(da) < arc && sees(b.x, b.y, o.x, o.y)) hit(w, o, n++ ? dmg * .5 : dmg, id, Math.atan2(dy, dx), push);
   }
 }
 function hit(w, o, dmg, by, ang, push = 0) {

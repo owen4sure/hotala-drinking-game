@@ -23,12 +23,12 @@ export function stepPit(w, dt) {
     if (!k) for (const o of L) { if (o === s) continue; if (o.b.some(p => Math.hypot(p[0] - s.x, p[1] - s.y) < HR * 1.62)) { k = o.id; break; } if (Math.hypot(o.x - s.x, o.y - s.y) < HR * 1.7 && o.len >= s.len) { k = o.id; break; } }
     if (k) dead.push([s, k]);
   }
-  dead.sort((a, b) => a[0].n - b[0].n).forEach(([s, k]) => { s.alive = false; w.out.unshift(s.id); w.ev.push(["die", s.id, k, Math.round(s.x), Math.round(s.y)]); s.b.forEach((p, i) => { if (i % 2 === 0) feed(w, p[0], p[1], 2); }); s.b = []; });
+  dead.sort((a, b) => a[0].n - b[0].n).forEach(([s, k]) => { s.alive = false; s.t = w.t; s.pot = k === "pot" ? 1 : 0; if (w.s[k]) w.s[k].k = (w.s[k].k || 0) + 1; w.out.unshift(s.id); w.ev.push(["die", s.id, k, Math.round(s.x), Math.round(s.y)]); s.b.forEach((p, i) => { if (i % 2 === 0) feed(w, p[0], p[1], 2); }); s.b = []; });
   if (w.food.length < 34) feed(w);
   const left = Object.values(w.s).filter(s => s.alive);
   return left.length <= 1 || w.t > LIMIT;
 }
-export function resultPit(w) { const left = Object.values(w.s).filter(s => s.alive).sort((a, b) => b.n - a.n).map(s => s.id); return [...left, ...w.out].map(id => ({ id, n: w.s[id].n })); }
+export function resultPit(w) { const left = Object.values(w.s).filter(s => s.alive).sort((a, b) => b.n - a.n).map(s => s.id); return [...left, ...w.out].map(id => { const s = w.s[id]; return { id, n: s.n, k: s.k || 0, pot: s.pot || 0, t: Math.round(s.t || w.t) }; }); }
 const r = Math.round;
 export function snapPit(w) { const e = w.ev; w.ev = []; return { tm: +w.t.toFixed(2), s: Object.values(w.s).map(s => [s.id, r(s.x), r(s.y), +s.a.toFixed(2), s.alive ? 1 : 0, s.n, s.b.filter((_, i) => i % 2 === 0).flatMap(p => [r(p[0]), r(p[1])])]), f: w.food, e }; }
 export function botSnake(w, id, dt) {

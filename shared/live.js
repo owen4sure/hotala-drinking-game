@@ -5,6 +5,7 @@ import * as A from "./arena.js";
 import * as N from "./snake.js";
 import * as U from "./sumo.js";
 import * as TG from "./tag.js";
+import * as ST from "./seat.js";
 
 const HZ = 30;
 export class Live {
@@ -18,6 +19,7 @@ export class Live {
     if (this.kind === "snake") this.w = N.newPit(ids);
     if (this.kind === "sumo") { this.w = U.newRing([...ids, ...cpu].map((id, i) => ({ id, tm: g.A ? (g.B.includes(id) ? 1 : 0) : i })), Math.random, g.tb || 0); this.due = 0; }
     if (this.kind === "tag") this.w = TG.newTag([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), !!g.A, g.map || 0);
+    if (this.kind === "seat") this.w = ST.newSeat([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), !!g.A, g.map || 0);
     if (this.kind === "tug") this.w = { pos: 0, taps: {}, last: {}, left: 14 };
     this.last = Date.now(); this.n = 0; this.tm = setInterval(() => this.loop(), 1000 / HZ);
   }
@@ -33,6 +35,9 @@ export class Live {
     } else if (this.kind === "tag") {
       for (const id in w.b) { const p = T.P(id); if (this.cpu.includes(id) || p?.bot) TG.bot(w, id, dt); else if (!p?.on || p.off) A.setInput(w, id, 0, 0); }
       TG.step(w, dt); this.out({ t: "w", k: "tag", at: now, ...TG.snap(w) }); if (TG.done(w)) this.done(TG.result(w).filter(b => !this.cpu.includes(b.id)));
+    } else if (this.kind === "seat") {
+      for (const id in w.b) { const p = T.P(id); if (this.cpu.includes(id) || p?.bot) ST.bot(w, id, dt); else if (!p?.on || p.off) A.setInput(w, id, 0, 0); }
+      ST.step(w, dt); this.out({ t: "w", k: "seat", at: now, ...ST.snap(w) }); if (ST.done(w)) this.done(ST.result(w).filter(b => !this.cpu.includes(b.id)));
     } else if (this.kind === "snake") {
       for (const p of T.S.players) if (p.bot) N.botSnake(w, p.id, dt);
       let end = N.stepPit(w, dt); const g = T.S.g; if (g.A && [g.A, g.B].some(L => !L.some(i => w.s[i]?.alive))) end = true; if (this.n % 2 === 0 || end) this.out({ t: "w", k: "snake", at: now, ...N.snapPit(w) });
@@ -54,6 +59,7 @@ export class Live {
     const w = this.w;
     if (this.kind === "brawl") { if (m.k === "i") A.setInput(w, id, m.x, m.y, m.n | 0); if (m.k === "f") A.fire(w, id, typeof m.a === "number" ? m.a : null, m.d, m.s, !!m.u); }
     if (this.kind === "tag") { if (m.k === "i") A.setInput(w, id, m.x, m.y, m.n | 0); if (m.k === "d") TG.dash(w, id, typeof m.a === "number" ? m.a : NaN); }
+    if (this.kind === "seat") { if (m.k === "i") A.setInput(w, id, m.x, m.y, m.n | 0); if (m.k === "d") ST.dash(w, id, typeof m.a === "number" ? m.a : NaN); }
     if (this.kind === "snake" && m.k === "i") N.steer(w, id, m.a);
     if (this.kind === "sumo" && m.k === "d") U.dash(w, id, typeof m.a === "number" ? m.a : NaN, m.p, m.n);
     if (this.kind === "tug" && m.k === "n") { const n = Math.max(0, Math.min(6, m.n | 0)); w.taps[id] = (w.taps[id] || 0) + n; }

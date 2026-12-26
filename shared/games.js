@@ -47,7 +47,7 @@ const versus = d => ({
 export const GAMES = {
   // ───── 比手腳 ─────
   brawl: versus({
-    n: "熱炒大亂鬥", d: "左手走位、右手開打，搶場上的瓶蓋。", mins: 2, live: "brawl",
+    n: "熱炒大亂鬥", wide: 1, d: "左手走位、右手開打，搶場上的瓶蓋。", mins: 2, live: "brawl",
     how: ["左邊拖著走，右邊點一下自動瞄準，按住拖曳可以自己瞄。打中人會集氣，集滿就能放大招。", "瓶蓋和道具碰到就撿走。被打倒會掉一半瓶蓋，三秒後復活。", "九十秒後，瓶蓋最少的人喝。最後十五秒瓶蓋會加倍掉。"],
     tm: [0, "rand", "pick"], o: SOLO4, fill: 1,
     start(T, prev) { const f = {}; T.ids.forEach(i => f[i] = prev.fs?.[i] || T.pick(FK)); return { ph: "ready", fs: f, map: prev.map === undefined ? T.rnd(MAPS.length) : (prev.map + 1) % MAPS.length }; },
@@ -72,15 +72,23 @@ export const GAMES = {
     },
   }),
   tag: versus({
-    n: "鞭炮鬼抓人", d: "鞭炮點著了，碰到誰就丟給誰，別留在身上。", mins: 1, live: "tag",
+    n: "鞭炮鬼抓人", wide: 1, d: "鞭炮點著了，碰到誰就丟給誰，別留在身上。", mins: 1, live: "tag",
     how: ["左邊拖著走，右邊點一下往前衝。身上有鞭炮的人跑比較快。", "碰到別人，鞭炮就換到他身上。引信燒完還拿著就爆炸。", "出局會變成鬼，可以衝去嚇人，被嚇到會慢下來。最早出局的人喝。"],
     tm: [0, "rand", "pick"], o: SOLO4, fill: 1,
     start(T, prev) { const t = T.split(), g = fill(T, { ph: "count", map: prev.map === undefined ? T.rnd(MAPS.length) : (prev.map + 1) % MAPS.length, order: T.shuf(T.ids), seed: T.rnd(1e9), due: T.now() + 3400, ...t }), L = [...g.order, ...Object.keys(g.cpu || {})], o = T.rnd(FK.length); g.fs = Object.fromEntries(L.map((id, i) => [id, FK[(i + o) % FK.length]])); g.lv = L.length <= 4 ? 2 : 1; return g; },
     tick(T, g) { if (g.ph === "count") T.go({ ph: "play" }); },
     over(T, g, r) { if (g.A) { const w = g.A.includes(r[0].id) ? 1 : 0; return beat(T, g, [w, 1 - w], "整隊先被炸光", { tab: r }); } const lose = r.length > 1 ? [r[r.length - 1].id] : []; T.drink(lose, 1, "最早被炸出局"); T.win([r[0].id]); T.end({ lose, tab: r }); },
   }),
+  seat: versus({
+    n: "搶板凳", wide: 1, d: "音樂一停就搶板凳坐，永遠少一張。", mins: 1, live: "seat",
+    how: ["音樂放著的時候到處走，左邊拖著走，右邊點一下往前衝，可以把人撞開。", "音樂一停，板凳會從天上掉下來。走過去就坐下，坐著的人撞不走。", "貼著膠帶、歪歪的板凳是壞的，坐了會摔。最早沒位子坐的人喝。"],
+    tm: [0, "rand", "pick"], o: SOLO4, fill: 1,
+    start(T, prev) { const t = T.split(), g = fill(T, { ph: "count", map: prev.map === undefined ? T.rnd(MAPS.length) : (prev.map + 1) % MAPS.length, order: T.shuf(T.ids), seed: T.rnd(1e9), due: T.now() + 3400, ...t }), L = [...g.order, ...Object.keys(g.cpu || {})], o = T.rnd(FK.length); g.fs = Object.fromEntries(L.map((id, i) => [id, FK[(i + o) % FK.length]])); g.lv = L.length <= 3 ? 2 : 1; return g; },
+    tick(T, g) { if (g.ph === "count") T.go({ ph: "play" }); },
+    over(T, g, r) { if (g.A) { const w = g.A.includes(r[0].id) ? 1 : 0; return beat(T, g, [w, 1 - w], "整隊先沒位子", { tab: r }); } const lo = Math.min(...r.map(x => x.rd)), hi = Math.max(...r.map(x => x.rd)), lose = lo === hi ? [] : r.filter(x => x.rd === lo).map(x => x.id); if (lose.length) { T.drink(lose, 1, "最早沒位子坐"); T.win([r[0].id]); } T.end({ lose, tab: r }); },
+  }),
   snake: versus({
-    n: "酒蟲大戰", d: "大家同一鍋，撞到別人的身體就出局。", mins: 1, live: "snake",
+    n: "酒蟲大戰", wide: 1, d: "大家同一鍋，撞到別人的身體就出局。", mins: 1, live: "snake",
     how: ["手指往哪拖，酒蟲就往哪鑽。吃到酒滴會變長。", "頭撞到別人的身體或鍋邊就出局，鍋子會越縮越小。", "最早出局的人喝。撐到最後的是酒蟲王。"],
     tm: [0, "rand", "pick"], o: ["各打各的", "隨機分隊", "自己選隊"],
     start(T) { return { ph: "count", order: T.shuf(T.ids), seed: T.rnd(1e9), due: T.now() + 3400, ...T.split() }; },
@@ -88,7 +96,7 @@ export const GAMES = {
     over(T, g, r) { if (g.A) { const w = g.A.includes(r[0].id) ? 1 : 0; return beat(T, g, [w, 1 - w], "整隊先被清光", { tab: r }); } const lose = r.length > 1 ? [r[r.length - 1].id] : []; T.drink(lose, 1, "最早出局"); T.win([r[0].id]); T.end({ lose, tab: r }); },
   }),
   run: arcade("run", {
-    n: "醉步回家", d: "點一下跳，連點兩下跳更高，看誰走最遠。", mins: 1, limit: 95000, unit: "公尺", why: "走得最近",
+    n: "醉步回家", wide: 1, d: "點一下跳，連點兩下跳更高，看誰走最遠。", mins: 1, limit: 95000, unit: "公尺", why: "走得最近",
     how: ["醉漢會自己往前走，越走越快。", "點畫面跳過路障，在空中可以再跳一次。", "每個人的路都一樣，看得到朋友的影子。走最近的人喝。"],
   }, 5000, T => 60 + T.rnd(260)),
   roach: arcade("roach", {
@@ -115,7 +123,7 @@ export const GAMES = {
     gone() {}, bot: (T, g) => g.ph === "hit" ? ["slap", 240 + T.rnd(380), 240 + T.rnd(380)] : null,
   },
   tug: versus({
-    n: "拔河", d: "分兩隊狂點手機，把酒瓶拉過線。", mins: 1, live: "tug",
+    n: "拔河", wide: 1, d: "分兩隊狂點手機，把酒瓶拉過線。", mins: 1, live: "tug",
     how: ["大家分成兩隊，隨機分或自己選。人數不同會自動換算，不吃虧。", "開始後瘋狂點畫面，兩根拇指一起來。", "先把酒瓶拉過線的那隊贏，輸的整隊喝。"],
     tm: ["rand", "pick"], o: ["隨機分隊", "自己選隊"],
     start(T) { return { ph: "count", seed: T.rnd(1e9), ...T.split(), due: T.now() + 4200 }; },
@@ -162,17 +170,6 @@ export const GAMES = {
     open(T, g) { const k = Object.keys(g.v), s = i => sibala(g.v[i])[0], m = Math.min(...k.map(s)), x = Math.max(...k.map(s)), lose = m === x ? [] : k.filter(i => s(i) === m); if (lose.length) { T.drink(lose, m === 3 ? 2 : 1, m === 3 ? "擲出 BG" : "點數最小"); T.win(k.filter(i => s(i) === x)); } T.end({ lose }); },
     gone() {}, bot: (T, g, id) => id in g.v ? null : ["roll"],
   },
-  fist: {
-    n: "十五二十", f: "wit", min: 2, mins: 3, d: "兩個人划拳，贏的留下來守擂台。",
-    how: ["每人出零、五或十，同時喊兩個人加起來的總數。", "只有一個人喊中，那個人贏。都中或都沒中，再來一拳。", "輸的喝一口下台，贏的繼續守擂。"],
-    start(T, prev) { const a = T.on(prev.win) ? prev.win : T.any; let b = T.next(prev.out && prev.out !== a ? prev.out : a); if (b === a) b = T.next(a); return { ph: "pick", a, b, n: 1, run: prev.win === a ? (prev.run || 0) + 1 : 0 }; },
-    need: (T, g) => g.ph === "pick" ? [g.a, g.b] : null,
-    act(T, g, p, a, x) { if (a === "fist" && g.ph === "pick" && (p === g.a || p === g.b) && Array.isArray(x)) { const [h, c] = x.map(Number); if ([0, 5, 10].includes(h) && [0, 5, 10, 15, 20].includes(c) && c >= h && c <= h + 10) g.v[p] = [h, c]; } },
-    open(T, g) { const no = [g.a, g.b].find(i => !(i in g.v)); if (no) { const win = no === g.a ? g.b : g.a; T.drink([no], 1, "遲遲不出拳"); T.win([win]); return T.end({ late: no, win, out: no, show: g.v, lose: [no] }); } const s = g.v[g.a][0] + g.v[g.b][0], x = g.v[g.a][1] === s, y = g.v[g.b][1] === s; if (x === y) return T.go({ ph: "again", sum: s, show: g.v, v: {}, n: g.n + 1, due: T.now() + 2600 }); const win = x ? g.a : g.b, out = x ? g.b : g.a; T.drink([out], 1, "划拳輸了"); T.win([win]); T.end({ sum: s, win, out, show: g.v, lose: [out] }); },
-    tick(T, g) { if (g.ph === "again") T.go({ ph: "pick", show: null }); },
-    gone(T, g, id) { if (id === g.a || id === g.b) T.begin("fist"); },
-    bot: (T, g, id) => g.ph === "pick" && (id === g.a || id === g.b) && !(id in g.v) ? (h => ["fist", [h, h + T.rnd(3) * 5]])(T.rnd(3) * 5) : null,
-  },
   gate: {
     n: "射龍門", f: "wit", min: 2, mins: 3, d: "兩張牌當門柱，賭第三張射不射得進。", openV: 1,
     how: ["先翻兩張當門柱。輪到的人決定押幾口。", "第三張落在中間，你指定別人喝；落在外面，自己喝。", "剛好撞到門柱，喝兩倍。不敢射就喝一口走人。"],
@@ -184,14 +181,6 @@ export const GAMES = {
       if (a === "give" && g.ph === "give" && x !== p && T.on(x)) { T.drink([x], g.bet, "被指定"); T.end({ lose: [x] }); }
     },
     bot(T, g, id) { if (id !== g.t) return null; if (g.ph === "give") return ["give", T.pick(T.ids.filter(i => i !== id)), 2600]; const gap = g.b % 13 - g.a % 13 - 1; return gap < 3 ? ["fold", null, 2200] : ["shoot", gap > 8 ? 3 : gap > 5 ? 2 : 1, 2200]; },
-  },
-  code: {
-    n: "終極密碼", f: "wit", min: 2, mins: 3, d: "一到一百猜數字，範圍越縮越小，猜中的喝。",
-    how: ["系統藏了一個一到一百之間的數字。", "輪流猜，沒猜中就把範圍縮小。", "倒楣猜中的人喝。範圍越小，膽子要越大。"],
-    start(T, prev) { return { ph: "play", num: 1 + T.rnd(100), lo: 0, hi: 101, t: T.on(prev.t) ? prev.t : T.any, log: [] }; },
-    hide(g) { delete g.num; },
-    act(T, g, p, a, x) { x = +x; if (a !== "guess" || p !== g.t || !Number.isInteger(x) || x <= g.lo || x >= g.hi) return; const log = [...g.log, [p, x]]; if (x === g.num) { T.drink([p], 1, "猜中密碼"); return T.end({ log, lose: [p] }); } T.go({ log: log.slice(-8), [x < g.num ? "lo" : "hi"]: x, t: T.next(p) }); },
-    bot: (T, g, id) => id === g.t ? ["guess", g.lo + 1 + T.rnd(g.hi - g.lo - 1), 1700 + T.rnd(1500)] : null,
   },
   spy: {
     n: "誰是臥底", f: "wit", min: 3, keep: 3, mins: 8, d: "大家的詞一樣，只有臥底不同，他自己也不知道。",
@@ -330,16 +319,6 @@ export const GAMES = {
     act(T, g, p, a, x) { if (a === "text" && g.ph === "write" && text(x, 60)) g.v[p] = text(x, 60); if (a === "vote" && g.ph === "read" && g.box.some(b => b[0] === x)) g.v[p] = x; if (a === "more" && g.ph === "show") T.go({ ph: "read", i: g.i + 1, v: {} }); },
     open(T, g) { if (g.ph === "write") { if (Object.keys(g.v).length < 2) return; return T.go({ ph: "read", box: T.shuf(Object.entries(g.v)), v: {}, i: 0 }); } const w = g.box[g.i][0], o = Object.keys(g.v).filter(i => i !== w), bad = o.filter(i => g.v[i] !== w); o.forEach(i => T.knew(i, w, g.v[i] === w)); const lose = o.length && !bad.length ? [w] : bad; T.drink(lose, 1, lose[0] === w ? "被認出來了" : "猜錯作者"); T.win(o.filter(i => g.v[i] === w)); const last = g.i >= g.box.length - 1; if (last) T.end({ lose }); else T.go({ ph: "show", lose, sv: g.v }); },
     gone() {}, bot: (T, g, id) => id in g.v ? null : g.ph === "write" ? ["text", T.pick(["我其實很怕打雷", "偷偷把鬧鐘關掉又睡著", "希望你們少遲到一點", "上次的帳其實我忘了付", "我有寫日記的習慣"])] : g.ph === "read" ? ["vote", T.pick(g.box)[0]] : null,
-  },
-  truth: {
-    n: "兩真一假", f: "talk", min: 3, mins: 4, d: "說三件關於自己的事，其中一件是編的。",
-    how: ["輪到你時，寫兩件真的、一件假的，標出假的那件。", "其他人投票抓出假的，猜錯的喝。", "全部被抓到，說謊的人喝。公布後記得講真的那兩件的故事。"],
-    start(T, prev) { return { ph: "write", tip: T.draw("truth", C.TRUTH), t: prev.t ? T.next(prev.t) : T.any, s: null, lie: 0 }; }, need: (T, g) => g.ph === "pick" ? T.ids.filter(i => i !== g.t) : null,
-    hide(g, id) { if (id !== g.t) delete g.lie; },
-    act(T, g, p, a, x) { if (a === "three" && g.ph === "write" && p === g.t && Array.isArray(x?.s) && x.s.length === 3 && x.s.every(z => text(z, 40)) && [0, 1, 2].includes(x.lie)) { const o = T.shuf([0, 1, 2]); T.go({ ph: "pick", s: o.map(i => text(x.s[i], 40)), lie: o.indexOf(x.lie), v: {} }); } if (a === "vote" && g.ph === "pick" && p !== g.t && [0, 1, 2].includes(+x)) g.v[p] = +x; },
-    open(T, g) { const o = Object.keys(g.v), bad = o.filter(i => g.v[i] !== g.lie); o.forEach(i => T.knew(i, g.t, g.v[i] === g.lie)); const lose = bad.length ? bad : [g.t]; T.drink(lose, 1, bad.length ? "被騙了" : "全被看穿"); T.win(o.filter(i => g.v[i] === g.lie)); T.end({ lose }); },
-    gone(T, g, id) { if (id === g.t) T.begin("truth", g); },
-    bot: (T, g, id) => g.ph === "write" && id === g.t ? ["three", { s: ["我養過三隻烏龜", "我在夜市撿到過五千塊", "我會倒著背注音符號"], lie: T.rnd(3) }, 2500] : g.ph === "pick" && id !== g.t && !(id in g.v) ? ["vote", T.rnd(3)] : null,
   },
   likely: {
     n: "誰最有可能", f: "talk", min: 3, mins: 2, d: "一起投票，最高票喝，還要接受大家舉證。",
