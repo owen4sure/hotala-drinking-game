@@ -354,16 +354,32 @@ export const GAMES = {
     gone() {}, bot: (T, g, id) => id in g.v ? null : ["roll"],
   },
   gate: {
-    n: "射龍門", f: "wit", min: 2, mins: 3, d: "兩張牌當門柱，賭第三張射不射得進。", openV: 1,
-    how: ["先翻兩張當門柱。輪到的人決定押幾口。", "第三張落在中間，你指定別人喝；落在外面，自己喝。", "剛好撞到門柱，喝兩倍。不敢射就喝一口走人。"],
+    n: "射龍門", f: "wit", min: 2, mins: 3, d: "兩張牌當門柱，賭第三張射不射得進。其他人押他進不進。",
+    how: ["先翻兩張當門柱，輪到的人決定押幾口。其他人選「挺他」或「不信」。", "第三張落在中間就是射進，他從不信的人裡面挑一個喝。", "落在外面，他自己喝，挺他的人陪喝一樣多。撞到門柱喝兩倍，最多四口。", "不敢射就喝一口走人。"],
     start(T, prev) { let a, b; do { a = T.rnd(52); b = T.rnd(52); } while (Math.abs(a % 13 - b % 13) < 2); if (a % 13 > b % 13) [a, b] = [b, a]; return { ph: "bet", a, b, c: null, t: prev.t ? T.next(prev.t) : T.any, bet: 0 }; },
+    // v 記誰選好了：射的人是 1，其他人 y 是挺他、n 是不信。開牌前別人看不到你選哪邊
+    need: (T, g) => T.local || g.ph !== "bet" ? null : T.ids,
     act(T, g, p, a, x) {
+      if (a === "stand" && g.ph === "bet" && !T.local && p !== g.t && (x === "y" || x === "n")) { g.v[p] = x; return; }
       if (p !== g.t) return;
-      if (a === "fold" && g.ph === "bet") { T.drink([p], 1, "不敢射"); T.end({ out: "fold", lose: [p] }); }
-      if (a === "shoot" && g.ph === "bet" && [1, 2, 3].includes(+x)) { let c; do c = T.rnd(52); while (c === g.a || c === g.b); const v = c % 13, lo = g.a % 13, hi = g.b % 13; if (v > lo && v < hi) { T.win([p]); T.go({ ph: "give", c, bet: +x, out: "in" }); } else { const post = v === lo || v === hi; T.drink([p], +x * (post ? 2 : 1), post ? "撞到門柱" : "射歪了"); T.end({ c, bet: +x, out: post ? "post" : "miss", lose: [p] }); } }
-      if (a === "give" && g.ph === "give" && x !== p && T.on(x)) { T.drink([x], g.bet, "被指定"); T.end({ lose: [x] }); }
+      if (a === "fold" && g.ph === "bet" && !g.bet) { T.drink([p], 1, "不敢射"); T.end({ out: "fold", lose: [p] }); }
+      if (a === "shoot" && g.ph === "bet" && !g.bet && [1, 2, 3].includes(+x)) { g.bet = +x; g.v[p] = 1; if (T.local) return this.open(T, g); g.endAt = T.now() + 10000; g.due = g.endAt + 400; }
+      if (a === "give" && g.ph === "give" && this.who(T, g).includes(x)) { T.drink([x], g.bet, "被指定"); T.end({ lose: [x] }); }
     },
-    bot(T, g, id) { if (id !== g.t) return null; if (g.ph === "give") return ["give", T.pick(T.ids.filter(i => i !== id)), 2600]; const gap = g.b % 13 - g.a % 13 - 1; return gap < 3 ? ["fold", null, 2200] : ["shoot", gap > 8 ? 3 : gap > 5 ? 2 : 1, 2200]; },
+    // 射進之後可以指定誰：有人不信就只能挑不信的，大家都挺他就隨便挑
+    who(T, g) { const no = T.ids.filter(i => i !== g.t && g.side?.[i] === "n"); return no.length ? no : T.ids.filter(i => i !== g.t); },
+    open(T, g) {
+      if (!g.bet) return; let c; do c = T.rnd(52); while (c === g.a || c === g.b); const v = c % 13, lo = g.a % 13, hi = g.b % 13;
+      T.go({ ph: "flip", c, side: Object.fromEntries(Object.entries(g.v).filter(([i, x]) => i !== g.t && (x === "y" || x === "n"))), v: {}, endAt: 0, out: v > lo && v < hi ? "in" : v === lo || v === hi ? "post" : "miss", due: T.now() + 2500 });
+    },
+    tick(T, g) {
+      if (g.ph === "bet") return this.open(T, g); if (!T.on(g.t)) return T.begin("gate", { t: g.t });
+      const y = Object.keys(g.side).filter(i => g.side[i] === "y" && T.on(i)), n = Object.keys(g.side).filter(i => g.side[i] === "n" && T.on(i));
+      if (g.out === "in") { T.win([g.t, ...y]); return T.go({ ph: "give", ok: this.who(T, g) }); }
+      const k = g.out === "post" ? Math.min(4, g.bet * 2) : g.bet; T.win(n); T.drink([g.t, ...y], k, g.out === "post" ? "撞到門柱" : "射歪了"); T.end({ lose: [g.t, ...y], n: k });
+    },
+    gone(T, g, id, nx) { delete g.v[id]; if (id === g.t) return T.begin("gate", { t: id }); if (g.ph === "give") g.ok = this.who(T, g); },
+    bot(T, g, id) { if (id !== g.t) return g.ph === "bet" && !(id in g.v) ? ["stand", T.rnd(13) < g.b % 13 - g.a % 13 - 1 ? "y" : "n", 900 + T.rnd(2600)] : null; if (g.ph === "give") return ["give", T.pick(this.who(T, g)), 2600]; if (g.ph !== "bet" || g.bet) return null; const gap = g.b % 13 - g.a % 13 - 1; return gap < 3 ? ["fold", null, 3600] : ["shoot", gap > 8 ? 3 : gap > 5 ? 2 : 1, 3200]; },
   },
   spy: {
     n: "誰是臥底", f: "wit", min: 3, keep: 3, mins: 8, d: "大家的詞一樣，只有臥底不同，他自己也不知道。",
