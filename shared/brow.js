@@ -14,10 +14,12 @@ export function rounds(A, B) { const n = Math.max(2, Math.min(3, Math.max(A.leng
 export const sky = (b, g) => { const B = b * Math.PI / 180, G = g * Math.PI / 180; return [-Math.cos(B) * Math.sin(G), Math.sin(B), Math.cos(B) * Math.cos(G)]; };
 // 低頭讓螢幕朝地板是猜對，仰頭讓螢幕朝天花板是跳過。一定要先回正才算下一次，手機剛拿起來的晃動也不會誤判
 export function nod() {
-  let armed = false, side = 0, since = 0, calm = 0, last = -9e9;
+  // 每個人額頭的斜度、拿法都不一樣：頭擺正時慢慢記住那個角度，點頭仰頭都跟它比
+  let armed = false, side = 0, since = 0, calm = 0, last = -9e9, mid = .1, pt = null, set = false; // set：第一次擺正半秒，量好角度才開始算
   return (z, t) => {
-    const s = z < -.45 ? 1 : z > .62 ? -1 : 0;
-    if (Math.abs(z) < .36) { if (!calm) calm = t; if (t - calm > 120 && t - last > 350) armed = true; } else calm = 0;
+    const dt = pt === null ? 0 : Math.min(100, t - pt), d = z - mid, s = d < -.43 ? 1 : d > .43 ? -1 : 0; pt = t;
+    if (Math.abs(d) < (set ? .3 : .6)) mid = Math.max(-.3, Math.min(.45, mid + d * (1 - Math.exp(-dt / (set ? 2500 : 150)))));
+    if (Math.abs(d) < .3) { if (!calm) calm = t; if (t - calm > 450) set = true; if (set && t - calm > 120 && t - last > 350) armed = true; } else calm = 0;
     if (s !== side) { side = s; since = t; }
     if (!armed || !s || t - since < 70) return 0;
     armed = false; last = t; calm = 0; return s;
@@ -26,7 +28,7 @@ export function nod() {
 const good = L => L.filter(x => x === 1).length;
 export const brow = {
   n: "貼額頭", f: "party", min: 2, mins: 6, clip: 1, cv: 1, tm: [0, "rand", "pick"], o: ["兩人一組", "隨機分隊", "自己選隊"], d: "手機貼在額頭上，搭檔用說的、用演的，讓你猜出上面的詞。",
-  how: ["輪到你猜就選一類，把手機橫著貼在額頭上，螢幕朝外。", "搭檔看著詞，用說的、用演的都可以，就是不能講出詞裡的字。", "猜對就低頭，想跳過就抬頭，聽到叮一聲再回正。搭檔的手機也有按鈕。", "猜的人和演的人一起拿分，平均最低的喝。分隊玩的話，分數低的那隊喝。"],
+  how: ["輪到你猜就選一類，把手機橫著貼在額頭上，螢幕朝外。", "搭檔看著詞，用說的、用演的都可以，就是不能講出詞裡的字。", "猜對就低頭，想跳過就抬頭，聽到聲音再回正。搭檔也能按，記錯了最後還能改。", "猜的人和演的人一起拿分，平均最低的喝。分隊玩的話，分數低的那隊喝。"],
   start(T) {
     const ids = [...T.ids], s = T.split(), L = s ? rounds(T.shuf(s.A), T.shuf(s.B)) : pairs(T.shuf(ids)), len = s || ids.length < 4 ? 60 : 45;
     return { ids, ...(s || {}), L, k: 0, len, got: Object.fromEntries(ids.map(i => [i, [0, 0]])), pt: [0, 0], log: [], ...this.turn(T, L, 0, s) };
@@ -35,7 +37,7 @@ export const brow = {
   turn(T, L, k, s) {
     while (k < L.length && !T.on(L[k].t)) k++; if (k >= L.length) return null;
     const t = L[k].t, mate = s?.A ? (s.A.includes(t) ? s.A : s.B) : null; let by = (mate ? mate.filter(i => i !== t) : L[k].by).filter(i => T.on(i)); if (!by.length) by = [T.next(t)].filter(i => i !== t);
-    return { ph: "ready", k, t, by, cat: null, ops: T.shuf(CATS.map((_, i) => i)).slice(0, 4), q: [], hit: [], fw: {}, endAt: 0, due: T.local ? 0 : T.now() + 40000 };
+    return { ph: "ready", k, t, by, cat: null, ops: T.shuf(CATS.map((_, i) => i)).slice(0, 4), q: [], hit: [], fw: {}, fx: null, endAt: 0, due: T.local ? 0 : T.now() + 40000 };
   },
   deal(T, g) { while (g.q.length < g.hit.length + 3) g.q.push(T.draw("brow" + g.cat, BROW[g.cat][1])); },
   hide(g, id, T) {
@@ -47,6 +49,8 @@ export const brow = {
     const one = T.local, now = T.now();
     if (g.ph === "ready" && a === "cat" && (one || p === g.t) && g.ops.includes(x)) return this.pickCat(T, g, x);
     if (g.ph === "recap" && a === "more" && (one || p === g.t || g.by.includes(p) || p === T.S.host)) return this.tick(T, g);
+    // 感應誤判：猜的人或演的人點一下那個詞，對的改成沒猜到、沒猜到的改成對。全桌都看得到誰改了
+    if (g.ph === "recap" && a === "fix" && (one || p === g.t || g.by.includes(p)) && Number.isInteger(x) && x >= 0 && x < g.hit.length) { g.hit[x] = g.hit[x] === 1 ? 0 : 1; (g.fx ||= {})[x] = p; g.n = good(g.hit); if (!one) g.due = Math.max(g.due, now + 6000); return; }
     if (g.ph !== "play" || !Array.isArray(x) && a === "mark") return;
     // 編號對不上就是慢了一步，兩支手機同時按也只算一次
     if (a === "mark" && (one || p === g.t || g.by.includes(p)) && x[0] === g.hit.length) { if (now - (g.at || 0) < (g.who === p ? 250 : 900)) return; g.hit.push(x[1] ? 1 : 0); g.at = now; g.who = p; this.deal(T, g); }
@@ -63,9 +67,11 @@ export const brow = {
     if (g.ph === "ready") return this.pickCat(T, g, T.pick(g.ops));
     if (g.ph === "count") { this.deal(T, g); return T.go({ ph: "play", at: 0, endAt: T.now() + g.len * 1000, due: T.now() + g.len * 1000 + 350 }); }
     if (g.ph === "play") {
-      const n = good(g.hit); if (g.A) g.pt[g.A.includes(g.t) ? 0 : 1] += n; for (const i of [g.t, ...(g.A || g.ids.length < 3 ? [] : g.by)]) { const s = g.got[i] ||= [0, 0]; s[0] += n; s[1]++; }
+      return T.go({ ph: "recap", n: good(g.hit), q: g.q.slice(0, g.hit.length + 1), endAt: 0, due: T.local ? 0 : T.now() + REST * 1000 });
+    }
+    if (g.ph === "recap") {
+      const n = g.n; if (g.A) g.pt[g.A.includes(g.t) ? 0 : 1] += n; for (const i of [g.t, ...(g.A || g.ids.length < 3 ? [] : g.by)]) { const s = g.got[i] ||= [0, 0]; s[0] += n; s[1]++; }
       g.log.push({ t: g.t, by: g.by, cat: g.cat, n }); T.best(g.t, "brow", n); if (n) T.win(g.A ? [g.t] : [g.t, ...g.by]);
-      return T.go({ ph: "recap", n, q: g.q.slice(0, g.hit.length + 1), endAt: 0, due: T.local ? 0 : T.now() + REST * 1000 });
     }
     const z = this.turn(T, g.L, g.k + 1, g); if (z) return T.go(z); this.fin(T, g);
   },

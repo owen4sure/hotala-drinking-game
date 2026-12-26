@@ -11,21 +11,21 @@ const good = L => L.filter(x => x === 1).length, team = (g, i) => g.A ? g.A.incl
 // 本人額頭上貼一張菜單。word 不給就是問號
 const Head = ({ c, i, k = "hold", w = "？", s = "" }) => { const src = useMemo(() => c.pose(i, k), [i, k]); return html`<div class=${"bhd " + s}><img src=${src} alt=""/><b class=${w === "？" ? "q" : ""}>${w}</b></div>`; };
 const Actor = ({ c, i, k = "act" }) => { const src = useMemo(() => c.pose(i, k), [i, k]); return html`<div class="bhd"><img src=${src} alt=""/></div>`; };
-const Score = ({ c }) => { const { g } = c; return g.A ? html`<p class="bsc">${[0, 1].map(i => html`<span class=${"t" + i}>${teamName(c.S, i)} <b>${g.pt[i]}</b></span>`)}</p>` : null; };
+const Score = ({ c }) => { const { g } = c, add = i => g.ph === "recap" && team(g, g.t) === i ? g.n : 0; return g.A ? html`<p class="bsc">${[0, 1].map(i => html`<span class=${"t" + i}>${teamName(c.S, i)} <b>${g.pt[i] + add(i)}</b></span>`)}</p>` : null; };
 
 // 手機的方向和點頭。沒有感應器的手機照樣能玩：點畫面左右兩邊，或讓搭檔按
 function useBrow(on, hit) {
-  const [rot, setR] = useState(() => innerHeight > innerWidth ? 1 : 0), [sig, setS] = useState(false), cb = useRef(); cb.current = hit;
+  const [rot, setR] = useState(() => innerHeight > innerWidth ? 1 : 0), [sig, setS] = useState(false), cb = useRef(), D = useRef(), go = useRef(); cb.current = hit; go.current = on; D.current ||= nod();
   useEffect(() => {
-    const D = nod(); let r = rot, got = false;
+    let r = rot, got = false;
     const f = e => {
       if (!Number.isFinite(e.beta) || !Number.isFinite(e.gamma)) return; if (!got) { got = true; setS(true); }
       const [x, y, z] = sky(e.beta, e.gamma), tall = innerHeight > innerWidth; let n = r;
       if (!tall) n = 0; else if (x > .45) n = 1; else if (x < -.45) n = -1; else if (Math.abs(x) < .3 && Math.abs(y) > .75) n = 0;
-      if (n !== r) { r = n; setR(n); } const v = on ? D(z, performance.now()) : 0; if (v) cb.current(v > 0 ? 1 : 0);
+      if (n !== r) { r = n; setR(n); } const v = D.current(z, performance.now()); if (v && go.current) cb.current(v > 0 ? 1 : 0);
     }, size = () => { if (!got) { r = innerHeight > innerWidth ? 1 : 0; setR(r); } };
     addEventListener("deviceorientation", f); addEventListener("resize", size); return () => { removeEventListener("deviceorientation", f); removeEventListener("resize", size); };
-  }, [on]);
+  }, []);
   return [rot, sig];
 }
 
@@ -71,11 +71,11 @@ function Side({ c }) {
 }
 
 function Recap({ c }) {
-  const { g, me } = c, tv = c.sess.screen, can = !tv && (c.local || c.boss || me === g.t || g.by.includes(me)), last = !g.nx, L = g.q.slice(0, g.hit.length);
+  const { g, me } = c, tv = c.sess.screen, can = !tv && (c.local || c.boss || me === g.t || g.by.includes(me)), last = !g.nx, fix = !tv && (c.local || me === g.t || g.by.includes(me)), W = ["跳過", "猜對", "犯規"], L = g.q.slice(0, g.hit.length);
   useEffect(() => { sfx(g.n ? "win" : "bad"); buzz([60, 40, 90]); }, []);
   return html`<div class="bw1 br"><div class="qtop"><b>時間到</b></div><${Score} c=${c}/><h2>${c.nm(g.t)}猜對 ${g.n} 個</h2><p class="btp">${g.A ? `${teamName(c.S, team(g, g.t))}加 ${g.n} 分` : c.ids.length > 2 || g.ids.length > 2 ? `${c.names(g.by)}演的，一起拿 ${g.n} 分` : `${c.names(g.by)}演的`}</p>
-    <ul class="blr">${L.map((t, i) => html`<li key=${i} class=${"f" + g.hit[i]} style=${`--d:${Math.min(i, 12) * .06}s`}><b>${t}</b><small>${["跳過", "猜對", "犯規"][g.hit[i]]}</small></li>`)}${g.q[L.length] && html`<li class="f0" style=${`--d:${Math.min(L.length, 12) * .06}s`}><b>${g.q[L.length]}</b><small>來不及</small></li>`}</ul><div class="bpr" style="--c:2">${[g.t, g.by[0]].map((i, z) => i && html`<${Actor} key=${i} c=${c} i=${i} k=${g.n ? z ? "act" : "win" : "blue"}/>`)}</div>
-    ${can ? html`<button class="b" onClick=${() => { sfx("ok"); c.act("more"); }}>${last ? "看結果" : `換${g.nx === me && !c.local ? "你" : c.raw(g.nx)}猜`}</button>` : html`<p class="btp">${last ? "等一下公布結果" : `下一個換${c.nm(g.nx)}猜`}</p>`}</div>`;
+    <ul class="blr">${L.map((t, i) => html`<li key=${i} class=${"f" + g.hit[i]} style=${`--d:${Math.min(i, 12) * .06}s`}>${fix ? html`<button aria-label=${`${t}，${W[g.hit[i]]}，點一下更改`} onClick=${() => { sfx("tick"); buzz(10); c.act("fix", i); }}><b>${t}</b><small>${W[g.hit[i]]}</small></button>` : html`<b>${t}</b><small>${W[g.hit[i]]}${g.fx?.[i] ? "（改過）" : ""}</small>`}</li>`)}${g.q[L.length] && html`<li class="f0" style=${`--d:${Math.min(L.length, 12) * .06}s`}><b>${g.q[L.length]}</b><small>來不及</small></li>`}</ul><div class="bpr" style="--c:2">${[g.t, g.by[0]].map((i, z) => i && html`<${Actor} key=${i} c=${c} i=${i} k=${g.n ? z ? "act" : "win" : "blue"}/>`)}</div>
+    ${fix && L.length > 0 && html`<p class="btp">記錯了？點那個詞就能改。</p>`}${can ? html`<button class="b" onClick=${() => { sfx("ok"); c.act("more"); }}>${last ? "看結果" : `換${g.nx === me && !c.local ? "你" : c.raw(g.nx)}猜`}</button>` : html`<p class="btp">${last ? "等一下公布結果" : `下一個換${c.nm(g.nx)}猜`}</p>`}</div>`;
 }
 export function BrowGame({ c }) {
   const { g, me } = c, on = g.ph === "count" || g.ph === "play";
