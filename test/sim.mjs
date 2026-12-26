@@ -7,6 +7,8 @@ import * as N from "../shared/snake.js";
 import * as U from "../shared/sumo.js";
 import * as TG from "../shared/tag.js";
 import * as ST from "../shared/seat.js";
+import * as TK from "../shared/tank.js";
+import * as DG from "../shared/dodge.js";
 import * as GN from "../shared/gun.js";
 let clock = 1e12; Date.now = () => clock;
 let fail = 0; const ok = (c, m) => { if (!c) { fail++; if (fail < 25) console.log("失敗：" + m); } };
@@ -14,7 +16,9 @@ const table = (n, mode = "room") => { const T = new Table(freshState(mode)); for
 const SECRET = { liar: (g, id) => Object.keys(g.d).every(k => k === id), spy: g => !g.w && !g.spy, mine: g => g.bad === undefined, wave: (g, id) => id === g.t || g.tg === undefined, draw: (g, id) => id === g.t || g.word === undefined, quip: g => g.box.every(b => b[0] === ""), king: g => !g.deck, shrimp: g => !g.rk, react: g => !g.seq };
 function live(T, k) {
   const g = T.S.g; if (GAMES[k].live === "brawl") { const w = A.newWorld(g.order.map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), g.team, g.map); while (w.left > 0) { for (const i in w.b) A.botThink(w, i, 1 / 30); A.step(w, 1 / 30); A.snap(w); } GAMES[k].over(T, g, Object.values(w.b).map(b => ({ id: b.id, cap: b.cap, ko: b.ko, tm: b.tm, f: b.f }))); }
+  else if (GAMES[k].live === "dodge") { const w = DG.fromGame(g); while (!DG.done(w) && w.t < 120) { for (const b of w.list) DG.bot(w, b.id, 1 / 30); DG.step(w, 1 / 30); DG.snap(w); } ok(DG.done(w), "躲避球沒有結束"); GAMES[k].over(T, g, DG.result(w, Object.keys(g.cpu))); }
   else if (GAMES[k].live === "tag") { const w = TG.newTag(g.order.map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), !!g.A, g.map); while (!TG.done(w)) { for (const i in w.b) TG.bot(w, i, 1 / 30); TG.step(w, 1 / 30); TG.snap(w); } GAMES[k].over(T, g, TG.result(w)); }
+  else if (GAMES[k].live === "tank") { const w = TK.newTank([...g.order, ...Object.keys(g.cpu)].map(id => ({ id, tm: g.tms?.[id] })), { team: !!g.A, map: g.map }); while (!TK.done(w) && w.t < 155) { for (const id in w.b) TK.bot(w, id, 1 / 30); TK.step(w, 1 / 30); TK.snap(w); } ok(TK.done(w), "坦克沒結束"); GAMES[k].over(T, g, TK.result(w).filter(b => !g.cpu[b.id])); }
   else if (GAMES[k].live === "gun") { const w = GN.newGun([...g.order, ...Object.keys(g.cpu)].map(id => ({ id, f: g.fs[id], tm: g.tms[id] })), { md: g.md, n: g.nt, map: g.map }); let t = 0; while (!GN.done(w) && t++ < 9000) { for (const i in w.b) GN.bot(w, i, 1 / 30); GN.step(w, 1 / 30); GN.snap(w); } ok(GN.done(w) && w.goal === g.goal, "槍戰沒有結束"); const r = GN.result(w); GAMES[k].over(T, g, Object.assign(r.tab.filter(b => !g.cpu[b.id]), { sc: r.sc, kt: r.kt })); }
   else if (GAMES[k].live === "seat") { const w = ST.newSeat(g.order.map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), !!g.A, g.map); while (!ST.done(w)) { for (const i in w.b) ST.bot(w, i, 1 / 30); ST.step(w, 1 / 30); ST.snap(w); } ok(w.left > 0, "搶板凳玩太久沒結束"); GAMES[k].over(T, g, ST.result(w)); }
   else if (GAMES[k].live === "sumo") { const w = U.newRing(g.order.map((id, i) => ({ id, tm: g.A ? (g.B.includes(id) ? 1 : 0) : i })), Math.random, g.tb); while (!U.done(w)) { for (const i in w.b) U.bot(w, i, 1 / 30); U.step(w, 1 / 60); U.step(w, 1 / 60); U.snap(w); } GAMES[k].over(T, g, U.result(w)); }

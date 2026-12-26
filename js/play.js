@@ -172,6 +172,11 @@ export const VIEW = {
     return html`<${Arcade} c=${c} kind="brawl" key=${g.seed}/>`;
   },
   slide(c) { const { g } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : "大家同分，沒人喝"} p=${g.lose.length ? "總分最低的喝，同分一起喝。" : ""}/><${Awards} c=${c} kind="slide" rows=${g.tab} v=${r => `${r.n} 分`}/><${Next} c=${c} t="再滑一局"/><//>` : html`<${Arcade} c=${c} kind="slide" key=${g.seed}/>`; },
+  tank(c) {
+    const { g } = c;
+    if (g.ph !== "end") return html`<${Arcade} c=${c} kind="tank" key=${g.seed}/>`;
+    return html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : "平手，沒人喝"} p=${g.A ? "" : "最低分喝，同分一起喝。"}/><${Awards} c=${c} kind="tank" rows=${g.tab} v=${r => `${r.n} 分`}/><${Next} c=${c} t="再轟一場"/><//>`;
+  },
   gun(c) {
     const { g, me } = c, tn = i => i === 2 ? "綠隊" : teamName(c.S, i), L = Object.keys(g.tms || {}).filter(i => c.P(i));
     if (g.ph === "ready") return html`<${Gap}/><${Pan} c><h2>${g.nt ? c.boss ? "這場怎麼打" : "看看你在哪隊" : "各打各的"}</h2><p>地圖是<b>${GMAPS[g.map].n}</b>，${GMAPS[g.map].s}。</p>${g.nt > 0 && html`<div class="gmd mt">${MODES.map((m, i) => html`<button aria-pressed=${g.md === i} disabled=${!c.boss} onClick=${() => { sfx("tap"); c.act("md", i); }}><b>${m.n}</b><span>${m.d}</span></button>`)}</div><div class=${"tms mt gt" + g.nt}>${Array.from({ length: g.nt }, (_, i) => html`<div class=${"t" + i}><b>${tn(i)}</b>${L.filter(p => g.tms[p] === i).map(p => html`<span class=${p === me ? "mine" : ""}>${c.nm(p)}</span>`)}${!L.some(p => g.tms[p] === i) && html`<span style="opacity:.65">電腦上場</span>`}${!g.fix && g.tms[me] !== i && !c.sess.screen && html`<button onClick=${() => { sfx("tick"); c.act("team", i); }}>換來這隊</button>`}</div>`)}</div>${!c.S.only && html`<p style="font-size:14px;margin-top:8px">人數不一樣，電腦會補到一樣多。電腦不用喝。</p>`}`}${c.boss ? html`<button class="b mt" onClick=${() => { sfx("ok"); c.act("go"); }}>開打</button>${g.nt > 0 && !g.fix && c.ids.length > 2 && html`<button class="b pap sm mt" onClick=${() => { sfx("shake"); c.act("mix"); }}>重新打散</button>`}` : html`<${Dots}>等桌長開打<//>`}<//>`;
@@ -179,6 +184,12 @@ export const VIEW = {
     return html`<${Arcade} c=${c} kind="gun" key=${g.seed}/>`;
   },
   sumo(c) { const { g } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : "平分秋色，沒人喝"} p=${g.A ? "" : "分數最低的喝，同分比撞下幾個。"}/><${Awards} c=${c} kind="sumo" v=${r => `${r.pt} 分`}/><${Next} c=${c} t="再撞一場"/><//>` : html`<${Arcade} c=${c} kind="sumo" key=${g.seed}/>`; },
+  dodge(c) {
+    const { g } = c;
+    if (g.ph !== "end") return html`<${Arcade} c=${c} kind="dodge" key=${g.seed}/>`;
+    const p = !g.tab.length ? "上場的人都斷線了，這局不算。" : g.A ? `${teamName(c.S, 0)} ${g.sc[0]} 比 ${g.sc[1]} ${teamName(c.S, 1)}` : "最早出局的喝。";
+    return html`<${Gap}/><${Pan}><${Res} c=${c} p=${p}/><${Awards} c=${c} kind="dodge" v=${r => `${r.k} 分`} draw=${doll}/><${Next} c=${c} t="再丟一場"/><//>`;
+  },
   tag(c) { const { g } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} p=${!g.tab.length ? "上場的人都斷線了，這局不算。" : g.A ? "" : "最早被炸出局的喝。"}/><${Awards} c=${c} kind="tag" v=${r => g.tab.indexOf(r) ? `第 ${g.tab.indexOf(r) + 1}` : "活到最後"} draw=${doll}/><${Next} c=${c} t="再點一串"/><//>` : html`<${Arcade} c=${c} kind="tag" key=${g.seed}/>`; },
   seat(c) { const { g } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length || !g.tab.length ? null : "同時沒位子，沒人喝"} p=${!g.tab.length ? "上場的人都斷線了，這局不算。" : g.A ? "" : "最早沒位子坐的喝。"}/><${Awards} c=${c} kind="seat" v=${r => r.rd === 99 ? "坐到最後" : `第 ${r.rd} 輪`} draw=${doll}/><${Next} c=${c} t="再搶一次"/><//>` : html`<${Arcade} c=${c} kind="seat" key=${g.seed}/>`; },
   snake(c) { const { g } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${null} p=${g.tab[0] ? `${c.nm(g.tab[0].id)} 撐到最後，酒蟲王。` : "上場的人都斷線了，這局不算。"} /><${Awards} c=${c} kind="snake" v=${r => `第${K[g.tab.indexOf(r)] || g.tab.indexOf(r) + 1}`}/><${Next} c=${c} t="再鑽一鍋"/><//>` : html`<${Arcade} c=${c} kind="snake" key=${g.seed}/>`; },
@@ -218,4 +229,4 @@ export const SCENE = {
   mine(s, g, c, first) { if (s.P?.op && g.op.length < s.P.op.size) s.mode = ""; s.set("crate"); s.onPick = i => { const z = c.cur(); if (z.S.g?.t === z.me && z.S.g.ph === "play") z.act("cap", i); }; g.op.forEach(i => s.openCap(i, g.ph === "end" && i === g.bad, first)); },
   shrimp(s, g, c, first) { if (g.ph === "bet" && s.P?.ran) s.mode = ""; s.set("race"); s.onPick = i => { const z = c.cur(); if (z.S.g?.ph === "bet") { sfx("ok"); z.act("bet", i); } }; if (g.ph === "race") { s.P.ran = 1; s.race(g.tr); } if (g.ph === "end" && first) s.raceEnd(g.tr); },
 };
-export const SIPWAIT = { gun: 500, slide: 650, bowl: 1500, gate: 950, king: 900, bomb: 950, mine: 1500, shrimp: 500, liar: 500, brawl: 500, tag: 700, seat: 700, sumo: 500, snake: 600, tug: 500 };
+export const SIPWAIT = { dodge: 650, gun: 500, slide: 650, bowl: 1500, gate: 950, king: 900, bomb: 950, mine: 1500, shrimp: 500, liar: 500, brawl: 500, tag: 700, seat: 700, sumo: 500, snake: 600, tug: 500 };

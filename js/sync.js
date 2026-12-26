@@ -24,13 +24,13 @@ export function between(buf, t) {
 
 // 自己：手機先走，伺服器回報後對帳。有誤差就慢慢滑過去，畫面不會被拉一下
 export class Walker {
-  constructor(b) { this.b = { x: b[1], y: b[2], vx: 0, vy: 0, kx: 0, ky: 0, mx: 0, my: 0, cd: 0, dash: 0, da: 0, spin: 0 }; this.ex = this.ey = 0; this.h = []; this.sent = new Map(); this.n = 0; this.at = -1e9; }
+  constructor(b, move = walk) { this.move = move; this.b = { x: b[1], y: b[2], vx: 0, vy: 0, kx: 0, ky: 0, mx: 0, my: 0, cd: 0, dash: 0, da: 0, spin: 0 }; this.ex = this.ey = 0; this.h = []; this.sent = new Map(); this.n = 0; this.at = -1e9; }
   get x() { return this.b.x + this.ex; } get y() { return this.b.y + this.ey; }
   // 回傳要送出的輸入；沒有變就回傳 null。手機只照「已送出」的輸入走，兩邊才會一樣
-  step(mx, my, now, dt) {
+  step(mx, my, now, dt, move = this.move) {
     const b = this.b; let out = null; mx = Math.round(mx * 50) / 50; my = Math.round(my * 50) / 50;
     if ((mx !== b.mx || my !== b.my) && now - this.at > 30 || now - this.at > 400) { b.mx = mx; b.my = my; this.at = now; out = { k: "i", x: mx, y: my, n: ++this.n }; this.sent.set(this.n, now - dt * 1000); if (this.sent.size > 80) this.sent.delete(this.sent.keys().next().value); }
-    for (let r = dt; r > 1e-4; r -= 1 / 30) walk(b, Math.min(r, 1 / 30));
+    for (let r = dt; r > 1e-4; r -= 1 / 30) move(b, Math.min(r, 1 / 30));
     this.h.push([now, b.x, b.y]); if (this.h.length > 200) this.h.shift(); const k = Math.exp(-dt * 9); this.ex *= k; this.ey *= k; return out;
   }
   // q 是快照裡自己那一列
@@ -117,7 +117,7 @@ export class Shots {
         if (p) { const dx = p[0] - s.x, dy = p[1] - s.y, d = Math.hypot(dx, dy), v = Math.max(Math.hypot(s.vx, s.vy), 500) * (h.wait > .12 ? 2.2 : 1) * dt; if (h.off === undefined) { const l = Math.hypot(s.vx, s.vy) || 1; h.off = Math.max(0, Math.abs(dx * s.vy - dy * s.vx) / l - reach); this.bend.push(h.off); } if (d > reach) { const k = Math.min(v, d - reach) / (d || 1); s.x += dx * k; s.y += dy * k; if (d > 60) s.a = Math.atan2(dy, dx); } if (d - v <= reach + 1) { s.seen.push(h.id); this.land(h, ev, s); if (!s.thru) gone = true; } } else { this.land(h, ev, s); if (!s.thru) gone = true; }
       } else {
         for (let r = dt; r > 1e-4 && !gone; r -= .016) {
-          gone = this.fly(s, Math.min(r, .016)); if (!gone) for (const id of ids) { if (s.seen.includes(id) || !foe(s.o, id)) continue; const p = pos(id); if (!p || Math.hypot(p[0] - s.x, p[1] - s.y) >= this.R + s.rad * .8) continue; s.seen.push(id); ev.push(["touch", s, id, s.x, s.y]); if (!s.thru) { gone = true; break; } }
+          gone = this.fly(s, Math.min(r, .016)); if (!gone) for (const id of ids) { if (s.seen.includes(id) || !foe(s.o, id, s)) continue; const p = pos(id); if (!p || Math.hypot(p[0] - s.x, p[1] - s.y) >= this.R + s.rad * .8) continue; s.seen.push(id); ev.push(["touch", s, id, s.x, s.y]); if (!s.thru) { gone = true; break; } }
           if (!gone && s.end && (!s.go || s.blast) && (s.x - s.end[0]) * s.vx + (s.y - s.end[1]) * s.vy > -900) gone = true;
         }
       }

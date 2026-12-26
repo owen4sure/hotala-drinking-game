@@ -14,7 +14,7 @@ export const clean = (s, n) => String(s ?? "").replace(/[\u0000-\u001f\u007f\u20
 
 export const PLANS = [
   { n: "熱身小菜", d: "約 20 分鐘，兩個人就能開。", min: 2, p: [["bottle", 2], ["never", 3], ["mine", 1], ["stack", 1], ["tray", 1], ["order", 1], ["slide", 1]] },
-  { n: "招牌合菜", d: "約 60 分鐘，四個人以上最熱鬧。", min: 3, p: [["react", 2], ["likely", 3], ["mine", 1], ["gun", 2], ["tag", 1], ["seat", 1], ["sumo", 2], ["liar", 2], ["water", 1], ["draw", 3], ["shrimp", 2], ["quip", 2], ["tug", 1], ["bomb", 2]] },
+  { n: "招牌合菜", d: "約 60 分鐘，四個人以上最熱鬧。", min: 3, p: [["react", 2], ["likely", 3], ["mine", 1], ["gun", 1], ["tank", 1], ["dodge", 1], ["tag", 1], ["seat", 1], ["sumo", 1], ["liar", 2], ["water", 1], ["draw", 3], ["shrimp", 2], ["quip", 2], ["tug", 1], ["bomb", 2]] },
   { n: "打烊不走", d: "約 50 分鐘，越玩越慢，越聊越深。", min: 3, p: [["never", 3], ["know", 3], ["deep", 3, 1], ["letter", 1], ["water", 1], ["wave", 2], ["deep", 3, 2], ["deep", 3, 3]] },
 ];
 
@@ -27,10 +27,10 @@ export const TEAMS = ["藍隊", "紅隊"];
 export const teamName = (S, i) => S.cup?.name[i] || TEAMS[i];
 export function sides(S) { const L = [[], []], on = S.players.filter(p => p.on).map(p => p.id), at = S.side || {}; on.forEach(i => (at[i] === 0 || at[i] === 1) && L[at[i]].push(i)); on.forEach(i => at[i] !== 0 && at[i] !== 1 && L[L[1].length < L[0].length ? 1 : 0].push(i)); return L; }
 export const teamMode = (S, k) => (has(k) && GAMES[k].tm?.[S.opt[k] || 0]) || 0;
-export const teamMin = k => GAMES[k].live === "tug" ? 2 : 3;
+export const teamMin = k => k === "tank" || k === "dodge" || GAMES[k].live === "tug" ? 2 : 3;
 
 // 團隊對抗賽。單挑一分、團體戰兩分，先到目標分數的隊伍贏
-export const CUP = { duel: ["liar", "gun", "brawl", "sumo", "tag", "seat", "react", "run", "roach", "catch", "stack", "tray", "order", "snake", "tug", "timer", "bowl", "mine", "bomb", "slide"], team: ["gun", "tug", "brawl", "sumo", "tag", "seat", "snake", "run", "roach", "catch", "stack", "tray", "order"], to: [5, 10, 15] };
+export const CUP = { duel: ["liar", "gun", "tank", "dodge", "brawl", "sumo", "tag", "seat", "react", "run", "roach", "catch", "stack", "tray", "order", "snake", "tug", "timer", "bowl", "mine", "bomb", "slide"], team: ["gun", "tank", "dodge", "tug", "brawl", "sumo", "tag", "seat", "snake", "run", "roach", "catch", "stack", "tray", "order"], to: [5, 10, 15] };
 export const cupPool = (S, mode = S.cup?.mode) => (CUP[mode] || []).filter(k => !(S.mode === "local" && GAMES[k].phones));
 
 export class Table {
@@ -87,7 +87,8 @@ export class Table {
   // ---- 團隊對抗賽 ----
   score() {
     const S = this.S, C = S.cup, g = S.g, duel = C.mode === "duel", L = g.lose || []; let w = null;
-    if (duel) { const l = C.pair.filter(i => L.includes(i)); if (l.length === 1) w = l[0] === C.pair[0] ? 1 : 0; } else if (g.A && L.length) w = g.A.includes(L[0]) ? 1 : 0;
+    if (S.game === "dodge" && g.sc) w = g.sc[0] === 2 ? 0 : 1;
+    else if (duel) { const l = C.pair.filter(i => L.includes(i)); if (l.length === 1) w = l[0] === C.pair[0] ? 1 : 0; } else if (g.A && L.length) w = g.A.includes(L[0]) ? 1 : 0;
     const p = w === null ? 0 : duel ? 1 : 2; if (p) { C.pt[w] += p; if (duel) C.mvp[C.pair[w]] = (C.mvp[C.pair[w]] || 0) + 1; }
     C.log.push({ k: S.game, m: C.mode, w, p, who: duel ? C.pair.map(i => this.P(i)?.name || "") : null }); g.cup = { w, p };
   }

@@ -14,6 +14,15 @@ const LIST = {
     [r => top(r, "out", 3), "地板常客", x => `躺了 ${x.out} 次`],
     [r => low(r, "dmg"), "來交朋友的", x => `只打掉 ${x.dmg || 0} 點血`],
   ],
+  tank: [
+    [r => top(r, "self"), "自己人別開砲", x => `轟爆自己 ${x.self} 次`],
+    [r => top(r, "bank"), "轉角遇到愛", x => `反彈擊破 ${x.bank} 台`],
+    [r => top(r, "push"), "毛豆黑手", x => `推開別人 ${x.push} 次`],
+    [r => top(r, "boxes"), "拆箱王", x => `打爛 ${x.boxes} 個木箱`],
+    [r => top(r, "k"), "整桌我包了", x => `轟爆 ${x.k} 台坦克`],
+    [r => top(r, "it"), "夾菜不手軟", x => `撿到 ${x.it} 個道具`],
+    [r => top(r, "d"), "回廠保養", x => `爆車 ${x.d} 次`],
+  ],
   gun: [
     [r => top(r, "pl", 1), "點炮手", x => `點著 ${x.pl} 次大鞭炮`],
     [r => top(r, "df", 1), "拆彈專家", x => `拆掉 ${x.df} 次`],
@@ -25,6 +34,16 @@ const LIST = {
     [r => only(r, x => !x.d), "毫髮無傷", () => "整場都沒躺下"],
     [r => top(r, "dmg", 200), "子彈不用錢", x => `打掉 ${x.dmg} 點血`],
     [r => top(r, "d", 4), "人肉盾牌", x => `躺了 ${x.d} 次`],
+  ],
+  dodge: [
+    [r => top(r, "saves"), "撈人高手", x => `撈回隊友 ${x.saves} 次`],
+    [r => top(r, "side"), "場外加菜", x => `在底線打中 ${x.side} 次`],
+    [r => top(r, "catches"), "徒手接熱飯", x => `接住 ${x.catches} 球`],
+    [r => top(r, "fire"), "大火快炒", x => `火球打中 ${x.fire} 次`],
+    [r => top(r, "k"), "飯糰狙擊手", x => `拿下 ${x.k} 分`],
+    [r => top(r, "rolls"), "滾得很熟", x => `翻滾 ${x.rolls} 次`],
+    [r => top(r, "throws"), "白飯吃到飽", x => `送出 ${x.throws} 球`],
+    [r => top(r, "falls"), "底線有留位", x => `出局 ${x.falls} 次`],
   ],
   tag: [
     [r => top(r, "near", 1), "千鈞一髮", x => `爆炸前一秒丟出去 ${x.near} 次`],
