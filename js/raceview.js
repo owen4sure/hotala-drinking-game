@@ -429,7 +429,7 @@ export function race2(e) {
         }
         else word(x,[...e.c.raw(b.id)].slice(0,4).join(""),X,Y,15);
       }
-      const slim=W<500, X=W-(slim?61:78), Y=48, scale=slim ? .83 : 1;
+      const slim=W<500, X=W-(slim?61:78), Y=W<372?112:48, scale=slim ? .83 : 1;
       put(x,mini(m),X,Y,scale);
       for(const b of L) if(b!==own) oval(x,X+b.x*.026*scale,Y+b.y*.033*scale,4,4,color(b.q),1.5,CREAM);
       if(own) oval(x,X+p.x*.026*scale,Y+p.y*.033*scale,6,6,GOLD,2,INK);

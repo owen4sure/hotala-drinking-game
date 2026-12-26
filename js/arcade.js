@@ -16,7 +16,7 @@ import * as U from "../shared/sumo.js";
 import * as TG from "../shared/tag.js";
 import * as ST from "../shared/seat.js";
 import { Playout, Walker, Ring, between, Shots, Crowd } from "./sync.js";
-import { sfx, buzz, music, heat } from "./audio.js";
+import { sfx, buzz, music, heat, isMuted, hasMusic } from "./audio.js";
 import { tray, order, askTilt } from "./mini.js";
 import { teamName } from "../shared/engine.js";
 
@@ -33,7 +33,9 @@ TIP.dodge = keys ? "WASD 走位，滑鼠丟接，空白鍵翻滾" : "左手走�
 TIP.tray = keys ? "滑鼠拖曳或按方向鍵" : "拿穩手機，開始時抓水平";
 TIP.order = "先看老闆報菜，再照順序點";
 TIP.slide = keys ? "按住滑鼠往後拉，放開滑出去" : "按住往後拉，放開滑出去";
-const Tip = ({ k }) => k === "gun" ? html`<div class="tp2"><div><b>走位</b><span>${keys ? "按 WASD" : "左手按住拖"}</span></div><div><b>開槍</b><span>${keys ? "滑鼠瞄準按住，E 丟鞭炮" : "右手按住就連發"}</span></div></div>` : k === "brawl" || k === "tag" || k === "seat" ? html`<div class="tp2"><div><b>走位</b><span>${keys ? "按 WASD 或方向鍵" : "左手按住拖"}</span></div><div><b>${k !== "brawl" ? "衝刺" : "攻擊"}</b><span>${keys ? k !== "brawl" ? "按空白鍵" : "按空白鍵，大招按 E" : "右手點一下"}</span></div></div>` : TIP[k] ? html`<div class="tp1">${TIP[k]}</div>` : null;
+const Tip = ({ k, c }) => k === "gun" ? html`<div class="tp2"><div><b>走位</b><span>${keys ? "按 WASD" : "左手按住拖"}</span></div><div><b>開槍</b><span>${keys ? "滑鼠瞄準按住，E 丟鞭炮" : "右手按住就連發"}</span></div></div>` : k === "brawl" || k === "tag" || k === "seat" ? html`<div class="tp2"><div><b>走位</b><span>${keys ? "按 WASD 或方向鍵" : "左手按住拖"}</span></div><div><b>${k !== "brawl" ? "衝刺" : "攻擊"}</b><span>${keys ? k !== "brawl" ? "按空白鍵" : "按空白鍵，大招按 E" : "右手點一下"}</span></div></div>` : TIP[k] ? html`<div class="tp1">${TIP[k]}${k === "bang" && html`<small>${from(c)}</small>`}</div>` : null;
+// 歌只從一支播，要讓整桌知道是哪一支
+const from = c => { const mine = c.sess.mode !== "room" || (c.sess.tv ? c.sess.screen : c.boss); return mine ? isMuted() || !hasMusic() ? "你把音樂關了，從選單打開才有歌" : "歌從這裡放，音量開大，別開靜音" : c.sess.tv ? "歌從大螢幕放，跟著拍子敲" : `歌從${c.raw(c.S.host)}的手機放，跟著拍子敲`; };
 // 正在看別人打：中途加入、或單挑時沒上場
 const outside = c => { const g = c.g, L = g.order || g.ids || (g.A && [...g.A, ...g.B]); return !!L && !L.includes(c.me); };
 const watching = c => c.sess.screen ? null : c.S.only ? `觀戰中：${c.S.only.map(c.raw).join(" 對 ")}` : "這局先觀戰，下一局換你";
@@ -51,7 +53,7 @@ export function Arcade({ c, kind }) {
   // 配樂只從一支手機出來，不然整桌會亂成一團
   useEffect(() => { if (api.current.dj = c.sess.mode !== "room" || (c.sess.tv ? !!c.sess.screen : c.boss)) music(kind === "bang" ? null : ["run", "roach", "catch", "stack", "tray", "order"].includes(kind) ? "party" : "fight"); return () => music(null); }, [c.boss, c.sess.tv > 0]);
   useEffect(() => { if (!cnt) { api.current.go = ready; if (!turn && ready && !c.local) sfx("go"); setN(null); return; } let p = null; const f = () => { const v = Math.ceil((c.g.since + 3400 - 350 - c.sess.now()) / 1000), k = v > 3 ? 3 : v < 1 ? null : v; if (k !== p) { p = k; setN(k); if (k) sfx("count"); } }, h = setInterval(f, 60); f(); return () => clearInterval(h); }, [c.g.ph, ready]);
-  return html`<div class="arc"><canvas key=${GAMES[kind].live && see} ref=${cv}/>${turn ? null : see ? kind !== "tug" && !c.sess.screen && html`<div class="tp1">${watching(c)}</div>` : showTip && html`<${Tip} k=${kind}/>`}${n && html`<div class="ct"><span key=${n}>${n}</span></div>`}${(cnt || showTip) && c.g.A && (c.g.A.includes(c.me) || c.g.B.includes(c.me)) && html`<div class=${"myt t" + (c.g.B.includes(c.me) ? 1 : 0)}>${c.local ? c.raw(c.me) : "你"}是${teamName(c.S, c.g.B.includes(c.me) ? 1 : 0)}</div>`}${!ready && html`<div style="position:absolute;inset:0;display:grid;place-items:center;background:rgba(22,8,4,.6);z-index:21"><div class="c" style="width:min(300px,80%)"><p style="font:400 46px/1.1 var(--sign);margin-bottom:18px">${c.nm(c.me)} 上場</p><button class="b" onClick=${() => { if (kind === "tray") askTilt(); setR(true); sfx("go"); }}>開始</button></div></div>`}</div>`;
+  return html`<div class="arc"><canvas key=${GAMES[kind].live && see} ref=${cv}/>${turn ? null : see ? kind !== "tug" && !c.sess.screen && html`<div class="tp1">${watching(c)}</div>` : showTip && html`<${Tip} k=${kind} c=${c}/>`}${n && html`<div class="ct"><span key=${n}>${n}</span></div>`}${(cnt || showTip) && c.g.A && (c.g.A.includes(c.me) || c.g.B.includes(c.me)) && html`<div class=${"myt t" + (c.g.B.includes(c.me) ? 1 : 0)}>${c.local ? c.raw(c.me) : "你"}是${teamName(c.S, c.g.B.includes(c.me) ? 1 : 0)}</div>`}${!ready && html`<div style="position:absolute;inset:0;display:grid;place-items:center;background:rgba(22,8,4,.6);z-index:21"><div class="c" style="width:min(300px,80%)"><p style="font:400 46px/1.1 var(--sign);margin-bottom:18px">${c.nm(c.me)} 上場</p><button class="b" onClick=${() => { if (kind === "tray") askTilt(); setR(true); sfx("go"); }}>開始</button></div></div>`}</div>`;
 }
 // 其他人的即時分數
 function board(x, e, key, unit, W, top = 74, mid) { const L = e.c.S.players.filter(p => p.on && p.id !== e.me && e.pos[p.id]).map(p => [p.name, e.pos[p.id].d[key], e.pos[p.id].d[2], e.g.A ? e.g.B.includes(p.id) ? "#ffb3a3" : "#a9d3ff" : "#fff3dc"]).sort((a, b) => b[1] - a[1]).slice(0, 5); L.forEach(([n, v, d, col], i) => { const y = top + i * 25; x.globalAlpha = d ? .55 : 1; x.font = `700 14px ${BODY}`; const w = Math.min(150, x.measureText(n + " " + v).width + 22); x.fillStyle = "rgba(22,8,4,.62)"; const X = mid ? W / 2 - w / 2 : 10; rr(x, X, y - 11, w, 22, 7); x.fill(); txt(x, `${n} ${v}`, X + 11, y + 1, 14, col, { a: "left", w: 700, f: BODY }); }); x.globalAlpha = 1; }

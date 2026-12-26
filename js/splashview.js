@@ -389,7 +389,7 @@ export function splash(e) {
     if (cd) { x.beginPath(); x.arc(right,b,r-3,-Math.PI/2,(1-cd/5)*TAU-Math.PI/2); stroke(x,5,SKY); }
   }
   function hud(x,w,h,m,z,top) {
-    const tall = h>w, tv = see && w>=980, scale = tv ? 1.45 : 1, mid = w/2, margin = (w-BW*z)/2;
+    const tall = h>w, small = tall && h<640, tv = see && w>=980, scale = tv ? 1.45 : 1, mid = w/2, margin = (w-BW*z)/2;
     const p = net.players[me]?.row, mine = p?.[10], side = p?.[6], trapped = p?.[4], active = m.b.filter(b=>!b[6]&&!b[19]);
     const seconds = Math.ceil(m.l), title = G.MAPS[map]+"  第 "+m.rd+" 局";
     const nameOf = i => team ? teamName(e.c.S,i) : name(m.b.find(q=>q[10]===i)[0]);
@@ -398,13 +398,14 @@ export function splash(e) {
     const clue = side ? "丟小球讓對手變慢" : trapped ? p[14] ? "按一下戳破水泡" : team ? "靠向隊友求救" : "快連點掙脫" :
       hintT>0 ? hint : (m.rd===2 || !team && m.rd===3) && m.l>G.LIMIT-2.5 ? "加一球，多噴一格" : hot ? "要淹了，往中間跑" : active.some(q=>q[4] && q[10]===mine) ? "快碰隊友救人" : active.some(q=>q[4]) ? "快碰對手的水泡" : "炸箱子，轉彎躲水";
     const info = p && !side ? "水球 "+p[5]+"  射程 "+p[8]+(p[14]?"  針":"")+(p[15]?"  踢":"") : "場上 "+active.length+" 人";
-    const topY = tall ? top-69 : 20*scale;
+    const topY = small ? 74 : tall ? top-69 : 20*scale;
     function sign(a,b,width,text,size,c=RED) {
       box(x,a-width/2,b-size, width,size*2+4,9,"#300f09",3);
       box(x,a-width/2,b-size-2,width,size*2,9,c,2,"#f5b546");
       word(x,text,a,b-1,size,CREAM,3);
     }
-    if (tall) {
+    if (small) word(x,title+"  先拿兩分",mid+14,34,18,GOLD,4);
+    else if (tall) {
       for (const a of [39,w-39]) { line(x,a,62,a,86,3,GOLD); put(x,lamp(),a,88,.61); }
       sign(mid,46,206,"水球大戰",25);
       word(x,title,mid,94,17,GOLD,4);
@@ -434,7 +435,10 @@ export function splash(e) {
       word(x,String(m.sc[i]),a+chipW*.31,topY,22,GOLD,3,scale);
     });
     word(x,String(seconds),mid,topY,31,seconds<10?"#ff8d65":CREAM,6,scale);
-    if (tall) {
+    if (small) {
+      word(x,clue,mid,top+BH*z+23,19,GOLD,4);
+      word(x,info,mid,top+BH*z+45,14,CREAM,4);
+    } else if (tall) {
       word(x,"先拿兩分",mid,topY+32,15,CREAM,4);
       word(x,clue,mid,top+BH*z+39,21,GOLD,4);
       word(x,info,mid,top+BH*z+70,16,CREAM,4);
@@ -458,7 +462,7 @@ export function splash(e) {
       const len = Math.hypot(dx,dy), strength = len > (joy?7:0) ? 1/len : 0;
       const ev = net.step(performance.now(),e.raw??dt,dx*strength,dy*strength);
       const m = net.frame || before, tall = h>w, z = tall ? Math.min((w-20)/BW,(h-320)/BH) : Math.min((h-(see&&w>980?105:65))/BH,(w-264)/BW);
-      const top = tall ? (h-BH*z)/2-19 : (h-BH*z)/2+(see&&w>980?23:17);
+      const top = tall ? h<640 ? 102 : (h-BH*z)/2-19 : (h-BH*z)/2+(see&&w>980?23:17);
       if (lastRound!==m.rd) { lastRound=m.rd; hintT=0; fx.p.length=fx.t.length=0; }
       effects(ev);
       pattern ||= x.createPattern(fabric(),"repeat");

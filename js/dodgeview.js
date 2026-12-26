@@ -534,7 +534,7 @@ function matchView(e) {
     const sc = net.over ? m.sc : net.frame?.ph === "play" ? net.frame.sc : net.before;
     if (net.frame?.ph === "play") net.before = sc;
     const clock = String(left), alive = a + b;
-    x.save(); x.translate(cx, small ? 25 : tv ? 39 : 33); x.scale(s, s);
+    x.save(); x.translate(W < 350 ? cx + 28 : cx, small ? 25 : tv ? 39 : 33); x.scale(s, s);
     box(x, -123, -21, 246, 45, 16, "#5b2115", 4);
     for (const i of [0, 1]) {
       const side = i ? 1 : -1, c = team ? i ? RED : BLUE : "#91271b";
@@ -613,7 +613,7 @@ function matchView(e) {
       for (let i = 0; i < W; i += 500) for (let j = 0; j < H; j += 500) put(x, wood, i + 250, j + 250);
       for (const i of [-1, 1]) {
         const X = v.cx + i * (v.cx - (v.portrait ? 25 : v.small ? 90 : 106));
-        if (i > 0 || !v.portrait) put(x, lanternS(), X, v.portrait ? 29 : v.small ? 35 : 55, v.portrait ? .45 : v.small ? .63 : .95, .05 * Math.sin(T * 2 + i));
+        if (v.W >= 350 && (i > 0 || !v.portrait)) put(x, lanternS(), X, v.portrait ? 29 : v.small ? 35 : 55, v.portrait ? .45 : v.small ? .63 : .95, .05 * Math.sin(T * 2 + i));
       }
       if (focus > .01) { x.fillStyle = "#130703"; x.globalAlpha = focus * .68; x.fillRect(0, 0, W, H); x.globalAlpha = 1; }
       field(x, now, ev); hud(x, now, a, b);

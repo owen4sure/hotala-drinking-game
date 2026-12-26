@@ -410,8 +410,8 @@ export function floor(e) {
     if(k==="crack")sfx("step");
   }
   function hud(x,W,H,wide,self,watch,alive) {
-    const m=net.frame, s=wide?clamp(H/400,.89,1.48):1, edge=wide?(W-view)/4:0;
-    const X=wide?W/2:W/2+21, Y=wide?23*s:42;
+    const m=net.frame, s=wide?clamp(H/400,.89,1.48):Math.min(1,(W-66)/286), low=!wide&&H<640, edge=wide?(W-view)/4:0;
+    const X=wide?W/2:W/2+27, Y=wide?23*s:42;
     const sec=Math.ceil(F.LIMIT-net.age), score=net.score;
     x.save(); x.translate(X,Y); x.scale(s,s);
     box(x,0,3,282,36,14,"#53140c",3); box(x,0,0,282,36,14,INK,2,"#edac41");
@@ -429,10 +429,10 @@ export function floor(e) {
       word(x,sc,right,92*s,17*s,GOLD);
       word(x,status,right,122*s,14*s);
     } else {
-      word(x,sc,W/2,98,21,GOLD);
-      word(x,F.MAPS[m.map]+"　"+status,W/2,133,17);
+      word(x,sc,W/2,low?84:98,21,GOLD);
+      word(x,F.MAPS[m.map]+"　"+status,W/2,low?112:133,17);
       for(let i=0;i<3;i++){
-        const X=W/2+(i-1)*94,Y=H*.705;
+        const X=W/2+(i-1)*94,Y=Math.min(H*.705,H-190);
         box(x,X,Y,86,34,12,INK,2,i===z?GOLD:"#994526");
         put(x,cake(i,0,0),X-22,Y-1,.29);
         word(x,LEVEL[i],X+12,Y,16,i===z?GOLD:"#dbb58f");
