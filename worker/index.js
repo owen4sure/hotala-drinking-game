@@ -151,6 +151,7 @@ export class Room extends DurableObject {
     if (m.t === "l") return this.L.msg(id, m);
     if (m.t === "e" && Number.isInteger(m.e) && m.e >= 0 && m.e < 12) return this.cast({ t: "e", p: id, e: m.e, to: this.T.P(m.to) ? m.to : null });
     if (m.t === "drank") return this.cast({ t: "drank", p: id }, id);
+    if (m.t === "pos" && S.game === "slide" && g?.ph === "aim" && g.t === id && Array.isArray(m.d) && m.d.length === 4 && m.d[0] === g.r && m.d.every(Number.isFinite)) return this.cast({ t: "pos", p: id, d: m.d }, id);
     if (m.t === "pos" && Array.isArray(m.d) && m.d.length <= 6 && g?.ph === "play") return this.cast({ t: "pos", p: id, d: m.d.map(x => +x || 0) }, id);
     if (m.t === "ink" && S.game === "draw" && g?.ph === "draw" && g.t === id) {
       if (m.c === "clear") this.T.ink = []; else if (m.c === "undo") { const k = this.T.ink.at(-1)?.k; this.T.ink = this.T.ink.filter(s => s.k !== k); }

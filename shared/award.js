@@ -44,6 +44,12 @@ const LIST = {
   stack: [[r => top(r, "n"), "疊籠師傅", (x, r) => lead(x, r, "層")], [r => low(r, "n"), "地基不穩", x => `${x.n || 0} 層就垮了`]],
   tray: [[r => top(r, "n"), "鐵手神功", x => `穩穩端了 ${GAMES.tray.fmt(x.n)}`], [r => low(r, "n"), "手在抖", x => `只撐了 ${GAMES.tray.fmt(x.n)}`]],
   order: [[r => top(r, "n"), "人體點菜機", x => `點對 ${GAMES.order.fmt(x.n)}`], [r => low(r, "n"), "忘了點什麼", x => `只點對 ${GAMES.order.fmt(x.n)}`]],
+  slide: [
+    [r => top(r, "ko"), "清桌王", x => `撞掉別人 ${x.ko} 杯`],
+    [r => top(r, "best", 3), "壓線高手", () => "只有你的杯子停在三分區"],
+    [r => top(r, "fall"), "請店長記帳", x => `摔了 ${x.fall} 杯`],
+    [r => top(r, "n"), "吧台高手", (x, r) => lead(x, r, "分")],
+  ],
   sumo: [
     [r => top(r, "ko", 2), "清桌高手", x => `撞下 ${x.ko} 個人`],
     [r => top(r, "self", 2), "自己跳下去", x => `沒人推，自己掉了 ${x.self} 次`],
