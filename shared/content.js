@@ -741,6 +741,7 @@ import { FIB } from "./bank-fib.js";
 import { QUIZ } from "./bank-quiz.js"; export { QUIZ };
 import { SAFE, MORE } from "./bank-quip.js"; export { SAFE };
 import { GOSSIP } from "./bank-gossip.js"; export { GOSSIP };
+import { SOUP } from "./bank-soup.js"; export { SOUP };
 import { BROW } from "./bank-brow.js"; export { BROW };
 import { WHO, DO, CODE } from "./bank-word2.js";
 import { PAINT, PAINTS } from "./bank-paint.js"; export { PAINT, PAINTS };
@@ -761,7 +762,7 @@ export const WAVE = [...WAVE0, ...W.WAVE];
 export const BOMB = [...BOMB0, ...W.BOMB];
 export const DRAW = [...DRAW0, ...W.DRAW];
 // 抽題代號對應的題庫
-export const BANK = { never: NEVER, likely: LIKELY, minor: MINOR, know: KNOW, letter: LETTER, ask: ASK, dare: DARE, quip: QUIP, safe: SAFE, gossip: GOSSIP, ...Object.fromEntries(BROW.map((c, i) => ["brow" + i, c[1]])), spy: PAIRS, wave: WAVE, bomb: BOMB, draw: DRAW, fib: FIB, quiz: QUIZ, far: NUMS, stroke: PAINTS, cipher: CODE, deep0: DEEP[0], deep1: DEEP[1], deep2: DEEP[2], deep3: DEEP[3] };
+export const BANK = { never: NEVER, likely: LIKELY, minor: MINOR, know: KNOW, letter: LETTER, ask: ASK, dare: DARE, quip: QUIP, safe: SAFE, gossip: GOSSIP, soup: SOUP, ...Object.fromEntries(BROW.map((c, i) => ["brow" + i, c[1]])), spy: PAIRS, wave: WAVE, bomb: BOMB, draw: DRAW, fib: FIB, quiz: QUIZ, far: NUMS, stroke: PAINTS, cipher: CODE, deep0: DEEP[0], deep1: DEEP[1], deep2: DEEP[2], deep3: DEEP[3] };
 // 玩家打的字：控制字元拿掉、頭尾空白拿掉、太長就截斷
 export const text = (x, n) => String(x ?? "").replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, " ").trim().slice(0, n);
 // 玩過的題目記成一串 0 和 1，每題一個位元，再轉成文字存放

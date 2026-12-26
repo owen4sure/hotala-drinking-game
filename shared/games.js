@@ -5,6 +5,7 @@ import { sneak } from "./sneak.js";
 import { haunt } from "./haunt.js";
 import { quip } from "./quip.js";
 import { gossip } from "./gossip.js";
+import { soup } from "./soup.js";
 import { brow } from "./brow.js";
 import { LIMIT as BANG_LIMIT, CAP as BANG_CAP } from "./bang.js";
 import { cast } from "./look.js";
@@ -627,7 +628,7 @@ export const GAMES = {
     gone() {},
     bot: (T, g, id) => id in g.v || !g.ids.includes(id) ? null : g.ph === "write" ? ["text", g.opt[id][0]] : g.ph === "draw" ? ["ink", [[0, 9, 200, 200, 800, 800], [1, 9, 800, 200, 200, 800]], 3000] : g.ph === "guess" ? ["text", T.pick(C.WHO) + T.pick(C.DO), 3000] : g.ph === "vote" ? ["vote", T.pick(g.ids.filter(i => i !== id))] : null,
   },
-  quip, brow, gossip,
+  quip, brow, soup, gossip,
 
   // ───── 聊真心 ─────
   deep: {

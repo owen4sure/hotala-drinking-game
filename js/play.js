@@ -19,6 +19,7 @@ import { Haunt } from "./hauntview.js";
 import { useLeft } from "./word.js";
 import { Quip, best } from "./quipview.js";
 import { Gossip } from "./gossipview.js";
+import { Soup } from "./soupview.js";
 import { BrowGame, Log } from "./browview.js";
 import { order } from "../shared/quip.js";
 // 動作遊戲的程式很大，首頁先出來，再在背景載。瀏覽器會記住失敗的下載，重抓沒用就得重整：
@@ -185,6 +186,7 @@ export const VIEW = {
     return html`<${Gap}/><${Q} k=${q + g.t}>${q.replace("{n}", my && !c.local ? "你" : c.raw(g.t))}<//><${Pan} c>${end ? html`<${Res} c=${c} p=${g.lose[0] === g.t ? "沒有人猜對，說說你為什麼選這個。" : g.lose.length ? "主角可以補充一下。" : "被看透了，一起碰個杯。"} h=${g.lose.length ? null : "全部猜對"}/>` : html`<p>${my ? c.local ? html`<b>${c.nm(me)}</b> 是主角，選真心話` : "你是主角，選真心話" : html`${c.local ? c.nm(me) + "，" : ""}猜 <b>${c.nm(g.t)}</b> 會選哪個`}</p>`}<div class="pk w mt">${o.map((t, i) => end ? html`<div class=${"o " + (g.v[g.t] === i ? "y" : "")}>${t}<em style="width:auto">${c.names(Object.keys(g.v).filter(k => k !== g.t && g.v[k] === i))}</em></div>` : html`<button class="o" aria-pressed=${g.v[me] === i} onClick=${() => { sfx("tap"); c.act("vote", i); }}>${t}</button>`)}</div>${end ? html`<${Next} c=${c} t="換下一位主角"/>` : html`<${Wait} c=${c} open=${g.t in g.v}/>`}<//>`;
   },
   gossip: c => html`<${Gossip} c=${c}/>`,
+  soup: c => html`<${Soup} c=${c}/>`,
   letter(c) {
     const { g, me } = c;
     if (g.ph === "write") return html`<${Gap}/><${Q} k=${g.q}>${g.q}<//><${Pan} c>${me in g.v && !c.local ? html`<h2>信寄出了</h2><${Wait} c=${c} min="2"/>` : html`<${Text} c=${c} max="60" rows="3" ph="寫一句就好，60 字以內" btn="封起來"/>`}<//>`;
