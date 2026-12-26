@@ -90,7 +90,7 @@ export class Shots {
   find(f) { return this.L.find(f) || this.old.find(f); }
   end(i, x, y) { const s = this.find(q => q.i === i); if (s) s.end = [x, y]; }
   // 伺服器說打中了。畫面上還沒碰到就先記著
-  hit(id, dmg, si, at, data) { const s = si ? this.find(q => q.i === si) : null, h = { id, dmg, si, at, data, land: 0, wait: 0, s: s && !s.seen.includes(id) && !(s.dead && s.T) ? s : null };
+  hit(id, dmg, si, at, data) { const s = si ? this.find(q => q.i === si) : null, h = { id, dmg, si, at, data, land: 0, wait: 0, s: s && !s.seen.includes(id) && !(s.dead && (s.T || s.blast)) ? s : null };
     if (h.s?.dead) { s.dead = 0; s.age = 0; s.end = null; this.old = this.old.filter(q => q !== s); this.L.push(s); }
     this.hits.push(h); if (h.s) (h.s.go ??= []).push(h); return h; }
   // 血條要跟畫面一致：還沒碰到的先不扣，已經碰到但播放還沒跟上的先扣
@@ -107,13 +107,13 @@ export class Shots {
       s.age += rt; s.t2 = (s.t2 || 0) + dt;
       if (s.T) { // 拋物線：落地那一刻，圈圈裡的人才會被炸到
         if (s.t2 >= s.T) { gone = true; ev.push(["boom", s, null, s.x, s.y]); for (const id of ids) { const p = foe(s.o, id) && pos(id); if (p && Math.hypot(p[0] - s.x, p[1] - s.y) < s.rad + this.R * .6) { s.seen.push(id); ev.push(["touch", s, id, p[0], p[1]]); } } }
-      } else if (s.go?.some(h => !h.land)) { // 已經確定打中：往那個人身上飛
+      } else if (!s.blast && s.go?.some(h => !h.land)) { // 已經確定打中：往那個人身上飛
         const h = s.go.find(h => !h.land), p = pos(h.id); h.wait += rt; const reach = this.R + s.rad * .7;
         if (p) { const dx = p[0] - s.x, dy = p[1] - s.y, d = Math.hypot(dx, dy), v = Math.max(Math.hypot(s.vx, s.vy), 500) * (h.wait > .12 ? 2.2 : 1) * dt; if (h.off === undefined) { const l = Math.hypot(s.vx, s.vy) || 1; h.off = Math.max(0, Math.abs(dx * s.vy - dy * s.vx) / l - reach); this.bend.push(h.off); } if (d > reach) { const k = Math.min(v, d - reach) / (d || 1); s.x += dx * k; s.y += dy * k; if (d > 60) s.a = Math.atan2(dy, dx); } if (d - v <= reach + 1) { s.seen.push(h.id); this.land(h, ev, s); if (!s.thru) gone = true; } } else { this.land(h, ev, s); if (!s.thru) gone = true; }
       } else {
         for (let r = dt; r > 1e-4 && !gone; r -= .016) {
           gone = this.fly(s, Math.min(r, .016)); if (!gone) for (const id of ids) { if (s.seen.includes(id) || !foe(s.o, id)) continue; const p = pos(id); if (!p || Math.hypot(p[0] - s.x, p[1] - s.y) >= this.R + s.rad * .8) continue; s.seen.push(id); ev.push(["touch", s, id, s.x, s.y]); if (!s.thru) { gone = true; break; } }
-          if (!gone && s.end && !s.go && (s.x - s.end[0]) * s.vx + (s.y - s.end[1]) * s.vy > -900) gone = true;
+          if (!gone && s.end && (!s.go || s.blast) && (s.x - s.end[0]) * s.vx + (s.y - s.end[1]) * s.vy > -900) gone = true;
         }
       }
       if (gone || s.age > 4) { s.dead = 1; this.L.splice(i, 1); this.old.push(s); if (this.old.length > 60) this.old.shift(); if (!s.T) ev.push(["gone", s, null, s.x, s.y]); for (const h of s.go || []) if (!h.land) h.s = null; }

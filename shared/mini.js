@@ -50,7 +50,7 @@ export function trayBot(T, g) {
 }
 
 // 菜色編號固定，slot[菜色] 是它現在的位置。取消只刪那一次報菜。
-export const DISH = ["三杯雞", "炒蛤蜊", "空心菜", "鳳梨蝦球", "滷肉飯", "啤酒"];
+export const DISH = ["三杯雞", "炒海瓜子", "空心菜", "鳳梨蝦球", "肉燥飯", "啤酒"];
 export function newOrder(seed) {
   const w = { r: random(seed), round: 0, slot: [0, 1, 2, 3, 4, 5], lives: 2, score: 0, time: 0 };
   nextRound(w); return w;

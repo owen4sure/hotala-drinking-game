@@ -23,17 +23,18 @@ const FREE = [[140, 140], [1360, 1360], [1360, 140], [140, 1360], [750, 120], [7
 const ZONES = [[750, 750], [750, 330], [750, 1170]], ZONES3 = [[750, 1170], [950, 830], [550, 830]];
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, r0 = Math.round, r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, ok = b => !(b.down > 0);
 
+export const goalOf = (md, n, size) => { const big = n ? size / n : 1; return md === 0 || !n ? n ? Math.round(6 + big * 3.4) : 8 : md === 1 ? n === 3 ? 28 : 35 : n === 3 ? 4 : 6; };
 // n 是隊數，0 就是各打各的。每一隊的人數差不多，目標分數跟著人數走
 export function newGun(list, { md = 0, n = 2, map = 0, rnd = Math.random } = {}) {
   if (!n && md) md = 0; use(GMAP + map); const w = { t: 0, md, n, map: GMAP + map, left: MODES[md].t, seq: 1, b: {}, shots: [], ev: [], items: [], itT: 1.5, itV: 1, big: n ? list.length / n : 1, sc: Array(n || list.length).fill(0), end: 0, rnd, col: 0 };
-  const big = n ? list.length / n : 1; w.goal = md === 0 ? n ? r0(6 + big * 3.4) : 8 : md === 1 ? n === 3 ? 28 : 35 : 6;
+  w.goal = goalOf(md, n, list.length);
   list.forEach((p, i) => { const b = w.b[p.id] = { id: p.id, f: p.f, tm: n ? p.tm : i, x: 0, y: 0, hp: HP, g: 0, am: GUNS[0].am, rl: 0, cd: 0, ft: 0, hurt: 9, down: 0, safe: 2, nd: 2, k: 0, d: 0, as: 0, dmg: 0, zt: 0, pl: 0, df: 0, bst: 0, st: 0, sn: 0, by: {}, mx: 0, my: 0, vx: 0, vy: 0, kx: 0, ky: 0, dash: 0, da: 0, spin: 0, fast: 0, n: 0, nt: 0, a: 0, hs: [], th: rnd() * .3, sd: rnd() * 9 }; spot(w, b, i); });
   if (md === 1) w.z = { i: n === 3 ? Math.floor(rnd() * 3) : 0, own: -1, mix: 0, left: 24 }; if (md === 2) w.m = fresh(w, 1.5); return w;
 }
 // 三個主桌圍成正三角形，中心偏下面一點
 export const mid = n => n === 3 ? [750, 943] : [W / 2, H / 2];
 const fresh = (w, wait) => ({ st: 0, x: mid(w.n)[0], y: mid(w.n)[1], id: null, tm: -1, at: -1, left: 0, p: 0, wait, idle: 0 });
-export const zoneAt = (w, i = w.z.i) => { const L = w.n === 3 ? ZONES3 : ZONES; return L[i % L.length]; };
+export const zoneAt = (w, i = w.z.i) => { if (w.n !== 3) return ZONES[i % 3]; const [x, y] = ZONES3[i % 3]; return [x, y + (GMAPS[w.map - GMAP]?.z3 || 0)]; };
 function spot(w, b, i = 0) {
   let L = w.n ? SP[w.n][b.tm] : FREE; if (w.md === 2) L = L.slice(1); const F = Object.values(w.b).filter(o => o !== b && o.tm !== b.tm && ok(o) && o.x);
   let best = L[i % L.length], m = -1; if (w.t > 0 || !w.n) for (const c of L) { const d = Math.min(1200, ...F.map(o => Math.hypot(o.x - c[0], o.y - c[1]))) + w.rnd() * 160; if (d > m) { m = d; best = c; } }

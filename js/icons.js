@@ -4,6 +4,7 @@ const L = {
   brawl: `<circle class="a" cx="19" cy="29" r="15"/><circle class="m" cx="19" cy="29" r="10.500"/><path class="l w" d="M30 18L43 5"/><path class="a" d="M37 25l2.500 5 5.500-1.500-3 5 4 4-6 .5-.5 6-4-4.500-5 3 1-6-5-2.500 5.500-2z"/>`,
   slide: `<path class="l" d="M3 39h42M4 30h12M9 22h6M2 14h9"/><path class="a" d="M17 10h27l-4 25H21z"/><path class="m" d="M24 16l2 13M32 16l-1 13"/><path class="a" d="M16 9q-1-6 6-5 4-6 10-1 7-3 9 1 6 0 4 5z"/>`,
   sumo: `<path class="a" d="M3 17l15-6 9 23-15 6zM45 17l-15-6-3 8 6 17 3 4z"/><path class="m" d="M10 21l5 13M16 19l5 13M35 20l-3 9"/><path class="l" d="M24 9V3M16 7l-3-4M32 7l3-4"/>`,
+  gun: `<path class="a" d="M6 17h27l3 4h6v7H28l-3 5h-6l1-5h-3l-4 12H6l4-13H6z"/><path class="m" d="M36 21h6v7h-6z"/><path class="l" d="M12 22h12M39 13l3-3M44 17h2M39 36l3 3"/>`,
   seat: `<path class="a" d="M12 13h24l3 11H9z"/><path class="m" d="M13 24l-3 18M35 24l3 18M19 24l-1 12M29 24l1 12"/><path class="l" d="M21 18h6M12 34h24"/>`,
   tag: `<path class="m" d="M24 14v28"/><path class="a" d="M12 17l9 3-3 9-9-3zM36 17l-9 3 3 9 9-3zM12 31l9 3-3 9-9-3zM36 31l-9 3 3 9 9-3z"/><path class="l" d="M24 14c0-6 5-5 6-9M33 3l3-1M34 8l4 1M28 2l-1-1"/>`,
   snake: `<path class="l x" d="M6 38c6 7 12 3 11-4s4-12 10-8 9 1 8-6"/><circle class="a" cx="36" cy="14" r="9.500"/><circle class="b" cx="33" cy="12" r="2.600"/><circle class="b" cx="40" cy="12" r="2.600"/>`,

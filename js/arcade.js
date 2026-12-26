@@ -2,6 +2,7 @@
 import { html, useEffect, useRef, useState } from "../vendor/preact.js";
 import { FX, TAU, clamp, lerp, rng, HUES, sprite, put, shade, rr, ell, lg, rg, txt, bottleS, capS, label, SIGN, BODY } from "./fx.js";
 import { slide } from "./slideview.js";
+import { gun } from "./gunview.js";
 import * as A from "../shared/arena.js";
 import * as N from "../shared/snake.js";
 import * as U from "../shared/sumo.js";
@@ -19,7 +20,7 @@ const TIP = keys ? { sumo: "滑鼠往想去的方向拖，放開就衝", snake: 
 TIP.tray = keys ? "滑鼠拖曳或按方向鍵" : "拿穩手機，開始時抓水平";
 TIP.order = "先看老闆報菜，再照順序點";
 TIP.slide = keys ? "按住滑鼠往後拉，放開滑出去" : "按住往後拉，放開滑出去";
-const Tip = ({ k }) => k === "brawl" || k === "tag" || k === "seat" ? html`<div class="tp2"><div><b>走位</b><span>${keys ? "按 WASD 或方向鍵" : "左手按住拖"}</span></div><div><b>${k !== "brawl" ? "衝刺" : "攻擊"}</b><span>${keys ? k !== "brawl" ? "按空白鍵" : "按空白鍵，大招按 E" : "右手點一下"}</span></div></div>` : TIP[k] ? html`<div class="tp1">${TIP[k]}</div>` : null;
+const Tip = ({ k }) => k === "gun" ? html`<div class="tp2"><div><b>走位</b><span>${keys ? "按 WASD" : "左手按住拖"}</span></div><div><b>開槍</b><span>${keys ? "滑鼠瞄準按住，E 丟鞭炮" : "右手按住就連發"}</span></div></div>` : k === "brawl" || k === "tag" || k === "seat" ? html`<div class="tp2"><div><b>走位</b><span>${keys ? "按 WASD 或方向鍵" : "左手按住拖"}</span></div><div><b>${k !== "brawl" ? "衝刺" : "攻擊"}</b><span>${keys ? k !== "brawl" ? "按空白鍵" : "按空白鍵，大招按 E" : "右手點一下"}</span></div></div>` : TIP[k] ? html`<div class="tp1">${TIP[k]}</div>` : null;
 // 正在看別人打：中途加入、或單挑時沒上場
 const outside = c => { const g = c.g, L = g.order || g.ids || (g.A && [...g.A, ...g.B]); return !!L && !L.includes(c.me); };
 const watching = c => c.sess.screen ? null : c.S.only ? `觀戰中：${c.S.only.map(c.raw).join(" 對 ")}` : "這局先觀戰，下一局換你";
@@ -56,7 +57,7 @@ export function drawFighter(x, f, t, { a = 0, s = 1, m = 0, flash = 0 } = {}) { 
 // ═════ 熱炒大亂鬥 ═════
 // 角色和名字先畫成圖再貼。每格重畫十二個角色，舊手機會掉到二十幾格
 export const poseS = (f, m, i) => sprite("f" + f + m + "_" + i, 124, 104, x => drawFighter(x, f, i / 8 * TAU / (m ? 15 : 5), { m }), 2.4);
-const nameS = (n, c, s = 19) => sprite("n" + s + c + n, [...n].length * s + 26, s + 14, x => txt(x, n, 0, 1, s, c, { w: 900, f: BODY, o: "rgba(28,10,4,.9)", lw: 5 }), 2);
+export const nameS = (n, c, s = 19) => sprite("n" + s + c + n, [...n].length * s + 26, s + 14, x => txt(x, n, 0, 1, s, c, { w: 900, f: BODY, o: "rgba(28,10,4,.9)", lw: 5 }), 2);
 const lerpA = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 const STREAK = ["", "", "二連倒", "三連倒", "四連倒", "擋不住了"];
 function brawl(e) {
@@ -445,7 +446,7 @@ function tag(e, seat) {
       if (resume && (resume -= rt) <= 0) { resume = 0; if (phase === "go") e.tune("fight"); }
       while (late.length && tm !== null && late[0][0] <= tm) event(late.shift()[1]);
       if (S) for (const b of S.b.b) {
-        const a = S.a.b.find(q => q[0] === b[0]) || b, mine = b[0] === me && P; let X = lerp(a[1], b[1], S.k), Y = lerp(a[2], b[2], S.k), an = lerpA(a[3], b[3], Math.min(1, S.k)); if (mine) { X = P.x; Y = P.y; an = face; }
+        const a = S.a.b.find(q => q[0] === b[0]) || b, mine = b[0] === me && P, [cx0, cy0] = mine ? [P.x, P.y] : crowd.at(b[0], a, b, S.k, rt); let X = cx0, Y = cy0, an = lerpA(a[3], b[3], Math.min(1, S.k)); if (mine) { X = P.x; Y = P.y; an = face; }
         const q = move[b[0]] ||= { x: X, y: Y, m: 0, vx: 0, vy: 0, ph: Math.random() * 8 }, vx = (X - q.x) / Math.max(rt, .004), vy = (Y - q.y) / Math.max(rt, .004), k = 1 - .00002 ** rt; q.vx = lerp(q.vx, vx, k); q.vy = lerp(q.vy, vy, k); q.m = lerp(q.m, clamp(Math.hypot(q.vx, q.vy) / A.SPEED, 0, 1.2), 1 - .0001 ** rt); q.ph += rt * (q.m > .12 ? 11 * Math.max(.45, q.m) : 4); q.x = X; q.y = Y; q.a = an;
       }
       const hold = L.filter(b => b[18]), mineHot = my?.[18] ? my[5] : 0, live = L.filter(b => !b[6]);
@@ -492,4 +493,4 @@ function tag(e, seat) {
   };
   function ban(x, W, H, rt) { banner.l -= rt; banner.t0 = (banner.t0 || 0) + rt; const k = Math.min(1, banner.t0 * 6), n = [...banner.t].length; x.globalAlpha = Math.max(0, Math.min(1, banner.l * 3)); label(x, banner.t, W / 2, H * .22, Math.min(48, (W - 50) / n), "#ffcf33", { o: INK, lw: 12 }, 1.5 - k * .5); if (banner.s) label(x, banner.s, W / 2, H * .22 + 42, 20, "#fff3dc", { w: 900, f: BODY, o: "rgba(42,22,16,.85)", lw: 6 }); x.globalAlpha = 1; if (banner.l <= 0) banner = null; }
 }
-const KIND = { tray, order, slide, brawl, tag, seat: e => tag(e, 1), sumo, snake, run, roach, catch: catchG, stack, tug }; void SIGN;
+const KIND = { tray, order, slide, gun, brawl, tag, seat: e => tag(e, 1), sumo, snake, run, roach, catch: catchG, stack, tug }; void SIGN;

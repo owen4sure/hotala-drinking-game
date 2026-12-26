@@ -5,6 +5,7 @@ import { slide } from "./slide.js";
 import * as C from "./content.js";
 import { FK, MAPS } from "./arena.js";
 import { TABLES } from "./sumo.js";
+import { goalOf } from "./gun.js";
 import { trayBot, orderBot, TRAY_LIMIT, ORDER_LIMIT } from "./mini.js";
 
 export const CATS = [
@@ -38,7 +39,9 @@ const arcade = (key, d, cap, bot) => ({
 });
 // 伺服器即時運算的對戰：分數由 live.js 算完後用 over 送進來
 // 人少的時候請電腦來湊到四個。電腦不用喝，也不算名次
-const CPU = ["店長", "隔壁桌", "外送員"];
+const CPU = ["店長", "隔壁桌", "外送員", "大廚", "保全", "代駕"];
+// 打散重分，每隊人數最多差一個
+const deal = (T, g) => { const o = T.rnd(g.nt); T.shuf(T.ids).forEach((i, k) => g.tms[i] = (k + o) % g.nt); };
 const fill = (T, g) => { const n = T.S.opt[T.S.game] === 3 && !T.S.only && !T.S.cup ? Math.max(0, 4 - T.ids.length) : 0; if (n) g.cpu = Object.fromEntries(CPU.slice(0, n).map((name, i) => ["cpu" + i, { name, av: [[0, 4, 5][i], [1, 3, 4][i]] }])); return g; };
 const SOLO4 = ["各打各的", "隨機分隊", "自己選隊", "電腦補位"];
 const versus = d => ({
@@ -63,6 +66,31 @@ export const GAMES = {
     },
   }),
   slide,
+  gun: versus({
+    n: "瓶蓋槍戰", wide: 1, d: "分隊開火，搶圈圈、放鞭炮，輸的那隊喝。", mins: 2, live: "gun",
+    how: ["左手拖著走，右手按住就連發，會自動瞄準。拖著按可以自己瞄，紅色按鈕丟手榴彈。", "地上有散彈、狙擊、沖天炮、泡沫噴槍，走過去就換上。被放倒三秒後回來。", "三種玩法：廝殺比放倒幾個，佔桌要站在圈裡，放鞭炮要炸掉別隊的主桌。分數最低的那隊喝。"],
+    o: ["兩隊對打", "三隊混戰", "各打各的"],
+    start(T, prev) {
+      const nt = T.S.cup ? 2 : [2, 3, 0][T.opt] ?? 2, g = { ph: "ready", nt, md: nt ? prev.md === undefined || prev.nt === 0 ? 0 : (prev.md + 1) % 3 : 0, map: prev.map === undefined ? T.rnd(3) : (prev.map + 1) % 3, tms: {} };
+      const cup = T.S.cup && T.split(); if (cup) { cup.A.forEach(i => g.tms[i] = 0); cup.B.forEach(i => g.tms[i] = 1); g.fix = 1; } else if (nt) { const keep = prev.nt === nt && prev.tms; T.shuf(T.ids).forEach((i, k) => g.tms[i] = keep && keep[i] !== undefined ? keep[i] : k % nt); if (!keep || new Set(Object.values(g.tms)).size < Math.min(nt, T.ids.length)) deal(T, g); } return g;
+    },
+    act(T, g, p, a, x) {
+      const boss = T.local || p === T.S.host || T.S.mode === "solo"; if (g.ph !== "ready") return;
+      if (a === "md" && boss && g.nt && [0, 1, 2].includes(x)) g.md = x; if (a === "team" && g.nt && !g.fix && Number.isInteger(x) && x >= 0 && x < g.nt && T.ids.includes(p)) g.tms[p] = x; if (a === "mix" && boss && g.nt && !g.fix) deal(T, g);
+      if (a === "go") {
+        const ids = T.ids, cpu = {}, add = tm => { const i = Object.keys(cpu).length, id = "cpu" + i; cpu[id] = { name: CPU[i % CPU.length], av: [i % 8, (i * 3 + 1) % 8] }; g.tms[id] = tm; };
+        // 每隊人數補成一樣，至少兩個人；單挑就一對一
+        if (g.nt) { ids.forEach(i => g.tms[i] ??= 0); const n = i => ids.filter(p => g.tms[p] === i).length, big = Math.max(T.S.only ? 1 : 2, ...Array.from({ length: g.nt }, (_, i) => n(i))); for (let i = 0; i < g.nt; i++) for (let k = n(i); k < big; k++) add(i); } else for (let k = ids.length; k < 4; k++) add(k);
+        const L = [...ids, ...Object.keys(cpu)], o = T.rnd(FK.length), fs = Object.fromEntries(L.map((id, i) => [id, FK[(i + o) % FK.length]])), of = i => ids.filter(p => g.tms[p] === i);
+        T.go({ ph: "count", nt: g.nt, md: g.md, map: g.map, tms: g.tms, fs, cpu, order: T.shuf(ids), seed: T.rnd(1e9), due: T.now() + 3400, goal: goalOf(g.md, g.nt, L.length), ...(g.nt === 2 ? { A: of(0), B: of(1) } : {}) });
+      }
+    },
+    tick(T, g) { if (g.ph === "count") T.go({ ph: "play" }); },
+    over(T, g, r) {
+      r.forEach(x => T.best(x.id, "gun", x.k)); const team = i => g.nt ? g.tms[i] : r.find(x => x.id === i)?.tm, v = i => (r.sc?.[i] || 0) * 1e3 + (r.kt?.[i] || 0), S = [...new Set(r.map(x => x.tm))], lo = Math.min(...S.map(v)), hi = Math.max(...S.map(v));
+      const lose = S.length < 2 || lo === hi ? [] : r.filter(x => v(x.tm) === lo).map(x => x.id).filter(i => T.P(i)); if (lose.length) { T.drink(lose, 1, g.nt ? "整隊分數最低" : "放倒最少"); T.win(r.filter(x => v(x.tm) === hi).map(x => x.id)); } void team; T.end({ lose, tab: [...r], sc: r.sc || [], kt: r.kt || [] });
+    },
+  }),
   sumo: versus({
     n: "碰杯相撲", d: "拉一下就衝出去，把別人的杯子撞下桌。", mins: 1, live: "sumo",
     how: ["手指往想去的方向拉，放開就衝。拉越遠衝越快。", "撞別人下桌得兩分，自己掉下去扣一分，馬上會回來。每場換一種桌子，小心洞和轉盤。", "六十秒後，分數最低的人喝。最後二十秒桌子會變小，同分就驟死。"],
