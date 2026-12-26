@@ -43,7 +43,7 @@ for (const k of live) {
     const T = count(k); T.ids.slice(1).forEach(i => T.lost(i));
     ok(!start(T).w && !T.S.g, "7 倒數只剩一人 " + k);
   }
-  if (!["tank", "dodge", "gun", "splash"].includes(k)) {
+  if (!["tank", "dodge", "gun", "splash", "race2", "floor"].includes(k)) {
     const T = count(k, "team"), g = T.S.g;
     T.drop("p3", false, true); start(T); T.addPlayer("p3", "回座");
     ok(!g.order?.includes("p3") && !g.B.includes("p3"), "18 回座觀眾 " + k);
@@ -64,7 +64,7 @@ for (const opt of [0, 2]) {
 for (const k of live) for (const md of k === "gun" ? [0, 1, 2] : [0]) {
   const T = count(k, "team", md), g = T.S.g, L = start(T), w = L.w;
   for (const id of g.B) T.drop(id, true, true);
-  if (k === "tank" || k === "gun" || k === "splash") {
+  if (["tank", "gun", "splash", "race2", "floor"].includes(k)) {
     if (k === "gun") { w.sc = [3, md === 1 ? 3 : 0]; w.b.p0.k = 1; w.left = .01; }
     for (let i = 0; i < 120 && L.w; i++) { L.last = Date.now() - 100; L.loop(); }
   } else {
@@ -111,7 +111,7 @@ console.log("即時回歸 7 8 9 18", live.join(), bad ? "FAIL" : "PASS");
     const draw = () => { const S = T.viewFor("late"); render(h(Arcade, { kind: k, key: S.g.seed, c: { S, g: S.g, me: "late", sess, P: i => T.P(i), pic: noop, raw: i => i } }), root); };
     draw(); await wait(); ok(!down, "6 倒數觀戰 " + k);
     start(T); draw(); await wait();
-    const plays = ["gun", "tank", "dodge", "splash"].includes(k);
+    const plays = ["gun", "tank", "dodge", "splash", "race2", "floor"].includes(k);
     ok(down === +plays && T.S.g.order?.includes("late") === plays, "6 開場觸控 " + k); render(null, root);
   }
   function screen(table, size = 2) {

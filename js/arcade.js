@@ -37,7 +37,7 @@ const outside = c => { const g = c.g, L = g.order || g.ids || (g.A && [...g.A, .
 const watching = c => c.sess.screen ? null : c.S.only ? `觀戰中：${c.S.only.map(c.raw).join(" 對 ")}` : "這局先觀戰，下一局換你";
 export function Arcade({ c, kind }) {
   const turn = c.g.ph === "aim" || c.g.ph === "roll";
-  const cv = useRef(), api = useRef({}), [n, setN] = useState(null), [ready, setR] = useState(turn || !c.local), cnt = c.g.ph === "count", [tip, setTip] = useState(true); useEffect(() => { if (cnt || !ready) return; const t = setTimeout(() => setTip(false), 2600); return () => clearTimeout(t); }, [cnt, ready]); Object.assign(api.current, { c }); const see = outside(c), showTip = kind === "splash" || kind === "tank" || kind === "dodge" || kind === "tray" || kind === "order" ? cnt : tip;
+  const cv = useRef(), api = useRef({}), [n, setN] = useState(null), [ready, setR] = useState(turn || !c.local), cnt = c.g.ph === "count", [tip, setTip] = useState(true); useEffect(() => { if (cnt || !ready) return; const t = setTimeout(() => setTip(false), 2600); return () => clearTimeout(t); }, [cnt, ready]); Object.assign(api.current, { c }); const see = outside(c), showTip = ["splash", "race2", "floor"].includes(kind) || kind === "tank" || kind === "dodge" || kind === "tray" || kind === "order" ? cnt : tip;
   useEffect(() => {
     const el = cv.current, x = el.getContext("2d"), fx = new FX(), a = api.current; let W = 1, H = 1, D = 1, cap = 2, slow = 0, raf, last = performance.now(), dead = false;
     const fit = () => { D = Math.min(devicePixelRatio || 1, 2, cap); W = el.clientWidth; H = el.clientHeight; el.width = W * D; el.height = H * D; }; fit(); const ro = window.ResizeObserver && new ResizeObserver(() => (el.clientWidth !== W || el.clientHeight !== H) && fit()); ro?.observe(el); addEventListener("resize", fit);
@@ -507,4 +507,4 @@ function tag(e, seat) {
   };
   function ban(x, W, H, rt) { banner.l -= rt; banner.t0 = (banner.t0 || 0) + rt; const k = Math.min(1, banner.t0 * 6), n = [...banner.t].length; x.globalAlpha = Math.max(0, Math.min(1, banner.l * 3)); label(x, banner.t, W / 2, H * .22, Math.min(48, (W - 50) / n), "#ffcf33", { o: INK, lw: 12 }, 1.5 - k * .5); if (banner.s) label(x, banner.s, W / 2, H * .22 + 42, 20, "#fff3dc", { w: 900, f: BODY, o: "rgba(42,22,16,.85)", lw: 6 }); x.globalAlpha = 1; if (banner.l <= 0) banner = null; }
 }
-const KIND = { tray, order, slide, gun, tank, dodge, splash, brawl, tag, seat: e => tag(e, 1), sumo, snake, run, roach, catch: catchG, stack, tug }; void SIGN;
+const KIND = { tray, order, slide, gun, tank, dodge, splash, race2, floor, brawl, tag, seat: e => tag(e, 1), sumo, snake, run, roach, catch: catchG, stack, tug }; void SIGN;

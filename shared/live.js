@@ -14,7 +14,7 @@ import * as FL from "./floor.js";
 import * as GN from "./gun.js";
 
 const HZ = 30;
-const LIM = { x: 1, y: 1, a: 0, d: 3000, n: 2e9, s: 2e9, l: 5000, p: 10, rd: 1e6, r: 1e9 };
+const LIM = { x: 1, y: 1, a: 0, d: 3000, n: 2e9, s: 2e9, l: 5000, p: 10, tile: 4096, rd: 1e6, r: 1e9 };
 export class Live {
   constructor(table, out, onChange) { this.T = table; this.out = out; this.onChange = onChange; this.kind = null; this.tm = null; this.pos = {}; }
   // 每次狀態改變後呼叫：該開就開、該停就停
