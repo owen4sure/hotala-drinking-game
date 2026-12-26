@@ -60,6 +60,10 @@ export class Here extends Bus {
   live(m) { this.L.msg(this.me, m); }
   send(m) { if (m.t === "e") this.emit("e", { p: this.me, e: m.e }); if (m.t === "pos" && this.mode === "solo") this.ghosts(); }
   // 練習模式：電腦的即時進度，照它最後的分數往前推
-  ghosts() { const S = this.T.S, g = S.g; if (g?.ph !== "play") return; const s = (Date.now() - g.since) / 1000; for (const p of S.players) { const w = p.bot && this.T.bw?.[p.id]; if (!w?.a || w.a[0] !== "score") continue; const n = w.a[1], k = Math.min(1, s * 1000 / w.a[2]), run = S.game === "run", px = run ? Math.min(n * 50, 300 / .021 * (Math.exp(.021 * s) - 1)) : 0, end = k >= 1; this.emit("pos", { p: p.id, d: run ? [Math.floor(px / 50), end ? 0 : Math.round(Math.max(0, Math.sin(s * 2.4 + p.id.charCodeAt(3))) * 90), end ? 1 : 0, Math.round(px)] : [Math.floor(n * k), 0, end ? 1 : 0] }); } }
+  ghosts() { const S = this.T.S, g = S.g; if (g?.ph !== "play") return; const s = (Date.now() - g.since) / 1000; for (const p of S.players) { const w = p.bot && this.T.bw?.[p.id];
+    if (p.bot && (S.game === "tray" || S.game === "order") && p.id in g.v) { this.emit("pos", { p: p.id, d: [g.v[p.id], 0, 1] }); continue; }
+    if (!w?.a || w.a[0] !== "score") continue; const n = w.a[1], k = Math.min(1, s * 1000 / w.a[2]), run = S.game === "run", px = run ? Math.min(n * 50, 300 / .021 * (Math.exp(.021 * s) - 1)) : 0, end = k >= 1;
+    if (S.game === "order" && w.a[3]) { this.emit("pos", { p: p.id, d: [w.a[3].filter(t => t <= s * 1000).length, 0, +end] }); continue; }
+    this.emit("pos", { p: p.id, d: run ? [Math.floor(px / 50), end ? 0 : Math.round(Math.max(0, Math.sin(s * 2.4 + p.id.charCodeAt(3))) * 90), end ? 1 : 0, Math.round(px)] : [Math.floor(n * k), 0, end ? 1 : 0] }); } }
   close() { this.dead = true; clearTimeout(this.tm); this.L.stop(); } leave() { if (this.mode === "local") store.set("table", null); this.close(); }
 }

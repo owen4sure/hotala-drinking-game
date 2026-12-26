@@ -1,4 +1,5 @@
 // 賽後稱號：每個人最多一個，先給最搶眼的。數字都是這一場真的發生過的事
+import { GAMES } from "./games.js";
 const top = (r, k, lo = 1) => { const m = Math.max(...r.map(x => x[k] || 0)); const w = r.filter(x => (x[k] || 0) === m); return m >= lo && w.length === 1 ? w[0] : null; };
 const low = (r, k) => { const m = Math.min(...r.map(x => x[k] || 0)); const w = r.filter(x => (x[k] || 0) === m); return r.length > 2 && w.length === 1 ? w[0] : null; };
 const only = (r, f) => { const w = r.filter(f); return w.length === 1 ? w[0] : null; };
@@ -41,6 +42,8 @@ const LIST = {
   roach: [[r => top(r, "n"), "蟑螂剋星", (x, r) => lead(x, r, "分")], [r => low(r, "n"), "愛護動物", x => `只拿 ${x.n || 0} 分`]],
   catch: [[r => top(r, "n"), "一盤無影手", (x, r) => lead(x, r, "分")], [r => low(r, "n"), "專接空氣", x => `只接到 ${x.n || 0} 分`]],
   stack: [[r => top(r, "n"), "疊籠師傅", (x, r) => lead(x, r, "層")], [r => low(r, "n"), "地基不穩", x => `${x.n || 0} 層就垮了`]],
+  tray: [[r => top(r, "n"), "鐵手神功", x => `穩穩端了 ${GAMES.tray.fmt(x.n)}`], [r => low(r, "n"), "手在抖", x => `只撐了 ${GAMES.tray.fmt(x.n)}`]],
+  order: [[r => top(r, "n"), "人體點菜機", x => `點對 ${GAMES.order.fmt(x.n)}`], [r => low(r, "n"), "忘了點什麼", x => `只點對 ${GAMES.order.fmt(x.n)}`]],
   sumo: [
     [r => top(r, "ko", 2), "清桌高手", x => `撞下 ${x.ko} 個人`],
     [r => top(r, "self", 2), "自己跳下去", x => `沒人推，自己掉了 ${x.self} 次`],
