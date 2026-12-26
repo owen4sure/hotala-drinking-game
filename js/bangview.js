@@ -82,7 +82,7 @@ export function bang(e) {
       fx.draw(x); if (miss > 0) { x.fillStyle = `rgba(255,40,20,${miss * .12})`; x.fillRect(-20, -20, W + 40, H + 40); } x.restore();
       // 分數
       const hx = G.flat ? W - 92 : W / 2, hy = G.flat ? 64 : 72; label(x, String(Math.round(show)), hx, hy, 58, "#ffcf33", { o: INK, lw: 11 }, 1 + pop * .12); const m = mult(combo), sub = t < 0 ? C.tune.n : roll ? "狂敲加分" : combo > 1 ? `連敲 ${combo}${m > 1 ? `　${m} 倍` : ""}` : `剩 ${Math.max(0, Math.ceil(C.end - t))} 秒`; label(x, sub, hx, hy + 41, m > 1 && t > 0 ? 21 : 18, m > 1 && t > 0 ? "#ffe07a" : "#fff3dc", { w: 900, f: BODY, o: INK, lw: 5 }, 1 + up * .7);
-      if (e.live() && t < 0) { const n = Math.ceil(-t / beat); if (n <= 4) label(x, n > 1 ? String(n - 1) : "敲！", G.cx, (G.y0 + G.y1) / 2, 92, "#fff6d8", { o: INK, lw: 15 }, 1 + .25 * (((-t % beat) / beat))); else label(x, "滑到圈圈就敲", G.cx, (G.y0 + G.y1) / 2, 36, "#fff6d8", { o: INK, lw: 9 }); }
+      if (e.live() && t < -.2) label(x, "滑到圈圈就敲", G.cx, (G.y0 + G.y1) / 2, 36, "#fff6d8", { o: INK, lw: 9 });
       if (roll) { label(x, "狂敲！", G.cx, (G.y0 + G.y1) / 2 - 16, 82, "#ffcf33", { o: INK, lw: 15 }, 1 + pulse * .14); label(x, `${rolls} 下`, G.cx, (G.y0 + G.y1) / 2 + 48, 34, "#fff", { o: INK, lw: 8 }); }
       if (fin > .4) over(x, e, W, H, fin - .4); if (fin > .7) label(x, `完美 ${per}　不錯 ${good}　最長連敲 ${most}`, W / 2, H * .42 - 62, 17, "#fff3dc", { w: 900, f: BODY, o: INK, lw: 5 });
     },

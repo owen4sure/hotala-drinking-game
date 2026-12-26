@@ -8,7 +8,7 @@ export const TUNES = [
   { n: "末班車", b: 138, k: "x...x...x..xx...", s: "....x.......x.x.", h: "x.x.x.x.x.x.x.xx", ch: [[45, 0], [43, 1], [41, 1], [40, 0]], bs: "x.xx..x.x.xx..x.", ty: "square",
     ld: ["A...g...e...g...", "e...d...e.......", "c...d...e...g...", "d...c...a.......", "A.g.e...g.e.d...", "e.d.c...d.c.a...", "a...c...d...e...", "g...e...a......."] },
 ];
-export const LEAD = 2.6, BARS = 16, PERFECT = .06, GOOD = .14, CAP = 3000, GAP = [.42, .3, .2];
+export const LEAD = 2, BARS = 16, PERFECT = .06, GOOD = .14, CAP = 3000, GAP = [.42, .3, .2];
 const rng = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 export function chart(seed) {
   const r = rng(seed), T = TUNES[Math.floor(r() * TUNES.length)], S = 15 / T.b, flip = r() < .5, L = []; let last = -9, lane = 1, pitch = 72, same = 0;
