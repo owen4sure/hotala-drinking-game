@@ -31,7 +31,7 @@ export const NOBOT = ["spy", "draw", "deep", "chain", "cipher"]; // 一定要跟
 export const teamMin = k => k === "cipher" ? 4 : k === "tank" || k === "dodge" || GAMES[k].live === "tug" ? 2 : 3;
 
 // 團隊對抗賽。單挑一分、團體戰兩分，先到目標分數的隊伍贏
-export const CUP = { duel: ["liar", "gun", "tank", "dodge", "brawl", "sumo", "tag", "seat", "react", "run", "roach", "catch", "stack", "tray", "order", "snake", "tug", "timer", "bowl", "mine", "bomb", "slide"], team: ["gun", "tank", "dodge", "tug", "brawl", "sumo", "tag", "seat", "snake", "run", "roach", "catch", "stack", "tray", "order"], to: [5, 10, 15] };
+export const CUP = { duel: ["liar", "gun", "tank", "dodge", "splash", "brawl", "sumo", "tag", "seat", "react", "run", "roach", "catch", "stack", "tray", "order", "snake", "tug", "timer", "bowl", "mine", "bomb", "slide"], team: ["gun", "tank", "dodge", "splash", "tug", "brawl", "sumo", "tag", "seat", "snake", "run", "roach", "catch", "stack", "tray", "order"], to: [5, 10, 15] };
 export const cupPool = (S, mode = S.cup?.mode) => (CUP[mode] || []).filter(k => !(S.mode === "local" && GAMES[k].phones));
 
 export class Table {

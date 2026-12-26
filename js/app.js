@@ -83,7 +83,7 @@ const lone = (c, k) => teamMode(c.S, k) === "pick" && c.ids.length >= teamMin(k)
 function Teams({ c, k }) {
   const m = teamMode(c.S, k); if (!m) return null; if (c.ids.length < teamMin(k)) return html`<p class="c mt">三個人以上才會分隊，現在先各打各的。</p>`;
   if (m === "rand") return html`<p class="c mt">開打時隨機分成藍隊和紅隊，每局重新打散。輸的整隊喝。</p>`;
-  return html`<${Cols} c=${c}/><p class="c mt">${lone(c, k) ? "兩隊都要有人才能開始。" : k === "tank" || k === "dodge" ? "人少的那隊會補電腦，輸的整隊喝。" : "人數不一樣沒關係，會用平均來比。輸的整隊喝。"}</p>`;
+  return html`<${Cols} c=${c}/><p class="c mt">${lone(c, k) ? "兩隊都要有人才能開始。" : k === "splash" || k === "tank" || k === "dodge" ? "人少的那隊會補電腦，輸的整隊喝。" : "人數不一樣沒關係，會用平均來比。輸的整隊喝。"}</p>`;
 }
 // 兩隊名單。桌長點別人可以換隊，自己點「加入」
 function Cols({ c, name }) {

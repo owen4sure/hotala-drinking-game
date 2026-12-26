@@ -175,6 +175,11 @@ export const VIEW = {
     return html`<${Arcade} c=${c} kind="brawl" key=${g.seed}/>`;
   },
   slide(c) { const { g } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : "大家同分，沒人喝"} p=${g.lose.length ? "總分最低的喝，同分一起喝。" : ""}/><${Awards} c=${c} kind="slide" rows=${g.tab} v=${r => `${r.n} 分`}/><${Next} c=${c} t="再滑一局"/><//>` : html`<${Arcade} c=${c} kind="slide" key=${g.seed}/>`; },
+  splash(c) {
+    const { g } = c;
+    if (g.ph !== "end") return html`<${Arcade} c=${c} kind="splash" key=${g.seed}/>`;
+    return html`<${Gap}/><${Pan}><${Res} c=${c} p=${g.A ? "" : "最低分喝，同分一起喝。"}/><${Awards} c=${c} kind="splash" rows=${g.tab} v=${r => `${r.n} 分`}/><${Next} c=${c} t="再潑一場"/><//>`;
+  },
   tank(c) {
     const { g } = c;
     if (g.ph !== "end") return html`<${Arcade} c=${c} kind="tank" key=${g.seed}/>`;

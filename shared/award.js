@@ -14,6 +14,15 @@ const LIST = {
     [r => top(r, "out", 3), "地板常客", x => `躺了 ${x.out} 次`],
     [r => low(r, "dmg"), "來交朋友的", x => `只打掉 ${x.dmg || 0} 點血`],
   ],
+  splash: [
+    [r => top(r, "saves"), "撈人不撈蝦", x => `救回隊友 ${x.saves} 次`],
+    [r => top(r, "self"), "自助洗澡", x => `噴到自己 ${x.self} 次`],
+    [r => top(r, "side"), "場外補水站", x => `小水球命中 ${x.side} 次`],
+    [r => top(r, "k"), "專戳別人痛處", x => `淘汰對手 ${x.k} 次`],
+    [r => top(r, "escapes"), "泡不久就走", x => `自己脫困 ${x.escapes} 次`],
+    [r => top(r, "boxes"), "老闆要你賠", x => `拆了 ${x.boxes} 個箱子`],
+    [r => top(r, "it"), "整袋外帶", x => `撿了 ${x.it} 個道具`],
+  ],
   tank: [
     [r => top(r, "self"), "自己人別開砲", x => `轟爆自己 ${x.self} 次`],
     [r => top(r, "bank"), "轉角遇到愛", x => `反彈擊破 ${x.bank} 台`],

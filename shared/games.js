@@ -113,6 +113,20 @@ export const GAMES = {
     },
   }),
   slide,
+  splash: versus({
+    n: "水球大戰", d: "放水球炸箱子，碰破對手的水泡。先拿兩分贏！", mins: 2, live: "splash", keep: 1,
+    how: ["左手拖著走，右手放水球。兩秒多就噴，快轉彎躲！箱子裡有道具，三十秒後往中間跑。", "被困五秒就出局。碰隊友救人，碰敵人淘汰他。有針就按一下脫困，各打各的還能連點掙脫。", "出局後每五秒能丟小水球，讓對手慢半秒。撐到最後得一分，先拿兩分贏。最低分或輸的那隊喝。"],
+    tm: [0, "rand", "pick"], o: SOLO4, fill: 1, seats: dodgeTeams,
+    start(T, prev) { return { ph: "count", map: prev.map === undefined ? T.rnd(3) : (prev.map + 1) % 3, seed: T.rnd(1e9), due: T.now() + 3400, ...dodgeTeams(T) }; },
+    over(T, g, r) {
+      const sc = r.sc, hi = Math.max(...sc), lo = Math.min(...sc);
+      const ids = n => r.filter(b => sc[b.tm] === n && T.on(b.id) && !T.P(b.id).bot).map(b => b.id);
+      const lose = hi === lo ? [] : ids(lo);
+      if (lose.length) T.drink(lose, 1, g.A ? "整隊泡水了" : "水球分數最低");
+      if (hi !== lo) T.win(ids(hi));
+      T.end({ lose, tab: [...r], sc, ...(g.A && { winner: winner(sc) }) });
+    },
+  }),
   tank: versus({
     n: "酒桶坦克", d: "彈珠撞牆彈兩次，小心轟到自己。先拿三分就贏。", mins: 2, live: "tank",
     how: ["左手拖著開車，右手拖著瞄，放開就射。點一下自動瞄，場上最多三顆。", "木箱打得破，道具開過去就撿。外圈起火快往裡跑。爆車三秒後點一下場地，能丟毛豆搗亂。", "撐到最後得一分，先拿三分就贏。分數最低的人喝，分隊就整隊喝。"],

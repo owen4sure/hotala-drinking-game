@@ -7,11 +7,12 @@ import * as U from "./sumo.js";
 import * as TG from "./tag.js";
 import * as ST from "./seat.js";
 import * as TK from "./tank.js";
+import * as SP from "./splash.js";
 import * as DG from "./dodge.js";
 import * as GN from "./gun.js";
 
 const HZ = 30;
-const LIM = { x: 1, y: 1, a: 0, d: 3000, n: 2e9, s: 2e9, l: 5000, p: 10, rd: 1e6 };
+const LIM = { x: 1, y: 1, a: 0, d: 3000, n: 2e9, s: 2e9, l: 5000, p: 10, rd: 1e6, r: 1e9 };
 export class Live {
   constructor(table, out, onChange) { this.T = table; this.out = out; this.onChange = onChange; this.kind = null; this.tm = null; this.pos = {}; }
   // 每次狀態改變後呼叫：該開就開、該停就停
@@ -26,6 +27,7 @@ export class Live {
     if (this.kind === "tag") this.w = TG.newTag([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), !!g.A, g.map || 0);
     if (this.kind === "seat") this.w = ST.newSeat([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), !!g.A, g.map || 0);
     if (this.kind === "tank") this.w = TK.newTank([...ids, ...cpu].map(id => ({ id, tm: g.tms?.[id] })), { team: !!g.A, map: g.map });
+    if (this.kind === "splash") this.w = SP.fromGame(g);
     if (this.kind === "dodge") this.w = DG.fromGame(g);
     if (this.kind === "gun") this.w = GN.newGun([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: g.tms[id] ?? 0 })), { md: g.md, n: g.nt, map: g.map || 0 });
     if (this.kind === "tug") this.w = { pos: 0, taps: {}, last: {}, left: 14 };
@@ -59,6 +61,14 @@ export class Live {
       for (const id in w.b) { const p = T.P(id); if (this.cpu.includes(id) || p?.bot) TK.bot(w, id, dt); else TK.away(w, id, !p?.on || p.off, p?.on ? dt : 4); }
       TK.step(w, dt); this.out({ t: "w", k: "tank", at: now, ...TK.snap(w) });
       if (TK.done(w)) this.done(Object.assign(TK.result(w).filter(b => !this.cpu.includes(b.id)), { sc: w.sc.slice() }));
+    } else if (this.kind === "splash") {
+      for (const b of w.list) {
+        const p = T.P(b.id);
+        if (b.cpu || p?.bot && p.on) SP.bot(w, b.id, dt);
+        else SP.away(w, b.id, !p?.on || p.off, p?.on ? dt : 4);
+      }
+      SP.step(w, dt); this.out({ t: "w", k: "splash", at: now, r: T.S.g.r, ...SP.snap(w) });
+      if (SP.done(w)) this.done(SP.result(w));
     } else if (this.kind === "dodge") {
       for (const b of w.list) { const p = T.P(b.id); if (this.cpu.includes(b.id) || p?.bot && p.on) DG.bot(w, b.id, dt); else DG.away(w, b.id, !p?.on || p.off, p?.on ? dt : 4); }
       DG.step(w, dt); this.out({ t: "w", k: "dodge", at: now, r: T.S.g.r, ...DG.snap(w) });
@@ -95,6 +105,7 @@ export class Live {
       if (m.k === "f") TK.fire(w, id, m.a, m.s, A.lagOf(m.l));
       if (m.k === "bean") TK.bean(w, id, m.x, m.y);
     }
+    if (this.kind === "splash" && m.rd === w.rd && m.r === this.T.S.g?.r && !w.b[id]?.cpu) SP.input(w, id, m);
     if (this.kind === "dodge" && m.rd === w.rd && raw.r === this.T.S?.g?.r) DG.input(w, id, m);
     if (this.kind === "gun") { if (m.k === "i") A.setInput(w, id, m.x, m.y, m.n | 0); const a = typeof m.a === "number" ? m.a : NaN; if (m.k === "f") GN.fire(w, id, a, m.s, A.lagOf(m.l)); if (m.k === "n") GN.toss(w, id, a, m.d, m.s, A.lagOf(m.l)); }
     if (this.kind === "snake" && m.k === "i" && m.a !== undefined) N.steer(w, id, m.a);
