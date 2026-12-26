@@ -7,23 +7,24 @@ export function pairs(o) {
   if (o.length <= 5) return o.map((p, i) => [p, o[(i + 1) % o.length]]);
   const L = []; for (let i = 0; i + 1 < o.length; i += 2) L.push([o[i], o[i + 1]]); if (o.length % 2) L.at(-1).push(o.at(-1)); return L;
 }
-// 一題的得分：得票率就是分數，兩票以上全拿再加五十，老闆代答的砍半
+// 一題的得分：得票率就是分數，兩票以上全拿再加五十，老闆代答的砍半。平手就看誰先被投：最快讓人笑出來的贏，加二十
 export function score(d) {
-  const n = d.p.map((_, i) => Object.values(d.v).filter(x => x === i).length), all = n.reduce((a, b) => a + b, 0), hi = Math.max(...n), win = all && n.filter(x => x === hi).length === 1 ? n.indexOf(hi) : -1, full = !d.one && all > 1 && hi === all;
-  return { n, win, full, pt: n.map((x, i) => Math.round((all ? x / all * 100 + (full && i === win ? 50 : 0) : 0) / (d.s[i] ? 2 : 1))) };
+  const n = d.p.map((_, i) => Object.values(d.v).filter(x => x === i).length), all = n.reduce((a, b) => a + b, 0), hi = Math.max(...n), top = n.flatMap((x, i) => x === hi ? [i] : []), tie = all > 1 && top.length > 1 && d.fast?.map(p => d.v[p]).find(i => top.includes(i)), win = !all ? -1 : top.length === 1 ? top[0] : tie >= 0 ? tie : -1, full = !d.one && all > 1 && hi === all;
+  return { n, win, full, tb: top.length > 1 && win >= 0 ? 1 : 0, pt: n.map((x, i) => Math.round((all ? x / all * 100 + (full && i === win ? 50 : 0) + (top.length > 1 && i === win ? 20 : 0) : 0) / (d.s[i] ? 2 : 1))) };
 }
 // 開票順序：兩邊輪流開，最多票的那邊最後一張才翻，懸念留到最後
 export function order(v, n) { const L = Array.from({ length: n }, (_, k) => Object.keys(v).filter(i => v[i] === k)).sort((a, b) => a.length - b.length), o = []; for (let i = 0; L.some(x => x.length); i++) { const x = L[i % n]; if (x.length > (x === L[n - 1] && L.slice(0, -1).some(y => y.length) ? 1 : 0)) o.push(x.shift()); } return o; }
 const left = (g, id) => g.D.map((d, i) => i).filter(i => { const k = g.D[i].p.indexOf(id); return k >= 0 && !g.D[i].a[k]; });
 export const quip = {
   n: "神回覆", f: "party", min: 3, mins: 4, clip: 1, cv: 1, d: "兩個人答同一題，一對一比好笑，全桌投票。",
-  how: ["每個人把題目的空格填完，越好笑越好。想不出來，可以請老闆幫你答，但是分數砍半。", "同一題的兩個答案攤開對決，其他人投給好笑的那個。先不說是誰寫的。", "得票越多分數越高，全部的票都拿到再加五十分。", "全部比完，總分最低的喝一口。"],
+  how: ["每個人把題目的空格填完，越好笑越好。想不出來，可以請老闆幫你答，但是分數砍半。", "同一題的兩個答案攤開對決，其他人投給好笑的那個。先不說是誰寫的。", "得票越多分數越高，全部的票都拿到再加五十分。平手的話，先被投的那句加二十。", "全部比完，總分最低的喝一口。"],
   start(T) {
     const ids = [...T.ids], one = T.local, D = pairs(T.shuf(ids)).map(p => ({ q: T.draw("quip", QUIP), p: T.shuf(p), a: p.map(() => ""), s: p.map(() => 0), v: {} })), s = ids.length <= 5 ? 100 : 65;
     return { ph: "write", ids, D, i: 0, pt: Object.fromEntries(ids.map(i => [i, 0])), ...(one ? {} : { endAt: T.now() + s * 1000, len: s, due: T.now() + s * 1000 + 900 }) };
   },
   need: (T, g) => !g.D ? null : g.ph === "write" ? g.ids.filter(i => T.on(i)) : g.ph === "vote" && !T.local ? T.ids.filter(i => !g.D[g.i].p.includes(i)) : null,
   hide(g, id) {
+    delete g.tm;
     if (!g.D) return; /* 改版前就開著的舊局 */ const D = g.D, d = D[g.i]; g.nd = D.length; if (g.ph === "end") return;
     delete g.D; const v = g.v; g.v = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === id ? x : 9]));
     if (g.ph === "write") { g.mine = D.map((x, i) => [i, x]).filter(([, x]) => x.p.includes(id)).map(([i, x]) => { const k = x.p.indexOf(id); return { d: i, q: x.q, a: x.a[k], s: x.s[k] }; }); return; }
@@ -36,13 +37,13 @@ export const quip = {
       if (a === "safe") { const d = g.D[x], k = d?.p.indexOf(p) ?? -1; if (k >= 0 && !d.a[k]) this.fill(T, g, d, k); }
       if (!left(g, p).length) g.v[p] = 1;
     }
-    if (a === "vote" && g.ph === "vote" && g.D[g.i].p[x]) { if (T.local) { g.v = Object.fromEntries(T.ids.filter(i => !g.D[g.i].p.includes(i)).map(i => [i, x])); this.open(T, g); } else if (!g.D[g.i].p.includes(p)) g.v[p] = x; }
+    if (a === "vote" && g.ph === "vote" && g.D[g.i].p[x]) { if (T.local) { g.v = Object.fromEntries(T.ids.filter(i => !g.D[g.i].p.includes(i)).map(i => [i, x])); this.open(T, g); } else if (!g.D[g.i].p.includes(p)) { g.v[p] = x; (g.tm ||= {})[p] = T.now(); } }
   },
   fill(T, g, d, k) { let t, n = 0; do t = T.draw("safe", SAFE); while (g.D.some(z => z.a.includes(t)) && n++ < 9); d.a[k] = t; d.s[k] = 1; },
   open(T, g) {
     if (!g.D) return T.begin("quip");
     if (g.ph === "write") { for (const d of g.D) d.p.forEach((_, k) => { if (!d.a[k]) this.fill(T, g, d, k); }); return this.ask(T, g, 0); }
-    const d = g.D[g.i]; d.v = { ...g.v }; if (T.local) d.one = 1; Object.assign(d, score(d)); d.p.forEach((p, k) => { if (p in g.pt) g.pt[p] += d.pt[k]; }); T.win(d.win < 0 ? [] : [d.p[d.win]]);
+    const d = g.D[g.i]; d.v = { ...g.v }; d.fast = Object.keys(d.v).sort((a, b) => (g.tm?.[a] ?? 0) - (g.tm?.[b] ?? 0)); g.tm = {}; if (T.local) d.one = 1; Object.assign(d, score(d)); d.p.forEach((p, k) => { if (p in g.pt) g.pt[p] += d.pt[k]; }); T.win(d.win < 0 ? [] : [d.p[d.win]]);
     T.go({ ph: "show", v: {}, endAt: 0, due: T.now() + SHOWN(Object.keys(d.v).length) });
   },
   ask(T, g, i) { const s = 25; T.go({ ph: "vote", i, v: {}, endAt: T.local ? 0 : T.now() + s * 1000, len: s, due: T.local ? 0 : T.now() + s * 1000 + 700 }); if (!T.local && !this.need(T, T.S.g).length) T.S.g.due = T.now() + 2500; },

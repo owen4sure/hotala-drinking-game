@@ -45,9 +45,9 @@ const RUSH = k => GAMES[k].f === "arcade" || ["draw", "bomb", "chain", "cipher",
 // 自己還沒喝完就先排隊，不會被下一個人的蓋掉
 function nextSip() { const s = App.sess; if (!s || !sipQ.length) return; const c = App.sip; if (c && (s.mode === "local" || c.who.includes(s.me))) return; App.sip = sipQ.shift(); upd(); }
 function onState(s) {
-  const S = s.S; if (!S) return; /* 還在翻說明，桌長已經開了別款：收起來 */ if (App.sheet?.n === "how" && App.sheet.p?.pick && (S.lob || S.game || S.rcp)) App.sheet = null; views().then(m => { m?.warm(S.lob); m?.warm(S.game); }); if (S.game && S.g && S.g.ph !== "end" && RUSH(S.game) && (App.sip || sipQ.length || sipTs.length) && S.g.r !== App.sipR) sipOff();
+  const S = s.S; if (!S) return; /* 還在翻說明，桌長已經開了別款：收起來 */ if (App.sheet?.n === "how" && App.sheet.p?.pick && (S.lob || S.game || S.rcp)) App.sheet = null; views().then(m => { m?.warm(S.lob); m?.warm(S.game); }); if (S.game && S.g && S.g.ph !== "end" && RUSH(S.game) && (App.sip || sipQ.length || sipTs.length) && S.g.r !== App.sipR) sipOff(); if (App.sip && s.mode !== "local" && S.g && S.g.ph !== "end" && S.g.r !== App.sipR && !App.sip.who.includes(s.me)) App.sip = null;
   Mc.follow(s, toast); const id = S.sip?.id || null; if (lastSip === undefined) { lastSip = id; return; } if (id === lastSip) return; lastSip = id; if (!id) return; App.sipR = S.g?.r;
-  const o = { ...S.sip, k: id }; sipTs.push(setTimeout(() => { if (App.sess !== s) return; Mc.tell(s, o); sipQ = sipQ.filter(q => s.mode === "local" || q.who.includes(s.me)); sipQ.push(o); nextSip(); }, SIPWAIT[S.game] ?? 350));
+  const o = { ...S.sip, k: id }, r0 = S.g?.r; sipTs.push(setTimeout(() => { if (App.sess !== s) return; /* 已經換下一題：要喝的人照樣喝，其他人不要被上一題的畫面蓋住 */ if (s.S?.g?.r !== r0 && s.mode !== "local" && !o.who.includes(s.me)) return; Mc.tell(s, o); sipQ = sipQ.filter(q => s.mode === "local" || q.who.includes(s.me)); sipQ.push(o); nextSip(); }, SIPWAIT[S.game] ?? 350));
 }
 const need = (f, t) => { if (me.name) f(); else sheet("me", { then: f, t }); };
 const openRoom = () => need(async () => { if (App.wait) return; App.wait = 1; upd(); try { const { code } = await api("/room", {}); App.wait = 0; sheet(); sit(new Room(code), code); } catch { App.wait = 0; toast("連不上伺服器，等一下再試，或先用一支手機玩"); upd(); } });

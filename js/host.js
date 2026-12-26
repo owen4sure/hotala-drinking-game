@@ -58,7 +58,7 @@ export function cue(S) {
     know: () => g.ph === "pick" && `${g.q[0].replace("{n}", N(g.t))}${g.q.slice(1).map((x, i) => `${num(i + 1).replace("兩", "二")}，${x}。`).join("")}`,
     letter: () => g.ph === "write" ? g.q : g.ph === "read" ? `第${num(g.i + 1).replace("兩", "二")}封信。上面寫著，${g.box[g.i]?.[1]}。是誰寫的？` : g.ph === "show" && `答案是，${N(g.box[g.i]?.[0])}。`,
     deep: () => g.ph === "talk" && (/【全場】/.test(g.q) ? "" : `${N(g.t)}，`) + g.q,
-    quip: () => g.ph === "write" ? "兩個人答同一題，把空格填完，越好笑越好。" : g.ph === "vote" ? `${g.q}。${g.box.join("。還是，")}。｜投給最好笑的。` : g.ph === "show" && (g.cur.win < 0 ? "平手！" : g.cur.full ? `全部的票，都給${N(g.cur.p[g.cur.win])}。神回覆！` : `${N(g.cur.p[g.cur.win])}拿下這題。`),
+    quip: () => g.ph === "write" ? "兩個人答同一題，把空格填完，越好笑越好。" : g.ph === "vote" ? `${g.q}。${g.box.join("。還是，")}。｜投給最好笑的。` : g.ph === "show" && (g.cur.win < 0 ? "平手！" : g.cur.tb ? `平手！${N(g.cur.p[g.cur.win])}的先被投，加二十分。` : g.cur.full ? `全部的票，都給${N(g.cur.p[g.cur.win])}。神回覆！` : `${N(g.cur.p[g.cur.win])}拿下這題。`),
     fib: () => g.ph === "write" ? g.q + "。｜編一個假的騙大家。" : g.ph === "vote" && `哪一個是真的？${g.box.map(b => b[0]).join("。")}。`,
     far: () => g.ph === "guess" ? g.q : g.ph === "bet" && "數字都出來了，押你覺得最準的那一個。",
     haunt: () => g.ph === "ask" && (!g.hx || g.hx === "swap") && g.q,
