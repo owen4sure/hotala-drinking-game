@@ -158,4 +158,8 @@ console.log("即時回歸 7 8 9 18", live.join(), bad ? "FAIL" : "PASS");
   const pre = [...at("index.html").matchAll(/modulepreload" href="([^"]+)"/g)].map(m => m[1]), sw = at("sw.js");
   ok(pre.length === seen.size && pre.every(f => seen.has(f)), "首頁預載清單 " + [...seen].filter(f => !pre.includes(f)) + " / " + pre.filter(f => !seen.has(f)));
   ok(!seen.has("js/arcade.js"), "首頁不該等遊戲畫面"); ok([...seen].every(f => sw.includes(f)), "離線清單少檔"); }
+// 弄丟檔案要自己補齊；寫到一半的東西重新整理還在；每種題庫都出完才重複
+{ const { readFileSync: rd } = await import("node:fs"), at = f => rd(new URL("../" + f, import.meta.url), "utf8"), C = await import("../shared/content.js");
+  ok(/x\.rel !== "modulepreload"/.test(at("index.html")) && /css\.addEventListener\("error", dress\)/.test(at("index.html")), "弄丟檔案不會自己補"); ok(/saveDraft\(dk, pack/.test(at("js/word.js")) && /useDraft\(c\)/.test(at("js/play.js")), "畫到一半重新整理會不見");
+  for (const k in C.BANK) { const T = new Table(freshState("room")), L = C.BANK[k]; T.addPlayer("a", "a", [0, 0]); const S = new Set(L.map(() => JSON.stringify(T.draw(k, L)))); ok(S.size === L.length, k + " 還沒出完就重複"); } }
 console.log(bad ? `有 ${bad} 項壞了` : `修過的 ${n} 項都還在`); process.exit(bad ? 1 : 0);

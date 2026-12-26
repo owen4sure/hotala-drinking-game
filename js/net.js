@@ -12,6 +12,10 @@ if (me.av?.length !== 8) me.av = [...(me.av || [0, 0]).slice(0, 2), ...randLook(
 if (new URLSearchParams(location.search).has("guest") && local) Object.assign(me, { id: uid(12), secret: uid(32), name: new URLSearchParams(location.search).get("guest") });
 export const saveMe = () => { if (!new URLSearchParams(location.search).has("guest")) store.set("me", me); }; saveMe();
 // 這支手機玩過哪些題目。換局、換桌、隔天再玩都會避開
+// 畫到一半、寫到一半的東西。切去回訊息再回來，頁面常會自己重載，這樣才不用重來
+export const draftKey = c => [c.sess.code || c.sess.mode, c.S.game, c.g.r, c.g.ph, c.me].join();
+export const draft = k => { const d = store.get("draft"); return d && d.k === k && Date.now() - d.at < 900000 ? d.v : null; };
+export const saveDraft = (k, v) => store.set("draft", { k, v, at: Date.now() });
 let done = "";
 export function noteSeen(S) { const L = S?.lq || [], k = JSON.stringify(L); if (!L.length || k === done) return; done = k; const o = okSeen(store.get("seen")); for (const [q, i] of L) if (BANK[q]?.[i]) o[q] = mark(o[q], q, i); store.set("seen", o); }
 export async function api(path, body) {
@@ -59,7 +63,7 @@ export class Here extends Bus {
   sel() { if (this.mode !== "local") return; const S = this.T.S, g = S.g, first = S.players.find(p => p.on)?.id; if (!g || g.ph === "end") { this.me = first; return; } const full = this.T.viewFor(first).g, wait = full.need.filter(i => !(i in g.v)); this.me = wait[0] || (g.ph === "give" && g.by) || (g.ph === "ready" && g.from) || (g.t && this.T.on(g.t) ? g.t : first); }
   changed() { this.L.sync(); this.sel(); this.T.S.v++; this.S = this.T.viewFor(this.me); noteSeen(this.T.S); if (this.mode === "local") store.set("table", this.T.S); this.emit("s"); this.plan(); }
   plan() { clearTimeout(this.tm); if (this.dead) return; const d = this.T.dueAt(); if (d < Infinity) this.tm = setTimeout(() => { if (this.T.pump()) this.changed(); else this.plan(); }, Math.max(0, d - Date.now())); }
-  act(a, x) { if (this.T.act(this.me, a, x ?? null, this.T.S.g?.r)) this.changed(); }
+  act(a, x) { if (this.T.act(this.me, a, x ?? null, this.T.S.g?.r)) { store.set("draft", null); this.changed(); } }
   live(m) { this.L?.msg?.(this.me, m); }
   send(m) { if (m.t === "e") this.emit("e", { p: this.me, e: m.e }); if (m.t === "pos" && this.mode === "solo") this.ghosts(); }
   // 練習模式：電腦的即時進度，照它最後的分數往前推

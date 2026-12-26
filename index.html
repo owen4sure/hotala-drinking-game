@@ -84,9 +84,25 @@
 <p id="boot" style="position:fixed;inset:auto 0 18vh;text-align:center;font-weight:700;color:#cbb196">擺桌子中</p>
 <noscript><p style="position:fixed;inset:40% 20px auto;text-align:center">這個遊戲需要開啟 JavaScript。</p></noscript>
 <script>
-// 載入失敗的保險：自動重來一次，還是不行就給按鈕，不會卡在黑畫面
-(function () { var t = 0, k = "ht.retry", go = function (e) { var x = e && e.target; if (x && x.tagName && x.tagName !== "SCRIPT") return; if (t || !document.getElementById("boot")) return; t = 1; var n = 0; try { n = +sessionStorage.getItem(k) || 0; sessionStorage.setItem(k, n + 1); } catch (e) { n = 1; } if (!n && e) return location.reload(); var b = document.getElementById("boot"); b.innerHTML = '<button style="padding:14px 26px;border-radius:14px;background:#ffcf33;color:#2a1610;font-weight:900">沒載入成功，點這裡重試</button>'; b.style.zIndex = 9; b.firstChild.onclick = function () { location.reload(); }; };
-addEventListener("error", go, true); addEventListener("unhandledrejection", go); setTimeout(function () { go(); }, 25000); addEventListener("load", function () { setTimeout(function () { if (!document.getElementById("boot")) try { sessionStorage.removeItem(k); } catch (e) {} }, 1500); }); })();
+// 載入失敗的保險：網路差時漏掉一個檔，整頁就起不來。這裡把每個檔一個一個補齊再重開，補不齊才請人按
+(function () {
+  var k = "ht.retry", busy = 0, asked = 0, el = document.getElementById("boot"), here = function () { return !!document.getElementById("boot"); };
+  var ss = function (v) { try { if (v === undefined) return +sessionStorage.getItem(k) || 0; if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) {} return 9; };
+  var grab = function (u, n) { var c = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (c) c.abort(); }, 12000), again = function () { clearTimeout(t); if (n > 5) throw 0; return new Promise(function (r) { setTimeout(r, 300 * n * n); }).then(function () { return grab(u, n + 1); }); }; return fetch(u, { cache: n > 1 ? "reload" : "default", signal: c ? c.signal : undefined }).then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function () { clearTimeout(t); }, again); };
+  var ask = function () { busy = 0; asked = 1; el.innerHTML = '<button style="padding:14px 26px;border-radius:14px;border:0;font-size:17px;background:#ffcf33;color:#2a1610;font-weight:900">網路斷斷續續，點這裡再試</button>'; el.style.zIndex = 9; el.firstChild.onclick = function () { asked = 0; ss(0); fix(); }; };
+  function fix() {
+    if (busy || asked || !here()) return; busy = 1; var n = ss(); if (n > 3) return ask(); ss(n + 1);
+    var L = [].map.call(document.querySelectorAll('link[rel="modulepreload"]'), function (x) { return x.getAttribute("href"); }), all = L.length, ok = 0, bad = 0;
+    var next = function () { var u = L.shift(); if (!u) return Promise.resolve(); return grab(u, 1).then(function () { ok++; }, function () { bad++; }).then(function () { if (here()) el.textContent = "網路有點慢，還在擺桌子 " + ok + " / " + all; return bad ? null : next(); }); };
+    Promise.all([next(), next(), next(), next(), next(), next()]).then(function () { if (!here()) return; if (bad) ask(); else location.reload(); });
+  }
+  var css = document.querySelector('link[href^="css/"]'), tries = 0, dress = function () { if (tries++ > 7) return; setTimeout(function () { var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/app.css?r=" + tries; l.onerror = dress; document.head.appendChild(l); }, 250 * tries * tries); };
+  // 樣式檔可能在這段程式之前就已經失敗了
+  css.addEventListener("error", dress); addEventListener("load", function () { if (!css.sheet && !tries) dress(); });
+  addEventListener("error", function (e) { var x = e.target; if (x && x.tagName && x.tagName !== "SCRIPT" && x.rel !== "modulepreload") return; fix(); }, true);
+  addEventListener("online", function () { asked = 0; fix(); }); setTimeout(function () { if (here() && !busy) el.textContent = "網路有點慢，還在擺桌子"; }, 6000); setTimeout(fix, 25000);
+  addEventListener("load", function () { setTimeout(function () { if (here()) fix(); else ss(null); }, 2500); });
+})();
 </script>
 <script type="module" src="js/app.js"></script>
 </body>

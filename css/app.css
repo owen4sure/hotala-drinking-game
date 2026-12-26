@@ -237,3 +237,6 @@ main.home::before{position:fixed;inset:0;background:linear-gradient(90deg,transp
 .kpi{flex:0 1 auto;min-height:0;overflow:auto;max-width:460px;width:100%;border-radius:14px;box-shadow:0 14px 40px rgba(0,0,0,.6);-webkit-overflow-scrolling:touch}.kpi img{display:block;width:100%;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
 .kp p{color:var(--cream);font-weight:700;font-size:15px}.kp .row{width:100%;max-width:460px}.kp .row .b{flex:1}.sum .sv{margin-top:8px;min-height:40px;font-size:15px}
 .sum .sv{width:auto;padding:4px 18px 8px}
+/* 斷線提示蓋在遊戲名字上，不蓋題目也不蓋按鈕 */
+html:not(.tvon) .net{left:62px;transform:none;top:calc(12px + var(--st));min-width:178px;padding:9px 12px;font-size:14px;text-align:center}
+.clk+h2{padding-inline:44px;text-wrap:balance}

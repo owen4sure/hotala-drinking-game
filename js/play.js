@@ -10,6 +10,7 @@ import { sfx, startTick, stopTick, buzz } from "./audio.js";
 import { Podium } from "./podium.js";
 import { INKS, Keep } from "./keep.js";
 import { titles } from "../shared/award.js";
+import { draft, draftKey, saveDraft } from "./net.js";
 import { Snatch, Breath } from "./art.js";
 import { fib, chain, cipher, stroke } from "./word.js";
 import { far } from "./far.js";
@@ -53,7 +54,9 @@ const Board = ({ c, rows, unit }) => html`<ul class="li">${rows.map(([i, v], k) 
 
 const HAND = { 0: "拳", 5: "掌", 10: "雙掌" };
 
-export function Text({ c, max, rows = 2, ph, btn, a = "text", multi = true }) { const [t, set] = useState(""), go = () => { if (t.trim()) { sfx("ok"); c.act(a, t); } }; return html`<div class="col mt">${multi ? html`<textarea class="in" rows=${rows} maxlength=${max} placeholder=${ph} aria-label=${ph} value=${t} onInput=${e => set(e.target.value)}/>` : html`<input class="in" maxlength=${max} placeholder=${ph} aria-label=${ph} value=${t} onInput=${e => set(e.target.value)} onKeyDown=${e => e.key === "Enter" && !e.isComposing && go()}/>`}<button class="b" disabled=${!t.trim()} onClick=${go}>${btn}</button></div>`; }
+// 寫到一半的字，重新整理還在；換人或換回合就清空
+export function useDraft(c) { const k = draftKey(c), [d, set] = useState(() => ({ k, t: draft(k) || "" })); useEffect(() => { if (d.k !== k) set({ k, t: draft(k) || "" }); }, [k]); return [d.k === k && typeof d.t === "string" ? d.t : "", t => { set({ k, t }); saveDraft(k, t); }]; }
+export function Text({ c, max, rows = 2, ph, btn, a = "text", multi = true }) { const [t, set] = useDraft(c), go = () => { if (t.trim()) { sfx("ok"); c.act(a, t); } }; return html`<div class="col mt">${multi ? html`<textarea class="in" rows=${rows} maxlength=${max} placeholder=${ph} aria-label=${ph} value=${t} onInput=${e => set(e.target.value)}/>` : html`<input class="in" maxlength=${max} placeholder=${ph} aria-label=${ph} value=${t} onInput=${e => set(e.target.value)} onKeyDown=${e => e.key === "Enter" && !e.isComposing && go()}/>`}<button class="b" disabled=${!t.trim()} onClick=${go}>${btn}</button></div>`; }
 const Dial = ({ tg, pins = [], val }) => { const pt = (x, r) => { const a = Math.PI * (1 - x / 100); return [150 + r * Math.cos(a), 150 - r * Math.sin(a)]; }, wd = (a, b, r) => { a = Math.max(0, a); b = Math.min(100, b); return `M150 150L${pt(a, r)}A${r} ${r} 0 0 1 ${pt(b, r)}Z`; };
   return html`<svg class="dl" viewBox="0 0 300 168" style="width:100%;display:block" aria-hidden="true"><path d=${wd(0, 100, 147)} fill="#d8bd86"/><path d=${wd(0, 100, 141)} fill="#fffaf0"/>${tg !== undefined && html`<path d=${wd(tg - 20, tg + 20, 141)} fill="#ffe59a"/><path d=${wd(tg - 10, tg + 10, 141)} fill="#ffcf33"/><path d=${wd(tg - 4, tg + 4, 141)} fill=${RED}/>`}${[...Array(41)].map((_, i) => { const p = pt(i * 2.5, 141), q = pt(i * 2.5, i % 10 ? i % 2 ? 136 : 132 : 124); return html`<path d=${`M${p}L${q}`} stroke="#2a1610" stroke-width=${i % 10 ? 1.2 : 2.6}/>`; })}${pins.map(([x, l]) => { const p = pt(x, 118), q = pt(x, 103); return html`<path d=${`M150 150L${p}`} stroke="#2a1610" stroke-width="3"/><circle cx=${q[0]} cy=${q[1]} r="13" fill="#2a1610"/><text x=${q[0]} y=${q[1] + 5} font-size="14" text-anchor="middle" fill="#fff3dc" font-weight="900">${[...l][0]}</text>`; })}${val !== undefined && html`<path d=${`M${pt(val, 122)}L${150 - 6 * Math.sin(Math.PI * (1 - val / 100))} ${150 - 6 * Math.cos(Math.PI * (1 - val / 100))}L${150 + 6 * Math.sin(Math.PI * (1 - val / 100))} ${150 + 6 * Math.cos(Math.PI * (1 - val / 100))}Z`} fill=${RED}/>`}<circle cx="150" cy="150" r="15" fill="#2a1610"/><circle cx="150" cy="150" r="6" fill="#ffcf33"/></svg>`; };
 
