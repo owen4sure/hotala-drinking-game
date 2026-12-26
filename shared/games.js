@@ -62,8 +62,15 @@ const squad = (T, g) => {
 };
 // 打散重分，每隊人數最多差一個
 const deal = (T, g) => { const o = T.rnd(g.nt); T.shuf(T.ids).forEach((i, k) => g.tms[i] = (k + o) % g.nt); };
-const fill = (T, g) => { const n = T.S.opt[T.S.game] === 3 && !T.S.only && !T.S.cup ? Math.max(0, 4 - T.ids.length) : 0; if (n) g.cpu = Object.fromEntries(CPU.slice(0, n).map((name, i) => ["cpu" + i, { name, av: cast(i + 1) }])); return g; };
+const fill = (T, g, auto = false) => { const n = !T.S.only && (auto || T.S.opt[T.S.game] === 3 && !T.S.cup) ? Math.max(0, 4 - T.ids.length) : 0; if (n) g.cpu = Object.fromEntries(CPU.slice(0, n).map((name, i) => ["cpu" + i, { name, av: cast(i + 1) }])); return g; };
 const SOLO4 = ["各打各的", "隨機分隊", "自己選隊", "電腦補位"];
+function raceSeats(T) {
+  const t = T.split(), g = fill(T, { A: null, B: null, ...t, order: T.shuf(T.ids), cpu: {}, tms: {} }, true);
+  const size = [g.A?.length || 0, g.B?.length || 0];
+  for (const id of g.order) g.tms[id] = +!!g.B?.includes(id);
+  for (const id in g.cpu) { const i = +(size[0] > size[1]); g.tms[id] = i; size[i]++; }
+  return g;
+}
 function tankSeats(T) {
   const t = T.split();
   if (!t) return fill(T, { order: T.shuf(T.ids), cpu: {} });
@@ -184,6 +191,20 @@ export const GAMES = {
       if (lose.length) T.drink(lose, 1, g.A ? "躲避球輸了" : "最早出局");
       T.win(g.A ? r.filter(b => sc[b.tm] === 2).map(b => b.id) : top && top.hp ? [top.id] : []);
       T.end({ lose, tab: [...r], sc, ...(g.A && { winner: winner(sc) }) });
+    },
+  }),
+  race2: versus({
+    n: "外送飆車", wide: 1, d: "兩圈送到，最後一名喝。不到四台就補電腦。", mins: 1, live: "race2", keep: 1,
+    how: ["自動加油，按左右轉向。按住甩尾蓄氣，放開衝出去。", "吃箱子拿道具，踩金箭頭加速。抄近路小心推車！", "第一名到站後剩十二秒。分隊比平均名次積分，輸的整隊喝。"],
+    tm: [0, "rand", "pick"], o: SOLO4, fill: 1, seats: raceSeats,
+    start(T, prev) { return { ph: "count", map: prev.map === undefined ? T.rnd(3) : (prev.map + 1) % 3, seed: T.rnd(1e9), due: T.now() + 3400, ...raceSeats(T) }; },
+    over(T, g, tab) {
+      const sc = g.A && [0, 1].map(i => { const a = tab.filter(b => b.tm === i); return a.reduce((s, b) => s + b.n, 0) / (a.length || 1); });
+      const win = sc ? winner(sc) : null, tie = tab[0].n === tab.at(-1).n;
+      const lose = tab.filter(b => (sc ? win !== null && b.tm !== win : !tie && b.n === tab.at(-1).n) && T.P(b.id) && !T.P(b.id).bot).map(b => b.id);
+      T.win(tab.filter(b => sc ? b.tm === win : !tie && b.n === tab[0].n).map(b => b.id));
+      T.drink(lose, 1, sc ? "整隊送太慢" : "最後送到");
+      T.end({ tab, lose, ...(sc && { winner: win, avg: sc.map(v => +v.toFixed(2)) }) });
     },
   }),
   tag: versus({

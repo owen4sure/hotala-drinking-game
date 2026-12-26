@@ -198,6 +198,11 @@ export const VIEW = {
     const p = !g.tab.length ? "上場的人都斷線了，這局不算。" : g.A ? `${teamName(c.S, 0)} ${g.sc[0]} 比 ${g.sc[1]} ${teamName(c.S, 1)}` : "最早出局的喝。";
     return html`<${Gap}/><${Pan}><${Res} c=${c} p=${p}/><${Awards} c=${c} kind="dodge" v=${r => `${r.k} 分`}/><${Next} c=${c} t="再丟一場"/><//>`;
   },
+  race2(c) {
+    const { g } = c;
+    if (g.ph !== "end") return html`<${Arcade} c=${c} kind="race2" key=${g.seed}/>`;
+    return html`<${Gap}/><${Pan}><${Res} c=${c} p=${g.A ? "比平均名次積分" : "最後一名喝一口"}/><${Awards} c=${c} kind="race2" v=${r => g.A ? r.n + " 分" : r.time ? r.time.toFixed(2) + " 秒" : "未到站"}/><${Next} c=${c} t="再跑兩圈"/><//>`;
+  },
   tag(c) { const { g } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} p=${!g.tab.length ? "上場的人都斷線了，這局不算。" : g.A ? "" : "最早被炸出局的喝。"}/><${Awards} c=${c} kind="tag" v=${r => g.tab.indexOf(r) ? `第 ${g.tab.indexOf(r) + 1}` : "活到最後"}/><${Next} c=${c} t="再點一串"/><//>` : html`<${Arcade} c=${c} kind="tag" key=${g.seed}/>`; },
   seat(c) { const { g } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length || !g.tab.length ? null : "同時沒位子，沒人喝"} p=${!g.tab.length ? "上場的人都斷線了，這局不算。" : g.A ? "" : "最早沒位子坐的喝。"}/><${Awards} c=${c} kind="seat" v=${r => r.rd === 99 ? "坐到最後" : `第 ${r.rd} 輪`}/><${Next} c=${c} t="再搶一次"/><//>` : html`<${Arcade} c=${c} kind="seat" key=${g.seed}/>`; },
   snake(c) { const { g } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${null} p=${g.tab[0] ? `${c.nm(g.tab[0].id)} 撐到最後，酒蟲王。` : "上場的人都斷線了，這局不算。"} /><${Awards} c=${c} kind="snake" v=${r => `第${K[g.tab.indexOf(r)] || g.tab.indexOf(r) + 1}`}/><${Next} c=${c} t="再鑽一鍋"/><//>` : html`<${Arcade} c=${c} kind="snake" key=${g.seed}/>`; },
