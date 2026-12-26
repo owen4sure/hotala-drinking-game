@@ -16,13 +16,19 @@ import * as TU from "./tug.js";
 import * as SH from "./shout.js";
 
 const HZ = 30;
+const SNAP = { brawl: A.snap, tag: TG.snap, seat: ST.snap, tank: TK.snap, splash: SP.snap, dodge: DG.snap, gun: GN.snap, snake: N.snapPit }, PRE = new Set(Object.keys(SNAP));
 const LIM = { x: 1, y: 1, a: 0, d: 3000, n: 2e9, s: 2e9, l: 5000, p: 10, tile: 4096, rd: 1e6, r: 1e9 };
 export class Live {
   constructor(table, out, onChange) { this.T = table; this.out = out; this.onChange = onChange; this.kind = null; this.tm = null; this.pos = {}; }
   // 每次狀態改變後呼叫：該開就開、該停就停
   sync() {
-    const S = this.T.S, g = S.g, d = S.game && GAMES[S.game], want = g?.ph === "play" && d?.live ? d.live + g.r : null;
-    if (want === this.key) return; this.stop(); if (!want) return; this.key = want; this.kind = d.live; this.at = Date.now();
+    const S = this.T.S, g = S.g, d = S.game && GAMES[S.game], pre = g?.ph === "count" && PRE.has(d?.live), want = (g?.ph === "play" || pre) && d?.live ? d.live + g.r : null;
+    // 倒數時就把場地排好、先送位置，讓每個人看到自己站哪；開始後接著用同一個場地。倒數中有人進出就重排
+    const on = want && (g.order || this.T.ids).filter(i => this.T.on(i)), sig = want && PRE.has(d.live) ? JSON.stringify([on, g.cpu, g.A, g.B, g.tms, g.fs, g.map, g.tb]) : null;
+    // 倒數和開始的局號不一樣，所以接手時看的是名單，不是局號
+    if (this.pre && want && !pre && this.kind === d.live && sig === this.sig) { this.pre = false; this.key = want; this.at = this.last = Date.now(); this.n = 0; return; }
+    if (want === this.key && (!this.pre || sig === this.sig)) return;
+    this.stop(); if (!want) return; this.key = want; this.sig = sig; this.pre = pre; this.kind = d.live; this.at = Date.now();
     if (this.kind === "tug") g.order ??= [...g.A, ...g.B];
     const ids = (g.order || this.T.ids).filter(i => this.T.on(i)), cpu = Object.keys(g.cpu || {}); this.cpu = cpu; // 電腦來湊人數
     if (this.kind === "brawl") this.w = A.newWorld([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), g.team, g.map || 0);
@@ -40,7 +46,7 @@ export class Live {
     if (this.kind === "shout") this.w = SH.newShout(g.A ? [g.A, g.B] : [g.order], g.pan, g.hard);
     this.last = Date.now(); this.n = 0; this.tm = setInterval(() => this.loop(), 1000 / HZ);
   }
-  stop() { clearInterval(this.tm); this.tm = null; this.key = null; this.kind = null; this.w = null; }
+  stop() { clearInterval(this.tm); this.tm = null; this.key = null; this.sig = null; this.pre = false; this.kind = null; this.w = null; }
   done(r) {
     const k = this.T.S.game, g = this.T.S.g; this.stop();
     if (g) {
@@ -53,6 +59,7 @@ export class Live {
   }
   loop() {
     const now = Date.now(), dt = Math.min(.1, (now - this.last) / 1000), T = this.T, w = this.w; this.last = now; if (!w || dt <= 0) return; this.n++;
+    if (this.pre) { if (this.n % 8 === 1) { const ev = w.ev, m = SNAP[this.kind](w); w.ev = ev; this.out({ t: "w", k: this.kind, at: now, r: T.S.g.r, ...m, e: [] }); } return; }
     if (this.kind === "brawl") {
       for (const p of T.S.players) { const b = w.b[p.id]; if (!b) continue; if (p.bot) A.botThink(w, p.id, dt, .5); else if (!p.on || p.off) A.setInput(w, p.id, 0, 0); }
       for (const id of this.cpu) A.botThink(w, id, dt, .5);
@@ -114,7 +121,7 @@ export class Live {
   }
   // 玩家送來的即時訊息
   msg(id, raw) {
-    const w = this.w; if (!w || !raw || typeof raw !== "object") return;
+    const w = this.w; if (!w || this.pre || !raw || typeof raw !== "object") return;
     // 只收正常大小的數字，奇怪的值一律當作沒送
     const m = { k: raw.k, u: !!raw.u }; for (const k in LIM) { const v = raw[k]; if (typeof v === "number" && Number.isFinite(v)) m[k] = k === "a" ? Math.atan2(Math.sin(v), Math.cos(v)) : Math.max(-LIM[k], Math.min(LIM[k], v)); }
     if (this.kind === "brawl") { if (m.k === "i") A.setInput(w, id, m.x, m.y, m.n | 0); if (m.k === "f") A.fire(w, id, typeof m.a === "number" ? m.a : null, m.d, m.s, !!m.u, A.lagOf(m.l)); }

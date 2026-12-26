@@ -343,3 +343,16 @@ html:not(.tvon) .net{left:62px;transform:none;top:calc(12px + var(--st));min-wid
 
 /* 射龍門：押兩邊的人 */
 .gsd{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 4px}.gsd>div{padding:8px 8px 10px;border-radius:12px;color:#fff;background:var(--grn);text-align:center;transition:opacity .3s}.gsd .n{background:var(--red)}.gsd .no{opacity:.4}.gsd .ok{outline:4px solid var(--yel)}.gsd b,.gsd i{color:#fff}.gsd b{display:block;font:400 24px/1.2 var(--sign)}.gsd i{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;min-height:38px;font-style:normal;font-weight:700;font-size:14px}.gsd img{width:38px;height:38px;margin:0 -4px;border-radius:50%;background:rgba(255,255,255,.3)}
+
+/* 別人喝酒：下半部壓暗，大字才不會和面板上的字疊在一起；名字整個換行，不從中間斷 */
+.sip.dim{background:linear-gradient(rgba(22,8,4,.3),rgba(22,8,4,.45) 20%,rgba(22,8,4,.9) 36%)}.sip.dim .who span{display:inline-block;max-width:100%}
+@media(orientation:landscape){.sip.dim{background:rgba(22,8,4,.74)}}
+/* 動作遊戲的提示：不蓋住搖桿和按鈕 */
+@media(orientation:portrait){.tp1.up{bottom:31%}.tp1.low{bottom:calc(10px + var(--sb))}}
+/* 倒數的數字不蓋在自己身上：鏡頭跟著自己時往下放 */
+.ct.dn span{translate:0 17vh}.ct.hi span{translate:0 -9vh}
+@media(orientation:landscape){.ct.dn span{translate:0 17vh}.ct.hi span{translate:none}}
+/* 深色的飲料用淺色字 */
+.sip.mine.dk .who{color:var(--cream);text-shadow:0 2px 0 rgba(30,5,0,.7),0 0 14px rgba(30,5,0,.45)}.sip.mine.dk .n{color:var(--yel);text-shadow:0 3px 0 rgba(60,20,0,.8),0 0 16px rgba(30,5,0,.4)}
+/* 手機橫著拿：字放酒裡的左半邊，按鈕在右半邊，拇指剛好按得到 */
+@media(orientation:landscape) and (max-height:560px){.sip.mine>div{position:absolute;top:66%;translate:0 -50%;margin:0!important;width:auto}.sip.mine>div:not(.ft){left:3%;right:49%}.sip.mine>.ft{left:51%;right:4%;bottom:auto}.sip.dim{justify-content:center;padding:0}.sip.dim>div:not(.ft){margin:0 0 4vh!important}.myt.gn{top:12px;left:62px;right:auto;margin:0}}
