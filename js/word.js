@@ -4,6 +4,7 @@ import { hitWord, INK_MAX } from "../shared/games.js";
 import { teamName } from "../shared/engine.js";
 import { moves, Pan, Gap, Q, Dots, Wait, People, Next, Res, Late, Text, INKS, Zh } from "./play.js";
 import { sfx, buzz } from "./audio.js";
+import { one, Keep } from "./keep.js";
 
 // 倒數。歸零的時候叫一次 zero
 function useLeft(c, zero) {
@@ -27,7 +28,6 @@ export function fib(c) {
 }
 
 // ── 以訛傳訛 ── 筆畫格式 [顏色, 粗細, x, y, x, y…]，座標 0 到 1000
-const one = (x, z, s, n = s.length, pal = INKS) => { const w = s[1]; x.strokeStyle = x.fillStyle = pal[s[0]] || pal[0]; x.lineWidth = w * z * 1.6; x.lineCap = x.lineJoin = "round"; if (n < 6) { x.beginPath(); x.arc(s[2] * z, s[3] * z, w * z * .8, 0, 7); x.fill(); return; } x.beginPath(); x.moveTo(s[2] * z, s[3] * z); for (let i = 4; i < n - 2; i += 2) x.quadraticCurveTo(s[i] * z, s[i + 1] * z, (s[i] + s[i + 2]) / 2 * z, (s[i + 1] + s[i + 3]) / 2 * z); x.lineTo(s[n - 2] * z, s[n - 1] * z); x.stroke(); };
 const wipe = el => { const x = el.getContext("2d"); x.fillStyle = "#fffdf6"; x.fillRect(0, 0, el.width, el.height); return x; };
 const square = (el, max, draw) => { const b = el.parentNode, s = Math.floor(Math.min(b.clientWidth, b.clientHeight, max)); if (s < 40) return; el.style.width = el.style.height = s + "px"; const w = Math.round(s * Math.min(2, (devicePixelRatio || 1) * (+document.documentElement.classList.contains("tvon") && +document.documentElement.style.getPropertyValue("--tv") || 1))); if (el.width !== w) el.width = el.height = w; draw(); };
 // 看別人畫的。play 會照下筆的順序重播一次
@@ -51,14 +51,17 @@ function Sketch({ c, see }) {
 function Guess({ c, d }) { const [t, set] = useState(""), sent = useRef(false), go = () => { if (sent.current || !t.trim()) return; sent.current = true; sfx("ok"); c.act("text", t); }, n = useLeft(c, go); return html`<div class="two2"><div class="ch1"><p>這張在畫什麼？</p><h2>用一句話寫下來</h2><${Clk} n=${n}/></div><${Pic} d=${d} play/><div class="tray"><div class="join"><input class="in" maxlength="24" placeholder="例：阿嬤騎著豬去上班" aria-label="你覺得這張在畫什麼" value=${t} onInput=${e => set(e.target.value)} onKeyDown=${e => e.key === "Enter" && !e.isComposing && go()}/><button class="b" style="flex-basis:104px" disabled=${!t.trim()} onClick=${go}>傳下去</button></div></div></div>`; }
 function Start({ c }) { const n = useLeft(c); return html`<${Gap}/><${Pan} c><${Clk} n=${n}/><h2>挑一句怪話</h2><p>下一個人要把它畫出來。</p><div class="pk w mt">${c.g.opt?.map(o => html`<button class="o" key=${o} onClick=${() => { sfx("ok"); c.act("text", o); }}>${o}</button>`)}</div><${Text} c=${c} max="24" multi=${false} ph="或自己寫一句" btn="用我寫的"/><//>`; }
 const Pass = ({ c, t }) => { const n = useLeft(c); return html`<${Gap}/><${Pan} c><${Clk} n=${n}/><h2>${t}</h2><${Wait} c=${c} open=${false}/><//>`; };
+// 翻過的本子留在自己手機上，最後才存得成圖
+let album = { k: "", b: [] };
+const bookPic = (c, b) => ({ t: "以訛傳訛", s: `${c.raw(b[0][0])} 的本子`, L: b.map((x, i) => Array.isArray(x[1]) ? { who: `${c.raw(x[0])} 畫的`, d: x[1] } : { who: `${c.raw(x[0])} ${i ? "看著畫寫下" : "出的題目"}`, t: x[1], hot: i > 0 && i === b.length - 1 }) });
 export function chain(c) {
   const { g, me } = c, inn = g.ids.includes(me), T = { write: "大家正在挑題目", draw: "大家正在畫", guess: "大家正在猜" }[g.ph];
   if (T) { if (!inn) return html`<${Pass} key=${g.r} c=${c} t=${c.sess.screen ? T : "這局已經開始，下一局就換你"}/>`; if (me in g.v) return html`<${Pass} key=${g.r + "w"} c=${c} t="傳出去了，等其他人"/>`; return g.ph === "write" ? html`<${Start} key=${g.r} c=${c}/>` : g.ph === "draw" ? html`<${Sketch} key=${g.r} c=${c} see=${g.see[1]}/>` : html`<${Guess} key=${g.r} c=${c} d=${g.see[1]}/>`; }
   if (g.ph === "show") {
-    const L = g.cur, k = g.k, is = Array.isArray(L[k][1]), pic = is ? L[k] : L[k - 1], cap = is ? L[k - 1] : L[k - 2], last = k === g.n - 1, say = (x, big) => html`<div class=${"cpn" + (big ? " new" : "")} key=${g.b + "." + (big ? k : "o")}><small>${c.nm(x[0])} ${x === L[0] ? "出的題目" : "看著畫寫下"}</small><b>${Zh(x[1])}</b></div>`;
-    return html`<div class=${"two2" + (pic ? "" : " one")}><div class="ch1"><p>第 ${g.b + 1} 本，共 ${g.ids.length} 本</p><h2>${c.nm(L[0][0])} 的本子</h2></div>${cap && say(cap, false)}${pic ? html`<div class="pby">${c.nm(pic[0])} 畫的</div><${Pic} key=${g.b + "." + (is ? k : k - 1)} d=${pic[1]} play=${is}/>` : html`<${Gap}/>`}${!is && say(L[k], true)}<div class="tray c">${last && g.n > 3 && html`<p class="fin">從「${L[0][1]}」<br/>變成「${L[k][1]}」</p>`}${c.boss ? html`<button class="b" onClick=${() => { sfx("card"); c.act("more"); }}>${!last ? "翻下一頁" : g.b + 1 < g.ids.length ? "換下一本" : "投票抓戰犯"}</button>` : html`<${Dots}>${c.nm(c.S.host)} 可以按快一點<//>`}</div></div>`;
+    const L = g.cur, ak = c.sess.code + g.ids.join() + g.n; if (album.k !== ak || !g.b && !g.k) album = { k: ak, b: [] }; if (L.length > (album.b[g.b]?.length || 0)) album.b[g.b] = L; const k = g.k, is = Array.isArray(L[k][1]), pic = is ? L[k] : L[k - 1], cap = is ? L[k - 1] : L[k - 2], last = k === g.n - 1, say = (x, big) => html`<div class=${"cpn" + (big ? " new" : "")} key=${g.b + "." + (big ? k : "o")}><small>${c.nm(x[0])} ${x === L[0] ? "出的題目" : "看著畫寫下"}</small><b>${Zh(x[1])}</b></div>`;
+    return html`<div class=${"two2" + (pic ? "" : " one")}><div class="ch1"><p>第 ${g.b + 1} 本，共 ${g.ids.length} 本</p><h2>${c.nm(L[0][0])} 的本子</h2></div>${cap && say(cap, false)}${pic ? html`<div class="pby">${c.nm(pic[0])} 畫的</div><${Pic} key=${g.b + "." + (is ? k : k - 1)} d=${pic[1]} play=${is}/>` : html`<${Gap}/>`}${!is && say(L[k], true)}<div class="tray c">${last && g.n > 3 && html`<p class="fin">從「${L[0][1]}」<br/>變成「${L[k][1]}」</p>`}${c.boss ? html`<button class="b" onClick=${() => { sfx("card"); c.act("more"); }}>${!last ? "翻下一頁" : g.b + 1 < g.ids.length ? "換下一本" : "投票抓戰犯"}</button>` : html`<${Dots}>${c.nm(c.S.host)} 可以按快一點<//>`}${last && html`<${Keep} c=${c} o=${() => bookPic(c, L)}/>`}</div></div>`;
   }
-  const sum = html`<ul class="sum mt">${g.sum.map(([a, z, who], i) => html`<li key=${i}><b>${Zh(a)}</b><i>變成</i><b>${Zh(z)}</b><small>經手人：${who.map(p => c.nm(p)).join("、")}</small></li>`)}</ul>`;
+  const sum = html`<ul class="sum mt">${g.sum.map(([a, z, who], i) => html`<li key=${i}><b>${Zh(a)}</b><i>變成</i><b>${Zh(z)}</b><small>經手人：${who.map(p => c.nm(p)).join("、")}</small>${g.ph === "end" && album.b[i]?.length === g.n && album.b[i][0][1] === a && html`<${Keep} c=${c} s o=${() => bookPic(c, album.b[i])} t="存這一本"/>`}</li>`)}</ul>`;
   if (g.ph === "vote") return html`<${Gap}/><${Pan} c><h2>是誰把話傳歪的？</h2>${inn ? html`<${People} c=${c} ids=${g.ids.filter(i => i !== me)} sel=${g.v[me]} on=${i => c.act("vote", i)}/>` : html`<p>等上場的人投票</p>`}<${Wait} c=${c}/>${sum}<//>`;
   return html`<${Gap}/><${Pan} c><${Res} c=${c} h=${g.lose.length ? null : "人人有責，沒人喝"} p=${g.lose.length ? `${Math.max(...Object.values(g.c))} 票，傳話戰犯。` : ""}/>${sum}<${Next} c=${c} t="再傳一輪"/><//>`;
 }
@@ -92,7 +95,7 @@ export function stroke(c) {
   if (g.ph === "vote") return html`<div class="two2 stk"><div class="ch1"><p>${g.cat}</p><h2>誰是冒牌畫家？</h2><${Clk} n=${left}/></div>${pad}<${Pan} c>${!who && html`<p class="hnt">點一個人，圖上只亮他畫的</p>`}<${Crew} c=${c} on=${hi >= 0 ? g.ids[hi] : null} vote=${who ? null : i => see(g.ids.indexOf(i))}/>${who || g.v[me] && (look < 0 || g.ids[look] === g.v[me]) ? html`${!who && html`<p class="mt">你投了<b>${c.raw(g.v[me])}</b>，還可以改。</p>`}<${Wait} c=${c}/>` : html`<button class="b mt vt" disabled=${look < 0} onClick=${() => { sfx("ok"); c.act("vote", g.ids[look]); }}>${look < 0 ? "先點一個人" : `就是${c.raw(g.ids[look])}`}</button>`}<//></div>`;
   if (g.ph === "guess") return html`<div class="two2 stk"><div class="ch1"><p>${c.names([g.fake])} 被抓到了</p><h2>${g.fake === me ? "猜中題目就翻盤" : "他還能猜一次"}</h2><${Clk} n=${left}/></div>${pad}<${Pan} c>${g.fake === me ? html`<div class="pk two">${g.opt.map((w, i) => html`<button class="o" key=${w} onClick=${() => { sfx("ok"); c.act("word", i); }}>${w}</button>`)}</div>` : html`<${Dots}>別說出來，看他猜哪一個<//><div class="pk two mt">${g.opt.map(w => html`<div class="o" key=${w}>${w}</div>`)}</div>`}<//></div>`;
   const f = c.names([g.fake]), h = g.how === "caught" ? `${f} 喝兩口` : "冒牌畫家贏了", who2 = `冒牌畫家是 ${f}，其他人喝一口。`, p = g.how === "caught" ? g.said ? `被抓到，還把題目猜成「${g.said}」。` : "被抓到，也沒猜出題目。" : g.how === "guess" ? `被抓到還猜中題目！${who2}` : g.top?.length > 1 ? `票數一樣，沒抓到人。${who2}` : g.top?.length ? `你們抓的是 ${c.names(g.top)}。${who2}` : `沒有人投票。${who2}`;
-  return html`<div class="two2 stk"><div class="ch1"><p>題目是</p><h2>${g.word}</h2></div>${pad}<${Pan} c><${Res} c=${c} h=${h} p=${p}/><${Crew} c=${c} look=${hi} see=${c.sess.screen ? null : k => see(k < 0 ? -2 : k)}/><${Next} c=${c} t="再畫一張"/><//></div>`;
+  return html`<div class="two2 stk"><div class="ch1"><p>題目是</p><h2>${g.word}</h2></div>${pad}<${Pan} c><${Res} c=${c} h=${h} p=${p}/><${Crew} c=${c} look=${hi} see=${c.sess.screen ? null : k => see(k < 0 ? -2 : k)}/><${Next} c=${c} t="再畫一張"/><${Keep} c=${c} o=${() => ({ t: "一人一筆", s: `題目是「${g.word}」`, L: [{ who: "大家一起畫的", d: g.ink, pal: CREW }, { dots: g.ids.map((q, i) => [CREW[i], c.raw(q) + (q === g.fake ? " 是冒牌的" : ""), q === g.fake]) }] })}/><//></div>`;
 }
 
 // ── 暗號點菜 ──

@@ -232,3 +232,8 @@ main.home::before{position:fixed;inset:0;background:linear-gradient(90deg,transp
 .tvp .pk.w:has(>:nth-child(7)){grid-template-columns:1fr 1fr}.tvp .sum:has(>li:nth-child(6)),.tvp .li:has(>li:nth-child(9)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px}.tvp:has(.pk.w>:nth-child(7)),.tvp:has(.sum>li:nth-child(6)),.tvp:has(.li>li:nth-child(9)){width:540px}
 .tvp .sum:has(>li:nth-child(6)) small{display:none}.tvp:has(.li>li:nth-child(9)) .dl{width:58%!important;margin:0 auto}.tvp:has(.li>li:nth-child(9)) .li li{min-height:36px;padding:2px}
 .tvj.s{flex-direction:column;gap:5px;padding:7px 8px 8px;text-align:center}.tvj.s small{font-size:14px;line-height:1.2}.tvj.s .qr{width:66px}.tvj.s small{max-width:66px}
+/* 存成圖片 */
+.kp{position:fixed;inset:0;z-index:95;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:calc(16px + env(safe-area-inset-top)) 20px calc(16px + env(safe-area-inset-bottom));background:rgba(18,6,3,.92);animation:deal .25s both}
+.kpi{flex:0 1 auto;min-height:0;overflow:auto;max-width:460px;width:100%;border-radius:14px;box-shadow:0 14px 40px rgba(0,0,0,.6);-webkit-overflow-scrolling:touch}.kpi img{display:block;width:100%;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
+.kp p{color:var(--cream);font-weight:700;font-size:15px}.kp .row{width:100%;max-width:460px}.kp .row .b{flex:1}.sum .sv{margin-top:8px;min-height:40px;font-size:15px}
+.sum .sv{width:auto;padding:4px 18px 8px}
