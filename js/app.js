@@ -41,7 +41,7 @@ let lastSip, sipQ = [], sipTs = []; const sipOff = () => { sipTs.forEach(clearTi
 const catOf = k => GAMES[k].live || k === "slide" ? "vs" : GAMES[k].f;
 // 動作遊戲的說明先放一小段真的畫面，載不到就不顯示
 const Clip = ({ k }) => GAMES[k].f === "arcade" || GAMES[k].clip ? html`<picture class="clip" key=${k}><source media="(prefers-reduced-motion: reduce)" srcset=${`assets/pv/${k}-s.webp`}/><img src=${`assets/pv/${k}.webp`} width="448" height="252" alt="" decoding="async" onError=${e => e.target.parentNode.remove()}/></picture>` : null;
-const RUSH = k => GAMES[k].f === "arcade" || ["draw", "bomb", "chain", "cipher", "stroke", "sneak", "haunt", "quip"].includes(k);
+const RUSH = k => GAMES[k].f === "arcade" || ["draw", "bomb", "chain", "cipher", "stroke", "sneak", "haunt", "quip", "brow"].includes(k);
 // 自己還沒喝完就先排隊，不會被下一個人的蓋掉
 function nextSip() { const s = App.sess; if (!s || !sipQ.length) return; const c = App.sip; if (c && (s.mode === "local" || c.who.includes(s.me))) return; App.sip = sipQ.shift(); upd(); }
 function onState(s) {
@@ -76,7 +76,7 @@ const lucky = c => { const L = Object.keys(GAMES).filter(k => k !== c.S.lob && !
 // 欠的酒，想到再還
 const Owe = ({ c }) => { const n = c.sess.mode !== "local" && c.P(c.me)?.owe; return n > 0 && html`<div class="owe"><p>你還欠 <b>${SIPS(n)}</b></p><button class="b red sm" onClick=${() => { sfx("gulp"); c.act("pay"); toast(n > 1 ? `還了一口，剩 ${SIPS(n - 1)}` : "還清了，好漢"); }}>還一口</button></div>`; };
 // 照人數推薦三款，還沒玩過的排前面
-const PICKS = [["gun", "haunt", "shout", "sumo", "bang", "splash", "liar", "know"], ["haunt", "shout", "splash", "stroke", "brawl", "fib", "race2", "far"], ["haunt", "shout", "sneak", "dodge", "quip", "splash", "draw", "far"]];
+const PICKS = [["gun", "brow", "haunt", "shout", "sumo", "bang", "splash", "liar", "know"], ["haunt", "brow", "shout", "splash", "stroke", "brawl", "fib", "race2", "far"], ["haunt", "brow", "shout", "sneak", "dodge", "quip", "splash", "draw", "far"]];
 const picks = c => { const n = c.ids.length, L = PICKS[n < 3 ? 0 : n < 6 ? 1 : 2].filter(k => !whyNot(c, k)), q = k => c.S.cnt[k] || 0; return L.map((k, i) => [k, q(k) * 10 + i]).sort((a, b) => a[1] - b[1]).slice(0, 3).map(x => x[0]); };
 // 分類的捷徑，黏在菜單最上面，滑到哪一類就亮哪一個
 function Jump() {
@@ -96,9 +96,9 @@ function Lobby({ c }) {
 // 分隊。點隊伍自己加入；桌長點名字可以幫別人換隊
 const lone = (c, k) => teamMode(c.S, k) === "pick" && c.ids.length >= teamMin(k) && sides(c.S).some(l => !l.length);
 function Teams({ c, k }) {
-  const m = teamMode(c.S, k); if (!m) return null; if (c.ids.length < teamMin(k)) return html`<p class="c mt">三個人以上才會分隊，現在先各打各的。</p>`;
+  const m = teamMode(c.S, k); if (!m) return null; if (c.ids.length < teamMin(k)) return html`<p class="c mt">${teamMin(k) > 3 ? "四" : "三"}個人以上才會分隊，現在先${GAMES[k].o[0]}。</p>`;
   if (m === "rand") return html`<p class="c mt">開打時隨機分成藍隊和紅隊，每局重新打散。輸的整隊喝。</p>`;
-  return html`<${Cols} c=${c}/><p class="c mt">${lone(c, k) ? "兩隊都要有人才能開始。" : ["tank", "dodge", "splash", "race2", "floor"].includes(k) ? "人少的那隊會補電腦，輸的整隊喝。" : "人數不一樣沒關係，會用平均來比。輸的整隊喝。"}</p>`;
+  return html`<${Cols} c=${c}/><p class="c mt">${lone(c, k) ? "兩隊都要有人才能開始。" : ["tank", "dodge", "splash", "race2", "floor"].includes(k) ? "人少的那隊會補電腦，輸的整隊喝。" : k === "brow" ? "兩隊輪流猜，次數一樣多。輸的整隊喝。" : "人數不一樣沒關係，會用平均來比。輸的整隊喝。"}</p>`;
 }
 // 兩隊名單。桌長點別人可以換隊，自己點「加入」
 function Cols({ c, name }) {

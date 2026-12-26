@@ -4,6 +4,7 @@ const B = { ...C, ...Object.fromEntries(C.DEEP.map((d, i) => ["DEEP" + i, d])) }
 const norm = s => s.replace(/【全場】|\{n\}|[\s，。？！、：「」《》＿…（）]/g, ""), key = q => norm(Array.isArray(q) ? q[0].includes("{n}") ? q[0] : q.length === 2 ? [...q].sort().join("|") : q[0] : q);
 const grams = s => new Set([...s].map((_, i, a) => a[i] + (a[i + 1] || ""))), sim = (a, b) => { let n = 0; for (const x of a) if (b.has(x)) n++; return n / Math.min(a.size, b.size) * (Math.min(a.size, b.size) / Math.max(a.size, b.size)) ** .5; };
 let bad = 0, sum = 0; const near = [], all = [];
+for (const [n, w] of C.BROW) { if (w.length < 90 || w.some(x => [...x].length < 2 || [...x].length > 6)) { bad++; console.log("貼額頭的詞不對", n); } } if (new Set(C.BROW.flatMap(b => b[1])).size !== C.BROW.flatMap(b => b[1]).length) { bad++; console.log("貼額頭有重複的詞"); }
 for (const k of ["NEVER", "LIKELY", "ASK", "DARE", "MINOR", "KNOW", "PAIRS", "DRAW", "BOMB", "QUIP", "LETTER", "WAVE", "FIB", "QUIZ", "CODE", "PAINTS", "NUMS", "DEEP0", "DEEP1", "DEEP2", "DEEP3"]) {
   const v = B[k], seen = new Map(); sum += v.length; console.log(k.padEnd(7), v.length);
   v.forEach((q, i) => {

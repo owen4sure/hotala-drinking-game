@@ -158,6 +158,8 @@ export function portraits(stage) {
     body: av => { const p = makePerson(av, { cup: 0, stand: 1 }); p.position.y = p.userData.y0 = TALL; p.rotation.y = -.12; aim(TALL + 2.7, 7.4); return p; },
     // 開票時站在菜牌旁邊的本人：贏的舉手歡呼、輸的垂頭；想題目的歪著頭
     cheer: av => pose(av, u => { u.up = 1; u.talk = 1; u.pitch = -.12; }), sad: av => pose(av, u => { u.sad = 1; u.pitch = .2; }), think: av => pose(av, u => { u.wave = .55; u.yaw = .3; }),
+    // 貼額頭：猜的人雙手把紙舉在額頭上（紙和字由畫面疊上去），演的人比手畫腳
+    hold: av => pose(av, u => { u.up = 1; u.talk = 1; }, 6.4, TALL + 4), act: av => pose(av, u => { u.wave = 1; u.talk = 1; u.yaw = -.35; u.pitch = -.05; }, 6.4, TALL + 4), win: av => pose(av, u => { u.up = 1; u.talk = 1; u.pitch = -.12; u.yaw = .25; }, 6.4, TALL + 4), blue: av => pose(av, u => { u.sad = 1; u.pitch = .2; }, 6.4, TALL + 4),
     cup: ([v, d]) => { const g = cupAt(v, d), t = VESSELS[v] === "tea" || VESSELS[v] === "wine", h = t ? .8 : g.userData.h * .55; aim(h, t ? 1.95 : 1.5); c.position.y += 1; c.lookAt(0, h, 0); return g; },
     tub: av => { const g = new T.Group(), v = [0, 1, 4, 5].includes(av[0]) ? av[0] : 0, cu = cupAt(v, av[1]), p = makePerson(av, { cup: 0, stand: 1 }); cu.scale.setScalar(2.5 / (v === 1 ? 1 : .86)); p.userData.legs.visible = false; p.scale.setScalar(.8); p.position.y = p.userData.y0 = cu.userData.h * cu.scale.x - 1.15; p.userData.up = .62; p.userData.tick(0, 1); g.add(cu, p); g.userData.dispose = () => { cu.userData.dispose(); p.userData.dispose(); }; aim(3.1, 7); return g; },
   };

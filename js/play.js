@@ -17,6 +17,7 @@ import { far } from "./far.js";
 import { sneak } from "./sneakview.js";
 import { Haunt } from "./hauntview.js";
 import { Quip, best } from "./quipview.js";
+import { BrowGame, Log } from "./browview.js";
 import { order } from "../shared/quip.js";
 // 動作遊戲的程式很大，首頁先出來，再在背景載。瀏覽器會記住失敗的下載，重抓沒用就得重整：
 // 只在人已經等在遊戲門口、網路也通了才重整（桌號在網址上，會自己坐回去），不會打斷正在打名字的人
@@ -151,6 +152,10 @@ export const VIEW = {
     const say = () => { if (t.trim()) { c.act("say", t); set(""); } };
     if (g.ph === "choose") return html`<${Gap}/><${Pan} c>${my ? html`<h2>挑一個詞來畫</h2><div class="pk two mt">${g.w2.map((w, i) => html`<button class="o big" onClick=${() => { sfx("ok"); c.act("word", i); }}>${w}</button>`)}</div>` : html`<h2>${c.nm(g.t)} 正在挑題目</h2><${Dots}>準備搶答<//>`}<//>`;
     return html`<div class="two2"><div class="dwh" style="padding:0 16px 8px;display:flex;justify-content:space-between;align-items:baseline"><strong style="font:400 27px var(--sign)">${g.ph === "end" ? `答案是${g.word}` : my ? `畫「${g.word}」` : `${g.len} 個字`}</strong>${g.ph === "draw" && html`<strong style=${`font:400 32px var(--sign);color:${left < 11 ? "#ff7a5c" : "var(--yel)"}`}>${left}</strong>`}</div><${Pad} c=${c} my=${my && g.ph === "draw"} key=${g.seed || "pad"}/>${html`<${Pan}>${g.ph === "end" ? html`<${Res} c=${c} n=${g.lose[0] === g.t ? 2 : 1} p=${g.lose[0] === g.t ? "沒人看得懂，畫家負責。" : g.lose.length ? "沒猜出來。" : "全部猜中，畫得真好。"}/><${Next} c=${c} t="換下一位畫"/>${c.sess.ink?.length > 0 && html`<${Keep} c=${c} o=${() => ({ t: "酒後畫家", s: `這是「${g.word}」`, L: [{ who: `${c.raw(g.t)} 畫的`, d: c.sess.ink.map(s => [s.h, s.w, ...s.p]) }] })}/>`}` : html`<div class=${"log" + (my ? " dr" : "")} ref=${box} style=${my ? "height:118px;justify-content:flex-end;overflow:hidden" : "height:88px;justify-content:flex-end;overflow:hidden;margin-bottom:10px"}>${!g.log.length && html`<p>${my ? "大家的答案會出現在這裡" : "邊看邊猜，猜幾次都行"}</p>`}${g.log.slice(my ? -4 : -3).map(([i, s]) => html`<span class=${s === null ? "g" : ""}>${c.nm(i)} ${s === null ? "猜中了！" : s}</span>`)}</div>${my ? null : me in g.v ? html`<${Dots}>你猜中了，等其他人<//>` : html`<div class="join mt"><input class="in" maxlength="24" placeholder="打字搶答" aria-label="你的答案" value=${t} onInput=${e => set(e.target.value)} onKeyDown=${e => e.key === "Enter" && !e.isComposing && say()}/><button class="b" style="flex-basis:88px" onClick=${say}>猜</button></div>`}`}<//>`}</div>`;
+  },
+  brow(c) {
+    const { g } = c; if (g.ph !== "end") return html`<${BrowGame} c=${c}/>`;
+    return html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : g.A ? "兩隊一樣多，沒人喝" : g.ids.length < 3 ? "兩個人猜得一樣多，沒人喝" : "默契都一樣好，沒人喝"} p=${g.lose.length ? g.A ? "" : "猜的跟演的都算，平均最少的喝。" : ""}/><${Log} c=${c}/>${!g.A && html`<${Board} c=${c} rows=${g.tab.map(r => [r.id, `平均 ${r.n}`])} unit="個"/>`}<${Next} c=${c} t="再玩一場"/><//>`;
   },
   quip(c) {
     const { g } = c; if (!g.nd && !g.tab) return html`<${Gap}/><${Pan} c><h2>神回覆改版了</h2><p>換成兩個人一對一比好笑。</p><${Next} c=${c} t="開新的一局"/><//>`; if (g.ph !== "end") return html`<${Quip} c=${c}/>`; const B = best(g);
