@@ -64,13 +64,18 @@ export function toss(w, id, ang, dist, tag, lag = 0) {
 }
 function point(w, tm, n) { if (w.end) return; w.sc[tm] += n; if (w.sc[tm] >= w.goal) { w.sc[tm] = w.goal; w.end = .001; w.ev.push(["win", tm]); } }
 function hit(w, o, dmg, by, ang, push, si, g) {
-  if (o.safe > 0 || !ok(o)) return; if (w.m?.id === o.id) dmg *= w.big > 3 ? .4 : .55; /* 抱著大鞭炮的人比較耐打，不然走不到 */ const k = w.b[by], real = Math.min(dmg, o.hp); o.hp -= dmg; o.hurt = 0; if (k && k !== o) { k.dmg += real; o.by[by] = w.t; } w.ev.push(["hit", o.id, r0(dmg), r2(ang), by, si]); o.kx = Math.cos(ang) * push; o.ky = Math.sin(ang) * push;
+  if (w.end || o.safe > 0 || !ok(o)) return; if (w.m?.id === o.id) dmg *= w.big > 3 ? .4 : .55; /* 抱著大鞭炮的人比較耐打，不然走不到 */ const k = w.b[by], real = Math.min(dmg, o.hp); o.hp -= dmg; o.hurt = 0; if (k && k !== o) { k.dmg += real; o.by[by] = w.t; } w.ev.push(["hit", o.id, r0(dmg), r2(ang), by, si]); o.kx = Math.cos(ang) * push; o.ky = Math.sin(ang) * push;
   if (o.hp <= 0) kill(w, o, k && k !== o ? k : null, g);
 }
 function kill(w, o, k, g) {
   o.hp = 0; o.down = w.md === 2 ? DOWN + 1 + Math.max(0, w.big - 2) * .7 : DOWN; o.d++; o.st = 0; o.kx = o.ky = o.vx = o.vy = 0; if (w.m?.id === o.id) Object.assign(w.m, { id: null, x: o.x, y: o.y, p: 0, idle: 0 });
   if (k) { k.k++; k.st++; k.bst = Math.max(k.bst, k.st); if (g === 2) k.sn++; for (const i in o.by) if (i !== k.id && w.t - o.by[i] < 5 && w.b[i]) w.b[i].as++; if (w.md === 0) point(w, k.tm, w.n && w.left < RUSH ? 2 : 1); }
   o.by = {}; w.ev.push(["ko", o.id, k?.id || "", k?.st || 0, g]);
+}
+// 斷線超過四秒或離席：先離場，不佔圈、不擋子彈。回來就馬上復活
+export function away(w, id, gone, dt) {
+  const b = w.b[id]; if (!b) return; if (!gone) { if (b.out) b.down = 1; b.out = b.aw = 0; return; }
+  if (b.out || (b.aw = (b.aw || 0) + dt) < 4) return; b.out = 1; b.down = 1e6; b.mx = b.my = b.vx = b.vy = 0; if (w.m?.id === id) Object.assign(w.m, { id: null, x: b.x, y: b.y, p: 0, idle: 0 });
 }
 export function step(w, dt) {
   use(w.map); w.t += dt; const B = Object.values(w.b); if (!w.end) w.left = Math.max(0, w.left - dt); if (!w.left && !w.end) { w.end = .001; w.ev.push(["time"]); } if (w.end) w.end += dt;

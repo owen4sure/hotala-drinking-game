@@ -71,7 +71,7 @@ export class Crowd {
     const near = Math.hypot(b[1] - a[1], b[2] - a[2]) < 90 && !a[6], o = k > 1 ? 1 + (k - 1) * Math.exp(-(k - 1) * .28) : k, X = near ? a[1] + (b[1] - a[1]) * o : b[1], Y = near ? a[2] + (b[2] - a[2]) * o : b[2];
     const m = this.m[id]; if (!m || a[6] || b[6]) { this.m[id] = { X, Y, vx: 0, vy: 0, ox: 0, oy: 0 }; return [X, Y]; }
     // 這一格本來會走到哪；差太多就是接上斷掉的資料，差的部分留著慢慢還
-    const jx = X - m.X - m.vx * dt, jy = Y - m.Y - m.vy * dt, j = Math.hypot(jx, jy); if (j > 9 && j < 260) { m.ox -= jx; m.oy -= jy; } else if (j >= 260) m.ox = m.oy = 0;
+    const jx = X - m.X - m.vx * dt, jy = Y - m.Y - m.vy * dt, j = Math.hypot(jx, jy); if (j > 9 && j < 260) { m.ox -= jx; m.oy -= jy; m.vx *= .5; m.vy *= .5; } else if (j >= 260) m.ox = m.oy = 0;
     if (j <= 9 && dt > .001) { m.vx = (X - m.X) / dt; m.vy = (Y - m.Y) / dt; } m.X = X; m.Y = Y; const f = Math.exp(-dt * 10); m.ox *= f; m.oy *= f; return [X + m.ox, Y + m.oy];
   }
 }
@@ -122,5 +122,7 @@ export class Shots {
     for (const h of this.hits) if (!h.land && !h.s && (h.si || h.at <= tm || h.now)) this.land(h, ev, null);
     this.hits = this.hits.filter(h => !(h.land && h.at <= tm)); return ev;
   }
+  // 正要被最後一槍打到的人：資料說倒了，但子彈還沒飛到，先讓他站著
+  dying(id) { return this.hits.some(h => h.id === id && h.s && !h.land); }
   land(h, ev, s) { h.land = 1; ev.push(["land", s, h, 0, 0]); }
 }

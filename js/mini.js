@@ -52,7 +52,7 @@ function scores(e, game) {
   return (x, dt, W, H, n, done, reason, side = 0) => {
     if (!e.live()) return;
     // 切到背景再回來時，也要在房間收分前送出手上的成績。
-    if (!done && e.g.due && e.sess.now() >= e.g.due - 1300) { done = true; reason = "時間到"; }
+    if (!done && e.sess.now() >= (e.g.due || e.g.since + game.limit) - 1300) { done = true; reason = "時間到"; }
     wait -= dt;
     if (wait <= 0 || done && !dead) {
       wait = .25;

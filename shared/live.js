@@ -9,6 +9,7 @@ import * as ST from "./seat.js";
 import * as GN from "./gun.js";
 
 const HZ = 30;
+const LIM = { x: 1, y: 1, a: 0, d: 3000, n: 2e9, s: 2e9, l: 5000, p: 10 };
 export class Live {
   constructor(table, out, onChange) { this.T = table; this.out = out; this.onChange = onChange; this.kind = null; this.tm = null; this.pos = {}; }
   // 每次狀態改變後呼叫：該開就開、該停就停
@@ -41,7 +42,7 @@ export class Live {
       for (const id in w.b) { const p = T.P(id); if (this.cpu.includes(id) || p?.bot) ST.bot(w, id, dt); else if (!p?.on || p.off) A.setInput(w, id, 0, 0); }
       ST.step(w, dt); this.out({ t: "w", k: "seat", at: now, ...ST.snap(w) }); if (ST.done(w)) this.done(ST.result(w).filter(b => !this.cpu.includes(b.id)));
     } else if (this.kind === "gun") {
-      for (const id in w.b) { const p = T.P(id); if (this.cpu.includes(id) || p?.bot) GN.bot(w, id, dt); else if (!p?.on || p.off) A.setInput(w, id, 0, 0); }
+      for (const id in w.b) { const p = T.P(id); if (this.cpu.includes(id) || p?.bot) GN.bot(w, id, dt); else { const gone = !p?.on || p.off; if (gone) A.setInput(w, id, 0, 0); GN.away(w, id, gone, p ? dt : 9); } }
       GN.step(w, dt); this.out({ t: "w", k: "gun", at: now, ...GN.snap(w) }); if (GN.done(w)) { const r = GN.result(w); this.done(Object.assign(r.tab.filter(b => !this.cpu.includes(b.id)), { sc: r.sc, kt: r.kt })); }
     } else if (this.kind === "snake") {
       for (const p of T.S.players) if (p.bot) N.botSnake(w, p.id, dt);
@@ -60,13 +61,15 @@ export class Live {
     }
   }
   // 玩家送來的即時訊息
-  msg(id, m) {
-    const w = this.w;
+  msg(id, raw) {
+    const w = this.w; if (!w || !raw || typeof raw !== "object") return;
+    // 只收正常大小的數字，奇怪的值一律當作沒送
+    const m = { k: raw.k, u: !!raw.u }; for (const k in LIM) { const v = raw[k]; if (typeof v === "number" && Number.isFinite(v)) m[k] = k === "a" ? Math.atan2(Math.sin(v), Math.cos(v)) : Math.max(-LIM[k], Math.min(LIM[k], v)); }
     if (this.kind === "brawl") { if (m.k === "i") A.setInput(w, id, m.x, m.y, m.n | 0); if (m.k === "f") A.fire(w, id, typeof m.a === "number" ? m.a : null, m.d, m.s, !!m.u, A.lagOf(m.l)); }
     if (this.kind === "tag") { if (m.k === "i") A.setInput(w, id, m.x, m.y, m.n | 0); if (m.k === "d") TG.dash(w, id, typeof m.a === "number" ? m.a : NaN); }
     if (this.kind === "seat") { if (m.k === "i") A.setInput(w, id, m.x, m.y, m.n | 0); if (m.k === "d") ST.dash(w, id, typeof m.a === "number" ? m.a : NaN); }
     if (this.kind === "gun") { if (m.k === "i") A.setInput(w, id, m.x, m.y, m.n | 0); const a = typeof m.a === "number" ? m.a : NaN; if (m.k === "f") GN.fire(w, id, a, m.s, A.lagOf(m.l)); if (m.k === "n") GN.toss(w, id, a, m.d, m.s, A.lagOf(m.l)); }
-    if (this.kind === "snake" && m.k === "i") N.steer(w, id, m.a);
+    if (this.kind === "snake" && m.k === "i" && m.a !== undefined) N.steer(w, id, m.a);
     if (this.kind === "sumo" && m.k === "d") U.dash(w, id, typeof m.a === "number" ? m.a : NaN, m.p, m.n);
     if (this.kind === "tug" && m.k === "n") { const n = Math.max(0, Math.min(6, m.n | 0)); w.taps[id] = (w.taps[id] || 0) + n; }
   }

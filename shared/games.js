@@ -32,7 +32,7 @@ const arcade = (key, d, cap, bot) => ({
   f: "arcade", min: 2, score: key, tm: [0, "rand", "pick"], o: ["各打各的", "隨機分隊", "自己選隊"], ...d,
   start(T) { return { ph: T.local ? "play" : "count", ids: T.ids, seed: T.rnd(1e9), due: T.local ? 0 : T.now() + 3400, ...T.split() }; },
   need(T, g) { return g.ph === "play" ? g.ids.filter(i => T.on(i)) : null; },
-  tick(T, g) { if (g.ph === "count") T.go({ ph: "play", due: T.now() + d.limit }); else { g.ids.filter(i => T.on(i)).forEach(i => g.v[i] ??= 0); } },
+  tick(T, g) { if (g.ph === "count") T.go({ ph: "play", due: T.now() + d.limit }); else { /* 手機睡著沒交分的，用最後看到的分數 */ g.ids.filter(i => T.on(i)).forEach(i => { const h = T.hint?.[i]; g.v[i] ??= h && h[0] === g.seed ? Math.max(0, Math.min(cap, Math.floor(h[1]) || 0)) : 0; }); } },
   act(T, g, p, a, x) { if (a === "score" && g.ph === "play" && g.ids.includes(p) && !(p in g.v)) g.v[p] = Math.max(0, Math.min(cap, Math.floor(+x) || 0)); },
   open(T, g) { const e = Object.entries(g.v), lo = Math.min(...e.map(x => x[1])), hi = Math.max(...e.map(x => x[1])); e.forEach(([i, s]) => T.best(i, key, s)); if (g.A) return beat(T, g, avg(g, i => g.v[i]), "整隊" + d.why, { top: e.sort((a, b) => b[1] - a[1]) }); const lose = lo === hi ? [] : e.filter(x => x[1] === lo).map(x => x[0]); if (lose.length) { T.drink(lose, 1, d.why); T.win(e.filter(x => x[1] === hi).map(x => x[0])); } T.end({ lose, top: e.sort((a, b) => b[1] - a[1]) }); },
   gone() {}, bot: (T, g, id) => { if (g.ph !== "play") return null; if (d.bot) return id && (!g.ids.includes(id) || id in g.v) ? null : d.bot(T, g); const s = bot(T); return ["score", s, key === "run" ? Math.log(1 + s * 50 * .021 / 300) / .021 * 1000 : key === "stack" ? 1500 + s * 1100 : d.limit - 11500]; },
@@ -40,6 +40,13 @@ const arcade = (key, d, cap, bot) => ({
 // 伺服器即時運算的對戰：分數由 live.js 算完後用 over 送進來
 // 人少的時候請電腦來湊到四個。電腦不用喝，也不算名次
 const CPU = ["店長", "隔壁桌", "外送員", "大廚", "保全", "代駕"];
+// 槍戰排人：每隊人數補成一樣，至少兩個人；單挑就一對一
+const squad = (T, g) => {
+  const ids = T.ids, cpu = {}, tms = {}, n = i => ids.filter(p => tms[p] === i).length, add = tm => { const i = Object.keys(cpu).length, id = "cpu" + i; cpu[id] = { name: CPU[i % CPU.length], av: [i % 8, (i * 3 + 1) % 8] }; tms[id] = tm; };
+  if (g.nt) { ids.forEach(i => { if (g.tms[i] !== undefined) tms[i] = g.tms[i]; }); ids.forEach(i => { if (tms[i] === undefined) { const c = Array.from({ length: g.nt }, (_, k) => n(k)); tms[i] = c.indexOf(Math.min(...c)); } }); const big = Math.max(T.S.only ? 1 : 2, ...Array.from({ length: g.nt }, (_, i) => n(i))); for (let i = 0; i < g.nt; i++) for (let k = n(i); k < big; k++) add(i); } else for (let k = ids.length; k < 4; k++) add(k);
+  const L = [...ids, ...Object.keys(cpu)], o = T.rnd(FK.length), of = i => ids.filter(p => tms[p] === i);
+  return { tms, cpu, fs: Object.fromEntries(L.map((id, i) => [id, FK[(i + o) % FK.length]])), order: T.shuf(ids), goal: goalOf(g.md, g.nt, L.length), ...(g.nt === 2 ? { A: of(0), B: of(1) } : {}) };
+};
 // 打散重分，每隊人數最多差一個
 const deal = (T, g) => { const o = T.rnd(g.nt); T.shuf(T.ids).forEach((i, k) => g.tms[i] = (k + o) % g.nt); };
 const fill = (T, g) => { const n = T.S.opt[T.S.game] === 3 && !T.S.only && !T.S.cup ? Math.max(0, 4 - T.ids.length) : 0; if (n) g.cpu = Object.fromEntries(CPU.slice(0, n).map((name, i) => ["cpu" + i, { name, av: [[0, 4, 5][i], [1, 3, 4][i]] }])); return g; };
@@ -77,18 +84,13 @@ export const GAMES = {
     act(T, g, p, a, x) {
       const boss = T.local || p === T.S.host || T.S.mode === "solo"; if (g.ph !== "ready") return;
       if (a === "md" && boss && g.nt && [0, 1, 2].includes(x)) g.md = x; if (a === "team" && g.nt && !g.fix && Number.isInteger(x) && x >= 0 && x < g.nt && T.ids.includes(p)) g.tms[p] = x; if (a === "mix" && boss && g.nt && !g.fix) deal(T, g);
-      if (a === "go") {
-        const ids = T.ids, cpu = {}, add = tm => { const i = Object.keys(cpu).length, id = "cpu" + i; cpu[id] = { name: CPU[i % CPU.length], av: [i % 8, (i * 3 + 1) % 8] }; g.tms[id] = tm; };
-        // 每隊人數補成一樣，至少兩個人；單挑就一對一
-        if (g.nt) { ids.forEach(i => g.tms[i] ??= 0); const n = i => ids.filter(p => g.tms[p] === i).length, big = Math.max(T.S.only ? 1 : 2, ...Array.from({ length: g.nt }, (_, i) => n(i))); for (let i = 0; i < g.nt; i++) for (let k = n(i); k < big; k++) add(i); } else for (let k = ids.length; k < 4; k++) add(k);
-        const L = [...ids, ...Object.keys(cpu)], o = T.rnd(FK.length), fs = Object.fromEntries(L.map((id, i) => [id, FK[(i + o) % FK.length]])), of = i => ids.filter(p => g.tms[p] === i);
-        T.go({ ph: "count", nt: g.nt, md: g.md, map: g.map, tms: g.tms, fs, cpu, order: T.shuf(ids), seed: T.rnd(1e9), due: T.now() + 3400, goal: goalOf(g.md, g.nt, L.length), ...(g.nt === 2 ? { A: of(0), B: of(1) } : {}) });
-      }
+      if (a === "go" && boss) T.go({ ph: "count", nt: g.nt, md: g.md, map: g.map, seed: T.rnd(1e9), due: T.now() + 3400, ...squad(T, g) });
     },
-    tick(T, g) { if (g.ph === "count") T.go({ ph: "play" }); },
+    // 倒數中有人走了或進來：重新補人，目標分數跟著算
+    tick(T, g) { if (g.ph === "count") { const same = g.order.length === T.ids.length && T.ids.every(i => g.order.includes(i)); T.go({ ph: "play", ...(same ? {} : squad(T, g)) }); } },
     over(T, g, r) {
-      r.forEach(x => T.best(x.id, "gun", x.k)); const team = i => g.nt ? g.tms[i] : r.find(x => x.id === i)?.tm, v = i => (r.sc?.[i] || 0) * 1e3 + (r.kt?.[i] || 0), S = [...new Set(r.map(x => x.tm))], lo = Math.min(...S.map(v)), hi = Math.max(...S.map(v));
-      const lose = S.length < 2 || lo === hi ? [] : r.filter(x => v(x.tm) === lo).map(x => x.id).filter(i => T.P(i)); if (lose.length) { T.drink(lose, 1, g.nt ? "整隊分數最低" : "放倒最少"); T.win(r.filter(x => v(x.tm) === hi).map(x => x.id)); } void team; T.end({ lose, tab: [...r], sc: r.sc || [], kt: r.kt || [] });
+      r.forEach(x => T.best(x.id, "gun", x.k)); const v = i => (r.sc?.[i] || 0) * 1e3 + (r.kt?.[i] || 0), S = [...new Set(r.map(x => x.tm))], lo = Math.min(...S.map(v)), hi = Math.max(...S.map(v));
+      const lose = S.length < 2 || lo === hi ? [] : r.filter(x => v(x.tm) === lo).map(x => x.id).filter(i => T.P(i)); if (lose.length) { T.drink(lose, 1, g.nt ? "整隊分數最低" : "放倒最少"); T.win(r.filter(x => v(x.tm) === hi).map(x => x.id)); } T.end({ lose, tab: [...r], sc: r.sc || [], kt: r.kt || [] });
     },
   }),
   sumo: versus({

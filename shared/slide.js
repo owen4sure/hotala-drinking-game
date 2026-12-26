@@ -116,7 +116,7 @@ function scores(T, g, cups) {
 
 // order 只洗一次，每輪照同一順序，離席者跳過，不能讓後面的人少一杯。
 function advance(T, g) {
-  const cups = (g.next || g.cups).filter(c => T.on(c.id)), n = g.order.length;
+  const cups = (g.next || g.cups).filter(c => T.P(c.id)), n = g.order.length;
   delete g.next; delete g.shot;
   for (let k = g.k + 1; k < n * g.per; k++) {
     const t = g.order[k % n];
@@ -150,7 +150,7 @@ export const slide = {
   gone(T, g, id) {
     if (g.ph === "roll") { if (g.t === id) g.t = null; return; }
     if (g.t === id) advance(T, g);
-    else g.cups = g.cups.filter(c => c.id !== id);
+    else if (!T.P(id)) g.cups = g.cups.filter(c => c.id !== id);
   },
   bot(T, g, id) {
     if (g.ph !== "aim" || id !== g.t) return null;
