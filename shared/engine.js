@@ -36,7 +36,7 @@ export const cupPool = (S, mode = S.cup?.mode) => (CUP[mode] || []).filter(k => 
 export class Table {
   constructor(S, { onEnd } = {}) {
     // 遊戲下架了，舊的桌子還停在那一款：回菜單
-    if (S.game && !has(S.game) || S.lob && S.lob !== "water" && !has(S.lob)) { S.game = S.g = S.lob = null; } if (S.plan?.p.some(([k]) => k !== "water" && !has(k))) S.plan = null; if (S.cup?.k && !has(S.cup.k)) S.cup.k = null; for (const p in S.wish) if (!has(S.wish[p])) delete S.wish[p];
+    if (S.game && !has(S.game) || S.lob && S.lob !== "water" && !has(S.lob)) { S.game = S.g = S.lob = null; } if (S.plan?.p.some(([k]) => k !== "water" && !has(k))) S.plan = null; if (S.cup && S.cup.ph !== "over" && S.cup.mode && !has(S.cup.k)) { S.cup.k = cupPool(S)[0]; if (S.cup.ph === "play") { S.cup.ph = "pick"; S.game = S.g = null; } } for (const p in S.wish) if (!has(S.wish[p])) delete S.wish[p];
     this.S = S; this.onEnd = onEnd; this.ink = []; }
 
   // ---- 小工具 ----

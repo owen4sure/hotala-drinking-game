@@ -57,7 +57,7 @@ export class Here extends Bus {
   changed() { this.L.sync(); this.sel(); this.T.S.v++; this.S = this.T.viewFor(this.me); noteSeen(this.T.S); if (this.mode === "local") store.set("table", this.T.S); this.emit("s"); this.plan(); }
   plan() { clearTimeout(this.tm); if (this.dead) return; const d = this.T.dueAt(); if (d < Infinity) this.tm = setTimeout(() => { if (this.T.pump()) this.changed(); else this.plan(); }, Math.max(0, d - Date.now())); }
   act(a, x) { if (this.T.act(this.me, a, x ?? null, this.T.S.g?.r)) this.changed(); }
-  live(m) { this.L.msg(this.me, m); }
+  live(m) { this.L?.msg?.(this.me, m); }
   send(m) { if (m.t === "e") this.emit("e", { p: this.me, e: m.e }); if (m.t === "pos" && this.mode === "solo") this.ghosts(); }
   // 練習模式：電腦的即時進度，照它最後的分數往前推
   ghosts() { const S = this.T.S, g = S.g; if (g?.ph !== "play") return; const s = (Date.now() - g.since) / 1000; for (const p of S.players) { const w = p.bot && this.T.bw?.[p.id];
