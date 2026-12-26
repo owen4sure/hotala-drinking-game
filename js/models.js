@@ -37,7 +37,7 @@ export function makeTable() {
     x.strokeStyle = "#f2b63c"; x.lineWidth = 3; for (const r of [478, 440]) { x.beginPath(); x.arc(c, c, r, 0, TAU); x.stroke(); }
     const n = 72; x.lineWidth = 3.4; for (let i = 0; i < n; i++) { x.save(); x.translate(c, c); x.rotate(i / n * TAU); x.translate(0, -459); x.beginPath(); x.moveTo(-17, 11); x.lineTo(-17, -11); x.lineTo(13, -11); x.lineTo(13, 6); x.lineTo(-8, 6); x.lineTo(-8, -3); x.lineTo(4, -3); x.stroke(); x.restore(); }
   });
-  const top = lathe([[0, 0], [4.86, 0], [4.96, -.03], [5.02, -.1], [5.03, -.2], [5.0, -.62], [5.04, -.98], [4.98, -1.02]], 128);
+  const top = lathe([[0, 0], [4.86, 0], [4.96, -.03], [5.02, -.1], [5.03, -.2], [5.0, -.36], [5.03, -.52], [4.97, -.56]], 128);
   // 桌面用平面座標貼圖，桌巾花紋才不會變形
   { const p = top.attributes.position, u = top.attributes.uv; for (let i = 0; i < p.count; i++) u.setXY(i, .5 + p.getX(i) / 10.06, .5 - p.getZ(i) / 10.06); }
   const clothM = phy({ map: cloth, normalMap: nm, normalScale: new T.Vector2(.55, .55), roughness: .36, clearcoat: .5, clearcoatRoughness: .3, clearcoatNormalMap: nm, clearcoatNormalScale: new T.Vector2(.5, .5), envMapIntensity: .55, side: T.DoubleSide });
@@ -47,12 +47,12 @@ export function makeTable() {
   const rough = tex(512, 512, (x, w) => { x.fillStyle = "#6a6a6a"; x.fillRect(0, 0, w, w); for (let i = 0; i < 700; i++) { const v = 92 + rnd() * 40 | 0; x.strokeStyle = `rgba(${v},${v},${v},.5)`; x.lineWidth = 1; const a = rnd() * TAU; x.beginPath(); x.arc(w / 2, w / 2, 4 + rnd() * 252, a, a + 1 + rnd() * 3); x.stroke(); } }, { data: 1 });
   const spin = new T.Group(); spin.position.y = .02; const steel = std({ map: brush, color: "#fff", metalness: .82, roughness: .56, roughnessMap: rough, envMapIntensity: 1.7, side: T.DoubleSide });
   const disc = lathe([[0, .13], [2.62, .13], [2.68, .16], [2.76, .17], [2.81, .13], [2.81, .05], [2.72, 0]], 128); { const p = disc.attributes.position, u = disc.attributes.uv; for (let i = 0; i < p.count; i++) u.setXY(i, .5 + p.getX(i) / 5.8, .5 - p.getZ(i) / 5.8); }
-  spin.add(mesh(disc, steel)); g.add(spin); g.userData = { spin, clothM }; return g;
+  spin.add(mesh(disc, steel)); g.add(spin); g.add(mesh(lathe([[2.1, -5.38], [2.05, -5.25], [.9, -5.1], [.42, -4.8], [.36, -1.2], [1.6, -.5]], 32), std({ color: "#3a2a24", roughness: .6, metalness: .3 }))); g.userData = { spin, clothM }; return g;
 }
 export function makeFloor() {
   const rnd = seeded(21), chips = ["#d8cbb0", "#a88f6c", "#5c6b5e", "#c06b4c", "#efe6d2", "#40443f", "#8b9a86"];
   const paint = (x, w, h, mono) => { x.fillStyle = mono ? "#888" : "#6f6a58"; x.fillRect(0, 0, w, h); const r = seeded(21); for (let i = 0; i < 2600; i++) { const X = r() * w, Y = r() * h, s = 1.5 + r() * r() * 13, n = 4 + (r() * 3 | 0), a0 = r() * TAU; x.fillStyle = mono ? `rgba(${r() < .5 ? 255 : 90},${r() < .5 ? 255 : 90},160,.25)` : chips[r() * chips.length | 0]; x.globalAlpha = mono ? 1 : .55 + r() * .4; x.beginPath(); for (let k = 0; k < n; k++) { const a = a0 + k / n * TAU, q = s * (.65 + r() * .5); x[k ? "lineTo" : "moveTo"](X + Math.cos(a) * q, Y + Math.sin(a) * q); } x.fill(); } x.globalAlpha = 1; if (!mono) { x.strokeStyle = "#b88a3a"; x.lineWidth = 5; x.strokeRect(0, 0, w, h); } };
-  const m = mesh(new T.PlaneGeometry(70, 70), std({ map: tex(1024, 1024, paint, { rep: 9 }), color: "#8d8474", roughness: .42, metalness: 0, envMapIntensity: .5 }), { cast: false, r: [-Math.PI / 2, 0, 0], p: [0, -6.2, 0] }); void rnd; return m;
+  const m = mesh(new T.PlaneGeometry(70, 70), std({ map: tex(1024, 1024, paint, { rep: 9 }), color: "#8d8474", roughness: .42, metalness: 0, envMapIntensity: .5 }), { cast: false, r: [-Math.PI / 2, 0, 0], p: [0, -5.38, 0] }); void rnd; return m;
 }
 let stoolG; export function makeStool(c = "#d5261c") {
   stoolG ??= [lathe([[0, .1], [.95, .1], [1.12, .04], [1.2, -.08], [1.2, -.26], [1.12, -.28]], 40), new T.CylinderGeometry(.09, .13, 3.3, 8)];

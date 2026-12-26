@@ -81,13 +81,13 @@ export class Table {
   knew(p, t, ok) { const q = this.P(p); if (!q) return; const k = q.k[t] ||= [0, 0]; k[1]++; if (ok) k[0]++; }
   best(id, key, v, low) { const p = this.P(id); if (!p) return; const o = p.b[key]; if (o === undefined || (low ? v < o : v > o)) p.b[key] = v; }
   go(patch) { const g = this.S.g; Object.assign(g, patch); g.r = rnd32() % 1e9; g.since = this.now(); }
-  tally() { const S = this.S, k = S.game; S.cnt[k] = (S.cnt[k] || 0) + 1; S.last[k] = this.now(); this.ids.forEach(i => this.P(i).rounds++); }
+  tally() { const S = this.S, k = S.game; S.cnt[k] = (S.cnt[k] || 0) + 1; S.last[k] = this.now(); const ids = GAMES[k].live ? S.g.order : this.ids; for (const id of ids) { const p = this.P(id); if (p) p.rounds++; } }
   end(patch = {}) { this.tally(); this.go({ ph: "end", due: 0, ...patch }); if (this.S.cup?.ph === "play") this.score(); }
 
   // ---- 團隊對抗賽 ----
   score() {
     const S = this.S, C = S.cup, g = S.g, duel = C.mode === "duel", L = g.lose || []; let w = null;
-    if (S.game === "dodge" && g.sc) w = g.sc[0] === 2 ? 0 : 1;
+    if ("winner" in g) w = g.winner;
     else if (duel) { const l = C.pair.filter(i => L.includes(i)); if (l.length === 1) w = l[0] === C.pair[0] ? 1 : 0; } else if (g.A && L.length) w = g.A.includes(L[0]) ? 1 : 0;
     const p = w === null ? 0 : duel ? 1 : 2; if (p) { C.pt[w] += p; if (duel) C.mvp[C.pair[w]] = (C.mvp[C.pair[w]] || 0) + 1; }
     C.log.push({ k: S.game, m: C.mode, w, p, who: duel ? C.pair.map(i => this.P(i)?.name || "") : null }); g.cup = { w, p };

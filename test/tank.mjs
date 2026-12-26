@@ -14,6 +14,47 @@ function lobby(n, opt, rnd) {
   if (opt === 2) for (let i = 0; i < n; i++) T.act("p0", "side", ["p" + i, i % 2]);
   assert(T.act("p0", "start")); GAMES.tank.tick(T, T.S.g); return T;
 }
+{
+  const failed = [], check = (v, name) => { if (!v) failed.push(name); };
+  const field = n => { const w = G.newTank(Array.from({ length: n }, (_, i) => ({ id: "p" + i })), { rnd: rng(1) }); w.grid.fill(0); w.layout = w.grid.join(""); return w; };
+  for (const x of [515, 509]) for (const first of [0, 1]) {
+    const w = field(2), [a, b] = w.all; w.grid[60] = 2; a.x = 372; b.x = x; a.y = b.y = 440;
+    for (const i of [first, 1 - first]) G.fire(w, w.all[i].id, i * Math.PI);
+    for (let j = 0; j < 12; j++) G.step(w, dt);
+    check(a.boxes === 1 && a.dead && !b.dead && w.sc[1] === 1, "1 先撞箱 " + x + "/" + first);
+  }
+  for (const skip of [20, 150]) {
+    const w = field(4), n = new TankClient("p0");
+    w.all.forEach((b, i) => { b.x = 100 + i * 140; b.y = i < 2 ? 200 : 500; });
+    for (let i = 0; i <= skip + 30; i++) {
+      if (i === 1) G.fire(w, "p1", Math.PI);
+      G.away(w, "p0", i > 0 && i <= skip, dt); G.step(w, dt);
+      const at = i * 1000 / 30, m = { at, ...G.snap(w) };
+      if (!i || i > skip) { n.push(m, at); n.frame(at, dt, 0, 0, () => {}); }
+    }
+    check(w.b.p0.dead && n.fallen.p0 && !n.pos.p0, "10 漏收爆車 " + skip);
+  }
+  {
+    const w = field(2), n = new TankClient("tv"); let landed = 0;
+    w.all.forEach((b, i) => { b.x = 300 + i * 300; b.y = 200; });
+    for (let i = 0; i < 42; i++) {
+      if (i === 1) G.fire(w, "p0", 0); if (i === 6) G.fire(w, "p1", Math.PI);
+      G.step(w, dt); const at = i * 1000 / 30, m = { at, ...G.snap(w) }; n.push(m, at);
+      landed += n.frame(at, dt, 0, 0, () => {}).filter(v => v[0] === "land").length;
+      if (w.pause && (m.shots.length || n.shots.L.some(s => s.o === "p1"))) { check(false, "16 坦克殘彈"); break; }
+    }
+    check(w.pause && landed === 1, "16 坦克最後一擊");
+  }
+  {
+    const w = field(12); let reads = 0;
+    w.all.forEach((b, i) => { b.x = 130; b.y = 36 + i * 55; });
+    for (let i = 0; i < 8; i++) G.step(w, dt);
+    for (const b of w.all) { const hs = b.hs; Object.defineProperty(b, "hs", { get() { reads++; return hs; } }); G.fire(w, b.id, 0, 1, .1); }
+    G.step(w, dt); check(w.shots.length === 12 && reads === 24, "20 坦克回溯 " + (reads - 12));
+  }
+  console.log("坦克回歸 1 10 16 20", failed.length ? failed : "PASS");
+  assert.deepEqual(failed, []);
+}
 function checks() {
   const w = make(4), L = new Live({}, () => {}, () => {}); L.w = w; L.kind = "tank";
   const { a, b } = w.b;

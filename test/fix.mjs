@@ -15,4 +15,130 @@ const gun = (o, tm = [0, 1]) => G.newGun(tm.map((t, i) => ({ id: "p" + i, f: "sh
 { const run = safe => { A.use(0); const w = A.newWorld(["a", "b", "c"].map(id => ({ id, f: "wok" })), 0, 0); Object.assign(w.b.a, { x: 750, y: 250, safe: 0 }); for (const i of ["b", "c"]) Object.assign(w.b[i], { x: 830, y: 250, safe: 0 }); w.b.b.safe = safe; w.b.c.safe = safe ? 0 : 5; A.fire(w, "a", 0, 0, 1, false, 0); for (let i = 0; i < 12; i++) A.step(w, D); return Math.round(100 - w.b[safe ? "c" : "b"].hp); }; ok(run(5) === run(0) && run(0) > 5, "無敵的人吃掉鍋鏟力道 " + run(5) + "/" + run(0)); }
 { const c = new Crowd(); let x = 600, r; for (let i = 0; i < 90; i++) { const o = x; x = Math.max(296, x - 250 / 15); r = c.at("a", [0, o, 0], [0, x, 0], 1, 1 / 15); } ok(Math.abs(r[0] - 296) < 1, "掉幀後位置一直偏 " + r[0]); }
 { const T = party("catch", 3); T.act("p0", "start"); GAMES.catch.tick(T, T.S.g); const g = T.S.g; T.hint = { p1: [g.seed, 17], p2: [g.seed + 1, 99] }; g.v.p0 = 20; GAMES.catch.tick(T, g); ok(g.v.p1 === 17 && g.v.p2 === 0 && g.v.p0 === 20, "手機睡著，分數變零"); }
+const live = Object.keys(GAMES).filter(k => GAMES[k].live), noop = () => {};
+function count(k, mode, md = 0) {
+  const T = party(k);
+  if (mode) {
+    T.act("p0", "cup", ["new"]);
+    T.ids.forEach((id, i) => T.act("p0", "side", [id, i % 2]));
+    for (const x of [["ready"], ["mode", mode], ["game", k], ["go"]]) T.act("p0", "cup", x);
+  } else { T.act("p0", "opt", 0); T.act("p0", "start"); }
+  if (k === "gun") T.act("p0", "md", md, T.S.g.r);
+  if (T.S.g.ph === "ready") T.act("p0", "go", null, T.S.g.r);
+  return T;
+}
+function start(T) {
+  const L = new Live(T, noop, noop);
+  if (T.S.g) { T.now = () => T.S.g.due; T.pump(); delete T.now; L.sync(); clearInterval(L.tm); }
+  return L;
+}
+for (const k of live) {
+  for (const mode of ["team", "duel"]) for (const lost of [true, false]) {
+    const T = count(k, mode), C = T.S.cup;
+    for (const id of mode === "duel" ? [C.pair[1]] : ["p1", "p3"]) lost ? T.lost(id) : T.drop(id, true, true);
+    const L = start(T);
+    ok(!L.w && C.ph === "pick" && !C.log.length && !C.pt.some(Boolean) && !Object.keys(C.mvp).length, "8 空隊退選 " + [k, mode, lost]);
+  }
+  {
+    const T = count(k); T.ids.slice(1).forEach(i => T.lost(i));
+    ok(!start(T).w && !T.S.g, "7 倒數只剩一人 " + k);
+  }
+  if (!["tank", "dodge", "gun"].includes(k)) {
+    const T = count(k, "team"), g = T.S.g;
+    T.drop("p3", false, true); start(T); T.addPlayer("p3", "回座");
+    ok(!g.order?.includes("p3") && !g.B.includes("p3"), "18 回座觀眾 " + k);
+  }
+  for (const empty of [false, true]) {
+    const T = count(k, "team"), g = T.S.g, L = start(T);
+    T.addPlayer("late", "觀眾");
+    if (empty) for (const id of g.order || [...g.A, ...g.B]) T.lost(id);
+    const rows = [...g.A, ...g.B].map(id => ({ id, tm: +g.B.includes(id), cap: 1, pt: 1, n: 1, k: 1 }));
+    L.done(k === "tug" ? { pos: -1, taps: {} } : Object.assign(rows, { sc: [2, 0], kt: [0, 0] }));
+    ok(g.ph === "end" && !T.P("late").rounds && T.P("p0").rounds === +!empty && (empty ? !T.S.cnt[k] && !T.S.cup.log.length && !T.S.players.some(p => p.rounds || p.wins || p.sips) : T.S.cnt[k] === 1), "18 " + (empty ? "全斷作廢 " : "觀眾零場 ") + k);
+  }
+}
+for (const opt of [0, 2]) {
+  const T = party("dodge", 2); T.act("p0", "opt", opt); T.act("p0", "start"); T.drop("p1", true, true);
+  ok(!start(T).w && !T.S.g && !T.P("p0").wins, "7 躲避球離席 " + opt);
+}
+for (const k of live) for (const md of k === "gun" ? [0, 1, 2] : [0]) {
+  const T = count(k, "team", md), g = T.S.g, L = start(T), w = L.w;
+  for (const id of g.B) T.drop(id, true, true);
+  if (k === "tank" || k === "gun") {
+    if (k === "gun") { w.sc = [3, md === 1 ? 3 : 0]; w.b.p0.k = 1; w.left = .01; }
+    for (let i = 0; i < 120 && L.w; i++) { L.last = Date.now() - 100; L.loop(); }
+  } else {
+    const rows = [...g.A, ...g.B].map(id => ({ id, tm: +g.B.includes(id), cap: +g.A.includes(id), pt: +g.A.includes(id), k: 0 }));
+    L.done(k === "tug" ? { pos: -10, taps: {} } : Object.assign(rows, { sc: [2, 0] }));
+  }
+  ok(g.ph === "end" && g.cup?.w === 0 && T.S.cup.pt.join() === "2,0" && !g.lose.length && T.P("p0").wins === 1, "9 裁判勝方 " + k + md);
+}
+for (const k of ["gun", "tank"]) {
+  const T = count(k, "duel"), g = T.S.g, L = start(T); L.w.left = .01;
+  for (let i = 0; i < 30 && L.w; i++) { L.last = Date.now() - 100; L.loop(); }
+  ok(g.ph === "end" && g.cup?.w === null && !g.lose.length, "9 同分 " + k);
+}
+{
+  const T = count("dodge"), L = start(T), g = T.S.g;
+  T.ids.forEach(i => T.lost(i));
+  for (let i = 0; i < 100 && L.w; i++) { L.last = Date.now() - 100; L.loop(); }
+  ok(g.ph === "end" && g.void && !T.S.cnt.dodge && T.S.players.every(p => !p.rounds), "18 全斷實跑");
+}
+console.log("即時回歸 7 8 9 18", live.join(), bad ? "FAIL" : "PASS");
+// 模擬 Canvas 和 Preact 掛載，記錄輸入與實際繪圖參數。
+{
+  const before = bad, draws = [], keys = {}; let now = 0, names = 0, down = 0;
+  const gradient = () => ({ addColorStop: noop });
+  function el(tag) {
+    const children = [], node = { localName: tag, nodeType: 1, childNodes: children, attributes: [], style: {}, clientWidth: 844, clientHeight: 390,
+      setAttribute: noop, removeAttribute: noop, addEventListener(k) { if (tag === "canvas" && k === "pointerdown") down++; }, removeEventListener: noop,
+      insertBefore(c, b) { children.splice(b ? children.indexOf(b) : children.length, 0, c); c.parentNode = node; },
+      appendChild(c) { node.insertBefore(c, null); }, removeChild(c) { children.splice(children.indexOf(c), 1); } };
+    const ctx = new Proxy({ canvas: node, globalAlpha: 1, measureText: () => ({ width: 40 }), createLinearGradient: gradient, createRadialGradient: gradient,
+      fillText(s) { node.text = s; if (/^客\d+p\d$/.test(s)) names++; }, drawImage(s, x, y) { if (s.text) draws.push([s.text, x, y]); }
+    }, { get: (o, k) => o[k] ?? noop });
+    node.getContext = () => ctx; return node;
+  }
+  Object.assign(globalThis, { window: {}, performance: { now: () => now }, devicePixelRatio: 1, Image: class {}, matchMedia: () => ({ matches: false }),
+    addEventListener: (k, f) => keys[k] = f, removeEventListener: noop, requestAnimationFrame: f => { if (!f.name) setImmediate(f); return 1; }, cancelAnimationFrame: noop,
+    document: { hidden: true, createElement: el, createElementNS: (_, t) => el(t), createTextNode: data => ({ ...el("text"), data, nodeType: 3 }) } });
+  const { h, render } = await import("../vendor/preact.js"), { Arcade } = await import("../js/arcade.js"), { FX } = await import("../js/fx.js");
+  const { dodge } = await import("../js/dodgeview.js"), DG = await import("../shared/dodge.js");
+  const wait = () => new Promise(r => setTimeout(r, 130));
+  for (const k of live) {
+    const T = count(k), root = el("root"), sess = { mode: "room", on: () => noop, now: Date.now, live: noop };
+    T.addPlayer("late", "新手"); down = 0;
+    const draw = () => { const S = T.viewFor("late"); render(h(Arcade, { kind: k, key: S.g.seed, c: { S, g: S.g, me: "late", sess, P: i => T.P(i), pic: noop, raw: i => i } }), root); };
+    draw(); await wait(); ok(!down, "6 倒數觀戰 " + k);
+    start(T); draw(); await wait();
+    const plays = ["gun", "tank", "dodge"].includes(k);
+    ok(down === +plays && T.S.g.order?.includes("late") === plays, "6 開場觸控 " + k); render(null, root);
+  }
+  function screen(table, size = 2) {
+    const sent = [], on = {}, x = el("canvas").getContext(), fx = new FX(), team = size === 2;
+    const w = DG.newDodge(Array.from({ length: size }, (_, i) => ({ id: "p" + i, tm: i % 2, f: "shrimp" })), team);
+    w.floor.length = 0; Object.assign(w.b.p0, { x: 400, y: 220, ball: 1 }); Object.assign(w.b.p1, { x: 600, y: 220 });
+    const bind = (k, f) => on[k] = f, v = dodge({ me: "p0", g: { map: 0, A: team }, fx, W: 844, H: 390, live: () => true,
+      c: { S: {}, raw: id => "客" + table + id }, el: { getBoundingClientRect: () => ({ left: 0, top: 0 }), setPointerCapture: noop },
+      sess: { on: bind, live: m => sent.push(m) }, on: bind });
+    const draw = () => { now += 1000 / 30; on.w({ k: "dodge", at: now, ...DG.snap(w) }); fx.step(D); v.step(x, D, 844, 390); };
+    draw(); return { w, draw, sent, close: v.end, pointer: (type, pointerId, clientX, clientY) => on[type]({ type, pointerId, clientX, clientY, preventDefault: noop }) };
+  }
+  for (const touch of [false, true]) {
+    const s = screen(0), key = code => keys.keydown({ code, type: "keydown", preventDefault: noop });
+    if (touch) { s.pointer("pointerdown", 1, 90, 320); s.pointer("pointermove", 1, 150, 320); s.pointer("pointerdown", 2, 781, 218); }
+    else { key("KeyD"); key("Space"); }
+    ok(s.sent.find(m => m.k === "d")?.a === 0, "17 同格翻滾 " + (touch ? "觸控" : "鍵盤")); s.close();
+  }
+  for (const caught of [false, true]) {
+    const s = screen(0); draws.length = 0;
+    if (caught) DG.input(s.w, "p1", { k: "c" }); DG.input(s.w, "p0", { k: "f", a: 0 });
+    for (let i = 0; i < 22; i++) { DG.step(s.w, D); s.draw(); }
+    const word = caught ? "接殺！" : "出局！";
+    ok(draws.some(([t, x, y]) => t === word && Number.isFinite(x + y)), "19 跳字座標 " + word); s.close();
+  }
+  const visit = () => { for (let i = 1; i <= 30; i++) { const s = screen(i, 10); s.draw(); s.close(); draws.length = 0; } };
+  visit(); const first = names; visit();
+  ok(first >= 270 && names > first, "21 換桌重畫名字"); console.log("畫面回歸 6 17 19 21", bad === before ? "PASS" : "FAIL", "重畫", names - first);
+}
 console.log(bad ? `有 ${bad} 項壞了` : `修過的 ${n} 項都還在`); process.exit(bad ? 1 : 0);

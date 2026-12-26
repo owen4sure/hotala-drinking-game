@@ -192,22 +192,38 @@ function gadgets(w, dt) {
   }
 }
 function projectiles(w, dt) {
-  for (let i = w.shots.length - 1; i >= 0; i--) {
-    const s = w.shots[i], owner = w.b[s.o]; let stop = false;
-    for (let t = dt; t > 1e-6 && !stop; t -= 1 / 120) {
-      stop = fly(s, Math.min(t, 1 / 120), w.grid);
-      if (stop) break;
-      for (const o of w.all) {
+  if (!w.shots.length) return;
+  const cache = new Map(), boxes = [];
+  for (let t = dt; t > 1e-6 && w.shots.length; t -= 1 / 120) {
+    const h = Math.min(t, 1 / 120);
+    for (const s of w.shots) {
+      s.stopNow = fly(s, h, w.grid);
+      if (s.box < 0) continue;
+      // 同一步碰箱，按進入箱面的時間破箱，其他彈珠繼續走。
+      const dx = col(s.box) - s.x, dy = row(s.box) - s.y, r = CELL / 2 + RAD;
+      s.contact = Math.max(0, s.vx ? (dx - Math.sign(s.vx) * r) / s.vx : 0, s.vy ? (dy - Math.sign(s.vy) * r) / s.vy : 0) - s.rem;
+      boxes.push(s);
+    }
+    if (boxes.length) {
+      boxes.sort((a, b) => a.contact - b.contact || (a.o < b.o ? -1 : a.o > b.o ? 1 : 0));
+      for (const s of boxes) {
+        if (!w.grid[s.box]) { s.box = -1; s.stopNow = fly(s, 0, w.grid); }
+        if (s.box >= 0) { w.grid[s.box] = 0; w.b[s.o].boxes++; w.ev.push(["box", s.box]); }
+      }
+      w.layout = w.grid.join(""); boxes.length = 0;
+    }
+    for (let i = w.shots.length - 1; i >= 0; i--) {
+      const s = w.shots[i], owner = w.b[s.o];
+      let pos = s.lag && cache.get(s.lag);
+      if (s.lag && !pos) cache.set(s.lag, pos = {});
+      if (!s.stopNow) for (const o of w.all) {
         if (o.down || (o === owner ? !s.hops : o.tm === owner.tm)) continue;
-        const p = o === owner ? o : past(w, o, s.lag);
+        const p = o === owner || !pos ? o : pos[o.id] ??= past(w, o, s.lag);
         if ((p.x - s.x) ** 2 + (p.y - s.y) ** 2 < (R + RAD) ** 2) {
-          hit(w, o, s.o, s, "ball"); stop = true; break;
+          hit(w, o, s.o, s, "ball"); s.stopNow = true; break;
         }
       }
-    }
-    if (stop) {
-      if (s.box >= 0) { w.grid[s.box] = 0; w.layout = w.grid.join(""); owner.boxes++; w.ev.push(["box", s.box]); }
-      w.ev.push(["x", s.i, s.d]); w.shots.splice(i, 1); owner.am++;
+      if (s.stopNow) { w.ev.push(["x", s.i, s.d]); w.shots.splice(i, 1); owner.am++; }
     }
   }
 }
@@ -215,7 +231,7 @@ export function step(w, dt) {
   w.t += dt;
   if (w.end) { w.end += dt; return; }
   w.left = Math.max(0, w.left - dt);
-  if (!w.left) { w.end = .001; return; }
+  if (!w.left) { w.shots.length = 0; w.end = .001; return; }
   if (w.pause) { if ((w.pause -= dt) <= 0) round(w); return; }
   w.time += dt; w.fire = mid * clamp(w.time * 2 / w.limit - 1, 0, 1);
   for (const b of w.all) {
@@ -239,7 +255,7 @@ export function step(w, dt) {
     else if (last === -1) last = b.tm; else if (last !== b.tm) last = -2;
   }
   if (last !== -2 || w.time >= w.limit) {
-    w.win = last >= 0 ? last : -1; w.pause = 1.65;
+    w.shots.length = 0; w.win = last >= 0 ? last : -1; w.pause = 1.65;
     if (w.win >= 0 && ++w.sc[last] === 3) w.end = .001;
   }
 }

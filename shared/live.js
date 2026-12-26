@@ -18,6 +18,7 @@ export class Live {
   sync() {
     const S = this.T.S, g = S.g, d = S.game && GAMES[S.game], want = g?.ph === "play" && d?.live ? d.live + g.r : null;
     if (want === this.key) return; this.stop(); if (!want) return; this.key = want; this.kind = d.live; this.at = Date.now();
+    if (this.kind === "tug") g.order ??= [...g.A, ...g.B];
     const ids = (g.order || this.T.ids).filter(i => this.T.on(i)), cpu = Object.keys(g.cpu || {}); this.cpu = cpu; // 電腦來湊人數
     if (this.kind === "brawl") this.w = A.newWorld([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), g.team, g.map || 0);
     if (this.kind === "snake") this.w = N.newPit([...ids, ...cpu]);
@@ -31,7 +32,16 @@ export class Live {
     this.last = Date.now(); this.n = 0; this.tm = setInterval(() => this.loop(), 1000 / HZ);
   }
   stop() { clearInterval(this.tm); this.tm = null; this.key = null; this.kind = null; this.w = null; }
-  done(r) { const k = this.T.S.game, g = this.T.S.g; this.stop(); if (g && Array.isArray(r) && !r.length) this.T.end({ lose: [], tab: [] }); /* 上場的人全斷線：這局不算 */ else if (g) GAMES[k].over(this.T, g, r); this.onChange(); }
+  done(r) {
+    const k = this.T.S.game, g = this.T.S.g; this.stop();
+    if (g) {
+      // 上場的人全斷線，直接顯示作廢，跳過場次和積分。
+      if (Array.isArray(r) && !r.length || !g.order.some(i => this.T.on(i) && !this.T.P(i).off))
+        this.T.go({ ph: "end", due: 0, void: true, lose: [], tab: [], sc: [], taps: {} });
+      else GAMES[k].over(this.T, g, r);
+    }
+    this.onChange();
+  }
   loop() {
     const now = Date.now(), dt = Math.min(.1, (now - this.last) / 1000), T = this.T, w = this.w; this.last = now; if (!w || dt <= 0) return; this.n++;
     if (this.kind === "brawl") {
@@ -48,10 +58,10 @@ export class Live {
     } else if (this.kind === "tank") {
       for (const id in w.b) { const p = T.P(id); if (this.cpu.includes(id) || p?.bot) TK.bot(w, id, dt); else TK.away(w, id, !p?.on || p.off, p?.on ? dt : 4); }
       TK.step(w, dt); this.out({ t: "w", k: "tank", at: now, ...TK.snap(w) });
-      if (TK.done(w)) this.done(TK.result(w).filter(b => !this.cpu.includes(b.id)));
+      if (TK.done(w)) this.done(Object.assign(TK.result(w).filter(b => !this.cpu.includes(b.id)), { sc: w.sc.slice() }));
     } else if (this.kind === "dodge") {
       for (const b of w.list) { const p = T.P(b.id); if (this.cpu.includes(b.id) || p?.bot && p.on) DG.bot(w, b.id, dt); else DG.away(w, b.id, !p?.on || p.off, p?.on ? dt : 4); }
-      DG.step(w, dt); this.out({ t: "w", k: "dodge", at: now, ...DG.snap(w) });
+      DG.step(w, dt); this.out({ t: "w", k: "dodge", at: now, r: T.S.g.r, ...DG.snap(w) });
       if (DG.done(w)) this.done(DG.result(w, this.cpu));
     } else if (this.kind === "gun") {
       for (const id in w.b) { const p = T.P(id); if (this.cpu.includes(id) || p?.bot) GN.bot(w, id, dt); else { const gone = !p?.on || p.off; if (gone) A.setInput(w, id, 0, 0); GN.away(w, id, gone, p ? dt : 9); } }
@@ -85,7 +95,7 @@ export class Live {
       if (m.k === "f") TK.fire(w, id, m.a, m.s, A.lagOf(m.l));
       if (m.k === "bean") TK.bean(w, id, m.x, m.y);
     }
-    if (this.kind === "dodge") DG.input(w, id, m);
+    if (this.kind === "dodge" && m.rd === w.rd && raw.r === this.T.S?.g?.r) DG.input(w, id, m);
     if (this.kind === "gun") { if (m.k === "i") A.setInput(w, id, m.x, m.y, m.n | 0); const a = typeof m.a === "number" ? m.a : NaN; if (m.k === "f") GN.fire(w, id, a, m.s, A.lagOf(m.l)); if (m.k === "n") GN.toss(w, id, a, m.d, m.s, A.lagOf(m.l)); }
     if (this.kind === "snake" && m.k === "i" && m.a !== undefined) N.steer(w, id, m.a);
     if (this.kind === "sumo" && m.k === "d") U.dash(w, id, typeof m.a === "number" ? m.a : NaN, m.p, m.n);

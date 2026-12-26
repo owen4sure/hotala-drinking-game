@@ -338,7 +338,7 @@ function nameplates(x, bodies, cue) {
 const farFirst = (a, b) => b.y - a.y;
 export function slide(e) {
   const fx = e.fx, roster = e.g.order.map((id, i) => {
-    const av = e.c.P(id)?.av, name = e.c.raw(id), color = colors[i], src = av && e.c.pic(av);
+    const av = e.c.P(id)?.av, name = e.c.raw(id), color = colors[i], src = av && e.c.tub(av); // 人坐在自己的杯子裡一起滑
     let img;
     if (src) { img = new Image(); img.src = src; }
     return { id, name, img, color, base: coaster(color), width: [...name].length * 13 + 10, n: 0, at: -1 };

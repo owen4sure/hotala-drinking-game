@@ -22,7 +22,7 @@ function party(n, opt, seed = 1) {
 }
 {
   const w = make(), L = new Live({ S: {} }); L.kind = "dodge"; L.w = w;
-  for (const v of [NaN, null, 1e308, Infinity, "1", {}, []]) for (const k of ["i", "f", "c", "hold", "d"]) L.msg("p0", { k, x: v, y: v, n: v, a: v, l: v, s: v, score: 999, hp: 999, ball: 4 });
+  for (const v of [NaN, null, 1e308, Infinity, "1", {}, []]) for (const k of ["i", "f", "c", "hold", "d"]) L.msg("p0", { k, rd: w.rd, x: v, y: v, n: v, a: v, l: v, s: v, score: 999, hp: 999, ball: 4 });
   ticks(w, 90); assert(!JSON.stringify(D.snap(w)).includes("null")); assert.equal(w.b.p0.k, 0);
   assert(w.b.p0.x <= 508); assert.equal(w.b.p0.hp, 1);
 }
@@ -73,6 +73,123 @@ for (const mode of ["team", "duel"]) {
   GAMES.dodge.tick(t, g); assert.equal(g.order.length, 4); assert(!g.order.includes("p4"));
 }
 
+{
+  const failed = [], check = (v, name) => { if (!v) failed.push(name); };
+  const court = (n = 4, team = true) => { const w = make(n, team); w.floor.length = 0; return w; };
+  const put = (b, x, y, ball = 0) => Object.assign(b, { x, y, ball }), fire = (w, b, a = 0) => D.input(w, b.id, { k: "f", a });
+  const client = (me = "tv", team = true) => new DodgeSync(me, team, 0, () => {});
+  const push = (n, w, i) => n.push({ at: i * 1000 / 30, ...D.snap(w) }, i * 1000 / 30), frame = (n, i) => n.step(i * 1000 / 30, dt, 0, 0);
+  for (const x of [487, 499]) for (const rev of [false, true]) {
+    const w = court(), [a, b, c] = w.list;
+    put(a, 500, 180, 1); put(c, x, 180, 1); put(b, 582, 180); D.input(w, b.id, { k: "c" });
+    for (const p of rev ? [c, a] : [a, c]) fire(w, p);
+    ticks(w, 1); check(!a.hp && !b.hp && c.hp && b.catches === 1, "2 雙球先到 " + x + "/" + rev);
+  }
+  for (const x of [590, 598]) {
+    const w = court(2), [a, b] = w.list;
+    put(a, 508, 300, 1); put(b, x, 300); D.input(w, b.id, { k: "c" }); ticks(w, 10);
+    fire(w, a); ticks(w, 1); check(b.hp === +(x === 590) && !b.stun, "12 接球末格 " + x);
+  }
+  for (const x of [925, 926, 927, 928, 929]) {
+    const w = court(2), [a, b] = w.list; put(a, 160, 200, 1); put(b, x, 200);
+    fire(w, a); const s = w.shots[0]; ticks(w, 36);
+    check(b.hp === +(x > 928) && s.d <= 690, "13 射程邊界 " + x);
+  }
+  {
+    const w = court(), [a, b, c, d] = w.list, n = client(b.id); let revived = false, stale = false;
+    put(a, 300, 500, 1); put(d, 710, 500); put(c, 500, 180, 1); put(b, 582, 180);
+    for (let i = 0; i <= 70; i++) {
+      if (i === 1) fire(w, a);
+      if (i === 17) { D.input(w, b.id, { k: "c" }); fire(w, c); }
+      if (i) ticks(w, 1); push(n, w, i);
+      for (const j of [i, i + .5]) {
+        const ev = n.step(j * 1000 / 30, 1 / 60, 0, 0);
+        if (ev.some(e => e[0] === "land" && e[2].data[3] === d.id)) revived = true;
+        if (revived && !n.players[d.id].hp) stale = true;
+      }
+    }
+    check(revived && d.hp && !stale && n.players[a.id].score === 1, "3 復活後舊命中");
+  }
+  {
+    const w = court(3, false), [a, b, c] = w.list, n = client("tv", false); let hidden = 0, touched = false;
+    put(a, 160, 180, 1); put(b, 460, 180); put(c, 790, 180, 1); fire(w, c, Math.PI); ticks(w, 15);
+    for (let i = 0; i < 90; i++) {
+      if (i === 1) fire(w, a); ticks(w, 1); push(n, w, i);
+      if (frame(n, i).some(e => e[0] === "touch" && e[2] === b.id)) touched = true;
+      if (w.shots.length && !n.shots.L.length) hidden++;
+    }
+    check(!touched && !hidden && b.hp === 2 && c.hp === 2, "4 穿過保護 " + hidden);
+  }
+  {
+    const w = court(3, false), [a, b] = w.list, n = client("tv", false);
+    put(a, 160, 180, 1); put(b, 460, 180); push(n, w, 0); fire(w, a); ticks(w, 1); push(n, w, 1);
+    const shot = n.shots.L.pop(); n.shots.old.push(shot);
+    ticks(w, 1); push(n, w, 2);
+    check(n.shots.L[0]?.i === shot.i && n.shots.L[0].x === n.latest.air[0][3], "4 補回空中球");
+  }
+  for (const skip of [6, 20, 150]) {
+    const w = court(), [a, b] = w.list, n = client(b.id);
+    put(a, 460, 200, 1); put(b, 620, 200);
+    for (let i = 0; i <= skip + 60; i++) {
+      if (i === 1) fire(w, a); D.away(w, b.id, i > 0 && i <= skip, dt); ticks(w, 1);
+      if (!i || i > skip) push(n, w, i); else D.snap(w);
+      frame(n, i);
+    }
+    check(!b.hp && !n.players[b.id].hp && n.players[a.id].score === 1, "11 漏收出局 " + skip);
+  }
+  {
+    const w = court(2), L = new Live({ S: { g: { r: 33 } } }), inbox = [], n = new DodgeSync("p0", true, 0, m => inbox.push(m));
+    L.w = w; L.kind = "dodge"; w.left = .08;
+    n.push({ at: 0, r: 33, ...D.snap(w) }, 0); n.press(0);
+    while (w.rd === 1) ticks(w, 1);
+    L.msg("p0", inbox[0]); L.msg("p0", { k: "c", rd: 2, r: 32 }); ticks(w, 12);
+    check(inbox[0].rd === 1 && inbox[0].r === 33 && !w.b.p0.stun, "14 舊局指令");
+    L.msg("p0", { k: "c", rd: 2, r: 33 }); check(w.b.p0.guard > 0, "14 當局接球");
+  }
+  {
+    const w = court(4, false), [a, b, c, d] = w.list, n = client(b.id, false);
+    put(a, 200, 150); put(b, 680, 150); put(c, 200, 500); put(d, 900, 500);
+    push(n, w, 0); frame(n, 0);
+    for (let i = 1; i <= 600; i++) {
+      if ([1, 151, 301].includes(i)) { a.ball = 1; fire(w, a); }
+      ticks(w, 1); push(n, w, i);
+    }
+    const ev = n.step(20000, .25, 0, 0);
+    check(!ev.some(e => e[0] === "land") && !n.players[b.id].hp && n.players[b.id].x === b.x && !n.shots.L.length, "15 背景恢復");
+  }
+  {
+    const w = court(2), [a, b] = w.list, n = client(); let landed = 0, rem = false;
+    put(a, 300, 200, 1); put(b, 600, 200, 1);
+    for (let i = 0; i < 42; i++) {
+      if (i === 1) fire(w, a); if (i === 6) fire(w, b, Math.PI);
+      ticks(w, 1); push(n, w, i); landed += frame(n, i).filter(e => e[0] === "land").length;
+      if (w.pause && (n.latest.air.length || n.shots.L.some(s => s.o === b.id))) rem = true;
+    }
+    check(w.pause && !rem && landed === 1, "16 躲避球殘球");
+  }
+  {
+    const w = court(12, false); let reads = 0;
+    w.list.forEach((b, i) => put(b, 130, 36 + i * 55, 1)); ticks(w, 8);
+    for (const b of w.list) { const hs = b.hs; Object.defineProperty(b, "hs", { get() { reads++; return hs; } }); D.input(w, b.id, { k: "f", a: 0, l: 100 }); }
+    ticks(w, 1); check(w.shots.length === 12 && reads === 24, "20 躲避球回溯 " + (reads - 12));
+  }
+  {
+    globalThis.location = { hostname: "", search: "" };
+    const { Room } = await import("../js/net.js"), room = Object.create(Room.prototype);
+    const w = court(), n = new DodgeSync("p0", true, 0, m => room.live(m)), link = { readyState: 1, send() {} };
+    w.b.p0.ball = 1; push(n, w, 0); frame(n, 0); room.w = link; n.press(0); room.w = null; n.release(0, 0);
+    check(n.ball === 1 && !n.pending && !n.shots.L.length, "5 斷線放球");
+    const b = w.b.p0; D.input(w, b.id, { k: "hold" }); D.away(w, b.id, true, dt);
+    check(b.since < 0, "5 斷線取消蓄力"); D.away(w, b.id, false, dt);
+    room.w = link; n.press(10); n.release(0, 10);
+    for (let i = 16; i <= 90; i++) { ticks(w, 1); push(n, w, i); frame(n, i); }
+    n.press(3100); check(n.charging && n.ball === 1 && !n.pending, "5 未確認恢復");
+    n.release(0, 3100); n.rejoin = true; push(n, w, 94);
+    check(n.ball === 1 && !n.pending && !n.shots.L.length, "5 快速重連");
+  }
+  console.log("躲避球回歸 2 3 4 5 11 12 13 14 15 16 20", failed.length ? failed : "PASS");
+  assert.deepEqual(failed, []);
+}
 // 刻意讓整段飛行在同一批抵達。接球那一格以前，丟的人還在場上，隊友還沒復活。
 {
   const w = make(4), [a, b, , friend] = w.list, n = new DodgeSync("tv", true, 0, () => {});

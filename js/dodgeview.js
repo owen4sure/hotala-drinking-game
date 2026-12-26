@@ -1,17 +1,20 @@
 // 躲避球。手機和模擬網路共用這段播放、預測與出手，畫筆只看已經播到的狀態。
 import { TAU, clamp, lerp, rng, sprite, put, shade, rr, ell, lg, rg, txt, label, BODY } from "./fx.js";
 import { Playout, between, Walker, Crowd, Shots } from "./sync.js";
-import { poseS, nameS } from "./arcade.js";
+import { poseS } from "./arcade.js";
 import { sfx, buzz } from "./audio.js";
 import { teamName } from "../shared/engine.js";
 import * as D from "../shared/dodge.js";
 
 export class DodgeSync {
   constructor(me, team, map, send) {
-    this.me = me; this.team = team; this.map = map; this.send = send;
+    this.me = me; this.team = team; this.map = map; this.send = m => send({ ...m, rd: this.latest.rd, r: this.latest.r });
     this.play = new Playout(); this.tag = 0; this.buf = []; this.ids = []; this.players = {};
     this.pos = id => { const p = this.players[id]; return p && !p.away && (p.hp || this.shots.dying(id)) ? p.xy : null; };
-    this.foe = (o, id) => this.players[o]?.tm !== this.players[id]?.tm;
+    this.foe = (o, id, s) => {
+      const p = this.players[id], q = p?.latest;
+      return this.players[o]?.tm !== p?.tm && (!s || q?.[4] && !q[6] && !q[7] && !q[21] && !(id === this.me && this.P.b.dash));
+    };
     this.fly = (s, dt) => D.fly(s, dt, s.k === 2 && this.closest(s, this.players[s.o]?.tm));
   }
   closest(b, tm) {
@@ -24,13 +27,14 @@ export class DodgeSync {
   }
   push(m, now) {
     if (this.latest && m.at <= this.latest.at) return;
-    const fresh = this.latest?.rd !== m.rd || now - this.play.last > 1500;
+    this.stepped ??= now;
+    const fresh = !this.latest || this.latest.rd !== m.rd || m.r !== this.latest.r || this.rejoin || m.at - this.latest.at > 500 || now - this.play.last > 1500;
     if (fresh) {
-      this.prevMine = null; this.defendUntil = 0; this.buf.length = 0; this.crowd = new Crowd(); this.shots = new Shots(this.me, this.fly, D.R);
+      this.rejoin = false; this.seq = 0; this.prevMine = null; this.defendUntil = 0; this.buf.length = 0; this.crowd = new Crowd(); this.shots = new Shots(this.me, this.fly, D.R);
       this.ids = m.b.map(q => q[0]); this.players = {}; this.pending = 0; this.P = null; this.charging = false;
       for (const q of m.b) {
         const [id, x, y, a, hp] = q;
-        this.players[id] = { id, x, y, a, xy: [x, y], hp, score: q[8], tm: q[10], f: q[9], vx: 0, vy: 0, ph: 0, hit: 0, row: q };
+        this.players[id] = { id, x, y, a, xy: [x, y], hp, score: q[8], tm: q[10], f: q[9], vx: 0, vy: 0, ph: 0, hit: 0, seq: 0, row: q };
         if (id === this.me) {
           this.P = new Walker(q);
           Object.assign(this.P.b, { team: this.team, map: this.map, tm: q[10], home: q[22], hp, guard: 0, stun: 0, ice: 0 });
@@ -40,8 +44,7 @@ export class DodgeSync {
     this.latest = m; this.play.push(m.at, now); this.buf.push(m); if (this.buf.length > 40) this.buf.shift();
     this.my = m.b.find(b => b[0] === this.me);
     // 剛進場或恢復連線時，可能漏了出手訊息。從快照接手還在飛的球。
-    if (fresh) for (const [i, o, k, x, y, vx, vy, d, range, fire] of m.air)
-      this.shots.add({ i, o, k, x, y, vx, vy, d, range, fire: !!fire, rad: D.RAD }, m.at);
+    for (const q of m.b) this.players[q[0]].latest = q;
     if (!fresh) for (const v of m.e) {
       if (v[0] === "s") {
         const [, i, o, k, x, y, a, tag, power, side] = v;
@@ -53,13 +56,18 @@ export class DodgeSync {
       } else if (v[0] === "x") this.shots.end(v[1], v[2], v[3]);
       else if (v[0] === "hit") {
         // 接球時球飛向接球者，扣的是丟球者的命。兩人和復活的隊友要一起等。
-        this.shots.hit(v[1], v[1] === v[2] ? 1 : 0, v[5], m.at, v);
+        this.shots.hit(v[1], v[1] === v[2] ? 1 : 0, v[5], m.at, v).seq = ++this.seq;
       }
     }
+    if (m.ph !== "play") this.shots.L = this.shots.L.filter(s => s.go?.some(h => !h.land));
+    else for (const [i, o, k, x, y, vx, vy, d, range, fire] of m.air) if (!this.shots.L.some(s => s.i === i))
+      this.shots.add({ i, o, k, x, y, vx, vy, d, range, fire: !!fire, rad: D.RAD }, m.at);
     if (this.P) {
       const q = this.my, b = this.P.b;
       if (!q[5] || !q[4] && b.hp) this.charging = false;
-      if (this.pending && q[15] === this.pending) this.pending = 0;
+      if (this.pending && (q[15] === this.pending || now - this.sent > 1500)) {
+        this.shots.L = this.shots.L.filter(s => s.i || s.tag !== this.pending); this.pending = 0;
+      }
       if (!this.wait(this.me)) {
         this.play.echo(this.P.ack(q, now));
         if (q[20] && !b.ice && this.prevMine) {
@@ -100,12 +108,16 @@ export class DodgeSync {
     const power = this.power(now); this.charging = false;
     if (!this.ready || !this.ball || cancel || this.P.b.dash) { this.send({ k: "cancel" }); return; }
     const b = this.players[this.me], tag = ++this.tag;
+    if (this.send({ k: "f", a, s: tag, l: Math.round(this.lag || 0) }) === false) return;
     D.volley(this.ball, b.x, b.y, a, power).forEach((s, n) => this.shots.mine(s, tag, n));
     this.pending = tag; b.a = a;
-    this.send({ k: "f", a, s: tag, l: Math.round(this.lag || 0) }); return true;
+    this.sent = now; return true;
   }
   step(now, dt, mx, my) {
     if (!this.latest) return;
+    // 背景仍可能一直收包，回來直接接最新畫面。
+    if (now - this.stepped > 1500) { const m = this.latest; this.latest = null; this.push(m, now); dt = 0; }
+    this.stepped = now;
     const tm = this.play.time(now, dt), ahead = this.play.ahead(now), { a, b, k } = between(this.buf, tm);
     this.lag = ahead - tm; this.frame = k < 1 ? a : b; this.next = b; this.blend = Math.min(1, k);
     if (this.ready) {
@@ -115,7 +127,7 @@ export class DodgeSync {
       const id = this.ids[i], p = this.players[id], mine = id === this.me, q = mine ? this.my : this.frame.b[i];
       const held = this.wait(id);
       if (!held) { p.row = q; p.away = q[6]; }
-      // 倒地與復活只由接觸事件改變，不能提早讀快照的血量。
+      // 還有命中待播時，先留在接觸位置。
       const target = mine ? [this.P.x, this.P.y] : this.crowd.at(id, a.b[i], b.b[i], k, dt);
       const dx = target[0] - p.x, dy = target[1] - p.y, d = Math.hypot(dx, dy);
       const f = held && (p.hp !== q[4]) ? 0 : Math.min(1, 840 * dt / (d || 1)), smooth = 1 - Math.exp(-dt * 13);
@@ -128,8 +140,18 @@ export class DodgeSync {
     for (const [k, s0, h] of ev) if (k === "land") {
       if (globalThis.HL) { const s = s0 || this.shots.find(z => z.i === h.si), p = this.players[h.id]; HL.push(s && p ? +(Math.hypot(s.x - p.x, s.y - p.y) - D.R - D.RAD).toFixed(1) : 999); }
       const [, , hurt, saved] = h.data;
-      if (hurt) { this.players[h.data[6] === "catch" ? h.id : h.data[4]].score++; const p = this.players[hurt]; p.hp = Math.max(0, p.hp - 1); p.hit = .35; }
-      if (saved) this.players[saved].hp = 1;
+      if (hurt) {
+        this.players[h.data[6] === "catch" ? h.id : h.data[4]].score++;
+        const p = this.players[hurt];
+        if (p.seq < h.seq) { p.seq = h.seq; p.hp = Math.max(0, p.hp - 1); p.hit = .35; }
+      }
+      if (saved) { const p = this.players[saved]; if (p.seq < h.seq) { p.seq = h.seq; p.hp = 1; } }
+    }
+    // 同一人可能先播接殺再播舊命中。相關動畫播完才對帳。
+    for (const q of this.latest.b) {
+      const id = q[0], p = this.players[id];
+      if (!this.wait(id)) p.hp = q[4];
+      if (!this.shots.hits.some(h => !h.land && (h.id === id || h.data[4] === id))) p.score = q[8];
     }
     if (this.P) this.P.b.hp = this.players[this.me].hp;
     this.over = this.latest.ph !== "play" && !this.shots.hits.some(h => !h.land);
@@ -329,6 +351,7 @@ function layout(W, H, see) {
 function matchView(e) {
   const { me, fx, see } = e, team = !!e.g.A, map = e.g.map, net = new DodgeSync(me, team, map, m => e.sess.live(m));
   const keys = {}, order = [], tn = i => teamName(e.c.S, i), who = i => i === me ? "你" : e.c.raw(i);
+  for (const id of [...(e.g.order || []), ...Object.keys(e.g.cpu || {})]) e.who?.(id, "run"); // 倒數時先把每個人的圖備好
   let v = layout(e.W, e.H, see), T = 0, joy, aim, mouse, mx = 0, my = 0, focus = 0, pulse = 0, banner = "", bannerT = 0, rd = 0;
   const X = p => v.portrait ? p.y - D.H / 2 : p.x - D.W / 2, Y = p => (v.portrait ? D.W / 2 - p.x : p.y - D.H / 2) * v.squash;
   const angle = (dx, dy) => v.portrait ? Math.atan2(dx, -dy / v.squash) : Math.atan2(dy / v.squash, dx);
@@ -340,8 +363,15 @@ function matchView(e) {
     const dx = aim.x - aim.x0, dy = aim.y - aim.y0;
     return Math.hypot(dx, dy) > 12 ? angle(dx, dy) : null;
   };
+  function direction() {
+    let dx = (joy ? (joy.x - joy.x0) / 40 : 0) + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+    let dy = (joy ? (joy.y - joy.y0) / 40 : 0) + (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+    const d = Math.max(1, Math.hypot(dx, dy)); dx /= d; dy /= d;
+    mx = v.portrait ? -dy : dx; my = v.portrait ? dx : dy;
+  }
   function roll() {
     if (!e.live() || !net.ready) return;
+    direction();
     const a = mx || my ? Math.atan2(my, mx) : net.players[me].a + Math.PI / 2;
     if (net.roll(a, performance.now())) { sfx("whoosh"); buzz(14); }
   }
@@ -378,10 +408,13 @@ function matchView(e) {
   const blur = () => { for (const k in keys) keys[k] = false; if (aim) net.release(0, performance.now(), true); aim = joy = null; };
   const listeners = { keydown: key, keyup: key, blur };
   if (!see) for (const k in listeners) addEventListener(k, listeners[k]);
+  function roster() {
+    if (order.length && order[0] === net.players[order[0].id]) return;
+    rd = net.latest.rd; order.length = 0; order.push(...Object.values(net.players)); aim = null; bannerT = 0;
+  }
   function apply(m) {
     if (m.k !== "dodge") return;
-    net.push(m, performance.now());
-    if (m.rd !== rd || order[0] !== net.players[order[0]?.id]) { rd = m.rd; order.length = 0; order.push(...Object.values(net.players)); aim = null; bannerT = 0; }
+    net.push(m, performance.now()); roster();
     for (const a of m.e) {
       if (a[0] === "s" && a[2] !== me) sfx("throw");
       if (a[0] === "pick" && a[1] === me) {
@@ -390,8 +423,8 @@ function matchView(e) {
       }
     }
   }
-  function impact(v) {
-    const [, id, hurt, saved, from, , what, fire] = v, p = net.players[id], a = X(p), b = Y(p);
+  function impact(event) {
+    const [, id, hurt, saved, from, , what, fire] = event, p = net.players[id], a = X(p), b = Y(p);
     const c = what === "ice" ? "#77daff" : what === "catch" ? "#96ff91" : GOLD;
     fx.ring(a, b, fire ? 120 : 82, c, .36, 9);
     fx.burst(a, b, fire ? 24 : 13, { c: [PAPER, c, fire ? "#ff591c" : c], l: .4, k: "tri", s: 9, v: 315, g: 360 });
@@ -421,8 +454,10 @@ function matchView(e) {
     if (hurt) x.rotate((alive ? .14 : 1.3) * hit);
     x.scale(size * (1 + hit * .22 - pulse * .03), size * (1 - hit * .23 + pulse * .03));
     if (q[21] > 0 && alive) x.globalAlpha = .65 + .22 * Math.sin(T * 22);
+    const A = e.who?.(p.id, "run");
+    if (A) A.draw(x, 0, 24, 104, { a: an, ph: p.ph, m: walk && !rolling });
     x.rotate(an); x.scale(1, Math.cos(an) < 0 ? -1 : 1);
-    put(x, poseS(p.f, +walk, Math.floor(p.ph * 8 / TAU) & 7), 0, 0);
+    if (!A) put(x, poseS(p.f, +walk, Math.floor(p.ph * 8 / TAU) & 7), 0, 0);
     if (guard) for (const j of [-1, 1]) oval(x, 25, j * 20, 10, 9, PAPER, 2.7);
     x.restore();
     if (ball) put(x, riceS(ball, power >= 1), a + Math.cos(an + .56) * 42, b + Math.sin(an + .56) * 35 - 4, 1.24 + .08 * Math.sin(T * 10));
@@ -431,22 +466,21 @@ function matchView(e) {
   }
   function badge(x, p) {
     const mine = p.id === me, a = X(p), b = Y(p), z = p.hp ? 1 : .82;
-    const caption = p.cap;
-    const s = nameS(caption, mine || p.cap === "接空" ? GOLD : PAPER, 23), sz = Math.min(v.W < 720 && v.small ? 1.23 : 1.13, 132 / s.W);
-    const cx = clamp(a, -v.cx / v.z + s.W * sz / 2 + 6, v.cx / v.z - s.W * sz / 2 - 6);
+    const width = [...p.cap].length * 23 + 26, sz = Math.min(v.W < 720 && v.small ? 1.23 : 1.13, 132 / width);
+    const cx = clamp(a, -v.cx / v.z + width * sz / 2 + 6, v.cx / v.z - width * sz / 2 - 6);
     const top = (v.small ? 62 : 73) - v.cy;
-    const base = b - 64 * z, limit = top / v.z;
+    const base = b - 86 * z, limit = top / v.z;
     let y = base < limit ? b + 62 : base;
     for (let i = 0; i < 4; i++) {
       let overlap = false;
-      for (const o of order) if (o !== p && !o.away && (o.named && Math.abs(o.ny - y) < 30 && Math.abs(o.nx - cx) < (o.nw + s.W * sz) * .45 ||
-        Math.abs(Y(o) - y) < 35 && Math.abs(X(o) - cx) < 28 + s.W * sz * .35)) { overlap = true; break; }
+      for (const o of order) if (o !== p && !o.away && (o.named && Math.abs(o.ny - y) < 30 && Math.abs(o.nx - cx) < (o.nw + width * sz) * .45 ||
+        Math.abs(Y(o) - y) < 35 && Math.abs(X(o) - cx) < 28 + width * sz * .35)) { overlap = true; break; }
       if (!overlap) break;
       y -= 33; if (y < limit || y < base - 75) { y = b + (team ? 55 : 71); break; }
     }
     y = Math.min((v.H - v.cy - 12) / v.z, y);
-    p.nx = cx; p.ny = y; p.nw = s.W * sz; p.named = true;
-    put(x, s, cx, y, sz);
+    p.nx = cx; p.ny = y; p.nw = width * sz; p.named = true;
+    label(x, p.cap, cx, y + sz, 23, mine || p.cap === "接空" ? GOLD : PAPER, { w: 900, f: BODY, o: "rgba(28,10,4,.9)", lw: 5 }, sz);
     if (mine) { const j = y > b ? -1 : 1; x.beginPath(); x.moveTo(a - 8, y + 15 * j); x.lineTo(a + 8, y + 15 * j); x.lineTo(a, y + 24 * j); x.closePath(); fill(x, GOLD, 2); }
   }
   function ball(x, s) {
@@ -555,17 +589,15 @@ function matchView(e) {
     if (cd) arc(x, rx, ry, 38 * size, 1 - cd / 2, GOLD, 5);
   }
   return {
-    off: [e.sess.on("w", apply)],
+    off: [e.sess.on("back", () => { net.rejoin = true; }), e.sess.on("w", apply)],
     end() { if (!see) for (const k in listeners) removeEventListener(k, listeners[k]); },
     step(x, dt, W, H) {
       if (W !== v.W || H !== v.H) v = layout(W, H, see);
       else if (fx.stop > 0 && !fx.calm) return;
       const now = performance.now(), rt = e.raw || dt; T += dt; bannerT -= dt;
-      let dx = (joy ? (joy.x - joy.x0) / 40 : 0) + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-      let dy = (joy ? (joy.y - joy.y0) / 40 : 0) + (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
-      const d = Math.max(1, Math.hypot(dx, dy)); dx /= d; dy /= d;
-      mx = v.portrait ? -dy : dx; my = v.portrait ? dx : dy;
+      direction();
       const ev = net.step(now, rt, mx, my);
+      if (ev) roster();
       if (ev) for (const [kind, , h] of ev) if (kind === "land") impact(h.data);
       let a = 0, b = 0;
       for (const p of order) {

@@ -2,10 +2,13 @@
 import { Table, freshState, uid } from "../shared/engine.js";
 import { Live } from "../shared/live.js";
 import { BANK, mark, okSeen } from "../shared/content.js";
+import { randLook } from "../shared/look.js";
 const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), dev = local && new URLSearchParams(location.search).get("api");
 export const API = dev && /^http:\/\/localhost:\d+$/.test(dev) ? dev : "https://hotala.splitwise-pro-sync.workers.dev";
 export const store = { get(k, d = null) { try { return JSON.parse(localStorage.getItem("ht." + k)) ?? d; } catch { return d; } }, set(k, v) { try { v === null ? localStorage.removeItem("ht." + k) : localStorage.setItem("ht." + k, JSON.stringify(v)); } catch {} } };
-export const me = store.get("me") || { id: uid(12), secret: uid(32), name: "", av: [Math.random() * 3 | 0, 0] };
+export const me = store.get("me") || { id: uid(12), secret: uid(32), name: "", av: randLook() };
+// 以前只有杯子的人：杯子和酒留著，長相先隨機給一個
+if (me.av?.length !== 8) me.av = [...(me.av || [0, 0]).slice(0, 2), ...randLook().slice(2)];
 if (new URLSearchParams(location.search).has("guest") && local) Object.assign(me, { id: uid(12), secret: uid(32), name: new URLSearchParams(location.search).get("guest") });
 export const saveMe = () => { if (!new URLSearchParams(location.search).has("guest")) store.set("me", me); }; saveMe();
 // 這支手機玩過哪些題目。換局、換桌、隔天再玩都會避開
@@ -25,7 +28,7 @@ export class Room extends Bus {
     if (this.dead) return; const w = this.w = new WebSocket(API.replace(/^http/, "ws") + "/ws?room=" + this.code); this.seen = Date.now();
     w.onopen = () => w.send(this.screen ? '{"t":"tv"}' : JSON.stringify({ t: "hi", id: me.id, secret: me.secret, name: me.name, av: me.av, seen: okSeen(store.get("seen")) }));
     w.onmessage = e => { if (this.w !== w) return; this.seen = Date.now(); const m = JSON.parse(e.data);
-      if (m.t === "s") { if (!this.sync) this.off = m.now - Date.now(); const back = !this.up; this.S = m.S; this.tv = m.tv || 0; if (!this.screen) noteSeen(m.S); this.up = true; this.tries = 0; if (m.S.game !== "draw" || m.S.g?.ph !== "draw" && m.S.g?.ph !== "end") this.ink = []; this.redo(back); this.emit("s"); if (!this.sync) this.ping(); }
+      if (m.t === "s") { if (!this.sync) this.off = m.now - Date.now(); const back = !this.up; this.S = m.S; this.tv = m.tv || 0; if (!this.screen) noteSeen(m.S); this.up = true; this.tries = 0; if (m.S.game !== "draw" || m.S.g?.ph !== "draw" && m.S.g?.ph !== "end") this.ink = []; this.redo(back); if (back) this.emit("back"); this.emit("s"); if (!this.sync) this.ping(); }
       else if (m.t === "pong") { const rtt = Date.now() - m.c; if (!this.sync || rtt <= this.rtt + 20) { this.rtt = rtt; this.off = m.now + rtt / 2 - Date.now(); this.sync = 1; } this.lag = rtt; }
       else if (["none", "auth", "full", "moved", "kicked"].includes(m.t)) { this.close(); this.emit("bye", m.t); } else { if (m.t === "ink") this.inked(m); this.emit(m.t, m); } };
     w.onclose = () => { if (this.w === w) this.lost(); }; clearTimeout(this.ot); this.ot = setTimeout(() => { if (this.w === w && !this.up) this.lost(); }, 9000);
@@ -36,10 +39,10 @@ export class Room extends Bus {
   redo(back) { const p = this.pend; if (!p) return; const g = this.S?.g; if (!g || g.r !== p.r || g.ph === "end" || this.me in g.v || Date.now() - p.at > 120000) { this.pend = null; return; } if (back) this.send({ t: "a", a: p.a, x: p.x, r: p.r }); }
   // 畫布內容留一份在這裡，畫面重開時才補得回來
   inked(m) { if (m.all) this.ink = [...m.all]; else if (m.c === "clear") this.ink = []; else if (m.c === "undo") { const k = this.ink.at(-1)?.k; this.ink = this.ink.filter(s => s.k !== k); } else this.ink.push(m); }
-  send(m) { if (this.screen && m.t !== "ping") return; if (m.t === "ink") this.inked(m); if (this.w?.readyState === 1) this.w.send(JSON.stringify(m)); }
+  send(m) { if (this.screen && m.t !== "ping") return false; if (m.t === "ink") this.inked(m); if (this.w?.readyState !== 1) return false; this.w.send(JSON.stringify(m)); return true; }
   ping() { if (this.up && Date.now() - this.seen > 14000) return this.lost(); this.send({ t: "ping", c: Date.now() }); }
   act(a, x) { if (this.screen) return; const r = this.S?.g?.r; if (r !== undefined && !["menu", "kick", "host", "bill", "skip", "wish"].includes(a)) this.pend = { a, x: x ?? null, r, at: Date.now() }; this.send({ t: "a", a, x: x ?? null, r }); }
-  live(m) { this.send({ t: "l", ...m }); }
+  live(m) { return this.send({ t: "l", ...m }); }
   close() { this.dead = true; clearInterval(this.pg); clearTimeout(this.rt); clearTimeout(this.ot); document.removeEventListener("visibilitychange", this.vis); removeEventListener("online", this.vis); removeEventListener("offline", this.gone); this.w?.close(); }
   leave() { this.send({ t: "bye" }); setTimeout(() => this.close(), 120); }
 }

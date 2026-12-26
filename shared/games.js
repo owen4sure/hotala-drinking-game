@@ -1,6 +1,7 @@
 // 每款遊戲的規則。
 // f 分類、min 最少人數、phones 一定要各拿手機、o 玩法選項、how 規則、live 即時對戰種類
 // start 開局、need 還在等誰、open 到齊後結算、act 玩家動作、tick 計時到、hide 先遮住的資訊、bot 電腦玩家
+import { cast } from "./look.js";
 import { slide } from "./slide.js";
 import * as C from "./content.js";
 import { FK, MAPS } from "./arena.js";
@@ -26,7 +27,8 @@ const everyone = T => T.ids;
 
 // 分隊時比平均，人數不一樣才公平。回傳 [藍隊平均, 紅隊平均]；有一隊沒人就不算
 const avg = (g, f) => { const m = [g.A, g.B].map(L => { const v = L.map(f).filter(x => x !== undefined); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; }); return m.includes(null) ? null : m.map(x => Math.round(x * 10) / 10); };
-const beat = (T, g, m, why, rest) => { const here = L => L.filter(i => T.P(i)), lose = !m || m[0] === m[1] ? [] : here(m[0] < m[1] ? g.A : g.B); if (lose.length) { T.drink(lose, 1, why); T.win(here(m[0] < m[1] ? g.B : g.A)); } T.end({ lose, avg: m, ...rest }); };
+const winner = m => !m || m[0] === m[1] ? null : +(m[0] < m[1]);
+const beat = (T, g, m, why, rest) => { const w = winner(m), lose = w === null ? [] : (w ? g.A : g.B).filter(i => T.P(i)); if (w !== null) { T.drink(lose, 1, why); T.win(w ? g.B : g.A); } T.end({ lose, winner: w, avg: m, ...rest }); };
 
 // 比分數的動作遊戲共用同一套流程：倒數、開打、收分數、最低分喝
 const arcade = (key, d, cap, bot) => ({
@@ -43,14 +45,14 @@ const arcade = (key, d, cap, bot) => ({
 const CPU = ["店長", "隔壁桌", "外送員", "大廚", "保全", "代駕"];
 // 槍戰排人：每隊人數補成一樣，至少兩個人；單挑就一對一
 const squad = (T, g) => {
-  const ids = T.ids, cpu = {}, tms = {}, n = i => ids.filter(p => tms[p] === i).length, add = tm => { const i = Object.keys(cpu).length, id = "cpu" + i; cpu[id] = { name: CPU[i % CPU.length], av: [i % 8, (i * 3 + 1) % 8] }; tms[id] = tm; };
-  if (g.nt) { ids.forEach(i => { if (g.tms[i] !== undefined) tms[i] = g.tms[i]; }); ids.forEach(i => { if (tms[i] === undefined) { const c = Array.from({ length: g.nt }, (_, k) => n(k)); tms[i] = c.indexOf(Math.min(...c)); } }); const big = Math.max(T.S.only ? 1 : 2, ...Array.from({ length: g.nt }, (_, i) => n(i))); for (let i = 0; i < g.nt; i++) for (let k = n(i); k < big; k++) add(i); } else for (let k = ids.length; k < 4; k++) add(k);
+  const ids = T.ids, cpu = {}, tms = {}, n = i => ids.filter(p => tms[p] === i).length, add = tm => { const i = Object.keys(cpu).length, id = "cpu" + i; cpu[id] = { name: CPU[i % CPU.length], av: cast(i + 1) }; tms[id] = tm; };
+  if (g.nt) { ids.forEach(i => { if (g.fix) tms[i] = T.S.side[i]; else if (g.tms[i] !== undefined) tms[i] = g.tms[i]; }); ids.forEach(i => { if (tms[i] === undefined) { const c = Array.from({ length: g.nt }, (_, k) => n(k)); tms[i] = c.indexOf(Math.min(...c)); } }); const big = Math.max(T.S.only ? 1 : 2, ...Array.from({ length: g.nt }, (_, i) => n(i))); for (let i = 0; i < g.nt; i++) for (let k = n(i); k < big; k++) add(i); } else for (let k = ids.length; k < 4; k++) add(k);
   const L = [...ids, ...Object.keys(cpu)], o = T.rnd(FK.length), of = i => ids.filter(p => tms[p] === i);
   return { tms, cpu, fs: Object.fromEntries(L.map((id, i) => [id, FK[(i + o) % FK.length]])), order: T.shuf(ids), goal: goalOf(g.md, g.nt, L.length), ...(g.nt === 2 ? { A: of(0), B: of(1) } : {}) };
 };
 // 打散重分，每隊人數最多差一個
 const deal = (T, g) => { const o = T.rnd(g.nt); T.shuf(T.ids).forEach((i, k) => g.tms[i] = (k + o) % g.nt); };
-const fill = (T, g) => { const n = T.S.opt[T.S.game] === 3 && !T.S.only && !T.S.cup ? Math.max(0, 4 - T.ids.length) : 0; if (n) g.cpu = Object.fromEntries(CPU.slice(0, n).map((name, i) => ["cpu" + i, { name, av: [[0, 4, 5][i], [1, 3, 4][i]] }])); return g; };
+const fill = (T, g) => { const n = T.S.opt[T.S.game] === 3 && !T.S.only && !T.S.cup ? Math.max(0, 4 - T.ids.length) : 0; if (n) g.cpu = Object.fromEntries(CPU.slice(0, n).map((name, i) => ["cpu" + i, { name, av: cast(i + 1) }])); return g; };
 const SOLO4 = ["各打各的", "隨機分隊", "自己選隊", "電腦補位"];
 function tankSeats(T) {
   const t = T.split();
@@ -67,6 +69,22 @@ function dodgeTeams(T) {
 const versus = d => ({
   f: "arcade", min: 2, phones: 1,
   need() { return null; }, gone() {}, act() {}, bot: () => null, ...d,
+  tick(T, g) {
+    if (g.ph !== "count") return;
+    const ids = T.ids, C = T.S.cup;
+    // 只有原本會重排的遊戲接納倒數新客，拔河沿用兩隊名單。
+    if (d.seats && (ids.length !== g.order.length || ids.some(i => !g.order.includes(i)))) {
+      if (ids.length < this.min) return T.pause();
+      Object.assign(g, d.seats(T, g));
+    }
+    g.order = (g.order || [...g.A, ...g.B]).filter(i => T.on(i));
+    if (g.A && !d.seats) { g.A = g.A.filter(i => T.on(i)); g.B = g.B.filter(i => T.on(i)); }
+    const here = g.order.filter(i => !T.P(i).off);
+    if (here.length < this.min) return T.pause();
+    if (C && [g.A, g.B].some((L, s) => !L.some(i => here.includes(i) && T.S.side[i] === s && (C.mode !== "duel" || C.pair[s] === i)))) return T.pause();
+    if (g.A && d.seats && [...g.order, ...Object.keys(g.cpu)].some(i => g.tms[i] !== 0 && g.tms[i] !== 1)) return T.pause();
+    T.go({ ph: "play" });
+  },
 });
 
 export const GAMES = {
@@ -77,7 +95,6 @@ export const GAMES = {
     tm: [0, "rand", "pick"], o: SOLO4, fill: 1,
     start(T, prev) { const f = {}; T.ids.forEach(i => f[i] = prev.fs?.[i] || T.pick(FK)); return { ph: "ready", fs: f, map: prev.map === undefined ? T.rnd(MAPS.length) : (prev.map + 1) % MAPS.length }; },
     act(T, g, p, a, x) { if (a === "pick" && g.ph === "ready" && FK.includes(x)) g.fs[p] = x; if (a === "go" && g.ph === "ready") { T.ids.forEach(i => g.fs[i] ??= T.pick(FK)); const t = T.split(); fill(T, g); for (const i in g.cpu) g.fs[i] = T.pick(FK); T.go({ ph: "count", order: T.shuf(T.ids), seed: T.rnd(1e9), due: T.now() + 3400, team: t ? 1 : 0, ...t }); } },
-    tick(T, g) { if (g.ph === "count") T.go({ ph: "play" }); },
     over(T, g, r) {
       if (g.A) { const c = Object.fromEntries(r.map(x => [x.id, x.cap])); r.forEach(x => T.best(x.id, "brawl", x.ko)); return beat(T, g, avg(g, i => c[i]), "整隊瓶蓋最少", { tab: [...r].sort((a, b) => b.cap - a.cap) }); }
       const tm = {}; r.forEach(x => tm[x.tm] = (tm[x.tm] || 0) + x.cap * 1e3 + x.ko); const v = Object.values(tm), lo = Math.min(...v), hi = Math.max(...v);
@@ -91,13 +108,14 @@ export const GAMES = {
     how: ["左手拖著開車，右手拖著瞄，放開就射。點一下自動瞄，場上最多三顆。", "木箱打得破，道具開過去就撿。外圈起火快往裡跑。爆車三秒後點一下場地，能丟毛豆搗亂。", "撐到最後得一分，先拿三分就贏。分數最低的人喝，分隊就整隊喝。"],
     tm: [0, "rand", "pick"], o: SOLO4, fill: 1,
     start(T) { return { ph: "count", map: T.rnd(3), seed: T.rnd(1e9), due: T.now() + 3400, ...tankSeats(T) }; },
-    tick(T, g) { if (g.ph === "count") T.go({ ph: "play", ...(g.order.length === T.ids.length && T.ids.every(id => g.order.includes(id)) ? {} : tankSeats(T)) }); },
+    seats: tankSeats,
     over(T, g, tab) {
       const hi = tab[0].n, lo = tab[tab.length - 1].n, ids = n => tab.filter(b => b.n === n && T.P(b.id)).map(b => b.id);
       const lose = hi === lo ? [] : ids(lo);
       if (lose.length) T.drink(lose, 1, g.A ? "整隊爆車" : "坦克分數最低");
-      if (lose.length) T.win(ids(hi));
-      T.end({ tab, lose });
+      if (hi !== lo) T.win(ids(hi));
+      const sc = g.A && (tab.sc || [0, 1].map(i => tab.find(b => b.tm === i)?.n));
+      T.end({ tab: [...tab], lose, ...(sc && { sc, winner: winner(sc) }) });
     },
   }),
   gun: versus({
@@ -114,10 +132,10 @@ export const GAMES = {
       if (a === "go" && boss) T.go({ ph: "count", nt: g.nt, md: g.md, map: g.map, seed: T.rnd(1e9), due: T.now() + 3400, ...squad(T, g) });
     },
     // 倒數中有人走了或進來：重新補人，目標分數跟著算
-    tick(T, g) { if (g.ph === "count") { const same = g.order.length === T.ids.length && T.ids.every(i => g.order.includes(i)); T.go({ ph: "play", ...(same ? {} : squad(T, g)) }); } },
+    seats: squad,
     over(T, g, r) {
       r.forEach(x => T.best(x.id, "gun", x.k)); const v = i => (r.sc?.[i] || 0) * 1e3 + (r.kt?.[i] || 0), S = [...new Set(r.map(x => x.tm))], lo = Math.min(...S.map(v)), hi = Math.max(...S.map(v));
-      const lose = S.length < 2 || lo === hi ? [] : r.filter(x => v(x.tm) === lo).map(x => x.id).filter(i => T.P(i)); if (lose.length) { T.drink(lose, 1, g.nt ? "整隊分數最低" : "放倒最少"); T.win(r.filter(x => v(x.tm) === hi).map(x => x.id)); } T.end({ lose, tab: [...r], sc: r.sc || [], kt: r.kt || [] });
+      const lose = S.length < 2 || lo === hi ? [] : r.filter(x => v(x.tm) === lo).map(x => x.id).filter(i => T.P(i)); if (lo !== hi) { T.drink(lose, 1, g.nt ? "整隊分數最低" : "放倒最少"); T.win(r.filter(x => v(x.tm) === hi).map(x => x.id)); } T.end({ lose, tab: [...r], sc: r.sc || [], kt: r.kt || [], ...(g.nt === 2 && { winner: winner([v(0), v(1)]) }) });
     },
   }),
   sumo: versus({
@@ -125,7 +143,6 @@ export const GAMES = {
     how: ["手指往想去的方向拉，放開就衝。拉越遠衝越快。", "撞別人下桌得兩分，自己掉下去扣一分，馬上會回來。每場換一種桌子，小心洞和轉盤。", "六十秒後，分數最低的人喝。最後二十秒桌子會變小，同分就驟死。"],
     tm: [0, "rand", "pick"], o: SOLO4, fill: 1,
     start(T, prev) { const t = T.split(); return fill(T, { ph: "count", tb: prev.tb === undefined ? T.rnd(TABLES.length) : (prev.tb + 1) % TABLES.length, order: T.shuf(T.ids), seed: T.rnd(1e9), due: T.now() + 3400, ...t }); },
-    tick(T, g) { if (g.ph === "count") T.go({ ph: "play" }); },
     over(T, g, r) {
       r.forEach(x => T.best(x.id, "sumo", x.ko)); if (g.A) { const c = Object.fromEntries(r.map(x => [x.id, x.pt])); return beat(T, g, avg(g, i => c[i]), "整隊分數最低", { tab: r }); }
       const f = x => x.pt * 1e3 + x.ko, v = r.map(f), lo = Math.min(...v), hi = Math.max(...v), lose = lo === hi ? [] : r.filter(x => f(x) === lo).map(x => x.id); if (lose.length) { T.drink(lose, 1, "分數最低"); T.win(r.filter(x => f(x) === hi).map(x => x.id)); } T.end({ lose, tab: [...r].sort((a, b) => f(b) - f(a)) });
@@ -136,13 +153,13 @@ export const GAMES = {
     how: ["左手拖著走。右手點一下丟最近的人，按住可以瞄，蓄滿變火球。沒球時抓準時機按接。", "被丟中就出局。接住換對方出局，還能救回一個隊友。出局後去底線撿球，照樣能丟。", "先贏兩局的隊伍贏，輸的那隊喝。各打各的是挨三下出局，最早出局的喝。"],
     tm: [0, "rand", "pick"], o: SOLO4, fill: 1,
     start(T, prev) { return { ph: "count", map: prev.map === undefined ? T.rnd(COURTS.length) : (prev.map + 1) % COURTS.length, seed: T.rnd(1e9), due: T.now() + 3400, ...dodgeTeams(T) }; },
-    tick(T, g) { if (g.ph === "count") T.go({ ph: "play", ...(g.order.length === T.ids.length && T.ids.every(i => g.order.includes(i)) ? {} : dodgeTeams(T)) }); },
+    seats: dodgeTeams,
     over(T, g, r) {
       const sc = r.sc, top = r[0], last = r[r.length - 1];
       const lose = (g.A ? r.filter(b => sc[b.tm] < 2) : last?.out ? [last] : []).filter(b => T.P(b.id)).map(b => b.id);
       if (lose.length) T.drink(lose, 1, g.A ? "躲避球輸了" : "最早出局");
       T.win(g.A ? r.filter(b => sc[b.tm] === 2).map(b => b.id) : top && top.hp ? [top.id] : []);
-      T.end({ lose, tab: [...r], sc });
+      T.end({ lose, tab: [...r], sc, ...(g.A && { winner: winner(sc) }) });
     },
   }),
   tag: versus({
@@ -150,7 +167,6 @@ export const GAMES = {
     how: ["左邊拖著走，右邊點一下往前衝。身上有鞭炮的人跑比較快。", "碰到別人，鞭炮就換到他身上。引信燒完還拿著就爆炸。", "出局會變成鬼，可以衝去嚇人，被嚇到會慢下來。最早出局的人喝。"],
     tm: [0, "rand", "pick"], o: SOLO4, fill: 1,
     start(T, prev) { const t = T.split(), g = fill(T, { ph: "count", map: prev.map === undefined ? T.rnd(MAPS.length) : (prev.map + 1) % MAPS.length, order: T.shuf(T.ids), seed: T.rnd(1e9), due: T.now() + 3400, ...t }), L = [...g.order, ...Object.keys(g.cpu || {})], o = T.rnd(FK.length); g.fs = Object.fromEntries(L.map((id, i) => [id, FK[(i + o) % FK.length]])); g.lv = L.length <= 4 ? 2 : 1; return g; },
-    tick(T, g) { if (g.ph === "count") T.go({ ph: "play" }); },
     over(T, g, r) { if (g.A) { const w = g.A.includes(r[0].id) ? 1 : 0; return beat(T, g, [w, 1 - w], "整隊先被炸光", { tab: r }); } const lose = r.length > 1 ? [r[r.length - 1].id] : []; T.drink(lose, 1, "最早被炸出局"); T.win([r[0].id]); T.end({ lose, tab: r }); },
   }),
   seat: versus({
@@ -158,7 +174,6 @@ export const GAMES = {
     how: ["音樂放著的時候到處走，左邊拖著走，右邊點一下往前衝，可以把人撞開。", "音樂一停，板凳會從天上掉下來。走過去就坐下，坐著的人撞不走。", "貼著膠帶、歪歪的板凳是壞的，坐了會摔。最早沒位子坐的人喝。"],
     tm: [0, "rand", "pick"], o: SOLO4, fill: 1,
     start(T, prev) { const t = T.split(), g = fill(T, { ph: "count", map: prev.map === undefined ? T.rnd(MAPS.length) : (prev.map + 1) % MAPS.length, order: T.shuf(T.ids), seed: T.rnd(1e9), due: T.now() + 3400, ...t }), L = [...g.order, ...Object.keys(g.cpu || {})], o = T.rnd(FK.length); g.fs = Object.fromEntries(L.map((id, i) => [id, FK[(i + o) % FK.length]])); g.lv = L.length <= 3 ? 2 : 1; return g; },
-    tick(T, g) { if (g.ph === "count") T.go({ ph: "play" }); },
     over(T, g, r) { if (g.A) { const w = g.A.includes(r[0].id) ? 1 : 0; return beat(T, g, [w, 1 - w], "整隊先沒位子", { tab: r }); } const lo = Math.min(...r.map(x => x.rd)), hi = Math.max(...r.map(x => x.rd)), lose = lo === hi ? [] : r.filter(x => x.rd === lo).map(x => x.id); if (lose.length) { T.drink(lose, 1, "最早沒位子坐"); T.win([r[0].id]); } T.end({ lose, tab: r }); },
   }),
   snake: versus({
@@ -166,7 +181,6 @@ export const GAMES = {
     how: ["手指往哪拖，酒蟲就往哪鑽。吃到酒滴會變長。", "頭撞到別人的身體或鍋邊就出局，鍋子會越縮越小。", "最早出局的人喝。撐到最後的是酒蟲王。"],
     tm: [0, "rand", "pick"], o: SOLO4, fill: 1,
     start(T) { return fill(T, { ph: "count", order: T.shuf(T.ids), seed: T.rnd(1e9), due: T.now() + 3400, ...T.split() }); },
-    tick(T, g) { if (g.ph === "count") T.go({ ph: "play" }); },
     over(T, g, r) { if (g.A) { const w = g.A.includes(r[0].id) ? 1 : 0; return beat(T, g, [w, 1 - w], "整隊先被清光", { tab: r }); } const lose = r.length > 1 ? [r[r.length - 1].id] : []; T.drink(lose, 1, "最早出局"); T.win([r[0].id]); T.end({ lose, tab: r }); },
   }),
   run: arcade("run", {
@@ -211,8 +225,7 @@ export const GAMES = {
     how: ["大家分成兩隊，隨機分或自己選。人數不同會自動換算，不吃虧。", "開始後瘋狂點畫面，兩根拇指一起來。", "先把酒瓶拉過線的那隊贏，輸的整隊喝。"],
     tm: ["rand", "pick"], o: ["隨機分隊", "自己選隊"],
     start(T) { return { ph: "count", seed: T.rnd(1e9), ...T.split(), due: T.now() + 4200 }; },
-    tick(T, g) { if (g.ph === "count") T.go({ ph: "play" }); },
-    over(T, g, r) { const lose = r.pos === 0 ? [] : r.pos > 0 ? g.A : g.B; T.drink(lose, 1, "被拉過線"); T.win(lose === g.A ? g.B : g.A); T.end({ lose, pos: r.pos, taps: r.taps }); },
+    over(T, g, r) { const w = r.pos === 0 ? null : +(r.pos > 0), lose = w === null ? [] : (w ? g.A : g.B).filter(i => T.P(i)); T.drink(lose, 1, "被拉過線"); if (w !== null) T.win(w ? g.B : g.A); T.end({ lose, winner: w, pos: r.pos, taps: r.taps }); },
   }),
   timer: {
     n: "憋八秒", f: "arcade", min: 2, mins: 1, d: "心裡默數，停在指定的秒數。",

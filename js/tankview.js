@@ -9,7 +9,7 @@ const turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 export class TankClient {
   constructor(me) { this.me = me; this.play = new Playout(); this.tag = 0; this.buf = []; this.pos = {}; }
   reset(m) {
-    this.auto = null; this.before = null; this.buf.length = 0; this.ids = m.b.map(q => q[0]); this.rows = {}; this.pos = {}; this.fallen = {}; this.angles = {};
+    this.rejoin = false; this.auto = null; this.before = null; this.buf.length = 0; this.ids = m.b.map(q => q[0]); this.rows = {}; this.pos = {}; this.fallen = {}; this.angles = {};
     this.walk = null; this.crowd = new Crowd(); this.late = []; this.wait = []; this.pending = []; this.next = 0;
     this.shots = new Shots(this.me, (s, dt) => G.fly(s, dt, this.grid), G.R);
     for (const q of m.b) { this.angles[q[0]] = [q[3], q[4]]; this.fallen[q[0]] = !!q[6]; }
@@ -17,7 +17,7 @@ export class TankClient {
   push(m, now) {
     if (m.at <= this.last?.at) return;
     this.play.push(m.at, now);
-    if (m.rd !== this.last?.rd) this.reset(m);
+    if (!this.last || m.rd !== this.last.rd || m.at - this.last.at > 500 || this.rejoin) this.reset(m);
     if (m.grid !== this.last?.grid) this.grid = Uint8Array.from(m.grid, Number);
     this.buf.push(m); if (this.buf.length > 40) this.buf.shift(); this.last = m;
     for (const q of m.b) this.rows[q[0]] = q;
@@ -51,6 +51,7 @@ export class TankClient {
         if (y !== "guard") this.fallen[i] = false;
       } else this.late.push([m.at, v]);
     }
+    if (m.pause || m.end) S.L = S.L.filter(s => this.wait.some(h => h.v[3] === s.i) || s.go?.some(h => !h.land));
     // 冷卻中被退回的預測彈，不再繼續飛。
     if (b) for (let j = S.L.length - 1; j >= 0; j--) {
       const s = S.L[j]; if (s.mine && !s.i && s.tag <= b[15]) S.L.splice(j, 1);
@@ -109,8 +110,7 @@ export class TankClient {
     }
     for (let i = 0; i < this.ids.length; i++) {
       const id = this.ids[i], self = id === this.me, q = a.b[i], r = b.b[i], u = this.angles[id];
-      if ((self ? this.my : this.show.b[i])[14]) this.fallen[id] = true;
-      if (!this.rows[id][6]) this.fallen[id] = false;
+      if (!this.wait.some(h => h.v[1] === id) && !S.hits.some(h => h.id === id && !h.land)) this.fallen[id] = !!this.rows[id][6];
       this.pos[id] = this.fallen[id] && !S.dying(id) ? null : self ? [p.x, p.y] : this.crowd.at(id, q, r, k, dt);
       u[0] = turn(q[3], r[3], Math.min(k, 1)); u[1] = self ? p.b.dir : turn(q[4], r[4], Math.min(k, 1));
     }
@@ -341,7 +341,7 @@ function guide(x, client, a, t) {
   x.setLineDash([14, 11]); x.lineDashOffset = -t * 65; artPaint(x, null, 9, "#411e18dd"); artPaint(x, null, 5, "#fff6b5"); x.restore();
   artOval(x, s.x, s.y, 10, 10, RED, 4, CREAM);
 }
-function drawTank(x, pos, c, body, a, phase, kick, shield, mine) {
+function drawTank(x, pos, c, body, a, phase, kick, shield, mine, who) {
   const [X, Y] = pos;
   artOval(x, X, Y + 10, 34, 27, "#2c0c0773");
   artOval(x, X, Y, 34, 34, null, mine ? 7 : 4, mine ? "#fffad8" : c);
@@ -351,7 +351,9 @@ function drawTank(x, pos, c, body, a, phase, kick, shield, mine) {
   }
   x.save(); x.translate(X, Y - 2 - Math.sin(phase) * 1.5);
   x.scale(1 + kick * .12, 1 - kick * .13); put(x, hullS(c), 0, 0, 1, body);
-  put(x, turretS(c), -Math.cos(a) * kick * 6, -Math.sin(a) * kick * 6, 1, a); x.restore();
+  const kx = -Math.cos(a) * kick * 6, ky = -Math.sin(a) * kick * 6;
+  put(x, turretS(c), kx, ky, 1, a); who?.draw(x, kx * .5, ky * .5 + 9, 100, { a });
+  x.restore();
 }
 
 export function tank(e) {
@@ -359,6 +361,7 @@ export function tank(e) {
   const names = [], contact = [];
   const send = m => e.sess.live(m), raw = id => e.c.raw(id), team = i => teamName(e.c.S, i);
   let joy, aim, mouse, t = 0, v, rd, toast, face = 0, rec = 0;
+  for (const id of [...(e.g.order || []), ...Object.keys(e.g.cpu || {})]) e.who?.(id, "bust"); // 倒數時先把每個人的圖備好
   const color = id => e.g.A ? COLORS[net.rows[id][10]] : id === me ? GOLD : COLORS[net.rows[id][10] % COLORS.length];
   const pt = event => { const r = e.el.getBoundingClientRect(); return [event.clientX - r.left, event.clientY - r.top]; };
   const aimAngle = () => {
@@ -472,7 +475,7 @@ export function tank(e) {
       const q = net.rows[id], u = net.angles[id], own = id === me;
       const aimA = own ? a ?? (aim ? net.aim() : rec > 0 ? face : u[1]) : u[0];
       const shield = q[7] || net.wait.some(h => h.v[1] === id && h.v[4] === "guard") || net.shots.hits.some(h => h.id === id && !h.land && h.data[4] === "guard");
-      drawTank(x, p, color(id), u[1], aimA, t * 10 + q[10], kick[id] || 0, shield, own);
+      drawTank(x, p, color(id), u[1], aimA, t * 10 + q[10], kick[id] || 0, shield, own, e.who?.(id, "bust"));
     }
     for (const s of net.shots.L) if (s.mine || s.lag !== undefined) {
       if (s.hops !== (s.bounced || 0)) { s.bounced = s.hops; sfx("ding"); fx.burst(s.x, s.y, 6, { c: CREAM, l: .2 }); }
@@ -493,7 +496,7 @@ export function tank(e) {
     // 即使這一格就爆，也要畫出車與彈珠接觸的瞬間。
     for (const { id, p, shot } of contact) {
       const u = net.angles[id];
-      if (net.fallen[id]) drawTank(x, p, color(id), u[1], u[0], 0, 1, false, id === me);
+      if (net.fallen[id]) drawTank(x, p, color(id), u[1], u[0], 0, 1, false, id === me, e.who?.(id, "bust"));
       put(x, ballS(shot.pierce), shot.x, shot.y, 1.25);
     }
     contact.length = 0; x.restore();
@@ -504,7 +507,7 @@ export function tank(e) {
       const own = id === me, name = own ? "你" : short(raw(id), 3), half = (name.length * 6 + 4) * z;
       const X = clamp(v.left + p[0] * v.z, v.left + half, v.left + v.size - half);
       let Y, best = Infinity;
-      for (const dy of [-54, 54, -92, 92, -130, 130]) {
+      for (const dy of [-60, 54, -96, 92, -130, 130]) {
         const y = v.top + (p[1] + dy) * v.z;
         if (y < v.top + 7 * z || y > v.bottom - 7 * z) continue;
         let cost = Math.abs(dy);
@@ -514,7 +517,7 @@ export function tank(e) {
           if (o && key !== id && Math.abs(v.left + o[0] * v.z - X) < half + 28 * v.z && Math.abs(v.top + o[1] * v.z - y) < 44 * v.z) cost += 150;
         }
         if (cost < best) { Y = y; best = cost; }
-        if (cost === 54) break;
+        if (cost <= 60) break;
       }
       names.push({ x: X, y: Y, half }); words(x, name, X, Y, own ? 14 : 12, own ? GOLD : CREAM, z);
     }
@@ -598,7 +601,7 @@ export function tank(e) {
     }
   }
   return {
-    off: [e.sess.on("w", m => { if (m.k === "tank") net.push(m, performance.now()); })],
+    off: [e.sess.on("back", () => { net.rejoin = true; }), e.sess.on("w", m => { if (m.k === "tank") net.push(m, performance.now()); })],
     end() { removeEventListener("keydown", key); removeEventListener("keyup", key); removeEventListener("blur", blur); },
     step(x, dt, W, H) {
       const now = performance.now(), rt = e.raw || dt; t += dt; rec -= dt; v = layout(W, H);

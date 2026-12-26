@@ -54,7 +54,7 @@ function pair(w, x, y, k) {
   drop(w, W - x, y, k, 0, 0, k > 1 ? .5 : 0);
 }
 // 手機的 Walker 和伺服器都走這裡。出局往底線退，接球救回來再跑回場內。
-export function move(b, dt) {
+export function move(b, dt, defer = false) {
   if (b.away) return;
   const out = !b.hp, lo = b.team && b.tm ? W / 2 + R : LANE + R, hi = b.team && !b.tm ? W / 2 - R : W - LANE - R;
   const oldX = b.x;
@@ -73,12 +73,15 @@ export function move(b, dt) {
   else if (oldX > hi) b.x = Math.max(hi, oldX - dt * 460);
   else b.x = clamp(b.x, lo, hi);
   b.cd = b.cd - dt < 1e-8 ? 0 : b.cd - dt; b.ice = Math.max(0, b.ice - dt); b.stun = Math.max(0, b.stun - dt);
+  if (!defer) expire(b, dt);
+}
+function expire(b, dt) {
   if (b.guard > 0 && (b.guard -= dt) <= 0) { b.stun = Math.max(0, .5 + b.guard); b.guard = 0; }
 }
 export function away(w, id, gone, dt) {
   const b = w.b[id]; if (!b || w.phase === "end") return;
   if (!gone) { if (b.away) { b.away = 0; b.safe = .6; b.hs.length = 0; } b.aw = 0; return; }
-  b.mx = b.my = 0;
+  b.mx = b.my = 0; b.since = -1;
   if (b.away || (b.aw += dt) < 4 - 1e-8) return;
   if (b.ball) drop(w, b.x, b.y, b.ball);
   reset(b); b.away = 1;
@@ -125,19 +128,22 @@ export function fly(s, dt, target) {
     const q = a + clamp(Math.atan2(Math.sin(diff), Math.cos(diff)), -1.55 * dt, 1.55 * dt), v = Math.hypot(s.vx, s.vy);
     s.vx = Math.cos(q) * v; s.vy = Math.sin(q) * v;
   }
-  s.x += s.vx * dt; s.y += s.vy * dt; s.d += Math.hypot(s.vx, s.vy) * dt;
-  return s.d >= s.range || s.x <= RAD || s.x >= W - RAD || s.y <= RAD || s.y >= H - RAD;
+  const v = Math.hypot(s.vx, s.vy), tx = s.vx ? ((s.vx > 0 ? W - RAD : RAD) - s.x) / s.vx : Infinity;
+  const ty = s.vy ? ((s.vy > 0 ? H - RAD : RAD) - s.y) / s.vy : Infinity, limit = Math.min(tx, ty, (s.range - s.d) / v);
+  const t = Math.max(0, Math.min(dt, limit));
+  s.x += s.vx * t; s.y += s.vy * t; s.d = Math.min(s.range, s.d + v * t);
+  return dt >= limit;
 }
-function nearest(w, s) {
+function nearest(w, s, pos) {
   let best, dist = Infinity;
   for (const o of w.list) if (o.tm !== s.tm && active(o)) {
-    const p = past(w, o, s.lag), d = (s.x - p.x) ** 2 + (s.y - p.y) ** 2;
+    const p = pos ? pos[o.id] : past(w, o, s.lag), d = (s.x - p.x) ** 2 + (s.y - p.y) ** 2;
     if (d < dist) { best = o; dist = d; }
   }
   return best;
 }
-function hit(w, s, b) {
-  const a = w.b[s.o], pass = a.tm === b.tm, caught = !pass && b.guard > 0, ice = !pass && !caught && s.k === 3;
+function hit(w, s, b, at) {
+  const a = w.b[s.o], pass = a.tm === b.tm, caught = !pass && b.guard > at, ice = !pass && !caught && s.k === 3;
   const victim = caught ? a : b, score = caught ? b : a;
   let saved = "", hurt = "";
   if (pass || caught) { b.ball = 1; b.guard = 0; }
@@ -164,29 +170,52 @@ function hit(w, s, b) {
   w.ev.push(["hit", b.id, hurt, saved, a.id, s.i, pass ? "pass" : caught ? "catch" : ice ? "ice" : "hit", +s.fire]);
   return pass || caught;
 }
-function flight(w, s, dt) {
-  const target = s.k === 2 && nearest(w, s);
-  const n = Math.ceil(dt / .012);
-  for (let i = 0; i < n; i++) {
-    const stop = fly(s, dt / n, target && past(w, target, s.lag));
-    let who;
-    if (!stop) for (const o of w.list) {
-      if (!active(o) || o.dash || o.safe || (o.tm === s.tm && (!s.side || o.ball || o.id === s.o))) continue;
-      const p = past(w, o, s.lag);
-      const d = (p.x - s.x) ** 2 + (p.y - s.y) ** 2;
-      if (d < (R + RAD) ** 2) { who = o; break; }
-      if (w.team && o.tm !== s.tm && d < w.near[s.tm]) w.near[s.tm] = d;
+function flight(w, dt) {
+  if (!w.shots.length) return;
+  const n = Math.ceil(dt / .012), h = dt / n, cache = new Map(), contacts = [];
+  for (const s of w.shots) {
+    let pos = w.b;
+    if (s.lag) {
+      pos = cache.get(s.lag);
+      if (!pos) { cache.set(s.lag, pos = {}); for (const b of w.list) pos[b.id] = past(w, b, s.lag); }
     }
-    if (!stop && !who) continue;
-    const held = who && hit(w, s, who);
-    if (!who) w.ev.push(["x", s.i, round(s.x), round(s.y)]);
-    if (!held && !s.extra) {
-      const wallX = s.x <= RAD || s.x >= W - RAD, wallY = s.y <= RAD || s.y >= H - RAD;
-      drop(w, clamp(s.x, RAD, W - RAD), clamp(s.y, RAD, H - RAD), 1, s.vx * (wallX || who ? -.37 : .32), s.vy * (wallY || who ? -.37 : .32), 0, s.i);
-    }
-    return true;
+    const target = s.k === 2 && nearest(w, s, pos);
+    s.target = target && pos[target.id];
   }
-  return false;
+  for (let i = 0; i < n && w.shots.length; i++) {
+    // 同步走一小步，線段碰圓的第一個交點決定先後。
+    for (const s of w.shots) {
+      const x = s.x, y = s.y, d = s.d, pos = s.lag ? cache.get(s.lag) : w.b;
+      s.stop = fly(s, h, s.target);
+      const v = Math.hypot(s.vx, s.vy);
+      for (const o of w.list) {
+        if (!active(o) || o.dash || o.safe || (o.tm === s.tm && (!s.side || o.ball || o.id === s.o))) continue;
+        const p = pos[o.id], dx = p.x - x, dy = p.y - y;
+        if (w.team && o.tm !== s.tm) w.near[s.tm] = Math.min(w.near[s.tm], (p.x - s.x) ** 2 + (p.y - s.y) ** 2);
+        const along = (dx * s.vx + dy * s.vy) / v, r2 = (R + RAD) ** 2 - ((dx * s.vy - dy * s.vx) / v) ** 2;
+        if (r2 < 0 || along < 0 && dx * dx + dy * dy > (R + RAD) ** 2) continue;
+        const dist = Math.max(0, along - Math.sqrt(r2));
+        if (dist <= s.d - d + 1e-8) contacts.push({ s, o, t: dist / v, x, y, d });
+      }
+    }
+    contacts.sort((a, b) => a.t - b.t || (a.s.o < b.s.o ? -1 : a.s.o > b.s.o ? 1 : 0));
+    for (const { s, o, t, x, y, d } of contacts) {
+      if (s.who || !active(o) || o.safe || o.tm === s.tm && o.ball) continue;
+      s.x = x + s.vx * t; s.y = y + s.vy * t; s.d = Math.min(s.range, d + Math.hypot(s.vx, s.vy) * t);
+      s.who = o; s.held = hit(w, s, o, i * h + t);
+    }
+    contacts.length = 0;
+    for (let j = w.shots.length - 1; j >= 0; j--) {
+      const s = w.shots[j], who = s.who;
+      if (!s.stop && !who) continue;
+      if (!who) w.ev.push(["x", s.i, round(s.x), round(s.y)]);
+      if (!s.held && !s.extra) {
+        const wallX = s.x <= RAD || s.x >= W - RAD, wallY = s.y <= RAD || s.y >= H - RAD;
+        drop(w, clamp(s.x, RAD, W - RAD), clamp(s.y, RAD, H - RAD), 1, s.vx * (wallX || who ? -.37 : .32), s.vy * (wallY || who ? -.37 : .32), 0, s.i);
+      }
+      w.shots.splice(j, 1);
+    }
+  }
 }
 function ground(w, dt) {
   const drag = Math.exp(-dt * 4);
@@ -226,7 +255,7 @@ function settle(w, time) {
     w.sc[w.last]++;
   }
   w.phase = !w.team || w.sc[w.last] === 2 ? "end" : "break";
-  w.pause = 1.65; w.ev.push(["round", w.last, +time]);
+  w.shots.length = 0; w.pause = 1.65; w.ev.push(["round", w.last, +time]);
 }
 export function step(w, dt) {
   w.t += dt;
@@ -235,10 +264,11 @@ export function step(w, dt) {
   if (!w.left) return settle(w, true);
   for (const b of w.list) if (!b.away) {
     b.nt += dt; b.safe = Math.max(0, b.safe - dt); b.lock -= dt;
-    move(b, dt);
+    move(b, dt, true);
   }
   trace(w);
-  for (let i = w.shots.length - 1; i >= 0; i--) if (flight(w, w.shots[i], dt)) w.shots.splice(i, 1);
+  flight(w, dt);
+  for (const b of w.list) expire(b, dt);
   ground(w, dt); settle(w, false);
 }
 export const done = w => w.phase === "end" && w.pause <= 0;

@@ -1,6 +1,7 @@
 // 呼乾啦的伺服器：每個房間一個 Durable Object 當裁判，D1 存戰績、收據和自訂題庫。
 import { DurableObject } from "cloudflare:workers";
-import { Table, freshState, clean, uid, VESSELS, DRINKS } from "../shared/engine.js";
+import { Table, freshState, clean, uid } from "../shared/engine.js";
+import { okLook } from "../shared/look.js";
 import { GAMES } from "../shared/games.js";
 import { okSeen } from "../shared/content.js";
 import { Live } from "../shared/live.js";
@@ -10,7 +11,7 @@ const code = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => ABC[x 
 const ID = /^[0-9a-f]{12}$/, SEC = /^[0-9a-f]{32}$/, ROOM = /^[A-Z]{4}$/, PACK = /^[A-Z]{6}$/;
 const KINDS = ["never", "likely", "ask", "dare", "quip", "letter", "bomb", "draw"];
 const hash = async s => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("hotala:" + s)))].map(b => b.toString(16).padStart(2, "0")).join("");
-const okAv = a => Array.isArray(a) && VESSELS[a[0]] && DRINKS[a[1]] ? [a[0] | 0, a[1] | 0] : [0, 0];
+const okAv = okLook;
 const okOrigin = o => o === "https://owen4sure.github.io" || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o || "");
 
 // 驗證身分；第一次出現的就建立
