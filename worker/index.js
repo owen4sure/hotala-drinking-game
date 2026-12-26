@@ -119,7 +119,7 @@ export class Room extends DurableObject {
     this.plan();
   }
   async webSocketMessage(w, raw) {
-    if (typeof raw !== "string" || raw.length > 9000 || !this.T) return;
+    if (typeof raw !== "string" || raw.length > 16000 || !this.T) return;
     const at = w.deserializeAttachment() || {}; let m; try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m !== "object") return;
     // 每條連線每秒最多 60 則

@@ -27,7 +27,8 @@ export const TEAMS = ["藍隊", "紅隊"];
 export const teamName = (S, i) => S.cup?.name[i] || TEAMS[i];
 export function sides(S) { const L = [[], []], on = S.players.filter(p => p.on).map(p => p.id), at = S.side || {}; on.forEach(i => (at[i] === 0 || at[i] === 1) && L[at[i]].push(i)); on.forEach(i => at[i] !== 0 && at[i] !== 1 && L[L[1].length < L[0].length ? 1 : 0].push(i)); return L; }
 export const teamMode = (S, k) => (has(k) && GAMES[k].tm?.[S.opt[k] || 0]) || 0;
-export const teamMin = k => k === "tank" || k === "dodge" || GAMES[k].live === "tug" ? 2 : 3;
+export const NOBOT = ["spy", "draw", "deep", "chain", "cipher"]; // 一定要跟真人玩
+export const teamMin = k => k === "cipher" ? 4 : k === "tank" || k === "dodge" || GAMES[k].live === "tug" ? 2 : 3;
 
 // 團隊對抗賽。單挑一分、團體戰兩分，先到目標分數的隊伍贏
 export const CUP = { duel: ["liar", "gun", "tank", "dodge", "brawl", "sumo", "tag", "seat", "react", "run", "roach", "catch", "stack", "tray", "order", "snake", "tug", "timer", "bowl", "mine", "bomb", "slide"], team: ["gun", "tank", "dodge", "tug", "brawl", "sumo", "tag", "seat", "snake", "run", "roach", "catch", "stack", "tray", "order"], to: [5, 10, 15] };
@@ -178,7 +179,7 @@ export class Table {
   clear() { this.S.g = this.S.game = this.S.lob = this.S.sip = this.S.only = null; this.ink = []; }
   // 人不夠了：合菜停在這道菜的說明頁等人回來，單點就回菜單
   pause() { const k = this.S.game; this.clear(); if (this.S.cup) return this.match(this.S.cup.mode); if (this.S.plan) this.S.lob = k; }
-  can(k) { const d = has(k) && GAMES[k]; return !!d && this.ids.length >= d.min && !(this.local && d.phones) && !(this.S.mode === "solo" && ["spy", "draw", "deep"].includes(k)); }
+  can(k) { const d = has(k) && GAMES[k]; return !!d && this.ids.length >= d.min && !(this.local && d.phones) && !(this.S.mode === "solo" && NOBOT.includes(k)); }
   begin(k, prev) {
     this.S.game = k; this.S.lob = null; this.S.wish = {}; this.ink = [];
     this.S.g = { ph: "", v: {}, due: 0 }; this.S.lq = [];
@@ -294,7 +295,7 @@ export class Table {
       }
       delete g.due; g.need = d.need && S.g.ph !== "end" ? (d.need(this, S.g) || []) : [];
     }
-    const hush = g && g.ph !== "end" && (S.game === "draw" || S.game === "spy");
+    const hush = g && g.ph !== "end" && ["draw", "spy", "cipher"].includes(S.game);
     return { ...S, g, decks: undefined, used: undefined, qz: undefined, lq: hush ? [] : S.lq, pack: S.pack && { title: S.pack.title, kind: S.pack.kind, n: S.pack.items.length } };
   }
 }
@@ -313,6 +314,7 @@ export function awards(S) {
   for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) { const n = (a[i].k[a[j].id]?.[0] || 0) + (a[j].k[a[i].id]?.[0] || 0); if (n >= 2 && (!bp || n > bp[0])) bp = [n, a[i].name + " 和 " + a[j].name]; }
   if (bp && a.length > 2) o.push(["最有默契", bp[1], `互相猜中 ${bp[0]} 次`]);
   say("吹牛大王", top(p => p.b.bluff ?? 0, 1), "骰盅底下贏最多");
+  say("唬爛大王", top(p => p.b.fib ?? 0, 2), "掰的比真的還像真的");
   say("最佳臥底", top(p => p.b.spy ?? 0, 1), "撐到最後沒被抓");
   say("最常被點名", top(p => p.hits, 3), "回家前記得喝水");
   return o.slice(0, 6);

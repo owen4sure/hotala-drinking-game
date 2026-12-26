@@ -1,7 +1,7 @@
 import { html, render, useState, useEffect, useLayoutEffect, useRef, useReducer } from "../vendor/preact.js";
 import qrcode from "../vendor/qrcode.js";
 import { GAMES, CATS, has } from "../shared/games.js";
-import { PLANS, VESSELS, DRINKS, MAX, uid, clean, sides, teamMode, teamMin, teamName, CUP, cupPool } from "../shared/engine.js";
+import { PLANS, VESSELS, DRINKS, MAX, uid, clean, sides, teamMode, teamMin, teamName, CUP, cupPool, NOBOT } from "../shared/engine.js";
 import { Stage, portraits, HOME } from "./stage.js";
 import { PARTS, cast, randLook, lookOf } from "../shared/look.js";
 import { api, store, me, saveMe, Room, Here } from "./net.js";
@@ -15,7 +15,7 @@ const I = { back: "M15 5l-7 7 7 7", menu: "M4 7h16M4 12h16M4 17h16", close: "M6 
 const Ic = ({ n, l, on, b }) => html`<button class="ic" aria-label=${l} onClick=${() => { sfx("tap"); on(); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d=${I[n]}/></svg></button>`;
 const VN = ["啤酒杯", "把手杯", "紅酒杯", "一口杯", "威士忌杯", "竹杯", "茶杯", "養樂多"], DN = ["啤酒", "黑啤", "紅酒", "梅酒", "茶", "奶酒", "沙瓦", "開水"];
 const SAY = ["乾杯！", "養魚喔", "再來一局", "先不要", "哈哈哈", "換你了", "騙人", "厲害", "我醉了", "等我一下", "多喝水", "謝謝大家"];
-const HAND = { liar: ["bid"], spy: ["word", "vote"], wave: ["clue", "guess"], quip: ["write", "vote"], know: ["pick"], letter: ["write", "read"], likely: ["pick"], never: ["pick"], minor: ["pick"] };
+const HAND = { liar: ["bid"], spy: ["word", "vote"], wave: ["clue", "guess"], quip: ["write", "vote"], fib: ["write", "vote"], know: ["pick"], letter: ["write", "read"], likely: ["pick"], never: ["pick"], minor: ["pick"] };
 const PK = [["never", "我從來沒有", "例：在電影院睡著"], ["likely", "誰最有可能", "例：半夜突然說要去看海"], ["ask", "真心話", "例：最近一次說謊是什麼時候？"], ["dare", "大冒險", "例：學在座一個人講話"], ["quip", "填空亂掰", "例：老闆最怕員工說＿＿"], ["letter", "匿名信題目", "例：寫一件你後悔沒做的事"], ["bomb", "炸彈主題", "例：便利商店買得到的東西"], ["draw", "畫畫題目", "例：珍珠奶茶"]];
 const NAMES = store.get("names") || ["", "", ""], fmt = t => new Date(t).toLocaleDateString("zh-TW", { month: "long", day: "numeric", weekday: "short" }), url = c => location.origin + location.pathname + "#" + c;
 
@@ -36,7 +36,7 @@ let bid = 0; function bubble(p, t, e) { const s = stage.seat?.get(p); let x = in
 
 // 每次局面更新：有人要喝就排「喝！」的畫面
 let lastSip, sipQ = [], sipTs = []; const sipOff = () => { sipTs.forEach(clearTimeout); sipTs = []; sipQ = []; App.sip = null; };
-const RUSH = k => GAMES[k].f === "arcade" || k === "draw" || k === "bomb";
+const RUSH = k => GAMES[k].f === "arcade" || ["draw", "bomb", "chain", "cipher"].includes(k);
 // 自己還沒喝完就先排隊，不會被下一個人的蓋掉
 function nextSip() { const s = App.sess; if (!s || !sipQ.length) return; const c = App.sip; if (c && (s.mode === "local" || c.who.includes(s.me))) return; App.sip = sipQ.shift(); upd(); }
 function onState(s) {
@@ -65,7 +65,7 @@ const Home = () => { const [c, set] = useState(""), old = store.get("table");
 const Bar = ({ c, t, slim }) => { const N = c.S.plan; if (slim) return html`<div class="mnb"><${Ic} n="menu" l="桌邊選單" on=${() => sheet("menu")}/></div>`; return html`<div class="bar" style="position:relative;z-index:12"><${Ic} n=${c.boss && (c.S.game || c.S.lob) ? "back" : "close"} l=${c.boss && (c.S.game || c.S.lob) ? "回菜單" : "離席"} on=${() => c.boss && c.S.cup && !c.S.game ? sheet("cupq") : c.boss && (c.S.game || c.S.lob) ? N || c.S.game && c.g?.ph !== "end" ? sheet("stop") : c.S.cup ? c.act("next") : c.act("menu") : sheet("bye")}/><h1 class=${[...t].length > 4 && c.S.g ? "l" : ""}>${t}</h1>${c.S.g && html`<${Ic} n="help" l="這款怎麼玩" on=${() => sheet("how", { k: c.S.game })}/>`}${!c.local && html`<${Ic} n="say" l="喊話" on=${() => sheet("emo")}/>`}<${Ic} n="menu" l="桌邊選單" on=${() => sheet("menu")}/></div>${N && html`<div class="prog" role="img" aria-label=${`合菜第 ${N.i + 1} 道，共 ${N.p.length} 道`}>${N.p.map((_, i) => html`<i class=${i < N.i ? "d" : i === N.i ? "n" : ""}/>`)}</div>`}`; };
 const dishW = {}; Object.keys(GAMES).forEach((k, i) => dishW[k] = ((i * 7) % 5 - 2) * .55);
 // 每次畫面更新都重算，桌長先點開再等人入座也會跟著變
-const whyNot = (c, k) => { const d = GAMES[k]; return c.sess.mode === "solo" && ["spy", "draw", "deep"].includes(k) ? "這款要跟真人玩才有意思" : c.local && d.phones ? "這款要一人一支手機" : c.ids.length < d.min ? `要 ${d.min} 個人才能玩` : ""; };
+const whyNot = (c, k) => { const d = GAMES[k]; return c.sess.mode === "solo" && NOBOT.includes(k) ? "這款要跟真人玩才有意思" : c.local && d.phones ? "這款要一人一支手機" : c.ids.length < d.min ? `要 ${d.min} 個人才能玩` : ""; };
 // 隨機抽一款：先抽今晚玩最少的
 const lucky = c => { const L = Object.keys(GAMES).filter(k => k !== c.S.lob && !whyNot(c, k)), n = k => c.S.cnt[k] || 0, m = Math.min(...L.map(n)), P = L.filter(k => n(k) === m); return P[Math.random() * P.length | 0]; };
 // 欠的酒，想到再還

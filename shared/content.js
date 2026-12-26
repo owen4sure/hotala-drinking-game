@@ -737,6 +737,9 @@ export const PUNISH=["一口","兩口","三口","四口","五口","六口"];
 
 // 原有題目在前、擴充題目在後，順序固定，因為玩家手機用「第幾題」記住玩過什麼
 import * as W from "./bank-words.js";
+import { FIB } from "./bank-fib.js";
+import { WHO, DO, CODE } from "./bank-word2.js";
+export { FIB, WHO, DO, CODE };
 import * as T from "./bank-talk.js";
 export const DEEP = DEEP0.map((a, i) => [...a, ...T.DEEP[i]]);
 export const NEVER = [...NEVER0, ...T.NEVER];
@@ -752,7 +755,7 @@ export const WAVE = [...WAVE0, ...W.WAVE];
 export const BOMB = [...BOMB0, ...W.BOMB];
 export const DRAW = [...DRAW0, ...W.DRAW];
 // 抽題代號對應的題庫
-export const BANK = { never: NEVER, likely: LIKELY, minor: MINOR, know: KNOW, letter: LETTER, ask: ASK, dare: DARE, quip: QUIP, spy: PAIRS, wave: WAVE, bomb: BOMB, draw: DRAW, deep0: DEEP[0], deep1: DEEP[1], deep2: DEEP[2], deep3: DEEP[3] };
+export const BANK = { never: NEVER, likely: LIKELY, minor: MINOR, know: KNOW, letter: LETTER, ask: ASK, dare: DARE, quip: QUIP, spy: PAIRS, wave: WAVE, bomb: BOMB, draw: DRAW, fib: FIB, cipher: CODE, deep0: DEEP[0], deep1: DEEP[1], deep2: DEEP[2], deep3: DEEP[3] };
 // 玩過的題目記成一串 0 和 1，每題一個位元，再轉成文字存放
 export const bits = s => { try { return Uint8Array.from(atob(s || ""), c => c.charCodeAt(0)); } catch { return new Uint8Array(0); } };
 export const saw = (b, i) => b[i >> 3] >> (i & 7) & 1;
