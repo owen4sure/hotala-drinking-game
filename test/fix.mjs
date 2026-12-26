@@ -141,6 +141,13 @@ console.log("即時回歸 7 8 9 18", live.join(), bad ? "FAIL" : "PASS");
   visit(); const first = names; visit();
   ok(first >= 270 && names > first, "21 換桌重畫名字"); console.log("畫面回歸 6 17 19 21", bad === before ? "PASS" : "FAIL", "重畫", names - first);
 }
+// 一人一筆：冒牌看不到題目、抓錯和抓對的喝法、離開的人不會卡住
+{ const { Table, freshState } = await import("../shared/engine.js"), mk = n => { const T = new Table(freshState("room")); for (let i = 0; i < n; i++) T.addPlayer("p" + i, "人" + i, [0, 0]); T.act("p0", "lob", "stroke"); T.act("p0", "start"); return T; }, sips = (T, i) => T.P(i).sips, all = (T, a, f) => { for (const i of [...T.S.g.ids]) T.act(i, a, f?.(i), T.S.g.r); }, paint = T => { let z = 0; while (T.S.g.ph === "draw" && z++ < 99) T.act(T.S.g.t, "ink", [[0, 9, 1, 1, 500, 500]], T.S.g.r); };
+  for (const how of ["miss", "tie", "caught", "guess"]) { const T = mk(4), g0 = T.S.g, F = g0.fake; ok(T.viewFor(F).g.word === undefined && T.viewFor(F).g.me === 1 && T.viewFor("tv").g.word === undefined, "冒牌看到題目"); all(T, "seen"); ok(!T.act(T.S.g.ids[1], "ink", [[0, 9, 1, 1, 5, 5]], T.S.g.r) || !T.S.g.ink.length, "沒輪到也能畫"); paint(T); ok(T.S.g.ph === "vote" && T.S.g.ink.length === 12, "四個人要畫三輪");
+    const o = T.S.g.ids.filter(i => i !== F); if (how === "tie") { T.act(o[0], "vote", F, T.S.g.r); T.act(o[1], "vote", F, T.S.g.r); T.act(o[2], "vote", o[0], T.S.g.r); T.act(F, "vote", o[0], T.S.g.r); } else all(T, "vote", i => how === "miss" ? i === o[0] ? o[1] : o[0] : i === F ? o[0] : F);
+    if (how === "caught" || how === "guess") { const g = T.S.g; ok(g.ph === "guess" && T.viewFor(F).g.word === undefined, "猜題時洩漏"); T.act(F, "word", g.opt.findIndex(w => (w === g.word) === (how === "guess")), g.r); }
+    ok(T.S.g.ph === "end" && sips(T, F) === (how === "caught" ? 2 : 0) && o.every(i => sips(T, i) === (how === "caught" ? 0 : 1)), "一人一筆喝法 " + how); }
+  { const T = mk(5); all(T, "seen"); const t = T.S.g.t; T.drop(t); ok(T.S.g.ph === "word" || T.S.g.t !== t, "輪到的人離開會卡住"); } }
 // 首頁要預先載的程式檔，要和真正用到的一樣，少一個就多等一趟
 { const { readFileSync: rd } = await import("node:fs"), { posix } = await import("node:path"), at = f => rd(new URL("../" + f, import.meta.url), "utf8"), seen = new Set(), go = f => { if (seen.has(f)) return; seen.add(f); for (const m of at(f).matchAll(/\bfrom\s*"(\.[^"]+)"/g)) go(posix.join(posix.dirname(f), m[1])); }; go("js/app.js");
   const pre = [...at("index.html").matchAll(/modulepreload" href="([^"]+)"/g)].map(m => m[1]), sw = at("sw.js");

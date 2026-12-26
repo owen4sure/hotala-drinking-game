@@ -357,6 +357,36 @@ export const GAMES = {
     act(T, g, p, a, x) { if (a === "seen" && g.ph === "word" && g.ids.includes(p)) g.v[p] = 1; if (a === "tovote" && g.ph === "talk") T.go({ ph: "vote", v: {} }); if (a === "vote" && g.ph === "vote") { const al = this.alive(T, g); if (al.includes(p) && al.includes(x) && x !== p) g.v[p] = x; } if (a === "more" && g.ph === "out") T.go({ ph: "talk", v: {}, first: T.pick(this.alive(T, g).filter(i => T.on(i))) || g.first }); },
     bot(T, g, id) { if (g.ph === "word" && !(id in g.v)) return ["seen"]; if (g.ph === "vote" && !(id in g.v)) { const a = this.alive(T, g).filter(i => i !== id); return this.alive(T, g).includes(id) ? ["vote", T.pick(a)] : null; } return null; },
   },
+  stroke: {
+    n: "一人一筆", f: "wit", min: 3, keep: 3, phones: 1, mins: 4, d: "全桌合畫一張圖，每人一次只能畫一筆，但有個人根本不知道題目。",
+    how: ["每個人都看得到題目，只有冒牌畫家不知道，他只看得到類別。", "照順序一人畫一筆，畫兩輪，三四個人畫三輪。畫太清楚會幫到冒牌，太隨便會被懷疑。", "畫完投票抓冒牌畫家。抓錯或平手，其他人都喝。", "抓對了，他還能猜一次題目。猜中照樣是其他人喝，猜錯他喝兩口。"],
+    start(T) { const ids = T.shuf(T.ids), [cat, word] = T.draw("stroke", C.PAINTS), fake = T.pick(ids); if (fake === ids[0] && T.rnd(4)) ids.push(ids.shift()); /* 第一筆最難裝，少讓冒牌的先畫 */ return { ph: "word", ids, n: ids.length < 5 ? 3 : 2, i: 0, cat, word, fake, ink: [], ...clock(T, 30) }; },
+    need: (T, g) => g.ph === "word" || g.ph === "vote" ? g.ids.filter(i => T.on(i)) : null,
+    hide(g, id) { g.me = g.ids.includes(id) ? +(id === g.fake) : null; if (g.me !== 0) delete g.word; if (g.ph !== "guess") delete g.fake; },
+    turn(T, g, i) { while (i < g.n * g.ids.length && !T.on(g.ids[i % g.ids.length])) i++; if (i >= g.n * g.ids.length) return T.go({ ph: "vote", i, t: null, v: {}, ...clock(T, 45) }); T.go({ ph: "draw", i, t: g.ids[i % g.ids.length], v: {}, ...clock(T, g.ids.length > 7 ? 15 : 20) }); },
+    fin(T, g, how) { const lose = (how === "caught" ? [g.fake] : g.ids.filter(i => i !== g.fake)).filter(i => T.P(i)); T.drink(lose, how === "caught" ? 2 : 1, how === "caught" ? "冒牌畫家被抓" : how === "guess" ? "冒牌畫家猜中題目" : "被冒牌畫家混過去"); T.win(how === "caught" ? g.ids.filter(i => i !== g.fake) : [g.fake]); T.end({ how, lose, t: null }); },
+    act(T, g, p, a, x) {
+      if (!g.ids.includes(p)) return;
+      if (a === "seen" && g.ph === "word") g.v[p] = 1;
+      if (a === "ink" && g.ph === "draw" && p === g.t) { const d = Array.isArray(x) && x.length === 1 && sketch(x); if (d && d[0].length <= 262) { d[0][0] = g.ids.indexOf(p); d[0][1] = 11; g.ink = [...g.ink, d[0]]; this.turn(T, g, g.i + 1); } }
+      if (a === "vote" && g.ph === "vote" && g.ids.includes(x) && x !== p) g.v[p] = x;
+      if (a === "word" && g.ph === "guess" && p === g.fake && g.opt[+x]) { g.said = g.opt[+x]; this.fin(T, g, g.said === g.word ? "guess" : "caught"); }
+    },
+    open(T, g) {
+      if (g.ph === "word") return this.turn(T, g, 0);
+      const c = Object.keys(g.v).length ? tally(g.v) : { c: {}, top: [] }; g.c = c.c; g.votes = { ...g.v };
+      if (c.top.length !== 1 || c.top[0] !== g.fake) { g.top = c.top; return this.fin(T, g, "miss"); }
+      if (!T.on(g.fake)) return this.fin(T, g, "caught");
+      const L = C.PAINT.find(q => q[0] === g.cat)[1].filter(w => w !== g.word); T.go({ ph: "guess", t: g.fake, v: {}, opt: T.shuf([g.word, ...T.shuf(L).slice(0, 5)]), ...clock(T, 25) });
+    },
+    tick(T, g) { if (g.ph === "draw") this.turn(T, g, g.i + 1); else if (g.ph === "guess") this.fin(T, g, "caught"); else this.open(T, g); },
+    gone(T, g, id, nx, left) {
+      if (!g.ids.includes(id)) return; if (left && id === g.fake || g.ids.filter(i => T.on(i)).length < 3) return T.begin("stroke");
+      if (g.ph === "vote") for (const k in g.v) if (left && g.v[k] === id) delete g.v[k];
+      if (id === g.t) { if (g.ph === "draw") this.turn(T, g, g.i + 1); else if (g.ph === "guess") this.fin(T, g, "caught"); }
+    },
+    bot: (T, g, id) => !g.ids.includes(id) ? null : g.ph === "word" ? id in g.v ? null : ["seen"] : g.ph === "draw" ? id === g.t ? ["ink", [[0, 9, T.rnd(1000), T.rnd(1000), T.rnd(1000), T.rnd(1000), T.rnd(1000), T.rnd(1000)]], 2500] : null : g.ph === "vote" ? id in g.v ? null : ["vote", T.pick(g.ids.filter(i => i !== id)), 3000] : g.ph === "guess" && id === g.fake ? ["word", T.rnd(6), 4000] : null,
+  },
   fib: {
     n: "唬爛大王", f: "wit", min: 2, mins: 3, d: "一則怪到不行的真事挖一個空，各掰一個答案，看誰最會騙。",
     how: ["題目是真的，只是挖掉一塊。每個人掰一個像真的答案。", "真的答案混在裡面，選你覺得是真的那個。", "選到假答案的喝。騙到最多人的，就是今天的唬爛大王。"],

@@ -35,6 +35,7 @@ const L = {
   shrimp: `<path class="a" d="M40 12Q22 1 10 14T14 40q6 5 13 3l-3-6q-8 1-10-6 0-9 9-10l19 1q3-5-2-10z"/><path class="m" d="M22 8l1 13M13 13l7 9M7 25l9 3M11 37l6-5"/><circle class="b" cx="34" cy="15" r="2"/><path class="l" d="M41 12q5-3 4-9M42 18l5 5M27 22l-2 7M33 23l0 7"/><path class="a" d="M26 41l9-3 0 9z"/>`,
   draw: `<path class="a" d="M33 3l11 11-20 20-11-11z"/><path class="a" d="M11 26l11 11-9 3-5-5z"/><path class="m" d="M28 8l11 11"/><path class="l" d="M4 44q8-5 13 0t13 0 12-1"/>`,
   fib: `<path class="a" d="M8 6h22q10 0 10 10v3l5 5-5 3q0 9-9 9h-2v8H12V34Q4 30 4 18 4 9 8 6z"/><circle class="b" cx="30" cy="17" r="2.500"/><path class="m" d="M27 27h13M12 13q3-4 8-3"/>`,
+  stroke: `<path class="a" d="M5 5h38v30H5z"/><path class="m" d="M12 26q4-14 9-8t5 6"/><path class="l" d="M26 24q4-12 10-9"/><circle class="a" cx="14" cy="42" r="3.5"/><circle class="a" cx="24" cy="42" r="3.5"/><circle class="m" cx="34" cy="42" r="3.5"/>`,
   chain: `<path class="a" d="M3 4h20v15H12l-5 5v-5H3z"/><path class="a" d="M25 27h20v17H25z"/><path class="m" d="M8 9h10M8 14h6M29 40l5-7 4 4 3-3"/><path class="l" d="M29 9q10 0 10 12M35 17l4 5 5-4M19 40q-10 0-10-9M5 34l4-5 5 4"/>`,
   cipher: `<path class="a" d="M4 5h40v38H4z"/><path class="m" d="M4 18h40M4 30h40M17 5v38M31 5v38"/><circle class="b" cx="24" cy="24" r="4"/><circle class="b" cx="10.500" cy="11.500" r="3"/><circle class="b" cx="37.500" cy="36.500" r="3"/>`,
   quip: `<path class="a" d="M3 5h30v21H18l-8 8v-8H3z"/><path class="a" d="M37 15h8v20h-5v7l-7-7H20v-5h17z"/><path class="m" d="M9 12h18M9 19h11"/>`,

@@ -27,7 +27,7 @@ export function fib(c) {
 }
 
 // ── 以訛傳訛 ── 筆畫格式 [顏色, 粗細, x, y, x, y…]，座標 0 到 1000
-const one = (x, z, s, n = s.length) => { const w = s[1]; x.strokeStyle = x.fillStyle = INKS[s[0]] || INKS[0]; x.lineWidth = w * z * 1.6; x.lineCap = x.lineJoin = "round"; if (n < 6) { x.beginPath(); x.arc(s[2] * z, s[3] * z, w * z * .8, 0, 7); x.fill(); return; } x.beginPath(); x.moveTo(s[2] * z, s[3] * z); for (let i = 4; i < n - 2; i += 2) x.quadraticCurveTo(s[i] * z, s[i + 1] * z, (s[i] + s[i + 2]) / 2 * z, (s[i + 1] + s[i + 3]) / 2 * z); x.lineTo(s[n - 2] * z, s[n - 1] * z); x.stroke(); };
+const one = (x, z, s, n = s.length, pal = INKS) => { const w = s[1]; x.strokeStyle = x.fillStyle = pal[s[0]] || pal[0]; x.lineWidth = w * z * 1.6; x.lineCap = x.lineJoin = "round"; if (n < 6) { x.beginPath(); x.arc(s[2] * z, s[3] * z, w * z * .8, 0, 7); x.fill(); return; } x.beginPath(); x.moveTo(s[2] * z, s[3] * z); for (let i = 4; i < n - 2; i += 2) x.quadraticCurveTo(s[i] * z, s[i + 1] * z, (s[i] + s[i + 2]) / 2 * z, (s[i + 1] + s[i + 3]) / 2 * z); x.lineTo(s[n - 2] * z, s[n - 1] * z); x.stroke(); };
 const wipe = el => { const x = el.getContext("2d"); x.fillStyle = "#fffdf6"; x.fillRect(0, 0, el.width, el.height); return x; };
 const square = (el, max, draw) => { const b = el.parentNode.getBoundingClientRect(), s = Math.floor(Math.min(b.width, b.height, max)); if (s < 40) return; el.style.width = el.style.height = s + "px"; const w = Math.round(s * Math.min(2, devicePixelRatio || 1)); if (el.width !== w) el.width = el.height = w; draw(); };
 // 看別人畫的。play 會照下筆的順序重播一次
@@ -61,6 +61,36 @@ export function chain(c) {
   const sum = html`<ul class="sum mt">${g.sum.map(([a, z, who], i) => html`<li key=${i}><b>${Zh(a)}</b><i>變成</i><b>${Zh(z)}</b><small>經手人：${who.map(p => c.nm(p)).join("、")}</small></li>`)}</ul>`;
   if (g.ph === "vote") return html`<${Gap}/><${Pan} c><h2>是誰把話傳歪的？</h2>${inn ? html`<${People} c=${c} ids=${g.ids.filter(i => i !== me)} sel=${g.v[me]} on=${i => c.act("vote", i)}/>` : html`<p>等上場的人投票</p>`}<${Wait} c=${c}/>${sum}<//>`;
   return html`<${Gap}/><${Pan} c><${Res} c=${c} h=${g.lose.length ? null : "人人有責，沒人喝"} p=${g.lose.length ? `${Math.max(...Object.values(g.c))} 票，傳話戰犯。` : ""}/>${sum}<${Next} c=${c} t="再傳一輪"/><//>`;
+}
+
+// ── 一人一筆 ── 每個人一個顏色，畫完才好抓人
+const CREW = ["#d5261c", "#1d6fb8", "#1f8a4c", "#e8940c", "#7a3fa0", "#2a1610", "#e0569b", "#17a3a3", "#8a5a2b", "#8bab1a", "#5b6fd6", "#8d8d8d"];
+// 大家共用的畫布。新的一筆會照著畫的方向再走一次；輪到我就能在上面畫，放開手還可以重畫
+function Shared({ c, my, pen, onPen }) {
+  const cv = useRef(), st = useRef({ n: c.g.ink.length, at: 0 }), run = useRef(), g = c.g, k = g.ids.indexOf(c.me);
+  run.current = () => { const el = cv.current; if (!el) return false; const x = wipe(el), z = el.width / 1000, S = st.current, L = c.cur().g?.ink || g.ink, f = Math.min(1, (performance.now() - S.at) / 750); L.forEach((s, i) => { const n = i === S.n - 1 && f < 1 ? Math.max(4, s.length * f & ~1) : s.length; one(x, z, s, n, CREW); }); if (pen.current) one(x, z, pen.current, pen.current.length, CREW); return f < 1; };
+  useEffect(() => { const S = st.current; if (g.ink.length > S.n) { S.n = g.ink.length; S.at = performance.now(); if (!my) sfx("card"); } let raf; const f = () => { if (run.current()) raf = requestAnimationFrame(f); }; f(); return () => cancelAnimationFrame(raf); }, [g.ink.length, my, k]);
+  useEffect(() => { const el = cv.current, fit = () => square(el, 900, () => run.current()), o = new ResizeObserver(fit); o.observe(el.parentNode); fit(); return () => o.disconnect(); }, []);
+  useEffect(() => {
+    if (!my) return; const el = cv.current; let id = null; const pt = e => { const b = el.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * 1000, (e.clientY - b.top) / b.height * 1000].map(v => Math.max(0, Math.min(1000, Math.round(v)))); };
+    const dn = e => { if (id !== null) return; e.preventDefault(); id = e.pointerId; el.setPointerCapture(id); pen.current = [k, 11, ...pt(e)]; onPen(false); run.current(); }, mv = e => { if (e.pointerId !== id) return; const s = pen.current; for (const q of moves(e)) { const p = pt(q), n = s.length; if (Math.hypot(p[0] - s[n - 2], p[1] - s[n - 1]) < 5) continue; s.push(...p); one(el.getContext("2d"), el.width / 1000, [k, 11, ...s.slice(-4)], 6, CREW); } }, up = e => { if (e.pointerId !== id) return; id = null; run.current(); onPen(true); };
+    const ev = { pointerdown: dn, pointermove: mv, pointerup: up, pointercancel: up }; for (const q in ev) el.addEventListener(q, ev[q]); return () => { for (const q in ev) el.removeEventListener(q, ev[q]); };
+  }, [my, k]);
+  return html`<div class="pad"><canvas ref=${cv} class=${my ? "me" : ""} style=${`--c:${CREW[k] || "#2a1610"}`} aria-label=${my ? "換你在這裡畫一筆" : "大家合畫的圖"}/></div>`;
+}
+const slim = s => { for (let e = 7; s.length > 240; e *= 1.35) s = thin(s, e); return s; };
+const Crew = ({ c, on, vote }) => { const { g, me } = c, n = i => g.c?.[i] || 0; return html`<div class="crew">${g.ids.map((i, k) => { const b = html`<i style=${`background:${CREW[k]}`}></i><span>${i === me && !c.local ? "你" : c.raw(i)}</span>${n(i) > 0 && html`<em>${n(i)} 票</em>`}`, cl = (g.t === i && g.ph === "draw" ? "now" : "") + (g.ph === "end" && i === g.fake ? " fk" : ""); return vote ? html`<button key=${i} class="o" disabled=${i === me} aria-pressed=${on === i} onClick=${() => { sfx("tap"); vote(i); }}>${b}</button>` : html`<div key=${i} class=${cl}>${b}</div>`; })}</div>`; };
+export function stroke(c) {
+  const { g, me } = c, inn = g.ids.includes(me), fake = g.me === 1, my = g.ph === "draw" && g.t === me, pen = useRef(null), [ok, set] = useState(false), [up, show] = useState(false), who = c.sess.screen || !inn;
+  const send = () => { if (!pen.current) return; const s = slim(pen.current); if (s.length < 6) s.push(s[2] + 1, s[3]); sfx("ok"); buzz(15); c.act("ink", [s]); set(false); }, left = useLeft(c, () => my && send());
+  useEffect(() => { pen.current = null; set(false); if (my) { sfx("ding"); buzz([40, 50, 40]); } }, [g.r]);
+  if (g.ph === "word") return html`<${Gap}/><${Pan} c>${who ? html`<h2>${c.sess.screen ? "看手機，記住題目" : "這局已經開始，下一局就換你"}</h2><p>有一個人是冒牌畫家，他看不到題目。</p><${Wait} c=${c}/>` : html`<h2>這次畫的是${g.cat}</h2><p>先看題目，別讓旁邊的人看到。</p><div class="mt"><button class=${"idc" + (up ? " on" : "")} onClick=${() => { sfx("card"); show(!up); }} aria-label=${up ? "蓋起來" : "看題目"}><span><i>${up ? "" : html`題目<small style="font:700 15px var(--body);margin-top:6px">點一下翻開</small>`}</i><i style=${fake ? "font-size:29px" : ""}>${up ? fake ? html`你是冒牌畫家<small style="font:700 15px/1.4 var(--body);margin-top:6px">裝得像一點，邊看邊猜</small>` : g.word : ""}</i></span></button></div>${me in g.v ? html`<${Wait} c=${c}/>` : html`<button class="b mt" onClick=${() => { show(false); sfx("ok"); c.act("seen"); }}>記住了</button>`}`}<//>`;
+  const pad = html`<${Shared} c=${c} my=${my} pen=${pen} onPen=${set} key=${g.word + g.ids.join()}/>`, total = g.n * g.ids.length;
+  if (g.ph === "draw") return html`<div class="two2 stk"><div class="ch1"><p>${up ? "題目是" : `${g.cat}　第 ${Math.min(total, g.i + 1)} / ${total} 筆`}</p><h2>${up ? fake ? "你不知道題目" : g.word : my ? "換你，畫一筆" : `${c.raw(g.t)} 在畫`}</h2><${Clk} n=${left}/></div>${pad}<div class="tray sm1"><${Crew} c=${c}/>${!who && html`<div class="row mt"><button class="b pap pk1" onPointerDown=${e => { e.currentTarget.setPointerCapture?.(e.pointerId); show(true); }} onPointerUp=${() => show(false)} onPointerCancel=${() => show(false)} onContextMenu=${e => e.preventDefault()}>按住看題目</button>${my && html`<button class="b" disabled=${!ok} onClick=${send}>${ok ? "就這一筆" : "在上面畫"}</button>`}</div>${my && ok && html`<p class="c hnt">不滿意就直接重畫</p>`}`}</div></div>`;
+  if (g.ph === "vote") return html`<div class="two2 stk"><div class="ch1"><p>${g.cat}</p><h2>誰是冒牌畫家？</h2><${Clk} n=${left}/></div>${pad}<${Pan} c><${Crew} c=${c} on=${g.v[me]} vote=${who ? null : i => c.act("vote", i)}/><${Wait} c=${c}/><//></div>`;
+  if (g.ph === "guess") return html`<div class="two2 stk"><div class="ch1"><p>${c.names([g.fake])} 被抓到了</p><h2>${g.fake === me ? "猜中題目就翻盤" : "他還能猜一次"}</h2><${Clk} n=${left}/></div>${pad}<${Pan} c>${g.fake === me ? html`<div class="pk two">${g.opt.map((w, i) => html`<button class="o" key=${w} onClick=${() => { sfx("ok"); c.act("word", i); }}>${w}</button>`)}</div>` : html`<${Dots}>別說出來，看他猜哪一個<//><div class="pk two mt">${g.opt.map(w => html`<div class="o" key=${w}>${w}</div>`)}</div>`}<//></div>`;
+  const f = c.names([g.fake]), h = g.how === "caught" ? `${f} 喝兩口` : "冒牌畫家贏了", who2 = `冒牌畫家是 ${f}，其他人喝一口。`, p = g.how === "caught" ? g.said ? `被抓到，還把題目猜成「${g.said}」。` : "被抓到，也沒猜出題目。" : g.how === "guess" ? `被抓到還猜中題目！${who2}` : g.top?.length > 1 ? `票數一樣，沒抓到人。${who2}` : g.top?.length ? `你們抓的是 ${c.names(g.top)}。${who2}` : `沒有人投票。${who2}`;
+  return html`<div class="two2 stk"><div class="ch1"><p>題目是</p><h2>${g.word}</h2></div>${pad}<${Pan} c><${Res} c=${c} h=${h} p=${p}/><${Crew} c=${c}/><${Next} c=${c} t="再畫一張"/><//></div>`;
 }
 
 // ── 暗號點菜 ──

@@ -22,8 +22,8 @@ for(const k in GAMES)for(let it=0;it<ITER;it++){
     const id=pick(T.ids); let a=null;try{a=GAMES[T.S.game].bot?.(T,g,id);}catch(e){note("bot throw "+k+" "+e.message,"");}
     if(T.S.game==="react"&&g.ph==="wait"&&rnd(6)===0)a=["slap",-1];
     if(T.S.game==="spy"&&g.ph==="word"&&g.ids.includes(id))a=["seen"];
-    if(hint[g.ph]&&rnd(3)===0)a=[hint[g.ph][0],null];
-    if(a)Tr("act:"+a[0]+" "+id,()=>{if(T.act(id,a[0],a[1]??null,g.r))changed();});
+    let who=id;if(hint[g.ph]&&rnd(3)===0){a=[hint[g.ph][0],null];if(rnd(2))who=boss();} // 單挑時桌長可能在旁邊看，開始鍵還是他按
+    if(a)Tr("act:"+a[0]+" "+who,()=>{if(T.act(who,a[0],a[1]??null,g.r))changed();});
     clock+=rnd(1500); if(T.dueAt()<=clock)Tr("pump",()=>{if(T.pump())changed();}); };
   for(let s=0;s<120;s++){ const x=rnd(100);
     if(x<4)Tr("join",()=>{if(T.addPlayer("p"+nx,"n",[0,0]))nx++;changed();});

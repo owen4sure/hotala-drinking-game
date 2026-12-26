@@ -10,7 +10,7 @@ import { sfx, startTick, stopTick, buzz } from "./audio.js";
 import { Podium } from "./podium.js";
 import { titles } from "../shared/award.js";
 import { Snatch, Breath } from "./art.js";
-import { fib, chain, cipher } from "./word.js";
+import { fib, chain, cipher, stroke } from "./word.js";
 // 動作遊戲的程式很大，首頁先出來，再在背景載。瀏覽器會記住失敗的下載，重抓沒用就得重整：
 // 只在人已經等在遊戲門口、網路也通了才重整（桌號在網址上，會自己坐回去），不會打斷正在打名字的人
 let AR = null, wait, need = 0; const get = () => import("./arcade.js").then(m => { try { sessionStorage.removeItem("ht.view"); } catch {} return AR = m; });
@@ -58,7 +58,7 @@ const Dial = ({ tg, pins = [], val }) => { const pt = (x, r) => { const a = Math
 // ── 各遊戲 ──
 const SIM = (t, body) => c => body(c);
 export const VIEW = {
-  fib, chain, cipher,
+  fib, chain, cipher, stroke,
   liar(c) {
     const { g, me } = c, b = g.bid, mine = g.t === me, max = g.ids.length * 5, [n, setN] = useState(1), [f, setF] = useState(2);
     useEffect(() => { if (!mine || g.ph === "end") return; let N = b ? b[0] : Math.max(1, g.ids.length - 1), F = b ? b[1] : 2; if (b && !bidOk(g, N, F)) { F = F === 6 ? 1 : F === 1 ? 2 : F + 1; if (!bidOk(g, N, F)) { N++; F = b[1] === 1 ? 2 : b[1]; } } setN(Math.min(max, N)); setF(F); }, [g.r, mine]);

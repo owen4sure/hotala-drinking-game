@@ -739,6 +739,7 @@ export const PUNISH=["一口","兩口","三口","四口","五口","六口"];
 import * as W from "./bank-words.js";
 import { FIB } from "./bank-fib.js";
 import { WHO, DO, CODE } from "./bank-word2.js";
+export { PAINT, PAINTS } from "./bank-paint.js";
 export { FIB, WHO, DO, CODE };
 import * as T from "./bank-talk.js";
 export const DEEP = DEEP0.map((a, i) => [...a, ...T.DEEP[i]]);
