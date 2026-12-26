@@ -62,3 +62,65 @@ export class Ring {
   // 自己衝：馬上動，同時回傳要送給伺服器的訊息
   dash(a, p, now) { const b = this.w?.b[this.me]; if (!b || b.down > 0 || b.cd > 0) return null; a = +a.toFixed(3); p = +p.toFixed(2); const n = ++this.n; SUMO.dash(this.w, this.me, a, p); this.pend.push({ n, a, p, t: this.t, at: now, done: 1 }); return { k: "d", a, p, n }; }
 }
+
+// 別人的位置：播放剛剛的快照。資料斷了先照原方向慢慢停下，接上後滑過去，不會瞬移
+export class Crowd {
+  constructor() { this.m = {}; }
+  // 回傳這一格要畫的位置。a、b 是前後兩份快照裡的同一個人，k 是中間的比例
+  at(id, a, b, k, dt) {
+    const near = Math.hypot(b[1] - a[1], b[2] - a[2]) < 90 && !a[6], o = k > 1 ? 1 + (k - 1) * Math.exp(-(k - 1) * .28) : k, X = near ? a[1] + (b[1] - a[1]) * o : b[1], Y = near ? a[2] + (b[2] - a[2]) * o : b[2];
+    const m = this.m[id]; if (!m || a[6] || b[6]) { this.m[id] = { X, Y, vx: 0, vy: 0, ox: 0, oy: 0 }; return [X, Y]; }
+    // 這一格本來會走到哪；差太多就是接上斷掉的資料，差的部分留著慢慢還
+    const jx = X - m.X - m.vx * dt, jy = Y - m.Y - m.vy * dt, j = Math.hypot(jx, jy); if (j > 9 && j < 260) { m.ox -= jx; m.oy -= jy; } else if (j >= 260) m.ox = m.oy = 0;
+    if (j <= 9 && dt > .001) { m.vx = (X - m.X) / dt; m.vy = (Y - m.Y) / dt; } m.X = X; m.Y = Y; const f = Math.exp(-dt * 10); m.ox *= f; m.oy *= f; return [X + m.ox, Y + m.oy];
+  }
+}
+
+// 畫面上的子彈。原則只有一個：子彈在畫面上真的碰到人，才演扣血。
+// 自己的子彈按下去就飛；別人朝我來的，追上「我現在動、伺服器收到的那一刻」，所以看到就閃得掉；
+// 打別人的，跟著別人的時間播。伺服器說打中了，子彈就會飛到那個人身上才算
+export class Shots {
+  // fly(s, dt) 回傳 true 表示撞牆或飛完；R 是身體半徑
+  constructor(me, fly, R) { this.me = me; this.fly = fly; this.R = R; this.L = []; this.old = []; this.hits = []; this.bend = []; }
+  // 自己射的。tag 和 n 用來跟伺服器的編號對起來
+  mine(s, tag, n) { this.L.push(Object.assign(s, { o: this.me, tag, n, mine: 1, a: s.vx || s.vy ? Math.atan2(s.vy, s.vx) : 0, age: 0, seen: [], ox: s.x, oy: s.y })); }
+  // 別人射的。at 是伺服器時間
+  add(s, at) { this.L.push(Object.assign(s, { at, age: 0, seen: [], a: s.vx || s.vy ? Math.atan2(s.vy, s.vx) : 0, ox: s.x, oy: s.y, f: 0 })); }
+  link(i, tag, n) { const s = this.find(q => q.mine && q.tag === tag && q.n === n); if (s) s.i = i; }
+  find(f) { return this.L.find(f) || this.old.find(f); }
+  end(i, x, y) { const s = this.find(q => q.i === i); if (s) s.end = [x, y]; }
+  // 伺服器說打中了。畫面上還沒碰到就先記著
+  hit(id, dmg, si, at, data) { const s = si ? this.find(q => q.i === si) : null, h = { id, dmg, si, at, data, land: 0, wait: 0, s: s && !s.seen.includes(id) && !(s.dead && s.T) ? s : null };
+    if (h.s?.dead) { s.dead = 0; s.age = 0; s.end = null; this.old = this.old.filter(q => q !== s); this.L.push(s); }
+    this.hits.push(h); if (h.s) (h.s.go ??= []).push(h); return h; }
+  // 血條要跟畫面一致：還沒碰到的先不扣，已經碰到但播放還沒跟上的先扣
+  hp(id, t) { let v = 0; for (const h of this.hits) if (h.id === id) { if (!h.land && h.at <= t) v += h.dmg; else if (h.land && h.at > t) v -= h.dmg; } return v; }
+  // pos(id) 是畫面上那個人的位置（倒了就給 null），foe(o, id) 是不是敵人。回傳 [種類, 子彈, 對象或打中資料, x, y]
+  step(rt, tm, ahead, ids, pos, foe) {
+    const ev = [], me = pos(this.me);
+    for (let i = this.L.length - 1; i >= 0; i--) {
+      const s = this.L[i]; let gone = false, dt = rt;
+      if (!s.mine) {
+        const near = me && (s.T ? Math.hypot(s.x - me[0], s.y - me[1]) < 230 : (() => { const l = Math.hypot(s.vx, s.vy) || 1, dx = me[0] - s.x, dy = me[1] - s.y, u = (dx * s.vx + dy * s.vy) / l; return u > -60 && Math.abs(dx * s.vy - dy * s.vx) / l < 150; })()) && foe(s.o, this.me), slow = Math.max(0, ahead - tm);
+        if (s.lag === undefined) { if (!near && tm < s.at) continue; s.lag = Math.max(0, ahead - s.at); } const was = s.lag, want = near ? 0 : slow; s.lag += (want - s.lag) * (1 - Math.exp(-rt / .1)); dt = Math.max(0, rt + (was - s.lag) / 1000);
+      }
+      s.age += rt; s.t2 = (s.t2 || 0) + dt;
+      if (s.T) { // 拋物線：落地那一刻，圈圈裡的人才會被炸到
+        if (s.t2 >= s.T) { gone = true; ev.push(["boom", s, null, s.x, s.y]); for (const id of ids) { const p = foe(s.o, id) && pos(id); if (p && Math.hypot(p[0] - s.x, p[1] - s.y) < s.rad + this.R * .6) { s.seen.push(id); ev.push(["touch", s, id, p[0], p[1]]); } } }
+      } else if (s.go?.some(h => !h.land)) { // 已經確定打中：往那個人身上飛
+        const h = s.go.find(h => !h.land), p = pos(h.id); h.wait += rt; const reach = this.R + s.rad * .7;
+        if (p) { const dx = p[0] - s.x, dy = p[1] - s.y, d = Math.hypot(dx, dy), v = Math.max(Math.hypot(s.vx, s.vy), 500) * (h.wait > .12 ? 2.2 : 1) * dt; if (h.off === undefined) { const l = Math.hypot(s.vx, s.vy) || 1; h.off = Math.max(0, Math.abs(dx * s.vy - dy * s.vx) / l - reach); this.bend.push(h.off); } if (d > reach) { const k = Math.min(v, d - reach) / (d || 1); s.x += dx * k; s.y += dy * k; if (d > 60) s.a = Math.atan2(dy, dx); } if (d - v <= reach + 1) { s.seen.push(h.id); this.land(h, ev, s); if (!s.thru) gone = true; } } else { this.land(h, ev, s); if (!s.thru) gone = true; }
+      } else {
+        for (let r = dt; r > 1e-4 && !gone; r -= .016) {
+          gone = this.fly(s, Math.min(r, .016)); if (!gone) for (const id of ids) { if (s.seen.includes(id) || !foe(s.o, id)) continue; const p = pos(id); if (!p || Math.hypot(p[0] - s.x, p[1] - s.y) >= this.R + s.rad * .8) continue; s.seen.push(id); ev.push(["touch", s, id, s.x, s.y]); if (!s.thru) { gone = true; break; } }
+          if (!gone && s.end && !s.go && (s.x - s.end[0]) * s.vx + (s.y - s.end[1]) * s.vy > -900) gone = true;
+        }
+      }
+      if (gone || s.age > 4) { s.dead = 1; this.L.splice(i, 1); this.old.push(s); if (this.old.length > 60) this.old.shift(); if (!s.T) ev.push(["gone", s, null, s.x, s.y]); for (const h of s.go || []) if (!h.land) h.s = null; }
+    }
+    // 打中的消息來了，而子彈早就在畫面上碰過那個人（或這一下根本不是子彈）：馬上演
+    for (const h of this.hits) if (!h.land && !h.s && (h.si || h.at <= tm || h.now)) this.land(h, ev, null);
+    this.hits = this.hits.filter(h => !(h.land && h.at <= tm)); return ev;
+  }
+  land(h, ev, s) { h.land = 1; ev.push(["land", s, h, 0, 0]); }
+}
