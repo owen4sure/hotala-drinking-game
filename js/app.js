@@ -1,7 +1,6 @@
 import { html, render, useState, useEffect, useLayoutEffect, useRef, useReducer } from "../vendor/preact.js";
 import qrcode from "../vendor/qrcode.js";
 import { GAMES, CATS, has } from "../shared/games.js";
-import { warm } from "./arcade.js";
 import { PLANS, VESSELS, DRINKS, MAX, uid, clean, sides, teamMode, teamMin, teamName, CUP, cupPool, NOBOT } from "../shared/engine.js";
 import { Stage, portraits, HOME } from "./stage.js";
 import { PARTS, cast, randLook, lookOf } from "../shared/look.js";
@@ -9,7 +8,7 @@ import { api, store, me, saveMe, Room, Here } from "./net.js";
 import { sfx, isMuted, setMuted, hasMusic, setMusic, buzz } from "./audio.js";
 import { needsTilt, askTilt } from "./mini.js";
 import { Mark } from "./icons.js";
-import { VIEW, SCENE, SIPWAIT, SIPS } from "./play.js";
+import { VIEW, SCENE, SIPWAIT, SIPS, views } from "./play.js";
 import { sipCanvas } from "./sip.js";
 
 const I = { back: "M15 5l-7 7 7 7", menu: "M4 7h16M4 12h16M4 17h16", close: "M6 6l12 12M18 6L6 18", say: "M4 5h16v11h-9l-5 4v-4H4z", share: "M12 15V4M8 7.500L12 4l4 3.500M5 12v8h14v-8", help: "M9 9.300a3 3 0 1 1 4.300 2.700c-.900.500-1.300 1.100-1.300 2v.4M12 17.900v.1", qr: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2M20 14v6h-6v-2" };
@@ -41,7 +40,7 @@ const RUSH = k => GAMES[k].f === "arcade" || ["draw", "bomb", "chain", "cipher"]
 // 自己還沒喝完就先排隊，不會被下一個人的蓋掉
 function nextSip() { const s = App.sess; if (!s || !sipQ.length) return; const c = App.sip; if (c && (s.mode === "local" || c.who.includes(s.me))) return; App.sip = sipQ.shift(); upd(); }
 function onState(s) {
-  const S = s.S; if (!S) return; warm(S.lob); warm(S.game); if (S.game && S.g && S.g.ph !== "end" && RUSH(S.game) && (App.sip || sipQ.length || sipTs.length) && S.g.r !== App.sipR) sipOff();
+  const S = s.S; if (!S) return; views().then(m => { m?.warm(S.lob); m?.warm(S.game); }); if (S.game && S.g && S.g.ph !== "end" && RUSH(S.game) && (App.sip || sipQ.length || sipTs.length) && S.g.r !== App.sipR) sipOff();
   const id = S.sip?.id || null; if (lastSip === undefined) { lastSip = id; return; } if (id === lastSip) return; lastSip = id; if (!id) return; App.sipR = S.g?.r;
   const o = { ...S.sip, k: id }; sipTs.push(setTimeout(() => { if (App.sess !== s) return; sipQ = sipQ.filter(q => s.mode === "local" || q.who.includes(s.me)); sipQ.push(o); nextSip(); }, SIPWAIT[S.game] ?? 350));
 }
@@ -204,5 +203,5 @@ function route() { let h = ""; try { h = decodeURIComponent(location.hash.slice(
 render(html`<${Root}/>`, document.getElementById("app")); route(); addEventListener("hashchange", route); addEventListener("resize", upd);
 // 螢幕鍵盤跳出來時，把整個畫面縮到鍵盤上面，輸入框和題目都看得到
 { const v = window.visualViewport, el = document.getElementById("app"); let was = 0; const f = () => { const kb = v.scale < 1.05 && innerHeight - v.height > 120 ? 1 : 0; if (!kb && !was) return; was = kb; el.style.cssText = kb ? `top:${Math.round(v.offsetTop)}px;bottom:auto;height:${Math.round(v.height)}px` : ""; document.documentElement.classList.toggle("kb", !!kb); requestAnimationFrame(upd); }; if (v) { v.addEventListener("resize", f); v.addEventListener("scroll", f); } }
-document.getElementById("boot")?.remove(); document.fonts?.ready.then(upd); document.fonts?.addEventListener?.("loadingdone", upd); document.addEventListener("gesturestart", e => e.preventDefault());
+document.getElementById("boot")?.remove(); setTimeout(() => { window.fontGo?.(); views(); }, 60); document.fonts?.ready.then(upd); document.fonts?.addEventListener?.("loadingdone", upd); document.addEventListener("gesturestart", e => e.preventDefault());
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});

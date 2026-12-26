@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
 <title>呼乾啦 HOTALA｜酒桌遊戲</title>
-<meta name="description" content="三十多款酒桌遊戲，一人一支手機，用桌號就能一起玩。免下載、免註冊。">
+<meta name="description" content="四十多款酒桌遊戲，一人一支手機，用桌號就能一起玩。免下載、免註冊。">
 <meta name="theme-color" content="#241009">
 <meta property="og:title" content="呼乾啦 HOTALA">
-<meta property="og:description" content="三十多款酒桌遊戲，一人一支手機，用桌號就能一起玩。">
+<meta property="og:description" content="四十多款酒桌遊戲，一人一支手機，用桌號就能一起玩。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://owen4sure.github.io/hotala-drinking-game/">
 <meta property="og:image" content="https://owen4sure.github.io/hotala-drinking-game/icons/og.png">
@@ -22,11 +22,56 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <script>
 // 字型不能擋住遊戲：網路連不到 Google 字型時先用手機內建的字，晚到再換上
-window.fontCss = new Promise(function (ok) { fetch("https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@500;700;900&family=LXGW+WenKai+TC:wght@700&family=WDXL+Lubrifont+TC&display=swap").then(function (r) { return r.ok ? r.text() : ""; }).then(function (t) { if (!t) return; var s = document.createElement("style"); s.textContent = t; document.head.appendChild(s); ok(); }).catch(function () {}); });
+// 首頁要用的字先拿（很小，排最後所以優先），完整字型等首頁出來再載，才不會搶程式的頻寬
+(function () {
+  // 粗細分開要，每個檔只有合在一起的四分之一。中間的粗細用 600 頂
+  var F = "https://fonts.googleapis.com/css2?display=swap&family=", C = "Chiron+GoRound+TC:wght@", mid = "100 700", get = function (u, w) { return fetch(F + u).then(function (r) { return r.ok ? r.text() : ""; }).then(function (t) { if (!t) return; var s = document.createElement("style"); s.textContent = w ? t.replace(/font-weight: \d+/g, "font-weight: " + w) : t; document.head[u.indexOf("&text=") > 0 ? "append" : "prepend"](s); return true; }).catch(function () {}); };
+  var T = "&text=" + encodeURIComponent("呼乾啦款酒桌遊戲，一人支手機開朋友掃碼入座挑玩的號跟電腦練個先熟悉法輪流大家共用這未滿十八歲請喝飲料。不車捏自己擺子中坐下你名字0123456789"); get("WDXL+Lubrifont+TC" + T); get(C + "600" + T, mid); get(C + "900" + T, "800 900");
+  window.fontCss = new Promise(function (ok) { window.fontGo = function () { window.fontGo = function () {}; Promise.all([get("WDXL+Lubrifont+TC"), get(C + "600", mid), get(C + "900", "800 900"), get("LXGW+WenKai+TC:wght@700")]).then(function (v) { if (v[0] || v[1]) ok(); }); }; });
+})();
 </script>
 <link rel="stylesheet" href="css/app.css">
-<link rel="modulepreload" href="vendor/three.js">
 <link rel="modulepreload" href="js/app.js">
+<link rel="modulepreload" href="vendor/three.js">
+<link rel="modulepreload" href="js/art.js">
+<link rel="modulepreload" href="js/audio.js">
+<link rel="modulepreload" href="js/fx.js">
+<link rel="modulepreload" href="js/icons.js">
+<link rel="modulepreload" href="js/mini.js">
+<link rel="modulepreload" href="js/models.js">
+<link rel="modulepreload" href="js/net.js">
+<link rel="modulepreload" href="js/person.js">
+<link rel="modulepreload" href="js/play.js">
+<link rel="modulepreload" href="js/podium.js">
+<link rel="modulepreload" href="js/sip.js">
+<link rel="modulepreload" href="js/stage.js">
+<link rel="modulepreload" href="js/word.js">
+<link rel="modulepreload" href="shared/arena.js">
+<link rel="modulepreload" href="shared/award.js">
+<link rel="modulepreload" href="shared/bang.js">
+<link rel="modulepreload" href="shared/bank-fib.js">
+<link rel="modulepreload" href="shared/bank-talk.js">
+<link rel="modulepreload" href="shared/bank-word2.js">
+<link rel="modulepreload" href="shared/bank-words.js">
+<link rel="modulepreload" href="shared/content.js">
+<link rel="modulepreload" href="shared/dodge.js">
+<link rel="modulepreload" href="shared/engine.js">
+<link rel="modulepreload" href="shared/floor.js">
+<link rel="modulepreload" href="shared/games.js">
+<link rel="modulepreload" href="shared/gun.js">
+<link rel="modulepreload" href="shared/live.js">
+<link rel="modulepreload" href="shared/look.js">
+<link rel="modulepreload" href="shared/mini.js">
+<link rel="modulepreload" href="shared/race2.js">
+<link rel="modulepreload" href="shared/seat.js">
+<link rel="modulepreload" href="shared/slide.js">
+<link rel="modulepreload" href="shared/snake.js">
+<link rel="modulepreload" href="shared/splash.js">
+<link rel="modulepreload" href="shared/sumo.js">
+<link rel="modulepreload" href="shared/tag.js">
+<link rel="modulepreload" href="shared/tank.js">
+<link rel="modulepreload" href="vendor/preact.js">
+<link rel="modulepreload" href="vendor/qrcode.js">
 </head>
 <body>
 <canvas id="stage" aria-hidden="true"></canvas>

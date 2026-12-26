@@ -7,11 +7,16 @@ import { FIGHTERS, FK, MAPS, GMAPS } from "../shared/arena.js";
 import { MODES } from "../shared/gun.js";
 import { SHRIMP } from "./models.js";
 import { sfx, startTick, stopTick, buzz } from "./audio.js";
-import { Arcade, drawFighter, poseS } from "./arcade.js";
 import { Podium } from "./podium.js";
 import { titles } from "../shared/award.js";
 import { Snatch, Breath } from "./art.js";
 import { fib, chain, cipher } from "./word.js";
+// 動作遊戲的程式很大，首頁先出來，再在背景載。瀏覽器會記住失敗的下載，重抓沒用就得重整：
+// 只在人已經等在遊戲門口、網路也通了才重整（桌號在網址上，會自己坐回去），不會打斷正在打名字的人
+let AR = null, wait, need = 0; const get = () => import("./arcade.js").then(m => { try { sessionStorage.removeItem("ht.view"); } catch {} return AR = m; });
+export const views = () => wait ??= get().catch(async () => { for (;;) { await new Promise(r => setTimeout(r, 1500)); try { return await get(); } catch {} if (!need || !await fetch("js/arcade.js").then(r => r.ok, () => 0)) continue; try { const n = +sessionStorage.getItem("ht.view") || 0; if (n < 6) { sessionStorage.setItem("ht.view", n + 1); location.reload(); await new Promise(() => {}); } } catch {} } });
+const useViews = () => { const [, s] = useState(0); useEffect(() => { if (AR) return; need++; views().then(() => s(1)); return () => { need--; }; }, []); return AR; };
+const Arcade = p => useViews() ? html`<${AR.Arcade} ...${p}/>` : html`<div class="arc"><div class="tp1">遊戲載入中</div></div>`;
 
 // 中文斷行：一個詞不拆成兩行
 const SEG = (() => { try { return new Intl.Segmenter("zh-Hant", { granularity: "word" }); } catch { return null; } })(), zc = new Map();
@@ -40,7 +45,7 @@ export const Res = ({ c, h, p, lose = c.g.lose, n = 1 }) => c.g.A && lose?.lengt
 const Me = ({ c, id, children }) => html`<b>${id === c.me ? "你" : c.nm(id)}</b>${children}`;
 export const Late = () => html`<${Pan} c><p>這局已經開始，下一局就換你加入。</p><//>`;
 // 頒獎台加稱號
-const TAU = Math.PI * 2, doll = (x, r, X, Y, t, s) => { const p = poseS(r.f, 0, Math.floor(t / TAU * 5 * 8) & 7); x.drawImage(p, X - p.W * s / 2, Y - p.H * s / 2 + 4, p.W * s, p.H * s); };
+const TAU = Math.PI * 2, doll = (x, r, X, Y, t, s) => { if (!AR) return; const p = AR.poseS(r.f, 0, Math.floor(t / TAU * 5 * 8) & 7); x.drawImage(p, X - p.W * s / 2, Y - p.H * s / 2 + 4, p.W * s, p.H * s); };
 const Awards = ({ c, kind, v, draw, rows }) => { const g = c.g, tab = rows || g.tab, t = titles(kind, tab), flat = rows && rows.every(r => r.n === rows[0].n); return html`${tab.length > 1 && !flat && html`<${Podium} rows=${tab} draw=${draw} pic=${i => c.pic(c.P(i)?.av)}/>`}<ul class="li aw">${tab.map(r => html`<li class=${g.lose?.includes(r.id) ? "hi" : ""}><img class="cup" src=${c.pic(c.P(r.id)?.av)} alt=""/>${side(g, r.id) >= 0 && html`<u class=${"t" + side(g, r.id)} aria-label=${teamName(c.S, side(g, r.id))}></u>`}<span>${c.nm(r.id)}${t[r.id] && html`<small><b>${t[r.id][0]}</b>${t[r.id][1]}</small>`}</span><em>${v(r)}</em></li>`)}</ul>`; };
 const Board = ({ c, rows, unit }) => html`<ul class="li">${rows.map(([i, v], k) => html`<li class=${c.g.lose?.includes(i) ? "hi" : ""}><img class="cup" src=${c.pic(c.P(i)?.av)} alt=""/>${side(c.g, i) >= 0 && html`<u class=${"t" + side(c.g, i)} aria-label=${teamName(c.S, side(c.g, i))}></u>`}<span>${c.nm(i)}</span><em>${v}${unit ? " " + unit : ""}</em></li>`)}</ul>`;
 
@@ -119,7 +124,7 @@ export const VIEW = {
     useEffect(() => { if (g.ph !== "draw") return; const f = () => setL(Math.max(0, Math.ceil((g.endAt - c.sess.now()) / 1000))), h = setInterval(f, 250); f(); return () => clearInterval(h); }, [g.r]);
     const say = () => { if (t.trim()) { c.act("say", t); set(""); } };
     if (g.ph === "choose") return html`<${Gap}/><${Pan} c>${my ? html`<h2>挑一個詞來畫</h2><div class="pk two mt">${g.w2.map((w, i) => html`<button class="o big" onClick=${() => { sfx("ok"); c.act("word", i); }}>${w}</button>`)}</div>` : html`<h2>${c.nm(g.t)} 正在挑題目</h2><${Dots}>準備搶答<//>`}<//>`;
-    return html`<div class="two2"><div class="dwh" style="padding:0 16px 8px;display:flex;justify-content:space-between;align-items:baseline"><strong style="font:400 27px var(--sign)">${g.ph === "end" ? `答案是${g.word}` : my ? `畫「${g.word}」` : `${g.len} 個字`}</strong>${g.ph === "draw" && html`<strong style=${`font:400 32px var(--sign);color:${left < 11 ? "#ff7a5c" : "var(--yel)"}`}>${left}</strong>`}</div><${Pad} c=${c} my=${my && g.ph === "draw"} key=${g.seed || "pad"}/>${html`<${Pan}>${g.ph === "end" ? html`<${Res} c=${c} n=${g.lose[0] === g.t ? 2 : 1} p=${g.lose[0] === g.t ? "沒人看得懂，畫家負責。" : g.lose.length ? "沒猜出來。" : "全部猜中，畫得真好。"}/><${Next} c=${c} t="換下一位畫"/>` : html`<div class="log" ref=${box} style=${my ? "height:118px;justify-content:flex-end;overflow:hidden" : "height:88px;justify-content:flex-end;overflow:hidden;margin-bottom:10px"}>${!g.log.length && html`<p>${my ? "大家的答案會出現在這裡" : "邊看邊猜，猜幾次都行"}</p>`}${g.log.slice(my ? -4 : -3).map(([i, s]) => html`<span class=${s === null ? "g" : ""}>${c.nm(i)} ${s === null ? "猜中了！" : s}</span>`)}</div>${my ? null : me in g.v ? html`<${Dots}>你猜中了，等其他人<//>` : html`<div class="join mt"><input class="in" maxlength="24" placeholder="打字搶答" aria-label="你的答案" value=${t} onInput=${e => set(e.target.value)} onKeyDown=${e => e.key === "Enter" && !e.isComposing && say()}/><button class="b" style="flex-basis:88px" onClick=${say}>猜</button></div>`}`}<//>`}</div>`;
+    return html`<div class="two2"><div class="dwh" style="padding:0 16px 8px;display:flex;justify-content:space-between;align-items:baseline"><strong style="font:400 27px var(--sign)">${g.ph === "end" ? `答案是${g.word}` : my ? `畫「${g.word}」` : `${g.len} 個字`}</strong>${g.ph === "draw" && html`<strong style=${`font:400 32px var(--sign);color:${left < 11 ? "#ff7a5c" : "var(--yel)"}`}>${left}</strong>`}</div><${Pad} c=${c} my=${my && g.ph === "draw"} key=${g.seed || "pad"}/>${html`<${Pan}>${g.ph === "end" ? html`<${Res} c=${c} n=${g.lose[0] === g.t ? 2 : 1} p=${g.lose[0] === g.t ? "沒人看得懂，畫家負責。" : g.lose.length ? "沒猜出來。" : "全部猜中，畫得真好。"}/><${Next} c=${c} t="換下一位畫"/>` : html`<div class=${"log" + (my ? " dr" : "")} ref=${box} style=${my ? "height:118px;justify-content:flex-end;overflow:hidden" : "height:88px;justify-content:flex-end;overflow:hidden;margin-bottom:10px"}>${!g.log.length && html`<p>${my ? "大家的答案會出現在這裡" : "邊看邊猜，猜幾次都行"}</p>`}${g.log.slice(my ? -4 : -3).map(([i, s]) => html`<span class=${s === null ? "g" : ""}>${c.nm(i)} ${s === null ? "猜中了！" : s}</span>`)}</div>${my ? null : me in g.v ? html`<${Dots}>你猜中了，等其他人<//>` : html`<div class="join mt"><input class="in" maxlength="24" placeholder="打字搶答" aria-label="你的答案" value=${t} onInput=${e => set(e.target.value)} onKeyDown=${e => e.key === "Enter" && !e.isComposing && say()}/><button class="b" style="flex-basis:88px" onClick=${say}>猜</button></div>`}`}<//>`}</div>`;
   },
   quip(c) {
     const { g, me } = c;
@@ -216,7 +221,7 @@ export const VIEW = {
 for (const k of ["run", "roach", "catch", "stack", "bang", "tray", "order"]) VIEW[k] = c => { const { g, me } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : g.top[0]?.[1] ? "大家一樣厲害，沒人喝" : "全部零分，沒人喝"} p=${g.lose.length ? `${GAMES[k].why}的喝。` : ""}/><${Awards} c=${c} kind=${k} rows=${g.top.map(([id, n]) => ({ id, n }))} v=${r => GAMES[k].fmt?.(r.n) ?? `${r.n} ${GAMES[k].unit}`}/><${Next} c=${c}/><//>` : !g.ids.includes(me) ? html`<${Watch} c=${c}/>` : html`<${Arcade} c=${c} kind=${k} key=${(c.local ? me : "x") + g.seed}/>`; };
 void SIM;
 
-function Fighter({ f }) { const r = useRef(); useEffect(() => { const c = r.current, d = Math.min(3, devicePixelRatio || 1); c.width = 130 * d; c.height = 92 * d; const x = c.getContext("2d"); x.scale(d, d); x.translate({ shrimp: 74, wok: 56, bottle: 63, chop: 68 }[f], { shrimp: 48, wok: 40, bottle: 45, chop: 46 }[f]); drawFighter(x, f, 0, { s: { shrimp: .92, wok: 1.05, bottle: 1.4, chop: 1.2 }[f], a: .45 }); }, [f]); return html`<canvas ref=${r} style="width:130px;height:92px"/>`; }
+function Fighter({ f }) { const r = useRef(), ok = useViews(); useEffect(() => { if (!ok) return; const c = r.current, d = Math.min(3, devicePixelRatio || 1); c.width = 130 * d; c.height = 92 * d; const x = c.getContext("2d"); x.scale(d, d); x.translate({ shrimp: 74, wok: 56, bottle: 63, chop: 68 }[f], { shrimp: 48, wok: 40, bottle: 45, chop: 46 }[f]); AR.drawFighter(x, f, 0, { s: { shrimp: .92, wok: 1.05, bottle: 1.4, chop: 1.2 }[f], a: .45 }); }, [f, ok]); return html`<canvas ref=${r} style="width:130px;height:92px"/>`; }
 
 // ── 畫板 ── 座標固定 1000×1000，筆畫一小段一小段送
 export const INKS = ["#241009", "#d5261c", "#f0a51a", "#1f8a5b", "#1d6aa8", "#8a5a3a", "#fffdf6"];

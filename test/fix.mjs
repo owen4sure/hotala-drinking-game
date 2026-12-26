@@ -141,4 +141,9 @@ console.log("即時回歸 7 8 9 18", live.join(), bad ? "FAIL" : "PASS");
   visit(); const first = names; visit();
   ok(first >= 270 && names > first, "21 換桌重畫名字"); console.log("畫面回歸 6 17 19 21", bad === before ? "PASS" : "FAIL", "重畫", names - first);
 }
+// 首頁要預先載的程式檔，要和真正用到的一樣，少一個就多等一趟
+{ const { readFileSync: rd } = await import("node:fs"), { posix } = await import("node:path"), at = f => rd(new URL("../" + f, import.meta.url), "utf8"), seen = new Set(), go = f => { if (seen.has(f)) return; seen.add(f); for (const m of at(f).matchAll(/\bfrom\s*"(\.[^"]+)"/g)) go(posix.join(posix.dirname(f), m[1])); }; go("js/app.js");
+  const pre = [...at("index.html").matchAll(/modulepreload" href="([^"]+)"/g)].map(m => m[1]), sw = at("sw.js");
+  ok(pre.length === seen.size && pre.every(f => seen.has(f)), "首頁預載清單 " + [...seen].filter(f => !pre.includes(f)) + " / " + pre.filter(f => !seen.has(f)));
+  ok(!seen.has("js/arcade.js"), "首頁不該等遊戲畫面"); ok([...seen].every(f => sw.includes(f)), "離線清單少檔"); }
 console.log(bad ? `有 ${bad} 項壞了` : `修過的 ${n} 項都還在`); process.exit(bad ? 1 : 0);
