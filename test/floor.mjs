@@ -102,7 +102,7 @@ for(const mode of ["team","duel"]) {
   const g=T.S.g;GAMES.floor.tick(T,g);const w=F.fromGame(g);
   assert.equal(w.list.length,mode==="duel"?2:4);
   w.sc=[2,0]; T.P(g.B[0]).bot=1;GAMES.floor.over(T,g,F.result(w));
-  assert.equal(T.S.cup.pt[0],mode==="duel"?1:2);assert(!T.P(g.B[0]).sips);
+  assert.equal(T.S.cup.pt[0],mode==="duel"?1:2);assert(T.P(g.B[0]).sips);
 }
 {
   const w=make(),[a,b]=w.list,net=new FloorSync(b.id,()=>{});

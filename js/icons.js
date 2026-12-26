@@ -47,6 +47,7 @@ const L = {
   quip: `<path class="a" d="M3 5h30v21H18l-8 8v-8H3z"/><path class="a" d="M37 15h8v20h-5v7l-7-7H20v-5h17z"/><path class="m" d="M9 12h18M9 19h11"/>`,
   deep: `<path class="a" d="M34 3A16 16 0 1 0 45 26 14 14 0 0 1 34 3z"/><path class="a" d="M3 30h20v9q0 6-6 6H9q-6 0-6-6z" stroke="var(--dp)" stroke-width="2.500"/><path class="l" d="M9 25q-3-3 0-6M16 25q-3-3 0-6"/><circle class="a" cx="9" cy="8" r="2"/>`,
   know: `<path class="a" d="M24 43Q3 29 4 16 6 5 16 6q6 1 8 7 2-6 8-7 10-1 12 10 1 13-20 27z"/><path class="m w" d="M15 23l7 7 12-13"/>`,
+  gossip: `<path class="a" d="M4 6h26v18H15l-7 7v-7H4z"/><path class="m" d="M10 12h14M10 18h8"/><path class="b" d="M20 28h24v17H20z"/><circle class="a" cx="32" cy="34.500" r="3"/><path class="l" d="M32 37v4"/>`,
   letter: `<rect class="a" x="3" y="9" width="42" height="31" rx="3"/><path class="m" d="M4 12l20 16 20-16"/><circle class="a" cx="24" cy="29" r="7" stroke="var(--dp)" stroke-width="2.500"/><path class="m" d="M21 29h6"/>`,
   likely: `<path class="a" d="M3 19h15l1-3q2-4 6-3h19q4 1 4 4t-4 4H31q4 1 3 5-1 3-3 3 2 5-3 6 1 5-5 5H12l-4-3H3z"/><path class="m" d="M31 21H24M31 29h-6M28 35h-4"/>`,
   never: `<path class="a" d="M14 45V34Q7 27 4 22q-1-5 4-4l6 6V9q0-4 3-4t3 4V6q0-4 3-4t3 4v3q0-4 3-4t3 4v5q0-3 3-3t3 3v16q0 8-5 12v3z"/><path class="m w" d="M20 25l10 10M30 25L20 35"/>`,

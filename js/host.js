@@ -59,6 +59,7 @@ export function cue(S) {
     minor: () => g.ph === "pick" && `二選一。${g.q[0]}，還是，${g.q[1]}？`,
     know: () => g.ph === "pick" && `${g.q[0].replace("{n}", N(g.t))}${g.q.slice(1).map((x, i) => `${num(i + 1).replace("兩", "二")}，${x}。`).join("")}`,
     letter: () => g.ph === "write" ? g.q : g.ph === "read" ? `第${num(g.i + 1).replace("兩", "二")}封信。上面寫著，${g.box[g.i]?.[1]}。是誰寫的？` : g.ph === "show" && `答案是，${N(g.box[g.i]?.[0])}。`,
+    gossip: () => { const e = g.L?.[g.i]; return g.ph === "pick" ? "每個人都有一題秘密題目，偷偷點一個人。" : g.ph === "name" ? `${N(e.p)}點了${N(e.x)}。${N(e.x)}，想知道題目嗎？` : g.ph === "show" && (e.r === "safe" ? "沒掀開，永遠是秘密。" : e.q); },
     deep: () => g.ph === "talk" && (/【全場】/.test(g.q) ? "" : `${N(g.t)}，`) + g.q,
     gate: () => g.ph === "flip" ? `${N(g.t)}押${num(g.bet)}口，開牌！` : g.ph === "give" && `進了！${N(g.t)}，選一個人喝。`,
     brow: () => g.ph === "ready" ? `${N(g.t)}猜，${g.by?.length > 2 ? "全隊" : names((g.by || []).map(N))}演。${N(g.t)}先選一類。｜選完把手機貼在額頭上。` : g.ph === "recap" && `時間到，${N(g.t)}猜對${num(g.n)}個。`,

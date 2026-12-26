@@ -4,6 +4,7 @@
 import { sneak } from "./sneak.js";
 import { haunt } from "./haunt.js";
 import { quip } from "./quip.js";
+import { gossip } from "./gossip.js";
 import { brow } from "./brow.js";
 import { LIMIT as BANG_LIMIT, CAP as BANG_CAP } from "./bang.js";
 import { cast } from "./look.js";
@@ -134,7 +135,7 @@ export const GAMES = {
     start(T, prev) { return { ph: "count", map: prev.map === undefined ? T.rnd(3) : (prev.map + 1) % 3, seed: T.rnd(1e9), due: T.now() + 3400, ...dodgeTeams(T) }; },
     over(T, g, r) {
       const sc = r.sc, hi = Math.max(...sc), lo = Math.min(...sc);
-      const ids = n => r.filter(b => sc[b.tm] === n && T.on(b.id) && !T.P(b.id).bot).map(b => b.id);
+      const ids = n => r.filter(b => sc[b.tm] === n && T.on(b.id)).map(b => b.id);
       const lose = hi === lo ? [] : ids(lo);
       if (lose.length) T.drink(lose, 1, g.A ? "整隊泡水了" : "水球分數最低");
       if (hi !== lo) T.win(ids(hi));
@@ -193,8 +194,8 @@ export const GAMES = {
     start(T, prev) { return { ph: "count", map: prev.map === undefined ? T.rnd(3) : (prev.map + 1) % 3, seed: T.rnd(1e9), due: T.now() + 3400, ...dodgeTeams(T) }; },
     over(T, g, r) {
       const sc = r.sc, win = g.A ? winner(sc) : sc.indexOf(2), here = r.filter(b => T.on(b.id) && !T.P(b.id).off);
-      const people = here.filter(b => !T.P(b.id).bot), first = Math.min(...people.filter(b => b.out).map(b => b.out));
-      const lose = people.filter(b => g.A ? win !== null && b.tm !== win : b.out === first).map(b => b.id);
+      const first = Math.min(...here.filter(b => b.out).map(b => b.out));
+      const lose = here.filter(b => g.A ? win !== null && b.tm !== win : b.out === first).map(b => b.id);
       if (lose.length) T.drink(lose, 1, g.A ? "整隊踩空" : "最早踩空出局");
       T.win(here.filter(b => b.tm === win).map(b => b.id));
       T.end({ tab: [...r], lose, sc, ...(g.A && { winner: win }) });
@@ -222,7 +223,7 @@ export const GAMES = {
     over(T, g, tab) {
       const sc = g.A && [0, 1].map(i => { const a = tab.filter(b => b.tm === i); return a.reduce((s, b) => s + b.n, 0) / (a.length || 1); });
       const win = sc ? winner(sc) : null, tie = tab[0].n === tab.at(-1).n;
-      const lose = tab.filter(b => (sc ? win !== null && b.tm !== win : !tie && b.n === tab.at(-1).n) && T.P(b.id) && !T.P(b.id).bot).map(b => b.id);
+      const lose = tab.filter(b => (sc ? win !== null && b.tm !== win : !tie && b.n === tab.at(-1).n) && T.P(b.id)).map(b => b.id);
       T.win(tab.filter(b => sc ? b.tm === win : !tie && b.n === tab[0].n).map(b => b.id));
       T.drink(lose, 1, sc ? "整隊送太慢" : "最後送到");
       T.end({ tab, lose, ...(sc && { winner: win, avg: sc.map(v => +v.toFixed(2)) }) });
@@ -626,7 +627,7 @@ export const GAMES = {
     gone() {},
     bot: (T, g, id) => id in g.v || !g.ids.includes(id) ? null : g.ph === "write" ? ["text", g.opt[id][0]] : g.ph === "draw" ? ["ink", [[0, 9, 200, 200, 800, 800], [1, 9, 800, 200, 200, 800]], 3000] : g.ph === "guess" ? ["text", T.pick(C.WHO) + T.pick(C.DO), 3000] : g.ph === "vote" ? ["vote", T.pick(g.ids.filter(i => i !== id))] : null,
   },
-  quip, brow,
+  quip, brow, gossip,
 
   // ───── 聊真心 ─────
   deep: {

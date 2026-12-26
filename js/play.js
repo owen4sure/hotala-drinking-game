@@ -18,6 +18,7 @@ import { sneak } from "./sneakview.js";
 import { Haunt } from "./hauntview.js";
 import { useLeft } from "./word.js";
 import { Quip, best } from "./quipview.js";
+import { Gossip } from "./gossipview.js";
 import { BrowGame, Log } from "./browview.js";
 import { order } from "../shared/quip.js";
 // 動作遊戲的程式很大，首頁先出來，再在背景載。瀏覽器會記住失敗的下載，重抓沒用就得重整：
@@ -57,7 +58,10 @@ const Me = ({ c, id, children }) => html`<b>${id === c.me ? "你" : c.nm(id)}</b
 export const Late = () => html`<${Pan} c><p>這局已經開始，下一局就換你加入。</p><//>`;
 // 頒獎台加稱號
 const TAU = Math.PI * 2, doll = (x, r, X, Y, t, s) => { if (!AR) return; const p = AR.poseS(r.f, 0, Math.floor(t / TAU * 5 * 8) & 7); x.drawImage(p, X - p.W * s / 2, Y - p.H * s / 2 + 4, p.W * s, p.H * s); };
-const Awards = ({ c, kind, v, draw, rows }) => { const g = c.g, tab = rows || g.tab, t = titles(kind, tab), flat = rows && rows.every(r => r.n === rows[0].n); return html`${tab.length > 1 && !flat && html`<${Podium} rows=${tab} draw=${draw} pic=${i => c.pic(c.P(i)?.av)}/>`}<ul class="li aw">${tab.map(r => html`<li class=${g.lose?.includes(r.id) ? "hi" : ""}><img class="cup" src=${c.pic(c.P(r.id)?.av)} alt=""/>${side(g, r.id) >= 0 && html`<u class=${"t" + side(g, r.id)} aria-label=${teamName(c.S, side(g, r.id))}></u>`}<span>${c.nm(r.id)}${t[r.id] && html`<small><b>${t[r.id][0]}</b>${t[r.id][1]}</small>`}</span><em>${v(r)}</em></li>`)}</ul>`; };
+const Awards = ({ c, kind, v, draw, rows }) => { const g = c.g, tab = rows || g.tab, t = titles(kind, tab), flat = rows && rows.every(r => r.n === rows[0].n), pod = tab.length > 1 && !flat, [top, setTop] = useState(pod ? Math.min(3, tab.length) : 0);
+  // 名單的前三名等頒獎台揭曉才寫出來，不先破梗；萬一動畫沒跑，十秒後全部寫出來
+  useEffect(() => { if (!pod) return; const h = setTimeout(() => setTop(0), 10000); return () => clearTimeout(h); }, []);
+  return html`${pod && html`<${Podium} seen=${i => setTop(n => Math.min(n, i))} rows=${tab} draw=${draw} pic=${i => c.pic(c.P(i)?.av)}/>`}<ul class="li aw">${tab.map((r, i) => html`<li key=${r.id} class=${(g.lose?.includes(r.id) ? "hi" : "") + (i < top ? " wt" : "")} data-n=${"第" + "一二三"[i] + "名"}><img class="cup" src=${c.pic(c.P(r.id)?.av)} alt=""/>${side(g, r.id) >= 0 && html`<u class=${"t" + side(g, r.id)} aria-label=${teamName(c.S, side(g, r.id))}></u>`}<span>${c.nm(r.id)}${t[r.id] && html`<small><b>${t[r.id][0]}</b>${t[r.id][1]}</small>`}</span><em>${v(r, i)}</em></li>`)}</ul>`; };
 const Board = ({ c, rows, unit }) => html`<ul class="li">${rows.map(([i, v], k) => html`<li class=${c.g.lose?.includes(i) ? "hi" : ""}><img class="cup" src=${c.pic(c.P(i)?.av)} alt=""/>${side(c.g, i) >= 0 && html`<u class=${"t" + side(c.g, i)} aria-label=${teamName(c.S, side(c.g, i))}></u>`}<span>${c.nm(i)}</span><em>${v}${unit ? " " + unit : ""}</em></li>`)}</ul>`;
 
 const HAND = { 0: "拳", 5: "掌", 10: "雙掌" };
@@ -180,6 +184,7 @@ export const VIEW = {
     const { g, me } = c, [q, ...o] = g.q, end = g.ph === "end", my = me === g.t;
     return html`<${Gap}/><${Q} k=${q + g.t}>${q.replace("{n}", my && !c.local ? "你" : c.raw(g.t))}<//><${Pan} c>${end ? html`<${Res} c=${c} p=${g.lose[0] === g.t ? "沒有人猜對，說說你為什麼選這個。" : g.lose.length ? "主角可以補充一下。" : "被看透了，一起碰個杯。"} h=${g.lose.length ? null : "全部猜對"}/>` : html`<p>${my ? c.local ? html`<b>${c.nm(me)}</b> 是主角，選真心話` : "你是主角，選真心話" : html`${c.local ? c.nm(me) + "，" : ""}猜 <b>${c.nm(g.t)}</b> 會選哪個`}</p>`}<div class="pk w mt">${o.map((t, i) => end ? html`<div class=${"o " + (g.v[g.t] === i ? "y" : "")}>${t}<em style="width:auto">${c.names(Object.keys(g.v).filter(k => k !== g.t && g.v[k] === i))}</em></div>` : html`<button class="o" aria-pressed=${g.v[me] === i} onClick=${() => { sfx("tap"); c.act("vote", i); }}>${t}</button>`)}</div>${end ? html`<${Next} c=${c} t="換下一位主角"/>` : html`<${Wait} c=${c} open=${g.t in g.v}/>`}<//>`;
   },
+  gossip: c => html`<${Gossip} c=${c}/>`,
   letter(c) {
     const { g, me } = c;
     if (g.ph === "write") return html`<${Gap}/><${Q} k=${g.q}>${g.q}<//><${Pan} c>${me in g.v && !c.local ? html`<h2>信寄出了</h2><${Wait} c=${c} min="2"/>` : html`<${Text} c=${c} max="60" rows="3" ph="寫一句就好，60 字以內" btn="封起來"/>`}<//>`;
@@ -223,7 +228,7 @@ export const VIEW = {
   splash(c) {
     const { g } = c;
     if (g.ph !== "end") return html`<${Arcade} c=${c} kind="splash" key=${g.seed}/>`;
-    return html`<${Gap}/><${Pan}><${Res} c=${c} p=${g.A ? "" : "最低分喝，同分一起喝。"}/><${Awards} c=${c} kind="splash" rows=${g.tab} v=${r => `${r.n} 分`}/><${Next} c=${c} t="再潑一場"/><//>`;
+    return html`<${Gap}/><${Pan}><${Res} c=${c} p=${g.A || !g.lose.length ? "" : "最低分喝，同分一起喝。"}/><${Awards} c=${c} kind="splash" rows=${g.tab} v=${r => `${r.n} 分`}/><${Next} c=${c} t="再潑一場"/><//>`;
   },
   tank(c) {
     const { g } = c;
@@ -240,18 +245,18 @@ export const VIEW = {
   floor(c) {
     const { g } = c;
     if (g.ph !== "end") return html`<${Arcade} c=${c} kind="floor" key=${g.seed}/>`;
-    return html`<${Gap}/><${Pan}><${Res} c=${c} p=${g.A ? "" : "最早出局的喝，電腦免喝。"}/><${Awards} c=${c} kind="floor" v=${r => `${r.n} 分`}/><${Next} c=${c} t="再踩一盤"/><//>`;
+    return html`<${Gap}/><${Pan}><${Res} c=${c} p=${g.A ? "" : "最早出局的喝。"}/><${Awards} c=${c} kind="floor" v=${r => `${r.n} 分`}/><${Next} c=${c} t="再踩一盤"/><//>`;
   },
   dodge(c) {
     const { g } = c;
     if (g.ph !== "end") return html`<${Arcade} c=${c} kind="dodge" key=${g.seed}/>`;
     const p = !g.tab.length ? "上場的人都斷線了，這局不算。" : g.A ? `${teamName(c.S, 0)} ${g.sc[0]} 比 ${g.sc[1]} ${teamName(c.S, 1)}` : "最早出局的喝。";
-    return html`<${Gap}/><${Pan}><${Res} c=${c} p=${p}/><${Awards} c=${c} kind="dodge" v=${r => `${r.k} 分`}/><${Next} c=${c} t="再丟一場"/><//>`;
+    return html`<${Gap}/><${Pan}><${Res} c=${c} p=${p}/><${Awards} c=${c} kind="dodge" v=${(r, i) => g.A ? `${r.k} 分` : r.hp ? "活到最後" : `第 ${i + 1}`}/><${Next} c=${c} t="再丟一場"/><//>`;
   },
   race2(c) {
     const { g } = c;
     if (g.ph !== "end") return html`<${Arcade} c=${c} kind="race2" key=${g.seed}/>`;
-    return html`<${Gap}/><${Pan}><${Res} c=${c} p=${g.A ? "比平均名次積分" : "最後一名喝一口"}/><${Awards} c=${c} kind="race2" v=${r => g.A ? r.n + " 分" : r.time ? r.time.toFixed(2) + " 秒" : "未到站"}/><${Next} c=${c} t="再跑兩圈"/><//>`;
+    return html`<${Gap}/><${Pan}><${Res} c=${c} p=${g.A ? "比平均名次積分" : g.lose.length ? "最後到的喝。" : ""}/><${Awards} c=${c} kind="race2" v=${r => g.A ? r.n + " 分" : r.time ? r.time.toFixed(2) + " 秒" : "未到站"}/><${Next} c=${c} t="再跑兩圈"/><//>`;
   },
   tag(c) { const { g } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} p=${!g.tab.length ? "上場的人都斷線了，這局不算。" : g.A ? "" : "最早被炸出局的喝。"}/><${Awards} c=${c} kind="tag" v=${r => g.tab.indexOf(r) ? `第 ${g.tab.indexOf(r) + 1}` : "活到最後"}/><${Next} c=${c} t="再點一串"/><//>` : html`<${Arcade} c=${c} kind="tag" key=${g.seed}/>`; },
   seat(c) { const { g } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length || !g.tab.length ? null : "同時沒位子，沒人喝"} p=${!g.tab.length ? "上場的人都斷線了，這局不算。" : g.A ? "" : "最早沒位子坐的喝。"}/><${Awards} c=${c} kind="seat" v=${r => r.rd === 99 ? "坐到最後" : `第 ${r.rd} 輪`}/><${Next} c=${c} t="再搶一次"/><//>` : html`<${Arcade} c=${c} kind="seat" key=${g.seed}/>`; },
@@ -296,4 +301,4 @@ export const SCENE = {
   mine(s, g, c, first) { if (s.P?.op && g.op.length < s.P.op.size) s.mode = ""; s.set("crate"); s.onPick = i => { const z = c.cur(); if (z.S.g?.t === z.me && z.S.g.ph === "play") z.act("cap", i); }; g.op.forEach(i => s.openCap(i, g.ph === "end" && i === g.bad, first)); },
   shrimp(s, g, c, first) { if (g.ph === "bet" && s.P?.ran) s.mode = ""; s.set("race"); s.onPick = i => { const z = c.cur(); if (z.S.g?.ph === "bet") { sfx("ok"); z.act("bet", i); } }; if (g.ph === "race") { s.P.ran = 1; s.race(g.tr); } if (g.ph === "end" && first) s.raceEnd(g.tr); },
 };
-export const SIPWAIT = { likely: OPEN + 500, never: OPEN + 500, minor: OPEN + 500, far: 3000, fib: 2600, splash: 650, race2: 650, floor: 650, dodge: 650, gun: 500, slide: 650, bowl: 1500, gate: 350, king: 900, bomb: 950, mine: 1500, shrimp: 500, liar: 500, brawl: 500, tag: 700, seat: 700, sumo: 500, snake: 600, tug: 500, shout: 500 };
+export const SIPWAIT = { likely: OPEN + 500, never: OPEN + 500, minor: OPEN + 500, far: 3000, fib: 2600, splash: 650, race2: 650, floor: 650, dodge: 650, gun: 500, slide: 650, bowl: 1500, gate: 350, king: 900, bomb: 950, mine: 1500, shrimp: 500, liar: 500, brawl: 500, tag: 700, seat: 700, sumo: 500, snake: 600, tug: 500, shout: 500, gossip: 3200 };

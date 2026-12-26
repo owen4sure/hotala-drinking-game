@@ -89,7 +89,7 @@ for(const mode of ["duel","team"]) {
   for(const x of [["mode",mode],["game","splash"],["go"]])T.act("p0","cup",x);
   const g=T.S.g,w=G.fromGame(g);assert.equal(w.list.length,mode==="duel"?2:4);
   w.sc=[2,1]; T.P(g.B[0]).bot=1;GAMES.splash.over(T,g,G.result(w));
-  assert(!T.P(g.B[0]).sips);assert.equal(T.S.cup.pt[0],mode==="duel"?1:2);
+  assert(T.P(g.B[0]).sips);assert.equal(T.S.cup.pt[0],mode==="duel"?1:2);
 }
 {
   const T=party(4,2);T.addPlayer("late","新客");GAMES.splash.tick(T,T.S.g);

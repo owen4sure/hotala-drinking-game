@@ -1,10 +1,10 @@
-// 賽後頒獎台：第三名先上，再來第二、第一，最後灑彩帶
+// 賽後頒獎台：第三名先上，再來第二、第一，最後灑彩帶。seen(i) 告訴名單可以寫出第 i 名了
 import { html, useEffect, useRef } from "../vendor/preact.js";
 import { FX, TAU, clamp, lg, rg, rr, ell, txt, label, put, capS, shade } from "./fx.js";
 import { sfx, buzz } from "./audio.js";
 const INK = "#2a1610", COL = ["#ffcf33", "#d3dde4", "#e09a5c"], HI = [60, 44, 30], AT = [1.15, .62, .12];
 const back = k => 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2;
-export function Podium({ rows, pic, draw }) {
+export function Podium({ rows, pic, draw, seen }) {
   const ref = useRef(), im = useRef({});
   useEffect(() => {
     const cv = ref.current, x = cv.getContext("2d"), fx = new FX(), R = document.documentElement, Q = Math.min(3, (devicePixelRatio || 1) * (R.classList.contains("tvon") && +R.style.getPropertyValue("--tv") || 1)), n = rows.length, said = {}; let raf, last = 0, t = fx.calm ? 9 : -2.3;
@@ -16,7 +16,7 @@ export function Podium({ rows, pic, draw }) {
       ell(x, cx, base + 1, w * 1.72, 7); x.fillStyle = "rgba(60,20,5,.2)"; x.fill();
       for (const i of [2, 1, 0]) {
         if (!rows[i]) continue; const r = rows[i], X = cx + [0, -1, 1][i] * (w + 3) + (n === 2 ? [w / 2, w / 2][i] : 0), k = clamp((t - AT[i]) / .34, 0, 1), h = HI[i] * hk * (k ? back(k) : 0), Y = base - h; if (!k) continue;
-        if (!said[i]) { said[i] = 1; if (!fx.calm && t < 3) sfx("cap"); }
+        if (!said[i] && t > AT[i] + .3) { said[i] = 1; seen?.(i); if (!fx.calm && t < 3) sfx("cap"); }
         rr(x, X - w / 2, Y, w, h + 1, [9, 9, 0, 0]); x.fillStyle = lg(x, 0, Y, 0, base, "#d92a20", "#97140e"); x.fill(); x.lineWidth = 3; x.strokeStyle = INK; x.stroke(); rr(x, X - w / 2 - 4, Y - 5, w + 8, 15, 6); x.fillStyle = lg(x, 0, Y - 5, 0, Y + 10, shade(COL[i], .45), COL[i]); x.fill(); x.stroke();
         if (h > 20) label(x, "123"[i], X, Y + 11 + (h - 11) / 2, Math.min([42, 30, 22][i], (h - 9) * 1.05), COL[i], { o: INK, lw: 7 });
         const j = clamp((t - AT[i] - .22) / .42, 0, 1), y = Y - 8 - (1 - j) * 90 * (1 - j) - Math.abs(Math.sin(t * (i ? 3 : 5) + i)) * (i ? 3 : 5) * (j === 1 ? 1 : 0); if (!j) continue;
