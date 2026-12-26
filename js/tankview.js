@@ -562,7 +562,7 @@ export function tank(e) {
       words(x, "剩 " + rows.filter(q => !net.fallen[q[0]]).length + " 台", R, cy, 19, CREAM, z);
       const lists = e.g.A ? [rows.filter(q => !q[10]), rows.filter(q => q[10])] : [rows.slice(0, 6), rows.slice(6)];
       for (let side = 0; side < 2; side++) {
-        const col = lists[side], line = Math.min(34 * z, (H - 240 * z) / col.length);
+        const col = lists[side], line = Math.min(34 * z, (H - 236 * z - (e.sess.screen ? 104 : 8)) / Math.max(1, col.length - .5));
         for (let j = 0; j < col.length; j++) {
           const q = col[j], id = q[0], X = side ? R : L, Y = 236 * z + j * line;
           x.save(); if (net.fallen[id]) x.globalAlpha = .55;

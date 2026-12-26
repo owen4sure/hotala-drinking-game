@@ -29,7 +29,7 @@ export function fib(c) {
 // ── 以訛傳訛 ── 筆畫格式 [顏色, 粗細, x, y, x, y…]，座標 0 到 1000
 const one = (x, z, s, n = s.length, pal = INKS) => { const w = s[1]; x.strokeStyle = x.fillStyle = pal[s[0]] || pal[0]; x.lineWidth = w * z * 1.6; x.lineCap = x.lineJoin = "round"; if (n < 6) { x.beginPath(); x.arc(s[2] * z, s[3] * z, w * z * .8, 0, 7); x.fill(); return; } x.beginPath(); x.moveTo(s[2] * z, s[3] * z); for (let i = 4; i < n - 2; i += 2) x.quadraticCurveTo(s[i] * z, s[i + 1] * z, (s[i] + s[i + 2]) / 2 * z, (s[i + 1] + s[i + 3]) / 2 * z); x.lineTo(s[n - 2] * z, s[n - 1] * z); x.stroke(); };
 const wipe = el => { const x = el.getContext("2d"); x.fillStyle = "#fffdf6"; x.fillRect(0, 0, el.width, el.height); return x; };
-const square = (el, max, draw) => { const b = el.parentNode.getBoundingClientRect(), s = Math.floor(Math.min(b.width, b.height, max)); if (s < 40) return; el.style.width = el.style.height = s + "px"; const w = Math.round(s * Math.min(2, devicePixelRatio || 1)); if (el.width !== w) el.width = el.height = w; draw(); };
+const square = (el, max, draw) => { const b = el.parentNode, s = Math.floor(Math.min(b.clientWidth, b.clientHeight, max)); if (s < 40) return; el.style.width = el.style.height = s + "px"; const w = Math.round(s * Math.min(2, (devicePixelRatio || 1) * (+document.documentElement.classList.contains("tvon") && +document.documentElement.style.getPropertyValue("--tv") || 1))); if (el.width !== w) el.width = el.height = w; draw(); };
 // 看別人畫的。play 會照下筆的順序重播一次
 function Pic({ d, play }) {
   const cv = useRef();
