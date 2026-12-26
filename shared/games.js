@@ -1,6 +1,7 @@
 // 每款遊戲的規則。
 // f 分類、min 最少人數、phones 一定要各拿手機、o 玩法選項、how 規則、live 即時對戰種類
 // start 開局、need 還在等誰、open 到齊後結算、act 玩家動作、tick 計時到、hide 先遮住的資訊、bot 電腦玩家
+import { slide } from "./slide.js";
 import * as C from "./content.js";
 import { FK, MAPS } from "./arena.js";
 import { TABLES } from "./sumo.js";
@@ -60,6 +61,7 @@ export const GAMES = {
       T.end({ lose, tab: [...r].sort((a, b) => b.cap - a.cap || b.ko - a.ko) });
     },
   }),
+  slide,
   sumo: versus({
     n: "碰杯相撲", d: "拉一下就衝出去，把別人的杯子撞下桌。", mins: 1, live: "sumo",
     how: ["手指往想去的方向拉，放開就衝。拉越遠衝越快。", "撞別人下桌得兩分，自己掉下去扣一分，馬上會回來。每場換一種桌子，小心洞和轉盤。", "六十秒後，分數最低的人喝。最後二十秒桌子會變小，同分就驟死。"],

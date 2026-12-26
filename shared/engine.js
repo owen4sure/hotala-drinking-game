@@ -13,7 +13,7 @@ export const uid = (n = 12) => [...crypto.getRandomValues(new Uint8Array(n / 2))
 export const clean = (s, n) => String(s ?? "").replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e]/g, " ").trim().slice(0, n);
 
 export const PLANS = [
-  { n: "熱身小菜", d: "約 20 分鐘，兩個人就能開。", min: 2, p: [["bottle", 2], ["roach", 1], ["never", 3], ["mine", 1], ["stack", 1]] },
+  { n: "熱身小菜", d: "約 20 分鐘，兩個人就能開。", min: 2, p: [["bottle", 2], ["roach", 1], ["never", 3], ["mine", 1], ["stack", 1], ["slide", 1]] },
   { n: "招牌合菜", d: "約 60 分鐘，四個人以上最熱鬧。", min: 3, p: [["react", 2], ["likely", 3], ["mine", 1], ["tag", 2], ["sumo", 2], ["liar", 2], ["water", 1], ["draw", 3], ["shrimp", 2], ["quip", 2], ["tug", 1], ["bomb", 2]] },
   { n: "打烊不走", d: "約 50 分鐘，越玩越慢，越聊越深。", min: 3, p: [["never", 3], ["know", 3], ["deep", 3, 1], ["letter", 1], ["water", 1], ["wave", 2], ["deep", 3, 2], ["deep", 3, 3]] },
 ];
@@ -30,7 +30,7 @@ export const teamMode = (S, k) => (has(k) && GAMES[k].tm?.[S.opt[k] || 0]) || 0;
 export const teamMin = k => GAMES[k].live === "tug" ? 2 : 3;
 
 // 團隊對抗賽。單挑一分、團體戰兩分，先到目標分數的隊伍贏
-export const CUP = { duel: ["liar", "brawl", "sumo", "tag", "seat", "react", "run", "roach", "catch", "stack", "snake", "tug", "timer", "bowl", "mine", "bomb"], team: ["tug", "brawl", "sumo", "tag", "seat", "snake", "run", "roach", "catch", "stack"], to: [5, 10, 15] };
+export const CUP = { duel: ["liar", "brawl", "sumo", "tag", "seat", "react", "run", "roach", "catch", "stack", "snake", "tug", "timer", "bowl", "mine", "bomb", "slide"], team: ["tug", "brawl", "sumo", "tag", "seat", "snake", "run", "roach", "catch", "stack"], to: [5, 10, 15] };
 export const cupPool = (S, mode = S.cup?.mode) => (CUP[mode] || []).filter(k => !(S.mode === "local" && GAMES[k].phones));
 
 export class Table {
