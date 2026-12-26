@@ -148,6 +148,20 @@ export const GAMES = {
       const f = x => x.pt * 1e3 + x.ko, v = r.map(f), lo = Math.min(...v), hi = Math.max(...v), lose = lo === hi ? [] : r.filter(x => f(x) === lo).map(x => x.id); if (lose.length) { T.drink(lose, 1, "分數最低"); T.win(r.filter(x => f(x) === hi).map(x => x.id)); } T.end({ lose, tab: [...r].sort((a, b) => f(b) - f(a)) });
     },
   }),
+  floor: versus({
+    n: "踩空", d: "蒸蛋糕踩了就掉，跳過洞，推人下樓！", mins: 3, live: "floor", keep: 1,
+    how: ["左手拖著走，別停在紅磚上。右手跳過洞，靠近對手就改成推。", "金磚讓你在空中再跳一次，彈簧磚跳更遠，硬磚撐三次。掉出第三層就出局，每六秒可以點一塊磚搗蛋。", "最後站著的人或隊伍得一分，先拿兩分贏。最早出局的喝，分隊就輸的那隊喝。"],
+    tm: [0, "rand", "pick"], o: SOLO4, fill: 1, seats: dodgeTeams,
+    start(T, prev) { return { ph: "count", map: prev.map === undefined ? T.rnd(3) : (prev.map + 1) % 3, seed: T.rnd(1e9), due: T.now() + 3400, ...dodgeTeams(T) }; },
+    over(T, g, r) {
+      const sc = r.sc, win = g.A ? winner(sc) : sc.indexOf(2), here = r.filter(b => T.on(b.id) && !T.P(b.id).off);
+      const people = here.filter(b => !T.P(b.id).bot), first = Math.min(...people.filter(b => b.out).map(b => b.out));
+      const lose = people.filter(b => g.A ? win !== null && b.tm !== win : b.out === first).map(b => b.id);
+      if (lose.length) T.drink(lose, 1, g.A ? "整隊踩空" : "最早踩空出局");
+      T.win(here.filter(b => b.tm === win).map(b => b.id));
+      T.end({ tab: [...r], lose, sc, ...(g.A && { winner: win }) });
+    },
+  }),
   dodge: versus({
     n: "熱炒躲避球", d: "撿飯糰丟對面，接住就換他出局！", mins: 2, live: "dodge", keep: 1,
     how: ["左手拖著走。右手點一下丟最近的人，按住可以瞄，蓄滿變火球。沒球時抓準時機按接。", "被丟中就出局。接住換對方出局，還能救回一個隊友。出局後去底線撿球，照樣能丟。", "先贏兩局的隊伍贏，輸的那隊喝。各打各的是挨三下出局，最早出局的喝。"],

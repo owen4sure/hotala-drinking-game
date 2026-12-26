@@ -27,10 +27,10 @@ export const TEAMS = ["藍隊", "紅隊"];
 export const teamName = (S, i) => S.cup?.name[i] || TEAMS[i];
 export function sides(S) { const L = [[], []], on = S.players.filter(p => p.on).map(p => p.id), at = S.side || {}; on.forEach(i => (at[i] === 0 || at[i] === 1) && L[at[i]].push(i)); on.forEach(i => at[i] !== 0 && at[i] !== 1 && L[L[1].length < L[0].length ? 1 : 0].push(i)); return L; }
 export const teamMode = (S, k) => (has(k) && GAMES[k].tm?.[S.opt[k] || 0]) || 0;
-export const teamMin = k => k === "tank" || k === "dodge" || GAMES[k].live === "tug" ? 2 : 3;
+export const teamMin = k => k === "tank" || k === "dodge" || k === "floor" || GAMES[k].live === "tug" ? 2 : 3;
 
 // 團隊對抗賽。單挑一分、團體戰兩分，先到目標分數的隊伍贏
-export const CUP = { duel: ["liar", "gun", "tank", "dodge", "brawl", "sumo", "tag", "seat", "react", "run", "roach", "catch", "stack", "tray", "order", "snake", "tug", "timer", "bowl", "mine", "bomb", "slide"], team: ["gun", "tank", "dodge", "tug", "brawl", "sumo", "tag", "seat", "snake", "run", "roach", "catch", "stack", "tray", "order"], to: [5, 10, 15] };
+export const CUP = { duel: ["liar", "gun", "tank", "dodge", "floor", "brawl", "sumo", "tag", "seat", "react", "run", "roach", "catch", "stack", "tray", "order", "snake", "tug", "timer", "bowl", "mine", "bomb", "slide"], team: ["gun", "tank", "dodge", "floor", "tug", "brawl", "sumo", "tag", "seat", "snake", "run", "roach", "catch", "stack", "tray", "order"], to: [5, 10, 15] };
 export const cupPool = (S, mode = S.cup?.mode) => (CUP[mode] || []).filter(k => !(S.mode === "local" && GAMES[k].phones));
 
 export class Table {

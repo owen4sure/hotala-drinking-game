@@ -35,6 +35,14 @@ const LIST = {
     [r => top(r, "dmg", 200), "子彈不用錢", x => `打掉 ${x.dmg} 點血`],
     [r => top(r, "d", 4), "人肉盾牌", x => `躺了 ${x.d} 次`],
   ],
+  floor: [
+    [r => top(r, "push"), "借過一下啦", x => `推了別人 ${x.push} 次`],
+    [r => top(r, "traps"), "樓下管委會", x => `出局後拆了 ${x.traps} 塊磚`],
+    [r => top(r, "gold"), "整盤都鑲金", x => `踩到 ${x.gold} 塊金磚`],
+    [r => top(r, "jumps"), "腳底裝彈簧", x => `跳了 ${x.jumps} 次`],
+    [r => top(r, "breaks"), "蛋糕碎紙機", x => `踩裂 ${x.breaks} 塊蛋糕`],
+    [r => top(r, "falls"), "電梯往下", x => `掉了 ${x.falls} 層`],
+  ],
   dodge: [
     [r => top(r, "saves"), "撈人高手", x => `撈回隊友 ${x.saves} 次`],
     [r => top(r, "side"), "場外加菜", x => `在底線打中 ${x.side} 次`],
