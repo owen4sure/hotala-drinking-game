@@ -508,19 +508,26 @@ export const GAMES = {
 
   // ───── 炒氣氛 ─────
   bottle: {
-    n: "命運酒瓶", f: "party", min: 2, mins: 2, d: "酒瓶轉到誰，真心話、大冒險還是喝，自己選。",
-    how: ["轉動桌上的酒瓶，瓶口指到誰就是誰。", "被指到的人選真心話或大冒險，系統出題。", "做到就過關，不想做就喝兩口。下一輪由你來轉。"],
+    n: "命運酒瓶", f: "party", min: 2, mins: 2, d: "酒瓶轉到誰，真心話、大冒險還是喝，自己選。過不過關，全桌說了算。",
+    how: ["轉動桌上的酒瓶，瓶口指到誰就是誰。", "被指到的人選真心話或大冒險，系統出題，不合適可以換一題。", "做完由大家評分，過半的人覺得敷衍就喝一口。不想做就喝兩口。", "下一輪由你來轉。"],
     start(T, prev) { return { ph: "ready", from: T.on(prev.t) ? prev.t : T.any, t: null, kind: null, q: null }; },
+    need: (T, g) => g.ph === "judge" && !T.local ? T.ids.filter(i => i !== g.t) : null,
     act(T, g, p, a, x) {
       if (a === "spin" && g.ph === "ready" && p === g.from) { const o = T.ids.filter(i => i !== p || T.ids.length > 2); return T.go({ ph: "spin", t: T.pick(o), turns: 4 + T.rnd(3), due: T.now() + 4300 }); }
+      // 評分：y 過關、n 太敷衍。一支手機就大家一起喊，按一次算數
+      if (a === "rate" && g.ph === "judge" && (x === "y" || x === "n") && (T.local || p !== g.t)) { if (T.local) return this.judge(T, g, x === "y"); g.v[p] = x; return; }
       if (p !== g.t) return;
-      if (a === "kind" && g.ph === "choose" && (x === "ask" || x === "dare")) T.go({ ph: "card", kind: x, q: x === "ask" ? T.draw("ask", C.ASK) : T.draw("dare", C.DARE) });
-      if (a === "done" && g.ph === "card") { T.win([p]); T.end({ ok: 1, lose: [] }); }
-      if (a === "drink" && g.ph === "card") { T.drink([p], 2, "放棄挑戰"); T.end({ ok: 0, lose: [p] }); }
+      if (a === "kind" && g.ph === "choose" && (x === "ask" || x === "dare")) T.go({ ph: "card", kind: x, sw: 0, q: this.deal(T, x) });
+      if (a === "swap" && g.ph === "card" && !g.sw) T.go({ sw: 1, q: this.deal(T, g.kind) });
+      if (a === "done" && g.ph === "card") T.go({ ph: "judge", v: {}, endAt: T.local ? 0 : T.now() + 15000, due: T.local ? 0 : T.now() + 15500 });
+      if (a === "drink" && g.ph === "card") { T.drink([p], 2, "放棄挑戰"); T.end({ ok: 0, n: 2, lose: [p] }); }
     },
-    tick(T, g) { if (g.ph === "spin") T.go({ ph: "choose" }); },
-    gone(T, g, id, nx) { if (g.t === id) return T.begin("bottle", { t: nx }); if (g.from === id) g.from = nx; },
-    bot: (T, g, id) => g.ph === "ready" && id === g.from ? ["spin"] : id !== g.t ? null : g.ph === "choose" ? ["kind", T.pick(["ask", "dare"]), 1800] : g.ph === "card" ? [T.pick(["done", "done", "drink"]), null, 5200] : null,
+    deal: (T, k) => k === "ask" ? T.draw("ask", C.ASK) : T.draw("dare", C.DARE),
+    open(T, g) { if (g.ph !== "judge") return; const L = Object.values(g.v); this.judge(T, g, L.filter(x => x === "n").length * 2 <= L.length, { ...g.v }); },
+    judge(T, g, ok, side = null) { if (ok) T.win([g.t]); else T.drink([g.t], 1, "太敷衍"); T.end({ ok: ok ? 1 : 0, n: 1, side, lose: ok ? [] : [g.t] }); },
+    tick(T, g) { if (g.ph === "spin") T.go({ ph: "choose" }); else if (g.ph === "judge") this.open(T, g); },
+    gone(T, g, id, nx) { delete g.v[id]; if (g.t === id) return T.begin("bottle", { t: nx }); if (g.from === id) g.from = nx; },
+    bot: (T, g, id) => g.ph === "judge" ? id === g.t || id in g.v ? null : ["rate", T.rnd(4) ? "y" : "n", 1200 + T.rnd(2600)] : g.ph === "ready" && id === g.from ? ["spin"] : id !== g.t ? null : g.ph === "choose" ? ["kind", T.pick(["ask", "dare"]), 1800] : g.ph === "card" ? [T.pick(["done", "done", "drink"]), null, 5200] : null,
   },
   bomb: {
     n: "定時炸彈", f: "party", min: 2, mins: 2, d: "照主題說一個詞就傳出去，在誰手上爆誰喝。",

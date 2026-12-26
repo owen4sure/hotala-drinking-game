@@ -52,7 +52,13 @@ export function makeTable() {
 export function makeFloor() {
   const rnd = seeded(21), chips = ["#d8cbb0", "#a88f6c", "#5c6b5e", "#c06b4c", "#efe6d2", "#40443f", "#8b9a86"];
   const paint = (x, w, h, mono) => { x.fillStyle = mono ? "#888" : "#6f6a58"; x.fillRect(0, 0, w, h); const r = seeded(21); for (let i = 0; i < 2600; i++) { const X = r() * w, Y = r() * h, s = 1.5 + r() * r() * 13, n = 4 + (r() * 3 | 0), a0 = r() * TAU; x.fillStyle = mono ? `rgba(${r() < .5 ? 255 : 90},${r() < .5 ? 255 : 90},160,.25)` : chips[r() * chips.length | 0]; x.globalAlpha = mono ? 1 : .55 + r() * .4; x.beginPath(); for (let k = 0; k < n; k++) { const a = a0 + k / n * TAU, q = s * (.65 + r() * .5); x[k ? "lineTo" : "moveTo"](X + Math.cos(a) * q, Y + Math.sin(a) * q); } x.fill(); } x.globalAlpha = 1; if (!mono) { x.strokeStyle = "#b88a3a"; x.lineWidth = 5; x.strokeRect(0, 0, w, h); } };
-  const m = mesh(new T.PlaneGeometry(70, 70), std({ map: tex(1024, 1024, paint, { rep: 9 }), color: "#8d8474", roughness: .42, metalness: 0, envMapIntensity: .5 }), { cast: false, r: [-Math.PI / 2, 0, 0], p: [0, -5.38, 0] }); void rnd; return m;
+  const m = mesh(new T.PlaneGeometry(70, 70), std({ map: tex(1024, 1024, paint, { rep: 9 }), color: "#8d8474", roughness: .42, metalness: 0, envMapIntensity: .5 }), { cast: false, r: [-Math.PI / 2, 0, 0], p: [0, -5.38, 0] }); void rnd;
+  // 霧只看前後距離，橫向時會看到地板左右的盡頭；所以離桌子越遠就越融進背景
+  m.material.onBeforeCompile = q => {
+    q.vertexShader = q.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vFar;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvFar = position.xy;");
+    q.fragmentShader = q.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vFar;").replace("#include <fog_fragment>", "#include <fog_fragment>\n#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(12., 32., length(vFar)));\n#endif");
+  };
+  return m;
 }
 let stoolG; export function makeStool(c = "#d5261c") {
   stoolG ??= [lathe([[0, .1], [.95, .1], [1.12, .04], [1.2, -.08], [1.2, -.26], [1.12, -.28]], 40), new T.CylinderGeometry(.09, .13, 3.3, 8)];
