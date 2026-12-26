@@ -165,6 +165,8 @@ console.log("即時回歸 7 8 9 18", live.join(), bad ? "FAIL" : "PASS");
 // 喝酒畫面每款都會用到，裡面的類別不能被某一款遊戲的樣式蓋到；地板兩側要融進背景
 { const { readFileSync: rd } = await import("node:fs"), css = rd(new URL("../css/app.css", import.meta.url), "utf8").replace(/\/\*.*?\*\//gs, ""), sel = [...css.matchAll(/([^{}]+)\{/g)].flatMap(m => m[1].split(",")).map(s => s.trim());
   ok(!sel.some(s => /^\.(who|n|ft|sip)(:|\s|$)/.test(s) && !/^\.sip/.test(s)), "有遊戲的樣式會漏到喝酒畫面 " + sel.filter(s => /^\.(who|n|ft)(:|\s|$)/.test(s))); ok(/smoothstep\(12\., 32\., length\(vFar\)\)/.test(rd(new URL("../js/models.js", import.meta.url), "utf8")), "橫向會看到地板盡頭"); }
+// Safari 不理 backface-visibility：翻牌一定要自己換面，不然一開始就看到正面
+{ const { readFileSync: rd } = await import("node:fs"), css = rd(new URL("../css/app.css", import.meta.url), "utf8"); ok(/\.gosa\{visibility:hidden\}/.test(css) && /\.gos\.open \.gosa\{visibility:visible\}/.test(css), "說誰壞話的牌沒有自己換面"); }
 // 坐在桌邊的電腦玩家每一款都一樣要喝，練習時不會什麼都算到自己頭上
 { const { Table, freshState } = await import("../shared/engine.js"), { GAMES } = await import("../shared/games.js");
   for (const [k, sc] of [["floor", [0, 2, 1, 0]], ["splash", [1, 0, 2, 1]]]) { const T = new Table(freshState("solo")); for (let i = 0; i < 4; i++) T.addPlayer("p" + i, "人" + i, [0, 0], i > 0); T.act("p0", "lob", k); T.act("p0", "start"); const g = T.S.g;
