@@ -7,7 +7,7 @@ let bad = 0, sum = 0; const near = [], all = [];
 for (const k of ["NEVER", "LIKELY", "ASK", "DARE", "MINOR", "KNOW", "PAIRS", "DRAW", "BOMB", "QUIP", "LETTER", "WAVE", "FIB", "CODE", "PAINTS", "NUMS", "DEEP0", "DEEP1", "DEEP2", "DEEP3"]) {
   const v = B[k], seen = new Map(); sum += v.length; console.log(k.padEnd(7), v.length);
   v.forEach((q, i) => {
-    const n = { MINOR: 2, PAIRS: 2, WAVE: 2, KNOW: 5, FIB: 5, PAINTS: 2, NUMS: 4 }[k]; if (n ? q.length !== n || (k === "NUMS" ? !q[0] || !Number.isSafeInteger(q[1]) || q[1] <= 0 || !q[0].endsWith("？") : q.some(x => !x)) : typeof q !== "string" || !q.trim()) { bad++; console.log("格式不對", k, i, q); }
+    const n = { MINOR: 2, PAIRS: 2, WAVE: 2, KNOW: 5, FIB: 5, PAINTS: 2, NUMS: 4 }[k]; if (n ? q.length !== n || (k === "NUMS" ? !q[0] || !Number.isSafeInteger(q[1]) || q[1] <= 0 || !/[？。]$/.test(q[0]) : q.some(x => !x)) : typeof q !== "string" || !q.trim()) { bad++; console.log("格式不對", k, i, q); }
     if (k === "QUIP" && !q.includes("＿＿")) { bad++; console.log("少了空格", q); } if (k === "FIB" && (!q[0].includes("＿＿") || new Set(q).size !== 5 || q.slice(1).some(x => x.length > 12))) { bad++; console.log("答案不對", q); } if (k === "KNOW" && !q[0].includes("{n}")) { bad++; console.log("少了主角", q[0]); }
     const s = key(q); if (seen.has(s)) { bad++; console.log("重複", k, q); } seen.set(s, i);
     if (!["DRAW", "PAIRS", "BOMB", "WAVE", "CODE", "PAINTS", "NUMS"].includes(k)) all.push([k, s, grams(s), q]);

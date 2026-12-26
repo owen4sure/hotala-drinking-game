@@ -373,11 +373,11 @@ export const GAMES = {
   },
   stroke: {
     n: "一人一筆", f: "wit", min: 3, keep: 3, phones: 1, mins: 4, d: "全桌合畫一張圖，每人一次只能畫一筆，但有個人根本不知道題目。",
-    how: ["每個人都看得到題目，只有冒牌畫家不知道，他只看得到類別。", "照順序一人畫一筆，畫兩輪，三四個人畫三輪。畫太清楚會幫到冒牌，太隨便會被懷疑。", "畫完投票抓冒牌畫家。抓錯或平手，其他人都喝。", "抓對了，他還能猜一次題目。猜中照樣是其他人喝，猜錯他喝兩口。"],
-    start(T) { const ids = T.shuf(T.ids), [cat, word] = T.draw("stroke", C.PAINTS), fake = T.pick(ids); if (fake === ids[0] && T.rnd(4)) ids.push(ids.shift()); /* 第一筆最難裝，少讓冒牌的先畫 */ return { ph: "word", ids, n: ids.length < 5 ? 3 : 2, i: 0, cat, word, fake, ink: [], ...clock(T, 30) }; },
+    how: ["每個人都看得到題目，只有冒牌畫家不知道，他只看得到類別。", "照順序一人畫一筆，人少多畫幾輪，九個人以上只畫一輪。畫太清楚會幫到冒牌，太隨便會被懷疑。", "畫完投票抓冒牌畫家。抓錯或平手，其他人都喝。", "抓對了，他還能猜一次題目。猜中照樣是其他人喝，猜錯他喝兩口。"],
+    start(T) { const ids = T.shuf(T.ids), [cat, word] = T.draw("stroke", C.PAINTS), fake = T.pick(ids); if (fake === ids[0] && T.rnd(4)) ids.push(ids.shift()); /* 第一筆最難裝，少讓冒牌的先畫 */ return { ph: "word", ids, n: ids.length < 5 ? 3 : ids.length < 9 ? 2 : 1, i: 0, cat, word, fake, ink: [], ...clock(T, 30) }; },
     need: (T, g) => g.ph === "word" || g.ph === "vote" ? g.ids.filter(i => T.on(i)) : null,
     hide(g, id) { g.me = g.ids.includes(id) ? +(id === g.fake) : null; if (g.me !== 0) delete g.word; if (g.ph !== "guess") delete g.fake; },
-    turn(T, g, i) { while (i < g.n * g.ids.length && !T.on(g.ids[i % g.ids.length])) i++; if (i >= g.n * g.ids.length) return T.go({ ph: "vote", i, t: null, v: {}, ...clock(T, 45) }); T.go({ ph: "draw", i, t: g.ids[i % g.ids.length], v: {}, ...clock(T, g.ids.length > 7 ? 15 : 20) }); },
+    turn(T, g, i) { T.ink = []; while (i < g.n * g.ids.length && !T.on(g.ids[i % g.ids.length])) i++; if (i >= g.n * g.ids.length) return T.go({ ph: "vote", i, t: null, v: {}, ...clock(T, 45) }); T.go({ ph: "draw", i, t: g.ids[i % g.ids.length], v: {}, ...clock(T, g.ids.length > 7 ? 15 : 20) }); },
     fin(T, g, how) { const lose = (how === "caught" ? [g.fake] : g.ids.filter(i => i !== g.fake)).filter(i => T.P(i)); T.drink(lose, how === "caught" ? 2 : 1, how === "caught" ? "冒牌畫家被抓" : how === "guess" ? "冒牌畫家猜中題目" : "被冒牌畫家混過去"); T.win(how === "caught" ? g.ids.filter(i => i !== g.fake) : [g.fake]); T.end({ how, lose, t: null }); },
     act(T, g, p, a, x) {
       if (!g.ids.includes(p)) return;
@@ -393,7 +393,9 @@ export const GAMES = {
       if (!T.on(g.fake)) return this.fin(T, g, "caught");
       const L = C.PAINT.find(q => q[0] === g.cat)[1].filter(w => w !== g.word); T.go({ ph: "guess", t: g.fake, v: {}, opt: T.shuf([g.word, ...T.shuf(L).slice(0, 5)]), ...clock(T, 25) });
     },
-    tick(T, g) { if (g.ph === "draw") this.turn(T, g, g.i + 1); else if (g.ph === "guess") this.fin(T, g, "caught"); else this.open(T, g); },
+    // 時間到還沒送出，就用大家剛剛看到的那一筆
+    late(T, g) { const p = (T.ink || []).flatMap(m => m.p || []), n = p.length >> 1, k = Math.ceil(n / 120), s = [0, 11]; for (let i = 0; i < n; i += k) s.push(p[i * 2], p[i * 2 + 1]); const i = g.i; if (n > 1) this.act(T, g, g.t, "ink", [s]); if (T.S.g.ph === "draw" && T.S.g.i === i) this.turn(T, T.S.g, i + 1); },
+    tick(T, g) { if (g.ph === "draw") this.late(T, g); else if (g.ph === "guess") this.fin(T, g, "caught"); else this.open(T, g); },
     gone(T, g, id, nx, left) {
       if (!g.ids.includes(id)) return; if (left && id === g.fake || g.ids.filter(i => T.on(i)).length < 3) return T.begin("stroke");
       if (g.ph === "vote") for (const k in g.v) if (left && g.v[k] === id) delete g.v[k];

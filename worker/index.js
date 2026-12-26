@@ -154,7 +154,7 @@ export class Room extends DurableObject {
     if (m.t === "drank") return this.cast({ t: "drank", p: id }, id);
     if (m.t === "pos" && S.game === "slide" && g?.ph === "aim" && g.t === id && Array.isArray(m.d) && m.d.length === 4 && m.d[0] === g.r && m.d.every(Number.isFinite)) return this.cast({ t: "pos", p: id, d: m.d }, id);
     if (m.t === "pos" && Array.isArray(m.d) && m.d.length <= 6 && g?.ph === "play") { const d = m.d.map(x => typeof x === "number" && Number.isFinite(x) ? x : 0); if (g.seed && g.ids) (this.T.hint ||= {})[id] = [g.seed, d[0]]; return this.cast({ t: "pos", p: id, d }, id); }
-    if (m.t === "ink" && S.game === "draw" && g?.ph === "draw" && g.t === id) {
+    if (m.t === "ink" && (S.game === "draw" || S.game === "stroke") && g?.ph === "draw" && g.t === id) {
       if (m.c === "clear") this.T.ink = []; else if (m.c === "undo") { const k = this.T.ink.at(-1)?.k; this.T.ink = this.T.ink.filter(s => s.k !== k); }
       else { if (!Array.isArray(m.p) || m.p.length > 400 || this.T.ink.length > 1500) return; m = { t: "ink", k: m.k | 0, h: m.h | 0, w: Math.max(1, Math.min(40, m.w | 0)), p: m.p.map(x => Math.round(+x || 0)) }; this.T.ink.push(m); }
       this.cast(m, id);
