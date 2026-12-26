@@ -5,6 +5,7 @@ const L = {
   slide: `<path class="l" d="M3 39h42M4 30h12M9 22h6M2 14h9"/><path class="a" d="M17 10h27l-4 25H21z"/><path class="m" d="M24 16l2 13M32 16l-1 13"/><path class="a" d="M16 9q-1-6 6-5 4-6 10-1 7-3 9 1 6 0 4 5z"/>`,
   sumo: `<path class="a" d="M3 17l15-6 9 23-15 6zM45 17l-15-6-3 8 6 17 3 4z"/><path class="m" d="M10 21l5 13M16 19l5 13M35 20l-3 9"/><path class="l" d="M24 9V3M16 7l-3-4M32 7l3-4"/>`,
   splash: `<path class="a" d="M20 12C8 18 5 27 10 35c6 10 25 9 28-3 2-8-5-16-12-20l4-6-11-2z"/><path class="m" d="M19 12h8v3h-8z"/><path class="l" d="M15 27q0-4 5-7M4 17l4 3m30-5 4-5m-2 13 5-1M4 40l3-2"/>`,
+  floor: `<path class="m" d="m5 19 16 7 15-7v12l-15 8-16-8z"/><path class="a" d="m5 19 7-8h17l7 8-8 8H13z"/><path class="l" d="m21 12-3 5 6 3-4 6m-7 2v6m15-6v6M39 4v7m5-4v8"/><path class="a" d="m32 36 8-5 6 7-7 6z"/>`,
   dodge: `<path class="l" d="M4 17h10M2 25h7M6 33h5"/><path class="a" d="M14 30 25 11q5-7 10 0l10 20q3 9-7 9H20q-10 0-6-10Z"/><path class="m" d="M24 28h11v12H24z"/><path class="l" d="m28 17 1-1m5 6 1-1m-11 2 1-1"/>`,
   race2: `<circle class="b" cx="12" cy="35" r="6"/><circle class="b" cx="38" cy="35" r="6"/><path class="a" d="M4 30q3-10 12-10h6l2 8h5l4-12-4-5h10l4 15q-9-2-13 8H19q-1-8-15-4Z"/><rect class="m" x="5" y="7" width="15" height="13" rx="2"/><path class="l" d="M5 12h15m-8 0v3m21 1h6M1 23h5"/>`,
   gun: `<path class="a" d="M6 17h27l3 4h6v7H28l-3 5h-6l1-5h-3l-4 12H6l4-13H6z"/><path class="m" d="M36 21h6v7h-6z"/><path class="l" d="M12 22h12M39 13l3-3M44 17h2M39 36l3 3"/>`,

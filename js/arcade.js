@@ -4,6 +4,7 @@ import { FX, TAU, clamp, lerp, rng, HUES, sprite, put, shade, rr, ell, lg, rg, t
 import { slide } from "./slideview.js";
 import { tank } from "./tankview.js";
 import { splash } from "./splashview.js";
+import { floor } from "./floorview.js";
 import { dodge } from "./dodgeview.js";
 import { race2 } from "./raceview.js";
 import { gun } from "./gunview.js";
@@ -25,6 +26,7 @@ const TIP = keys ? { sumo: "滑鼠往想去的方向拖，放開就衝", snake: 
 TIP.race2 = keys ? "左右鍵轉向，空白鍵甩尾，E 用道具" : "按左右轉向，按住甩尾再放開";
 TIP.tank = keys ? "按 WASD 開車，滑鼠瞄準，放開射擊" : "左手開車，右手瞄準，放開就射";
 TIP.splash = keys ? "按 WASD 走，空白鍵放水球" : "左手拖著走，右手放水球";
+TIP.floor = keys ? "WASD 走，空白鍵跳，E 推人" : "左手拖著走，右手跳，靠近就推";
 TIP.dodge = keys ? "WASD 走位，滑鼠丟接，空白鍵翻滾" : "左手走，右手按住瞄，放開丟";
 TIP.tray = keys ? "滑鼠拖曳或按方向鍵" : "拿穩手機，開始時抓水平";
 TIP.order = "先看老闆報菜，再照順序點";

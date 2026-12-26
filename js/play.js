@@ -192,6 +192,11 @@ export const VIEW = {
     return html`<${Arcade} c=${c} kind="gun" key=${g.seed}/>`;
   },
   sumo(c) { const { g } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : "平分秋色，沒人喝"} p=${g.A ? "" : "分數最低的喝，同分比撞下幾個。"}/><${Awards} c=${c} kind="sumo" v=${r => `${r.pt} 分`}/><${Next} c=${c} t="再撞一場"/><//>` : html`<${Arcade} c=${c} kind="sumo" key=${g.seed}/>`; },
+  floor(c) {
+    const { g } = c;
+    if (g.ph !== "end") return html`<${Arcade} c=${c} kind="floor" key=${g.seed}/>`;
+    return html`<${Gap}/><${Pan}><${Res} c=${c} p=${g.A ? "" : "最早出局的喝，電腦免喝。"}/><${Awards} c=${c} kind="floor" v=${r => `${r.n} 分`}/><${Next} c=${c} t="再踩一盤"/><//>`;
+  },
   dodge(c) {
     const { g } = c;
     if (g.ph !== "end") return html`<${Arcade} c=${c} kind="dodge" key=${g.seed}/>`;
