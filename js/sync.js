@@ -74,6 +74,11 @@ export class Crowd {
     const jx = X - m.X - m.vx * dt, jy = Y - m.Y - m.vy * dt, j = Math.hypot(jx, jy); if (j > 9 && j < 260) { m.ox -= jx; m.oy -= jy; m.vx *= .5; m.vy *= .5; } else if (j >= 260) m.ox = m.oy = 0;
     if (j <= 9 && dt > .001) { m.vx = (X - m.X) / dt; m.vy = (Y - m.Y) / dt; } m.X = X; m.Y = Y; const f = Math.exp(-dt * 10); m.ox *= f; m.oy *= f; return [X + m.ox, Y + m.oy];
   }
+  // 貼身追逐用：越靠近我，就越把他推算到伺服器現在的位置，兩邊看到的距離才會一樣。lead 是秒
+  near(id, a, b, k, dt, me, lead) {
+    const p = this.at(id, a, b, k, dt), m = this.m[id], d = Math.hypot(p[0] - me[0], p[1] - me[1]), w = Math.max(0, Math.min(1, (420 - d) / 200)), g = a[6] || b[6] ? 0 : w * w * (3 - 2 * w) * Math.min(.26, Math.max(0, lead)), f = 1 - Math.exp(-dt * 9), c = Math.min(1, 330 / (Math.hypot(m.vx, m.vy) || 1));
+    m.lx = (m.lx || 0) + (m.vx * c * g - (m.lx || 0)) * f; m.ly = (m.ly || 0) + (m.vy * c * g - (m.ly || 0)) * f; return [p[0] + m.lx, p[1] + m.ly];
+  }
 }
 
 // 畫面上的子彈。原則只有一個：子彈在畫面上真的碰到人，才演扣血。

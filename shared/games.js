@@ -123,8 +123,8 @@ export const GAMES = {
   snake: versus({
     n: "酒蟲大戰", wide: 1, d: "大家同一鍋，撞到別人的身體就出局。", mins: 1, live: "snake",
     how: ["手指往哪拖，酒蟲就往哪鑽。吃到酒滴會變長。", "頭撞到別人的身體或鍋邊就出局，鍋子會越縮越小。", "最早出局的人喝。撐到最後的是酒蟲王。"],
-    tm: [0, "rand", "pick"], o: ["各打各的", "隨機分隊", "自己選隊"],
-    start(T) { return { ph: "count", order: T.shuf(T.ids), seed: T.rnd(1e9), due: T.now() + 3400, ...T.split() }; },
+    tm: [0, "rand", "pick"], o: SOLO4, fill: 1,
+    start(T) { return fill(T, { ph: "count", order: T.shuf(T.ids), seed: T.rnd(1e9), due: T.now() + 3400, ...T.split() }); },
     tick(T, g) { if (g.ph === "count") T.go({ ph: "play" }); },
     over(T, g, r) { if (g.A) { const w = g.A.includes(r[0].id) ? 1 : 0; return beat(T, g, [w, 1 - w], "整隊先被清光", { tab: r }); } const lose = r.length > 1 ? [r[r.length - 1].id] : []; T.drink(lose, 1, "最早出局"); T.win([r[0].id]); T.end({ lose, tab: r }); },
   }),

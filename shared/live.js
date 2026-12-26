@@ -18,7 +18,7 @@ export class Live {
     if (want === this.key) return; this.stop(); if (!want) return; this.key = want; this.kind = d.live; this.at = Date.now();
     const ids = (g.order || this.T.ids).filter(i => this.T.on(i)), cpu = Object.keys(g.cpu || {}); this.cpu = cpu; // 電腦來湊人數
     if (this.kind === "brawl") this.w = A.newWorld([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), g.team, g.map || 0);
-    if (this.kind === "snake") this.w = N.newPit(ids);
+    if (this.kind === "snake") this.w = N.newPit([...ids, ...cpu]);
     if (this.kind === "sumo") { this.w = U.newRing([...ids, ...cpu].map((id, i) => ({ id, tm: g.A ? (g.B.includes(id) ? 1 : 0) : i })), Math.random, g.tb || 0); this.due = 0; }
     if (this.kind === "tag") this.w = TG.newTag([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), !!g.A, g.map || 0);
     if (this.kind === "seat") this.w = ST.newSeat([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), !!g.A, g.map || 0);
@@ -45,9 +45,9 @@ export class Live {
       for (const id in w.b) { const p = T.P(id); if (this.cpu.includes(id) || p?.bot) GN.bot(w, id, dt); else { const gone = !p?.on || p.off; if (gone) A.setInput(w, id, 0, 0); GN.away(w, id, gone, p ? dt : 9); } }
       GN.step(w, dt); this.out({ t: "w", k: "gun", at: now, ...GN.snap(w) }); if (GN.done(w)) { const r = GN.result(w); this.done(Object.assign(r.tab.filter(b => !this.cpu.includes(b.id)), { sc: r.sc, kt: r.kt })); }
     } else if (this.kind === "snake") {
-      for (const p of T.S.players) if (p.bot) N.botSnake(w, p.id, dt);
-      let end = N.stepPit(w, dt); const g = T.S.g; if (g.A && [g.A, g.B].some(L => !L.some(i => w.s[i]?.alive))) end = true; if (this.n % 2 === 0 || end) this.out({ t: "w", k: "snake", at: now, ...N.snapPit(w) });
-      if (end) this.done(N.resultPit(w));
+      for (const id in w.s) if (this.cpu.includes(id) || T.P(id)?.bot) N.botSnake(w, id, dt);
+      let end = N.stepPit(w, dt); const g = T.S.g; if (g.A && [g.A, g.B].some(L => !L.some(i => w.s[i]?.alive))) end = true; if (this.cpu.length && !Object.values(w.s).some(s => s.alive && !this.cpu.includes(s.id))) end = true; /* 真人都出局就不用看電腦打 */ if (this.n % 2 === 0 || end) this.out({ t: "w", k: "snake", at: now, ...N.snapPit(w) });
+      if (end) this.done(N.resultPit(w).filter(s => !this.cpu.includes(s.id)));
     } else if (this.kind === "sumo") {
       for (const id in w.b) if (this.cpu.includes(id) || T.P(id)?.bot) U.bot(w, id, dt);
       for (this.due += dt; this.due >= U.DT; this.due -= U.DT) U.step(w, U.DT);
