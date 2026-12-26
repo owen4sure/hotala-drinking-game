@@ -21,7 +21,7 @@ function table(n,opt,seed=1) {
 }
 {
   const w=make(), b=w.b.p0, t=F.tile(w.g,0,b.x,b.y);
-  F.step(w,.45); assert.equal(t.at,.45); F.step(w,.079); assert.equal(b.z,0);
+  F.step(w,1.1); assert.equal(t.at,1.1); F.step(w,.079); assert.equal(b.z,0);
   F.step(w,.001); assert.equal(b.z,1); for(let i=0;i<200 && !b.out;i++)tick(w,1); assert.equal(b.z,3);
 }
 for (const type of [1,2,3]) {
@@ -135,7 +135,7 @@ for(const mode of ["team","duel"]) {
   const push=i=>c.push({at:i*1000*dt,...F.snap(w)},i*1000*dt);
   push(0); c.step(0,dt);
   c.P.warp(0,0);let count=0,z=0;
-  for(let i=1;i<46;i++){
+  for(let i=1;i<67;i++){
     F.step(w,dt);push(i);
     const ev=c.step(i*1000*dt,dt), p=c.players[a.id];
     for(const [k,id] of ev) if(k==="fall" && id===a.id){

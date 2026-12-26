@@ -1,6 +1,6 @@
 // 踩空。座標是腳下圓心。磚、起跳、推掌和落地都用同一個伺服器時鐘（秒）。
 import { trace, past, lagOf, setInput } from "./arena.js";
-export const MAPS = ["圓盤", "甜甜圈", "八卦"], D = 76, R = 24, REACH = D, SPEED = 192, JUMP = .61, DROP = .46, LIMIT = 72;
+export const MAPS = ["圓盤", "甜甜圈", "八卦"], D = 76, R = 24, REACH = D, SPEED = 192, JUMP = .61, DROP = .46, LIMIT = 72, HOLD = 1.1;
 const H = Math.sqrt(.75), EPS = 1e-8, NEVER = 1e6, TAU = Math.PI * 2;
 const key = (q, r) => (r + 32) * 64 + q + 32;
 const alive = b => !b.away && b.z < 3;
@@ -52,7 +52,7 @@ export function fromGame(g, rnd) {
 export function newFloor(list, team = false, map = 0, rnd = Math.random) {
   const w = { team, map, rnd, rd: 0, t: 0, seq: 0, b: Object.create(null), list: [], ev: [], sc: Array(team ? 2 : list.length).fill(0) };
   list.forEach(({ id, f = "shrimp", tm, cpu }, i) => {
-    const b = w.b[id] = { id, f, cpu, tm: team ? tm : i, hs: [], aw: 0, away: 0, out: 0, jumps: 0, gold: 0, push: 0, breaks: 0, falls: 0, traps: 0, time: 0 };
+    const b = w.b[id] = { id, f, cpu, tm: team ? tm : i, hs: [], aw: 0, away: 0, out: 0, jumps: 0, gold: 0, push: 0, breaks: 0, falls: 0, traps: 0, time: 0, fresh: 1 };
     w.list.push(b);
   });
   start(w); return w;
@@ -68,7 +68,7 @@ function start(w) {
     const a = offset + slot * TAU / w.list.length, rad = g.radius * D * .69;
     const c = cell(g, rad * Math.cos(a), rad * Math.sin(a));
     Object.assign(b, { x: c.x, y: c.y, a: a + Math.PI, z: 0, mx: 0, my: 0, vx: 0, vy: 0, n: 0, nt: 0, cd: 0, extra: 0,
-      air: 0, span: 0, rest: 0, fall: 0, hole: NEVER, foot: -1, again: 0, kick: 0, trap: 0, th: 0, aim: null, swing: null, hit: 0 });
+      air: 0, span: 0, rest: 0, fall: 0, hole: NEVER, foot: -1, fresh: 1, again: 0, kick: 0, trap: 0, th: 0, aim: null, swing: null, hit: 0 });
     b.bound = (g.radius + 1) * D; b.hs.length = 0;
     for (const j of [c.i, g.len - 1 - c.i]) { w.spawn.push(j); g.tiles[j].type = 0; g.tiles[j].hp = 1; }
   });
@@ -129,7 +129,7 @@ function ground(w, b) {
     b.foot = -1;
     if (b.hole === NEVER) b.hole = now + .08;
     if (b.hole > now + EPS) return;
-    b.hole = NEVER; b.swing = null; b.kick = 0; b.hs.length = 0; b.falls++;
+    b.hole = NEVER; b.swing = null; b.kick = 0; b.hs.length = 0; b.falls++; b.fresh = 1;
     w.ev.push(["fall", b.id, round(now), b.z, round(b.x), round(b.y)]);
     b.z++; b.fall = now + DROP; velocity(b, now);
     if (b.z === 3) { b.out ||= now; b.trap = now + 6; w.ev.push(["out", b.id, round(now)]); }
@@ -139,7 +139,8 @@ function ground(w, b) {
   if (t.at < t.end || t.hp <= 0 || b.foot === t.i && b.again > now + EPS) return;
   b.foot = t.i; b.again = now + .45;
   if (--t.hp) { w.ev.push(["hard", b.id, round(now), t.i]); return; }
-  t.at = Math.min(t.end, age + .45 - .16 * Math.max(0, (age - 10) / (LIMIT - 10)));
+  // 開局和剛掉下來的第一塊撐久一點，讓人看清楚再走，不會一路掉到底
+  t.at = Math.min(t.end, age + (b.fresh ? HOLD : .5 - .21 * Math.max(0, (age - 10) / (LIMIT - 10)))); b.fresh = 0;
   b.breaks++; w.ev.push(["crack", b.id, round(now), t.i]);
   if (t.type === 1) { b.extra = 1; b.gold++; w.ev.push(["gold", b.id, round(now)]); }
   if (t.type === 2) hop(w, b, 1.05, "spring");
@@ -180,8 +181,8 @@ function next(w, b, dt) {
 }
 function finish(w, tm, final = false) {
   w.last = tm;
-  if (tm >= 0) w.sc[tm] = final ? 2 : w.sc[tm] + 1;
-  w.phase = final || w.sc[tm] === 2 || w.rd > w.sc.length ? "end" : "pause";
+  if (tm >= 0) w.sc[tm] = final ? 2 : w.sc[tm] + 1; else w.tie = (w.tie || 0) + 1; // 平手局不算數，連三局平手才收
+  w.phase = final || w.sc[tm] === 2 || w.rd - (w.tie || 0) > w.sc.length || w.tie > 2 ? "end" : "pause";
   w.pause = w.phase === "end" ? 1.6 : 1.85;
   w.ev.push(["win", tm, round(w.t)]);
 }

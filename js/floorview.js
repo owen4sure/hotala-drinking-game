@@ -327,7 +327,7 @@ export function floor(e) {
     x.save(); x.translate(cx,cy+offset); x.scale(s,s);
     for(let j=start;j<start+g.len;j++){
       const t=tiles[j], d=t.at-age; if(d<-.08) continue;
-      const warn=d<=(t.warn?1.001:t.at===t.end ? .9 : .451), drop=clamp(-d*12.5,0,1);
+      const warn=d<=(t.warn?1.001:t.at===t.end ? .9 : F.HOLD + .001), drop=clamp(-d*12.5,0,1);
       const wiggle=warn && !fx.calm ? Math.sin(T*57+j)*(.55+Math.max(0,.4-d)*4) : 0;
       const highlight=warn ? (t.warn || d<.21) && Math.sin(T*32)>0?2:1 : 0;
       const art=cake(l,t.type,highlight,t.type===3?t.hp:0,delta>.45);
