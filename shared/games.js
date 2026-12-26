@@ -4,6 +4,7 @@
 import * as C from "./content.js";
 import { FK, MAPS } from "./arena.js";
 import { TABLES } from "./sumo.js";
+import { trayBot, orderBot, TRAY_LIMIT, ORDER_LIMIT } from "./mini.js";
 
 export const CATS = [
   { id: "arcade", n: "比手腳", d: "同時開打，輸的喝" },
@@ -32,7 +33,7 @@ const arcade = (key, d, cap, bot) => ({
   tick(T, g) { if (g.ph === "count") T.go({ ph: "play", due: T.now() + d.limit }); else { g.ids.filter(i => T.on(i)).forEach(i => g.v[i] ??= 0); } },
   act(T, g, p, a, x) { if (a === "score" && g.ph === "play" && g.ids.includes(p) && !(p in g.v)) g.v[p] = Math.max(0, Math.min(cap, Math.floor(+x) || 0)); },
   open(T, g) { const e = Object.entries(g.v), lo = Math.min(...e.map(x => x[1])), hi = Math.max(...e.map(x => x[1])); e.forEach(([i, s]) => T.best(i, key, s)); if (g.A) return beat(T, g, avg(g, i => g.v[i]), "整隊" + d.why, { top: e.sort((a, b) => b[1] - a[1]) }); const lose = lo === hi ? [] : e.filter(x => x[1] === lo).map(x => x[0]); if (lose.length) { T.drink(lose, 1, d.why); T.win(e.filter(x => x[1] === hi).map(x => x[0])); } T.end({ lose, top: e.sort((a, b) => b[1] - a[1]) }); },
-  gone() {}, bot: (T, g) => { if (g.ph !== "play") return null; const s = bot(T); return ["score", s, key === "run" ? Math.log(1 + s * 50 * .021 / 300) / .021 * 1000 : key === "stack" ? 1500 + s * 1100 : d.limit - 11500]; },
+  gone() {}, bot: (T, g, id) => { if (g.ph !== "play") return null; if (d.bot) return id && (!g.ids.includes(id) || id in g.v) ? null : d.bot(T, g); const s = bot(T); return ["score", s, key === "run" ? Math.log(1 + s * 50 * .021 / 300) / .021 * 1000 : key === "stack" ? 1500 + s * 1100 : d.limit - 11500]; },
 });
 // 伺服器即時運算的對戰：分數由 live.js 算完後用 over 送進來
 // 人少的時候請電腦來湊到四個。電腦不用喝，也不算名次
@@ -111,6 +112,16 @@ export const GAMES = {
     n: "疊蒸籠", d: "蒸籠左右晃，點一下放，歪了就變小。", mins: 1, limit: 95000, unit: "層", why: "疊最矮",
     how: ["蒸籠會左右滑，點一下放下去。", "沒對齊的部分會掉下去，下一籠就變小。連續對準三次會長回來。", "完全沒疊到就結束。疊最矮的人喝。"],
   }, 200, T => 5 + T.rnd(14)),
+  tray: arcade("tray", {
+    n: "端酒不灑", d: "手機當托盤，別讓啤酒滑出去。", mins: 1, limit: TRAY_LIMIT * 1000 + 2000, unit: "秒", why: "撐最短",
+    fmt: n => (n / 10).toFixed(Number.isInteger(n) ? 1 : 2) + " 秒", bot: trayBot,
+    how: ["開始前拿穩手機，輕輕傾斜把杯子移回中間。沒感應就用手拖，電腦也能按方向鍵。", "箭頭指哪，杯子就會往哪滑。旁邊的人可以鬧你，但不能碰手機。", `杯子滑出去就結束，最多撐 ${TRAY_LIMIT} 秒。撐最短的人喝。`],
+  }, TRAY_LIMIT * 10),
+  order: arcade("order", {
+    n: "老闆點菜", d: "記住老闆報的菜，換你照順序點。", mins: 2, limit: ORDER_LIMIT * 1000 + 2000, unit: "道", why: "點對最少",
+    fmt: n => n + " 道", bot: orderBot,
+    how: ["從兩道菜開始，每輪多一道。老闆報完再點，三輪換一次位置。", "劃掉的菜別點。喊倒著點，就從最後一道開始。", `點錯或超時扣一條命，兩條用完就結束。最多玩 ${ORDER_LIMIT / 60} 分鐘，點對最少的人喝。`],
+  }, 600),
   react: {
     n: "搶杯", f: "arcade", min: 2, phones: 1, mins: 1, d: "看到「乾」就拍，最慢的喝，搶拍也喝。",
     how: ["盯著畫面。出現「乾！」的瞬間拍下去。", "前面會有假的字騙你，拍到假的算搶拍。", "搶拍的人喝。沒人搶拍，就最慢的喝。"],
