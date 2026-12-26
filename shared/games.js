@@ -3,6 +3,7 @@
 // start 開局、need 還在等誰、open 到齊後結算、act 玩家動作、tick 計時到、hide 先遮住的資訊、bot 電腦玩家
 import { sneak } from "./sneak.js";
 import { haunt } from "./haunt.js";
+import { quip } from "./quip.js";
 import { LIMIT as BANG_LIMIT, CAP as BANG_CAP } from "./bang.js";
 import { cast } from "./look.js";
 import { slide } from "./slide.js";
@@ -27,7 +28,7 @@ export const rank = f => f === 1 ? 7 : f;
 export const bidOk = (g, n, f) => { const b = g.bid; return Number.isInteger(n) && Number.isInteger(f) && f >= 1 && f <= 6 && n >= 1 && n <= g.ids.length * 5 && (!b || n > b[0] || n === b[0] && rank(f) > rank(b[1])); };
 const tally = v => { const c = {}; Object.values(v).forEach(x => c[x] = (c[x] || 0) + 1); const m = Math.max(...Object.values(c)); return { c, m, top: Object.keys(c).filter(k => c[k] === m) }; };
 const roll = (T, n) => Array.from({ length: n }, () => 1 + T.rnd(6));
-const text = (x, n) => String(x ?? "").replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, " ").trim().slice(0, n);
+const text = C.text;
 const everyone = T => T.ids;
 const nude = s => String(s).toLowerCase().replace(/[\s，。！？、.!?「」『』（）()]/g, "");
 // 寫的跟真的答案一樣，或只差一點點
@@ -601,15 +602,7 @@ export const GAMES = {
     gone() {},
     bot: (T, g, id) => id in g.v || !g.ids.includes(id) ? null : g.ph === "write" ? ["text", g.opt[id][0]] : g.ph === "draw" ? ["ink", [[0, 9, 200, 200, 800, 800], [1, 9, 800, 200, 200, 800]], 3000] : g.ph === "guess" ? ["text", T.pick(C.WHO) + T.pick(C.DO), 3000] : g.ph === "vote" ? ["vote", T.pick(g.ids.filter(i => i !== id))] : null,
   },
-  quip: {
-    n: "神回覆", f: "party", min: 3, mins: 4, d: "同一個題目各寫一句，匿名投票，最冷的喝。",
-    how: ["每個人把空格填完，越好笑越好。", "全部匿名攤開來投票，不能投自己。", "最高票封神，沒有人投的喝。"],
-    start(T) { return { ph: "write", q: T.draw("quip", C.QUIP), box: [] }; },
-    need: (T, g) => T.ids, hide(g, id) { g.mine = g.box.findIndex(b => b[0] === id); g.box = g.box.map(b => ["", b[1]]); },
-    act(T, g, p, a, x) { if (a === "text" && g.ph === "write" && text(x, 24)) g.v[p] = text(x, 24); if (a === "vote" && g.ph === "vote" && g.box[+x] && g.box[+x][0] !== p) g.v[p] = +x; },
-    open(T, g) { if (g.ph === "write") { if (Object.keys(g.v).length < 2) return; return T.go({ ph: "vote", box: T.shuf(Object.entries(g.v)), v: {} }); } const c = g.box.map((_, i) => Object.values(g.v).filter(x => x === i).length), hi = Math.max(...c), lo = Math.min(...c), lose = hi === lo ? [] : g.box.filter((_, i) => c[i] === lo).map(b => b[0]); if (lose.length) T.drink(lose, 1, "最冷的一句"); T.win(g.box.filter((_, i) => c[i] === hi).map(b => b[0])); T.end({ lose, c, box: g.box }); },
-    gone() {}, bot: (T, g, id) => id in g.v ? null : g.ph === "write" ? ["text", T.pick(["老闆，再來一手", "我媽說不行", "你先喝我再說", "昨天就倒了", "這題我請假", "鹹酥雞不要切", "那是我前任", "下次一定"])] : ["vote", (() => { const o = g.box.map((_, i) => i).filter(i => g.box[i][0] !== id); return T.pick(o); })()],
-  },
+  quip,
 
   // ───── 聊真心 ─────
   deep: {

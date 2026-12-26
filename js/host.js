@@ -1,6 +1,7 @@
 // 主持人：把題目唸出來、報誰喝、順便虧一句。
 // 只唸全桌都看得到的東西，誰的祕密都不唸。只用裝置自己的離線語音，名字和大家寫的內容不會送出去。
 import { GAMES } from "../shared/games.js";
+import { REVEAL } from "../shared/quip.js";
 import { store } from "./net.js";
 import { isMuted, duck } from "./audio.js";
 
@@ -40,25 +41,25 @@ const TEAM = ["整隊一起，誰都不要怪誰。", "輸也要輸得整整齊�
 const bag = {}; const pick = (k, L) => { let b = bag[k]; if (!b?.length) b = bag[k] = L.map((_, i) => i).sort(() => Math.random() - .5); return L[b.pop()]; };
 const NUM = "零一兩三四五六七八九十".split(""), num = n => NUM[n] || n;
 // 名字裡的表情符號唸出來會變成一長串，先拿掉；題目的空格唸成「什麼什麼」
-const say = s => String(s ?? "").replace(/[\p{Extended_Pictographic}\u200d\ufe0f]/gu, "").replace(/【全場】/g, "每個人都要回答。").replace(/[＿_]+/g, "什麼什麼").replace(/[「」『』【】〈〉《》]/g, " ").replace(/([。？！，])。+/g, "$1").trim();
+const say = s => String(s ?? "").replace(/[\p{Extended_Pictographic}\u200d\ufe0f]/gu, "").replace(/【全場】/g, "每個人都要回答。").replace(/[＿_]+/g, "什麼什麼").replace(/[「」『』【】〈〉《》]/g, " ").replace(/([。？！，])[。，]+/g, "$1").trim();
 const names = L => L.length < 3 ? L.join("和") : L.slice(0, -1).join("、") + "，還有" + L.at(-1);
 export const nameOf = (S, i) => say(S.players.find(p => p.id === i)?.name).slice(0, 12) || "這位";
 const crowd = (S, who) => { const on = S.players.filter(p => p.on).map(p => p.id), rest = on.filter(i => !who.includes(i)); return who.length > 2 && !rest.length ? "全桌" : who.length > 4 && rest.length < 3 ? `除了${names(rest.map(i => nameOf(S, i)))}，全桌` : who.length > 4 ? `這${num(who.length)}位` : names(who.map(i => nameOf(S, i))); };
 
-// 現在該唸什麼。回傳 [這一刻的代號, 要唸的話]；代號沒變就不再唸
+// 現在該唸什麼。回傳 [這一刻的代號, 要唸的話]；代號沒變就不再唸。「｜」後面的提醒每款只講第一次
 export function cue(S) {
   const g = S.g, k = S.game, N = i => nameOf(S, i);
   if (S.rcp) return ["rcp" + S.rcp.id, `打烊了，今晚的收據印好了。${S.rcp.aw?.length ? `${say(S.rcp.aw[0][0])}，${say(S.rcp.aw[0][1])}。` : ""}喝酒不開車，回家路上小心。`];
   if (!g) return S.lob === "water" ? ["water", "中場休息。先喝一杯水，吃點東西，人齊了再繼續。"] : S.lob ? ["lob" + S.lob, () => pick("open", OPEN).replace("{g}", GAMES[S.lob].n) + say(GAMES[S.lob].d)] : null;
   const at = [k, g.r, g.ph, g.i, g.n].join(), T = {
-    never: () => g.ph === "pick" && `我從來沒有，${g.q}。做過的，老實承認。`,
+    never: () => g.ph === "pick" && `我從來沒有，${g.q}。｜做過的，老實承認。`,
     likely: () => g.ph === "pick" && `誰最有可能，${g.q}？`,
     minor: () => g.ph === "pick" && `二選一。${g.q[0]}，還是，${g.q[1]}？`,
     know: () => g.ph === "pick" && `${g.q[0].replace("{n}", N(g.t))}${g.q.slice(1).map((x, i) => `${num(i + 1).replace("兩", "二")}，${x}。`).join("")}`,
     letter: () => g.ph === "write" ? g.q : g.ph === "read" ? `第${num(g.i + 1).replace("兩", "二")}封信。上面寫著，${g.box[g.i]?.[1]}。是誰寫的？` : g.ph === "show" && `答案是，${N(g.box[g.i]?.[0])}。`,
     deep: () => g.ph === "talk" && (/【全場】/.test(g.q) ? "" : `${N(g.t)}，`) + g.q,
-    quip: () => g.ph === "write" ? g.q + "。填一句最好笑的。" : g.ph === "vote" && `答案來了。${g.box.map(b => b[1]).join("。")}。投給最好笑的。`,
-    fib: () => g.ph === "write" ? g.q + "。編一個假的騙大家。" : g.ph === "vote" && `哪一個是真的？${g.box.map(b => b[0]).join("。")}。`,
+    quip: () => g.ph === "write" ? "兩個人答同一題，把空格填完，越好笑越好。" : g.ph === "vote" ? `${g.q}。${g.box.join("。還是，")}。｜投給最好笑的。` : g.ph === "show" && (g.cur.win < 0 ? "平手！" : g.cur.full ? `全部的票，都給${N(g.cur.p[g.cur.win])}。神回覆！` : `${N(g.cur.p[g.cur.win])}拿下這題。`),
+    fib: () => g.ph === "write" ? g.q + "。｜編一個假的騙大家。" : g.ph === "vote" && `哪一個是真的？${g.box.map(b => b[0]).join("。")}。`,
     far: () => g.ph === "guess" ? g.q : g.ph === "bet" && "數字都出來了，押你覺得最準的那一個。",
     haunt: () => g.ph === "ask" && (!g.hx || g.hx === "swap") && g.q,
     bottle: () => g.ph === "choose" ? `${N(g.t)}，就是你。真心話，還是大冒險？` : g.ph === "card" && g.q,
@@ -69,7 +70,7 @@ export function cue(S) {
     draw: () => g.ph === "draw" && `${N(g.t)}開始畫，大家快猜。`,
     stroke: () => g.ph === "vote" && "畫完了，誰是冒牌畫家？",
     chain: () => g.ph === "show" && "來看看，話是怎麼傳歪的。",
-  }[k]; const t = T?.(); return t ? [at, say(t)] : null;
+  }[k]; const t = T?.(); return t ? [at, say(t), k === "quip" && g.ph === "show" ? REVEAL(Object.keys(g.cur.v).length) : 0] : null;
 }
 let last = "", row = 0;
 export function drinks(S, o) {
@@ -93,16 +94,16 @@ export const mine = c => c.mode === "room" ? (c.tv ? !!c.screen : !!c.S && c.S.h
 export const hostOn = c => { const v = store.get("host"); return v === null || v === undefined ? c.mode !== "solo" : !!v; };
 export function setHost(v) { store.set("host", v ? 1 : 0); if (!v) hush(); }
 export function hush() { clearTimeout(tm); after = null; if (live) { live = null; duck(false); try { syn()?.cancel(); } catch {} } }
-function speak(t) {
+function speak(t, ms = 0) {
   hush(); if (!t || !canTalk() || isMuted() || document.hidden) return;
   // 剛喊停就馬上講，有些瀏覽器會吞掉，隔一下再開口
-  tm = setTimeout(() => { try { const u = new SpeechSynthesisUtterance(t); u.voice = voice; u.lang = voice.lang; u.rate = 1.08; u.pitch = 1.04; live = u; duck(true); u.onend = u.onerror = () => { if (live !== u) return; live = null; duck(false); const n = after; after = null; if (n) speak(n); }; syn().speak(u); } catch { live = null; duck(false); } }, 90);
+  tm = setTimeout(() => { try { const u = new SpeechSynthesisUtterance(t); u.voice = voice; u.lang = voice.lang; u.rate = 1.08; u.pitch = 1.04; live = u; duck(true); u.onend = u.onerror = () => { if (live !== u) return; live = null; duck(false); const n = after; after = null; if (n) speak(n); }; syn().speak(u); } catch { live = null; duck(false); } }, 90 + ms);
 }
 addEventListener("visibilitychange", () => { if (document.hidden) hush(); });
-let now; const ready = s => mine(s) && hostOn(s) && canTalk() && !isMuted();
+const hint = new Set(); let now; const ready = s => mine(s) && hostOn(s) && canTalk() && !isMuted();
 // 坐下來的那一刻不補唸，之後每換一個階段唸一次
-export function follow(s, toast) { const q = s.S && cue(s.S), k = q ? q[0] : ""; if (now === undefined || k === now) { now = k; return; } now = k; if (!q) { if (live && s.S?.g?.ph !== "end") hush(); return; } if (!ready(s)) return; speak(typeof q[1] === "function" ? q[1]() : q[1]); if (!told && !store.get("hostTip")) { told = 1; store.set("hostTip", 1); toast?.("主持人會幫忙唸題目，不想聽可以從選單關掉"); } }
+export function follow(s, toast) { const q = s.S && cue(s.S), k = q ? q[0] : ""; if (now === undefined || k === now) { now = k; return; } now = k; if (!q) { if (live && s.S?.g?.ph !== "end") hush(); return; } if (!ready(s)) return; { const [a, b] = (typeof q[1] === "function" ? q[1]() : q[1]).split("｜"), z = s.S.game + s.S.g?.ph; speak(b && !hint.has(z) ? a + b : a, q[2]); if (b) hint.add(z); } if (!told && !store.get("hostTip")) { told = 1; store.set("hostTip", 1); toast?.("主持人會幫忙唸題目，不想聽可以從選單關掉"); } }
 // 一局還沒完（像剛公布是誰寫的），等上一句講完再報；已經結束就直接打斷
 export function tell(s, o) { if (!ready(s)) return; const t = drinks(s.S, o); if (live && s.S.g?.ph !== "end") after = t; else speak(t); }
 export function hello(s) { if (hostOn(s)) speak("好，今晚的題目由我來唸。"); }
-export function reset() { hush(); now = undefined; last = ""; row = 0; }
+export function reset() { hush(); now = undefined; hint.clear(); last = ""; row = 0; }

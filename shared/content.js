@@ -739,6 +739,7 @@ export const PUNISH=["一口","兩口","三口","四口","五口","六口"];
 import * as W from "./bank-words.js";
 import { FIB } from "./bank-fib.js";
 import { QUIZ } from "./bank-quiz.js"; export { QUIZ };
+import { SAFE, MORE } from "./bank-quip.js"; export { SAFE };
 import { WHO, DO, CODE } from "./bank-word2.js";
 import { PAINT, PAINTS } from "./bank-paint.js"; export { PAINT, PAINTS };
 import { NUMS } from "./bank-num.js"; export { NUMS };
@@ -752,13 +753,15 @@ export const KNOW = [...KNOW0, ...T.KNOW];
 export const LETTER = [...LETTER0, ...T.LETTER];
 export const ASK = [...ASK0, ...T.ASK];
 export const DARE = [...DARE0, ...T.DARE];
-export const QUIP = [...QUIP0, ...T.QUIP];
+export const QUIP = [...QUIP0, ...T.QUIP, ...MORE];
 export const PAIRS = [...PAIRS0, ...W.PAIRS];
 export const WAVE = [...WAVE0, ...W.WAVE];
 export const BOMB = [...BOMB0, ...W.BOMB];
 export const DRAW = [...DRAW0, ...W.DRAW];
 // 抽題代號對應的題庫
-export const BANK = { never: NEVER, likely: LIKELY, minor: MINOR, know: KNOW, letter: LETTER, ask: ASK, dare: DARE, quip: QUIP, spy: PAIRS, wave: WAVE, bomb: BOMB, draw: DRAW, fib: FIB, quiz: QUIZ, far: NUMS, stroke: PAINTS, cipher: CODE, deep0: DEEP[0], deep1: DEEP[1], deep2: DEEP[2], deep3: DEEP[3] };
+export const BANK = { never: NEVER, likely: LIKELY, minor: MINOR, know: KNOW, letter: LETTER, ask: ASK, dare: DARE, quip: QUIP, safe: SAFE, spy: PAIRS, wave: WAVE, bomb: BOMB, draw: DRAW, fib: FIB, quiz: QUIZ, far: NUMS, stroke: PAINTS, cipher: CODE, deep0: DEEP[0], deep1: DEEP[1], deep2: DEEP[2], deep3: DEEP[3] };
+// 玩家打的字：控制字元拿掉、頭尾空白拿掉、太長就截斷
+export const text = (x, n) => String(x ?? "").replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, " ").trim().slice(0, n);
 // 玩過的題目記成一串 0 和 1，每題一個位元，再轉成文字存放
 export const bits = s => { try { return Uint8Array.from(atob(s || ""), c => c.charCodeAt(0)); } catch { return new Uint8Array(0); } };
 export const saw = (b, i) => b[i >> 3] >> (i & 7) & 1;

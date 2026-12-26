@@ -16,7 +16,7 @@ const I = { back: "M15 5l-7 7 7 7", menu: "M4 7h16M4 12h16M4 17h16", close: "M6 
 const Ic = ({ n, l, on, b }) => html`<button class="ic" aria-label=${l} onClick=${() => { sfx("tap"); on(); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d=${I[n]}/></svg></button>`;
 const VN = ["啤酒杯", "把手杯", "紅酒杯", "一口杯", "威士忌杯", "竹杯", "茶杯", "養樂多"], DN = ["啤酒", "黑啤", "紅酒", "梅酒", "茶", "奶酒", "沙瓦", "開水"];
 const SAY = ["乾杯！", "養魚喔", "再來一局", "先不要", "哈哈哈", "換你了", "騙人", "厲害", "我醉了", "等我一下", "多喝水", "謝謝大家"];
-const HAND = { liar: ["bid"], spy: ["word", "vote"], stroke: ["word"], far: ["guess", "bet"], wave: ["clue", "guess"], quip: ["write", "vote"], fib: ["write", "vote"], know: ["pick"], letter: ["write", "read"], likely: ["pick"], never: ["pick"], minor: ["pick"] };
+const HAND = { liar: ["bid"], spy: ["word", "vote"], stroke: ["word"], far: ["guess", "bet"], wave: ["clue", "guess"], quip: ["write"], fib: ["write", "vote"], know: ["pick"], letter: ["write", "read"], likely: ["pick"], never: ["pick"], minor: ["pick"] };
 const PK = [["never", "我從來沒有", "例：在電影院睡著"], ["likely", "誰最有可能", "例：半夜突然說要去看海"], ["ask", "真心話", "例：最近一次說謊是什麼時候？"], ["dare", "大冒險", "例：學在座一個人講話"], ["quip", "填空亂掰", "例：老闆最怕員工說＿＿"], ["letter", "匿名信題目", "例：寫一件你後悔沒做的事"], ["bomb", "炸彈主題", "例：便利商店買得到的東西"], ["draw", "畫畫題目", "例：珍珠奶茶"]];
 const NAMES = store.get("names") || ["", "", ""], fmt = t => new Date(t).toLocaleDateString("zh-TW", { month: "long", day: "numeric", weekday: "short" }), url = c => location.origin + location.pathname + "#" + c;
 
@@ -41,7 +41,7 @@ let lastSip, sipQ = [], sipTs = []; const sipOff = () => { sipTs.forEach(clearTi
 const catOf = k => GAMES[k].live || k === "slide" ? "vs" : GAMES[k].f;
 // 動作遊戲的說明先放一小段真的畫面，載不到就不顯示
 const Clip = ({ k }) => GAMES[k].f === "arcade" || GAMES[k].clip ? html`<picture class="clip" key=${k}><source media="(prefers-reduced-motion: reduce)" srcset=${`assets/pv/${k}-s.webp`}/><img src=${`assets/pv/${k}.webp`} width="448" height="252" alt="" decoding="async" onError=${e => e.target.parentNode.remove()}/></picture>` : null;
-const RUSH = k => GAMES[k].f === "arcade" || ["draw", "bomb", "chain", "cipher", "stroke", "sneak", "haunt"].includes(k);
+const RUSH = k => GAMES[k].f === "arcade" || ["draw", "bomb", "chain", "cipher", "stroke", "sneak", "haunt", "quip"].includes(k);
 // 自己還沒喝完就先排隊，不會被下一個人的蓋掉
 function nextSip() { const s = App.sess; if (!s || !sipQ.length) return; const c = App.sip; if (c && (s.mode === "local" || c.who.includes(s.me))) return; App.sip = sipQ.shift(); upd(); }
 function onState(s) {
@@ -56,7 +56,7 @@ const solo = () => need(() => { sheet(); sit(new Here("solo", [{ id: me.id, name
 const localGo = names => { NAMES.splice(0, 99, ...names); store.set("names", names); sheet(); sit(new Here("local", names.map((n, i) => ({ id: uid(12), name: n, av: cast(i) }))), ""); };
 
 // ── 給各遊戲面板用的資料 ──
-function ctx(s) { const S = s.S, my = s.me, P = i => S.players.find(p => p.id === i), raw = i => P(i)?.name || S.g?.cpu?.[i]?.name || "離席的人", nm = i => s.mode !== "local" && i === my ? "你" : raw(i); return { S, g: S.g, me: my, sess: s, P, raw, nm, names: L => (L || []).map(i => [...nm(i)].join("\u2060")).join("、") /* 名字中間不換行 */, ids: S.players.filter(p => p.on).map(p => p.id), pic, tub: av => shot.tub(av), full: i => shot.body((P(i) || S.g?.cpu?.[i] || {}).av, 420), actor: (i, k) => shot.actor((P(i) || S.g?.cpu?.[i] || {}).av, k), local: s.mode === "local", boss: s.mode !== "room" || S.host === my, act: (a, x) => s.act(a, x), cur: () => ctx(App.sess) }; }
+function ctx(s) { const S = s.S, my = s.me, P = i => S.players.find(p => p.id === i), raw = i => P(i)?.name || S.g?.cpu?.[i]?.name || "離席的人", nm = i => s.mode !== "local" && i === my ? "你" : raw(i); return { S, g: S.g, me: my, sess: s, P, raw, nm, names: L => (L || []).map(i => [...nm(i)].join("\u2060")).join("、") /* 名字中間不換行 */, ids: S.players.filter(p => p.on).map(p => p.id), pic, tub: av => shot.tub(av), full: i => shot.body((P(i) || S.g?.cpu?.[i] || {}).av, 420), pose: (i, k) => shot.pose((P(i) || {}).av || [0, 0, 1, 3, 2, 0, 0, 0], k), actor: (i, k) => shot.actor((P(i) || S.g?.cpu?.[i] || {}).av, k), local: s.mode === "local", boss: s.mode !== "room" || S.host === my, act: (a, x) => s.act(a, x), cur: () => ctx(App.sess) }; }
 
 // ═════ 畫面 ═════
 const Home = () => { const [c, set] = useState(""), old = store.get("table");

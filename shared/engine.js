@@ -260,7 +260,7 @@ export class Table {
   }
   botAt(id) {
     const g = this.S.g, d = GAMES[this.S.game]; if (!d?.bot) return 0;
-    this.bw ??= {}; const key = g.r + ":" + g.ph + ":" + (g.t || "") + ":" + Object.keys(g.v).includes(id) + ":" + (g.step || 0);
+    this.bw ??= {}; const key = g.r + ":" + g.ph + ":" + (g.t || "") + ":" + Object.keys(g.v).includes(id) + ":" + (g.step || 0) + ":" + (d.bk?.(g, id) ?? "");
     const w = this.bw[id];
     if (w?.key === key) return w.at;
     const a = d.bot(this, g, id);
@@ -295,7 +295,7 @@ export class Table {
       }
       delete g.due; g.need = d.need && S.g.ph !== "end" ? (d.need(this, S.g) || []) : [];
     }
-    const hush = g && g.ph !== "end" && ["draw", "spy", "cipher", "stroke", "far", "haunt"].includes(S.game);
+    const hush = g && g.ph !== "end" && ["draw", "spy", "cipher", "stroke", "far", "haunt", "quip"].includes(S.game);
     return { ...S, g, decks: undefined, used: undefined, qz: undefined, lq: hush ? [] : S.lq, pack: S.pack && { title: S.pack.title, kind: S.pack.kind, n: S.pack.items.length } };
   }
 }
