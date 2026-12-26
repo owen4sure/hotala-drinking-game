@@ -45,6 +45,15 @@ const LIST = {
     [r => top(r, "throws"), "白飯吃到飽", x => `送出 ${x.throws} 球`],
     [r => top(r, "falls"), "底線有留位", x => `出局 ${x.falls} 次`],
   ],
+  race2: [
+    [r => top(r, "hits"), "滷味加量", x => `害人打轉 ${x.hits} 次`],
+    [r => top(r, "spins"), "旋轉餐廳", x => `打轉 ${x.spins} 次`],
+    [r => top(r, "wet"), "免費洗車", x => `壓到 ${x.wet} 次水坑`],
+    [r => top(r, "cuts"), "巷仔內的", x => `鑽了 ${x.cuts} 次小巷`],
+    [r => top(r, "drifts"), "輪胎算店裡的", x => `甩尾加速 ${x.drifts} 次`],
+    [r => top(r, "bumps"), "碰碰車常客", x => `撞車 ${x.bumps} 次`],
+    [r => top(r, "pads"), "湯都灑了", x => `衝過 ${x.pads} 條加速帶`],
+  ],
   tag: [
     [r => top(r, "near", 1), "千鈞一髮", x => `爆炸前一秒丟出去 ${x.near} 次`],
     [r => top(r, "pass", 2), "甩鍋大師", x => `丟出去 ${x.pass} 次`],
