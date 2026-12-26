@@ -63,6 +63,14 @@ const Dial = ({ tg, pins = [], val }) => { const pt = (x, r) => { const a = Math
 
 // ── 各遊戲 ──
 const SIM = (t, body) => c => body(c);
+// 憋八秒：數字消失以後，同桌的人在旁邊亂數
+const NUM = "一二三四五六七八九十".split("");
+function Noise({ c }) {
+  const [L, set] = useState([]); useEffect(() => { let n = 0, h; const who = c.g.ids.filter(i => i !== c.me).map(c.raw), f = () => { const k = n++; set(o => [...o.slice(-3), { k, t: NUM[Math.random() * 10 | 0] + (Math.random() < .3 ? "點五" : "") + "！", w: who[Math.random() * who.length | 0] || "老闆", x: [8, 56, 30, 64, 14][k % 5] + Math.random() * 8, y: [10, 20, 5, 62, 70][k % 5] + Math.random() * 6, r: Math.random() * 16 - 8 }]); sfx("tick"); h = setTimeout(f, 380 + Math.random() * 900); }; h = setTimeout(f, 300); return () => clearTimeout(h); }, []);
+  return html`<span class="nz" aria-hidden="true">${L.map(q => html`<i key=${q.k} style=${`left:${q.x}%;top:${q.y}%;rotate:${q.r}deg`}><small>${q.w}</small>${q.t}</i>`)}</span>`;
+}
+// 大家停在哪裡：中間是目標，左邊太快、右邊太慢
+const Line = ({ c }) => { const g = c.g, m = Math.max(60, ...g.tab.map(r => Math.min(400, r[2]))), at = x => 50 + Math.max(-1, Math.min(1, (x - g.goal) / m)) * 43; return html`<div class="tln" aria-hidden="true"><b></b><small>太快</small><small>太慢</small>${[...g.tab].reverse().map(([i, x], k) => html`<img key=${i} class=${g.lose.includes(i) ? "hi" : ""} src=${c.pic(c.P(i)?.av)} alt="" style=${`left:${at(x)}%;--h:${k % 3 * 15}px;animation-delay:${k * .09}s`}/>`)}</div>`; };
 export const VIEW = {
   fib, chain, cipher, stroke, far, sneak,
   liar(c) {
@@ -174,9 +182,9 @@ export const VIEW = {
   timer(c) {
     const { g, me } = c, [t0, set] = useState(0), [now, setN] = useState(0), sent = me in g.v, from = useRef(0); useEffect(() => { set(0); setN(0); from.current = performance.now(); }, [g.r, me]); useEffect(() => { if (!t0 || sent) return; let h; const f = () => { setN(performance.now() - t0); h = requestAnimationFrame(f); }; f(); return () => cancelAnimationFrame(h); }, [t0, sent]);
     const z = v => (v / 100).toFixed(2);
-    if (g.ph === "end") return html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : "一樣準，沒人喝"} p=${`目標 ${z(g.goal)} 秒`}/><${Board} c=${c} rows=${g.tab.map(([i, x, d]) => [i, `${z(x)}　差 ${z(d)}`])}/><${Next} c=${c} t="換一個秒數"/><//>`;
+    if (g.ph === "end") return html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : "一樣準，沒人喝"} p=${`目標 ${z(g.goal)} 秒`}/><${Line} c=${c}/><${Board} c=${c} rows=${g.tab.map(([i, x, d]) => [i, `${z(x)}　差 ${z(d)}`])}/><${Next} c=${c} t="換一個秒數"/><//>`;
     if (!g.ids.includes(me)) return html`<${Watch} c=${c}/>`; const go = e => { e.preventDefault(); if (sent || performance.now() - from.current < 700) return; if (!t0) { sfx("go"); set(performance.now()); } else if (now > 400) { sfx("ding"); c.act("score", (performance.now() - t0) / 10); } };
-    return html`<div class="c" style="padding:8px 0 16px"><p>${c.local ? c.nm(me) + "，" : ""}停在</p><div class="num" style="font-size:96px;color:var(--yel)">${z(g.goal)}</div></div><button class=${"slab tmb " + (sent ? "dn" : t0 ? "ho" : "")} onPointerDown=${go}><${Breath} s=${sent ? "out" : t0 ? "hold" : "idle"}/>${sent ? html`<${Wait} c=${c} open=${false}/>` : html`<strong>${!t0 ? "吸一口氣，開始" : now < 2000 ? (now / 1000).toFixed(2) : "到了就按"}</strong>`}</button>`;
+    return html`<div class="c" style="padding:8px 0 16px"><p>${c.local ? c.nm(me) + "，" : ""}停在</p><div class="num" style="font-size:96px;color:var(--yel)">${z(g.goal)}</div></div><button class=${"slab tmb " + (sent ? "dn" : t0 ? "ho" : "")} onPointerDown=${go}><${Breath} s=${sent ? "out" : t0 ? "hold" : "idle"}/>${t0 && !sent && now > 2000 && html`<${Noise} c=${c} key=${g.r + me}/>`}${sent ? html`<${Wait} c=${c} open=${false}/>` : html`<strong>${!t0 ? "吸一口氣，開始" : now < 2000 ? (now / 1000).toFixed(2) : "到了就按"}</strong>`}</button>`;
   },
   brawl(c) {
     const { g, me } = c;
@@ -222,7 +230,7 @@ export const VIEW = {
   tag(c) { const { g } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} p=${!g.tab.length ? "上場的人都斷線了，這局不算。" : g.A ? "" : "最早被炸出局的喝。"}/><${Awards} c=${c} kind="tag" v=${r => g.tab.indexOf(r) ? `第 ${g.tab.indexOf(r) + 1}` : "活到最後"}/><${Next} c=${c} t="再點一串"/><//>` : html`<${Arcade} c=${c} kind="tag" key=${g.seed}/>`; },
   seat(c) { const { g } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length || !g.tab.length ? null : "同時沒位子，沒人喝"} p=${!g.tab.length ? "上場的人都斷線了，這局不算。" : g.A ? "" : "最早沒位子坐的喝。"}/><${Awards} c=${c} kind="seat" v=${r => r.rd === 99 ? "坐到最後" : `第 ${r.rd} 輪`}/><${Next} c=${c} t="再搶一次"/><//>` : html`<${Arcade} c=${c} kind="seat" key=${g.seed}/>`; },
   snake(c) { const { g } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${null} p=${g.tab[0] ? `${c.nm(g.tab[0].id)} 撐到最後，酒蟲王。` : "上場的人都斷線了，這局不算。"} /><${Awards} c=${c} kind="snake" v=${r => `第${K[g.tab.indexOf(r)] || g.tab.indexOf(r) + 1}`}/><${Next} c=${c} t="再鑽一鍋"/><//>` : html`<${Arcade} c=${c} kind="snake" key=${g.seed}/>`; },
-  tug(c) { const { g, me } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : "拉成平手，碰個杯"}/><${Awards} c=${c} kind="tug" rows=${[...g.A, ...g.B].map(id => ({ id, n: g.taps[id] || 0 })).sort((a, b) => b.n - a.n)} v=${r => `${r.n} 下`}/><${Next} c=${c} t="再拉一次"/><//>` : html`<${Arcade} c=${c} kind="tug" key=${g.seed}/>`; },
+  tug(c) { const { g, me } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : "拉成平手，碰個杯"}/><${Awards} c=${c} kind="tug" rows=${[...g.A, ...g.B].map(id => ({ id, n: g.taps[id] || 0 })).sort((a, b) => b.n - a.n)} v=${r => `${r.n} 分力`}/><${Next} c=${c} t="再拉一次"/><//>` : html`<${Arcade} c=${c} kind="tug" key=${g.seed}/>`; },
 };
 for (const k of ["rush", "run", "roach", "catch", "stack", "bang", "tray", "order"]) VIEW[k] = c => { const { g, me } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : g.top[0]?.[1] ? "大家一樣厲害，沒人喝" : "全部零分，沒人喝"} p=${g.lose.length ? `${GAMES[k].why}的喝。` : ""}/><${Awards} c=${c} kind=${k} rows=${g.top.map(([id, n]) => ({ id, n }))} v=${r => GAMES[k].fmt?.(r.n) ?? `${r.n} ${GAMES[k].unit}`}/><${Next} c=${c}/><//>` : k !== "rush" && !g.ids.includes(me) ? html`<${Watch} c=${c}/>` : html`<${Arcade} c=${c} kind=${k} key=${(c.local ? me : "x") + g.seed}/>`; };
 void SIM;

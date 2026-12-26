@@ -12,6 +12,7 @@ import * as DG from "./dodge.js";
 import * as RC from "./race2.js";
 import * as FL from "./floor.js";
 import * as GN from "./gun.js";
+import * as TU from "./tug.js";
 
 const HZ = 30;
 const LIM = { x: 1, y: 1, a: 0, d: 3000, n: 2e9, s: 2e9, l: 5000, p: 10, tile: 4096, rd: 1e6, r: 1e9 };
@@ -34,7 +35,7 @@ export class Live {
     if (this.kind === "floor") this.w = FL.fromGame(g);
     if (this.kind === "dodge") this.w = DG.fromGame(g);
     if (this.kind === "gun") this.w = GN.newGun([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: g.tms[id] ?? 0 })), { md: g.md, n: g.nt, map: g.map || 0 });
-    if (this.kind === "tug") this.w = { pos: 0, taps: {}, last: {}, left: 14 };
+    if (this.kind === "tug") { this.w = TU.newTug(g.A, g.B); this.w.t = Math.max(0, Date.now() - g.since) / 1000; }
     this.last = Date.now(); this.n = 0; this.tm = setInterval(() => this.loop(), 1000 / HZ);
   }
   stop() { clearInterval(this.tm); this.tm = null; this.key = null; this.kind = null; this.w = null; }
@@ -102,10 +103,8 @@ export class Live {
       if (w.ev.length || this.n % 3 === 0 || U.done(w)) this.out({ t: "w", k: "sumo", at: now - Math.round(this.due * 1000), ...U.snap(w) });
       if (U.done(w)) this.done(U.result(w).filter(b => !this.cpu.includes(b.id)));
     } else if (this.kind === "tug") {
-      const g = T.S.g; for (const p of T.S.players) if (p.bot && this.n % 6 === 0) w.taps[p.id] = (w.taps[p.id] || 0) + 1 + (Math.random() < .35 ? 1 : 0);
-      const avg = L => { const o = L.filter(i => T.on(i)); return o.reduce((s, i) => s + (w.taps[i] || 0) - (w.last[i] || 0), 0) / Math.max(1, o.length); };
-      if (this.n % 3 === 0) { w.pos += (avg(g.B) - avg(g.A)) * 1.9; w.last = { ...w.taps }; this.out({ t: "w", k: "tug", at: now, pos: +w.pos.toFixed(2), left: +(w.left).toFixed(1), taps: w.taps }); }
-      w.left -= dt; if (Math.abs(w.pos) >= 100 || w.left <= 0) this.done({ pos: Math.round(Math.max(-100, Math.min(100, w.pos))), taps: w.taps });
+      for (const id in w.p) { const p = T.P(id); w.p[id].on = !!p?.on && !p.off; if (p?.bot) TU.bot(w, id); }
+      TU.step(w, dt); if (w.ev.length || this.n % 3 === 0) this.out({ t: "w", k: "tug", at: now, ...TU.snap(w) }); if (TU.done(w)) this.done(TU.result(w));
     }
   }
   // 玩家送來的即時訊息
@@ -128,6 +127,6 @@ export class Live {
     if (this.kind === "gun") { if (m.k === "i") A.setInput(w, id, m.x, m.y, m.n | 0); const a = typeof m.a === "number" ? m.a : NaN; if (m.k === "f") GN.fire(w, id, a, m.s, A.lagOf(m.l)); if (m.k === "n") GN.toss(w, id, a, m.d, m.s, A.lagOf(m.l)); }
     if (this.kind === "snake" && m.k === "i" && m.a !== undefined) N.steer(w, id, m.a);
     if (this.kind === "sumo" && m.k === "d") U.dash(w, id, typeof m.a === "number" ? m.a : NaN, m.p, m.n);
-    if (this.kind === "tug" && m.k === "n") { const n = Math.max(0, Math.min(6, m.n | 0)); w.taps[id] = (w.taps[id] || 0) + n; }
+    if (this.kind === "tug") { if (m.k === "h") TU.hit(w, id, m.n, m.s); if (m.k === "n") TU.mash(w, id, m.n); }
   }
 }
