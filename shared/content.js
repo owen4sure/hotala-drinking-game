@@ -740,6 +740,7 @@ import * as W from "./bank-words.js";
 import { FIB } from "./bank-fib.js";
 import { WHO, DO, CODE } from "./bank-word2.js";
 export { PAINT, PAINTS } from "./bank-paint.js";
+export { NUMS } from "./bank-num.js";
 export { FIB, WHO, DO, CODE };
 import * as T from "./bank-talk.js";
 export const DEEP = DEEP0.map((a, i) => [...a, ...T.DEEP[i]]);

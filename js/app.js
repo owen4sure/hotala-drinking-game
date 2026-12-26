@@ -15,7 +15,7 @@ const I = { back: "M15 5l-7 7 7 7", menu: "M4 7h16M4 12h16M4 17h16", close: "M6 
 const Ic = ({ n, l, on, b }) => html`<button class="ic" aria-label=${l} onClick=${() => { sfx("tap"); on(); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d=${I[n]}/></svg></button>`;
 const VN = ["啤酒杯", "把手杯", "紅酒杯", "一口杯", "威士忌杯", "竹杯", "茶杯", "養樂多"], DN = ["啤酒", "黑啤", "紅酒", "梅酒", "茶", "奶酒", "沙瓦", "開水"];
 const SAY = ["乾杯！", "養魚喔", "再來一局", "先不要", "哈哈哈", "換你了", "騙人", "厲害", "我醉了", "等我一下", "多喝水", "謝謝大家"];
-const HAND = { liar: ["bid"], spy: ["word", "vote"], stroke: ["word"], wave: ["clue", "guess"], quip: ["write", "vote"], fib: ["write", "vote"], know: ["pick"], letter: ["write", "read"], likely: ["pick"], never: ["pick"], minor: ["pick"] };
+const HAND = { liar: ["bid"], spy: ["word", "vote"], stroke: ["word"], far: ["guess", "bet"], wave: ["clue", "guess"], quip: ["write", "vote"], fib: ["write", "vote"], know: ["pick"], letter: ["write", "read"], likely: ["pick"], never: ["pick"], minor: ["pick"] };
 const PK = [["never", "我從來沒有", "例：在電影院睡著"], ["likely", "誰最有可能", "例：半夜突然說要去看海"], ["ask", "真心話", "例：最近一次說謊是什麼時候？"], ["dare", "大冒險", "例：學在座一個人講話"], ["quip", "填空亂掰", "例：老闆最怕員工說＿＿"], ["letter", "匿名信題目", "例：寫一件你後悔沒做的事"], ["bomb", "炸彈主題", "例：便利商店買得到的東西"], ["draw", "畫畫題目", "例：珍珠奶茶"]];
 const NAMES = store.get("names") || ["", "", ""], fmt = t => new Date(t).toLocaleDateString("zh-TW", { month: "long", day: "numeric", weekday: "short" }), url = c => location.origin + location.pathname + "#" + c;
 

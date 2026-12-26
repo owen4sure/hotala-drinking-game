@@ -357,6 +357,20 @@ export const GAMES = {
     act(T, g, p, a, x) { if (a === "seen" && g.ph === "word" && g.ids.includes(p)) g.v[p] = 1; if (a === "tovote" && g.ph === "talk") T.go({ ph: "vote", v: {} }); if (a === "vote" && g.ph === "vote") { const al = this.alive(T, g); if (al.includes(p) && al.includes(x) && x !== p) g.v[p] = x; } if (a === "more" && g.ph === "out") T.go({ ph: "talk", v: {}, first: T.pick(this.alive(T, g).filter(i => T.on(i))) || g.first }); },
     bot(T, g, id) { if (g.ph === "word" && !(id in g.v)) return ["seen"]; if (g.ph === "vote" && !(id in g.v)) { const a = this.alive(T, g).filter(i => i !== id); return this.alive(T, g).includes(id) ? ["vote", T.pick(a)] : null; } return null; },
   },
+  far: {
+    n: "差很多", f: "wit", min: 2, mins: 2, d: "一題只有數字答案的怪問題，猜最離譜的喝。",
+    how: ["每個人偷偷猜一個數字，不會也要硬猜。", "全部攤開，再押一個你覺得最接近的，押自己或別人都行。", "押中最接近的就安全。沒押中的人裡面，自己猜得最離譜的喝一口。"],
+    start(T) { const [q, a, u, nt] = T.draw("far", C.NUMS); return { ph: "guess", ids: T.ids, q, a, u, nt, no: {} }; },
+    need: (T, g) => g.ids.filter(i => T.on(i) && (g.ph === "guess" || Object.keys(g.no).length)),
+    hide(g) { delete g.a; delete g.nt; },
+    act(T, g, p, a, x) { if (!g.ids.includes(p)) return; if (a === "num" && g.ph === "guess" && Number.isSafeInteger(x) && x >= 0 && x < 1e12) g.v[p] = x; if (a === "bet" && g.ph === "bet" && Object.values(g.no).includes(x)) g.v[p] = x; },
+    open(T, g) {
+      if (g.ph === "guess") return T.go({ ph: "bet", no: { ...g.v }, v: {} });
+      const d = i => i in g.no ? Math.abs(g.no[i] - g.a) : Infinity, best = Math.min(...Object.values(g.no).map(n => Math.abs(n - g.a))), hit = g.ids.filter(i => i in g.v && Math.abs(g.v[i] - g.a) === best), rest = g.ids.filter(i => T.on(i) && !hit.includes(i)), far = Math.max(...rest.map(d)), lose = rest.filter(i => d(i) === far);
+      T.drink(lose, 1, "猜得太離譜"); T.win(hit); T.end({ lose, hit, best, bets: { ...g.v } });
+    },
+    gone() {}, bot: (T, g, id) => id in g.v || !g.ids.includes(id) ? null : g.ph === "guess" ? ["num", Math.max(0, Math.round(g.a * (.35 + T.rnd(150) / 100)) + T.rnd(5) - 2), 2500 + T.rnd(5000)] : ["bet", T.pick(Object.values(g.no)), 2000 + T.rnd(3000)],
+  },
   stroke: {
     n: "一人一筆", f: "wit", min: 3, keep: 3, phones: 1, mins: 4, d: "全桌合畫一張圖，每人一次只能畫一筆，但有個人根本不知道題目。",
     how: ["每個人都看得到題目，只有冒牌畫家不知道，他只看得到類別。", "照順序一人畫一筆，畫兩輪，三四個人畫三輪。畫太清楚會幫到冒牌，太隨便會被懷疑。", "畫完投票抓冒牌畫家。抓錯或平手，其他人都喝。", "抓對了，他還能猜一次題目。猜中照樣是其他人喝，猜錯他喝兩口。"],

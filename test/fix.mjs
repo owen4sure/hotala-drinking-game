@@ -148,6 +148,10 @@ console.log("即時回歸 7 8 9 18", live.join(), bad ? "FAIL" : "PASS");
     if (how === "caught" || how === "guess") { const g = T.S.g; ok(g.ph === "guess" && T.viewFor(F).g.word === undefined, "猜題時洩漏"); T.act(F, "word", g.opt.findIndex(w => (w === g.word) === (how === "guess")), g.r); }
     ok(T.S.g.ph === "end" && sips(T, F) === (how === "caught" ? 2 : 0) && o.every(i => sips(T, i) === (how === "caught" ? 0 : 1)), "一人一筆喝法 " + how); }
   { const T = mk(5); all(T, "seen"); const t = T.S.g.t; T.drop(t); ok(T.S.g.ph === "word" || T.S.g.t !== t, "輪到的人離開會卡住"); } }
+// 差很多：押中最準的安全，剩下最離譜的喝；答案先藏好
+{ const { Table, freshState } = await import("../shared/engine.js"), run = (nums, bets) => { const T = new Table(freshState("room")); nums.forEach((_, i) => T.addPlayer("p" + i, "人" + i, [0, 0])); T.act("p0", "lob", "far"); T.act("p0", "start"); T.S.g.a = 100; ok(T.viewFor("p1").g.a === undefined && T.viewFor("p1").lq.length === 0, "答案外洩"); nums.forEach((n, i) => T.act("p" + i, "num", n, T.S.g.r)); ok(T.S.g.ph === "bet", "沒進到押注"); bets.forEach((n, i) => T.act("p" + i, "bet", n, T.S.g.r)); ok(T.S.g.ph === "end", "押完沒結束"); return T.S.g.lose.join(); };
+  ok(run([90, 500, 10], [90, 90, 90]) === "", "全押中不該有人喝"); ok(run([90, 500, 10], [10, 90, 10]) === "p2", "押中的人要安全"); ok(run([90, 500, 10], [10, 10, 10]) === "p1", "最離譜的沒喝"); ok(run([90, 110, 0, 200], [110, 0, 0, 0]) === "p2,p3", "一樣離譜要一起喝");
+  const T = new Table(freshState("room")); for (let i = 0; i < 3; i++) T.addPlayer("p" + i, "人", [0, 0]); T.act("p0", "lob", "far"); T.act("p0", "start"); for (const x of [-1, 1.5, NaN, "5", 1e13, null]) T.act("p1", "num", x, T.S.g.r); ok(!("p1" in T.S.g.v), "亂填的數字被收下"); }
 // 首頁要預先載的程式檔，要和真正用到的一樣，少一個就多等一趟
 { const { readFileSync: rd } = await import("node:fs"), { posix } = await import("node:path"), at = f => rd(new URL("../" + f, import.meta.url), "utf8"), seen = new Set(), go = f => { if (seen.has(f)) return; seen.add(f); for (const m of at(f).matchAll(/\bfrom\s*"(\.[^"]+)"/g)) go(posix.join(posix.dirname(f), m[1])); }; go("js/app.js");
   const pre = [...at("index.html").matchAll(/modulepreload" href="([^"]+)"/g)].map(m => m[1]), sw = at("sw.js");
