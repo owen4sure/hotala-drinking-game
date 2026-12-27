@@ -644,13 +644,29 @@ export const GAMES = {
     bot: (T, g, id) => g.ph === "give" ? id === g.by ? ["give", T.pick(T.ids.filter(i => i !== id)), 2000] : null : id === g.t ? ["draw", null, 2600] : null,
   },
   shrimp: {
-    n: "賽蝦", f: "party", min: 2, mins: 1, d: "五隻泰國蝦開跑，押錯的喝。",
-    how: ["每人押一隻蝦，可以押同一隻。", "蝦子自己跑，中途會偷懶也會暴衝，跑完才知道。", "押中第一名沒事，押到最後一名喝兩口，其他人喝一口。"],
-    start() { return { ph: "bet" }; }, need: (T, g) => g.ph === "bet" ? T.ids : null,
-    act(T, g, p, a, x) { if (a === "bet" && g.ph === "bet" && [0, 1, 2, 3, 4].includes(+x)) g.v[p] = +x; },
-    open(T, g) { const N = 14, tr = Array.from({ length: 5 }, () => { const s = Array.from({ length: N }, () => .35 + T.rnd(100) / 55 + (T.rnd(8) === 0 ? 1.6 : 0)); let c = 0; return s.map(x => c += x); }), mx = Math.max(...tr.map(t => t[N - 1])); const rk = [0, 1, 2, 3, 4].sort((a, b) => tr[b][N - 1] - tr[a][N - 1]); T.go({ ph: "race", bets: { ...g.v }, tr: tr.map(t => t.map(x => +(x / mx).toFixed(3))), rk, due: T.now() + 9800 }); },
-    tick(T, g) { const b = g.bets, at = r => Object.keys(b).filter(i => b[i] === g.rk[r]), two = at(4), one = Object.keys(b).filter(i => b[i] !== g.rk[0] && b[i] !== g.rk[4]); one.forEach(i => { const p = T.P(i); if (p) { p.sips++; p.hits++; } }); if (two.length) T.drink(two, 2, "押到最後一名"); else if (one.length) { one.forEach(i => { const p = T.P(i); if (p) { p.sips--; p.hits--; } }); T.drink(one, 1, "沒押中"); } T.win(at(0)); T.end({ lose: [...two, ...one], two, ok: at(0) }); },
-    hide(g) { delete g.rk; }, gone() {}, bot: (T, g, id) => g.ph === "bet" && !(id in g.v) ? ["bet", T.rnd(5)] : null,
+    n: "賽蝦", f: "party", min: 2, mins: 2, d: "偷偷押一隻蝦，中途還能動手腳，看誰最會演。", clip: 1,
+    how: ["每人偷偷押一隻蝦，押哪隻先不要說。", "比賽分三段。每段中間可以動一次手腳，幫一隻加油，或潑一隻冷水。", "下一段開跑，才公布剛剛是誰動了誰。看他幫誰，就猜得到他押誰。", "押中第一名沒事，押到最後一名喝兩口，其他人喝一口。"],
+    // ps＝現在跑到哪、tr＝這一段每隻的路線、hands＝上一輪誰動了誰（正數加油、負數潑水）
+    start(T) { return { ph: "bet", leg: 0, legs: T.local ? 2 : 3, ps: [0, 0, 0, 0, 0], hands: null, all: [] }; },
+    need: (T, g) => g.ph === "bet" ? T.ids : g.ph === "hand" ? Object.keys(g.bets).filter(i => T.on(i)) : null,
+    act(T, g, p, a, x) { x = +x; if (a === "bet" && g.ph === "bet" && [0, 1, 2, 3, 4].includes(x)) g.v[p] = x; if (a === "hand" && g.ph === "hand" && p in g.bets && Number.isInteger(x) && Math.abs(x) <= 5) g.v[p] = x; },
+    leg(T, g, hands) {
+      g.ps ??= [0, 0, 0, 0, 0]; g.leg ??= 0; g.legs ??= 3; g.all ??= [];
+      const N = 10, last = g.leg + 1 >= g.legs, n = Object.keys(g.bets).length, net = [0, 0, 0, 0, 0]; for (const x of Object.values(hands || {})) if (x) net[Math.abs(x) - 1] += Math.sign(x);
+      // 人越多，一個人的力氣越小，不然蝦子會被整桌人推著跑
+      const add = net.map(q => Math.max(.12, .27 + (T.rnd(1000) - 500) / 4300 + Math.sign(q) * .042 * Math.min(1.7, Math.abs(q) / Math.max(1, n / 5)))), room = Math.min(...add.map((a, i) => (1 - g.ps[i]) / a)), k = last ? room : Math.min(room * .8, 1), to = add.map((a, i) => g.ps[i] + a * k);
+      const tr = add.map((a, i) => { const s = Array.from({ length: N }, () => .35 + T.rnd(100) / 60 + (T.rnd(8) === 0 ? 1.4 : 0)), z = s.reduce((p, q) => p + q, 0); let c = 0; return s.map(q => +(g.ps[i] + (c += q) / z * a * k).toFixed(4)); });
+      const rk = [0, 1, 2, 3, 4].sort((a, b) => to[b] - to[a]), h = Object.entries(hands || {}).filter(e => e[1]); T.go({ ph: "race", v: {}, from: g.ps, tr, ps: to, rk, leg: g.leg + 1, hands: hands ? h : null, all: [...g.all, ...h.map(([p, x]) => [g.leg, p, x])], endAt: 0, due: T.now() + 4300 });
+    },
+    open(T, g) { if (g.ph === "bet") { g.bets = { ...g.v }; this.leg(T, g, null); } else if (g.ph === "hand") this.leg(T, g, { ...g.v }); },
+    tick(T, g) {
+      if (g.ph === "hand") return this.leg(T, g, { ...g.v });
+      if (g.ph === "race" && g.legs && g.leg < g.legs) return T.go({ ph: "hand", v: {}, endAt: T.local ? 0 : T.now() + 20000, due: T.local ? 0 : T.now() + 20000 });
+      const b = g.bets, at = r => Object.keys(b).filter(i => b[i] === g.rk[r]), two = at(4), one = Object.keys(b).filter(i => b[i] !== g.rk[0] && b[i] !== g.rk[4]); one.forEach(i => { const p = T.P(i); if (p) { p.sips++; p.hits++; } }); if (two.length) T.drink(two, 2, "押到最後一名"); else if (one.length) { one.forEach(i => { const p = T.P(i); if (p) { p.sips--; p.hits--; } }); T.drink(one, 1, "沒押中"); } T.win(at(0)); T.end({ lose: [...two, ...one], two, ok: at(0) });
+    },
+    hide(g, id) { if (g.bets) { g.n = Object.keys(g.bets).length; g.in = Object.keys(g.bets); g.bets = id in g.bets ? { [id]: g.bets[id] } : {}; } delete g.rk; delete g.ps; g.all = []; if (g.ph === "hand") g.now = g.tr.map(t => t[t.length - 1]); },
+    gone() {},
+    bot(T, g, id) { if (g.ph === "bet" && !(id in g.v)) return ["bet", T.rnd(5)]; if (g.ph !== "hand" || id in g.v || !(id in g.bets)) return null; const my = g.bets[id], ld = g.rk[0] === my ? g.rk[1] : g.rk[0], z = T.rnd(10); return ["hand", z < 5 ? my + 1 : z < 9 ? -(ld + 1) : 0, 2200 + T.rnd(4500)]; },
   },
   draw: {
     n: "酒後畫家", f: "party", min: 3, phones: 1, mins: 3, clip: 1, o: ["一般", "畫家矇眼", "一筆畫完"], oh: ["", "畫家放開手指，線就從自己手機上不見，別人都看得到。不能偷看大螢幕。", "手指放開就不能再畫。不滿意可以清空重來，時間照走。"], d: "一個人畫，大家搶著猜，畫面即時同步。", openV: 1,

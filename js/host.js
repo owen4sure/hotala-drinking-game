@@ -71,6 +71,7 @@ export function cue(S) {
     far: () => g.ph === "guess" ? g.q : g.ph === "bet" && "數字都出來了，押你覺得最準的那一個。",
     haunt: () => g.ph === "ask" && (!g.hx || g.hx === "swap") && g.q,
     bottle: () => g.ph === "choose" ? `${N(g.t)}，就是你。真心話，還是大冒險？` : g.ph === "card" ? g.q : g.ph === "judge" && `大家評評看，${N(g.t)}過關嗎？`,
+    shrimp: () => { const Z = ["阿紅", "小藍", "金寶", "青仔", "紫姐"]; if (g.ph === "hand" && g.now) return `${Z[g.now.indexOf(Math.max(...g.now))]}領先！要不要動手腳？`; if (g.ph !== "race") return false; const h = g.hands?.[0]; return h ? `抓到了，${N(h[0])}${h[1] > 0 ? "幫" : "潑"}了${Z[Math.abs(h[1]) - 1]}！` : g.leg === 1 ? "開跑！" : "這次沒有人動手腳。"; },
     mine: () => g.ph === "dare" ? `${N(g.by)}請${N(g.t)}開${num(g.b + 1)}號。敢不敢？` : g.ph === "give" ? `連開三瓶都沒事！${N(g.t)}，選一個人喝。` : g.ph === "play" && g.op?.length === 0 && !g.last && `十二瓶裡面，有三瓶被搖過。${N(g.t)}先開。`,
     bomb: () => g.ph === "set" ? `主題是，${g.q}。從${N(g.t)}開始。` : g.ph === "run" && (g.back ? `不算！退回去給${N(g.t)}。` : g.tw && g.tn === g.n && (g.tw.k === "swap" ? `換主題！${g.q}。` : g.tw.k === "rev" ? "反方向！" : `現在開始，${g.tw.t}。`)),
     wave: () => g.ph === "guess" && g.clue && `${N(g.t)}的提示是，${g.clue}。`,

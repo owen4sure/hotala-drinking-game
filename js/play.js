@@ -5,7 +5,6 @@ import * as C from "../shared/content.js";
 import { teamName, teamMode } from "../shared/engine.js";
 import { FIGHTERS, FK, MAPS, GMAPS } from "../shared/arena.js";
 import { MODES } from "../shared/gun.js";
-import { SHRIMP } from "./models.js";
 import { sfx, startTick, stopTick, buzz } from "./audio.js";
 import { Podium } from "./podium.js";
 import { INKS, Keep } from "./keep.js";
@@ -17,6 +16,7 @@ import { fib, chain, cipher, stroke } from "./word.js";
 import { spy } from "./spyview.js";
 import { react } from "./reactview.js";
 import { bomb } from "./bombview.js";
+import { shrimp } from "./shrimpview.js";
 import { mine, tap } from "./mineview.js";
 import { far } from "./far.js";
 import { sneak } from "./sneakview.js";
@@ -46,7 +46,7 @@ export const Pan = ({ children, bare, c }) => html`<div class=${"pan" + (bare ? 
 export const Gap = () => html`<div class="gap" data-stage></div>`;
 export const Q = ({ t, children, s, col, k }) => html`<div class=${"q" + (s || String(children).length > 34 ? " s" : "")} key=${k} style=${col ? "--ql:" + col : ""}>${t && html`<small>${t}</small>`}${[].concat(children).every(x => typeof x === "string") ? Zh([].concat(children).join("")) : children}</div>`;
 export const Dots = ({ children }) => html`<div class="wait"><i><u/></i>${children}</div>`;
-export const Wait = ({ c, open, min = 1 }) => { const n = c.g.need || [], d = n.filter(i => i in c.g.v).length; return html`<div class="mt"><${Dots}>${d} / ${n.length} 人好了<//>${open !== false && d >= min && d < n.length && c.boss && html`<button class="b pap sm" onClick=${() => c.act("open")}>不等了，直接翻開</button>`}</div>`; };
+export const Wait = ({ c, open, min = 1 }) => { const n = c.g.need || [], d = n.filter(i => i in c.g.v).length; return html`<div class="mt"><${Dots}>${d} / ${n.length} 人好了<//>${open !== false && d >= min && d < n.length && c.boss && html`<button class="b pap sm" onClick=${() => c.act("open")}>不等了，直接${c.S.game === "shrimp" ? "開跑" : "翻開"}</button>`}</div>`; };
 export const People = ({ c, ids, on, sel }) => html`<div class=${"pk mt" + (ids.length === 2 || ids.length === 4 ? " two" : "")}>${ids.map(i => html`<button class="o" key=${i} aria-pressed=${sel === i} onClick=${() => { sfx("tap"); on(i); }}><img class="cup" src=${c.pic(c.P(i)?.av)} alt=""/>${c.nm(i)}</button>`)}</div>`;
 const CupPt = ({ c }) => { const C = c.S.cup, p = c.g.cup; return html`<div class="cpt mt" role="status"><b class="t0">${C.name[0]}<strong>${C.pt[0]}</strong></b><span>${c.g.void ? "這局不算" : p?.p ? `${C.name[p.w]} 拿 ${p.p} 分` : "平手，沒有得分"}</span><b class="t1"><strong>${C.pt[1]}</strong>${C.name[1]}</b></div>`; };
 // 觀戰：看別人的即時分數
@@ -99,7 +99,7 @@ export function useOpen(c, n) {
 }
 const Line = ({ c }) => { const g = c.g, m = Math.max(60, ...g.tab.map(r => Math.min(400, r[2]))), at = x => 50 + Math.max(-1, Math.min(1, (x - g.goal) / m)) * 43; return html`<div class="tln" aria-hidden="true"><b></b><small>太快</small><small>太慢</small>${[...g.tab].reverse().map(([i, x], k) => html`<img key=${i} class=${g.lose.includes(i) ? "hi" : ""} src=${c.pic(c.P(i)?.av)} alt="" style=${`left:${at(x)}%;--h:${k % 3 * 15}px;animation-delay:${k * .09}s`}/>`)}</div>`; };
 export const VIEW = {
-  fib, chain, cipher, stroke, far, sneak, spy, react, bomb, mine,
+  fib, chain, cipher, stroke, far, sneak, spy, react, bomb, mine, shrimp,
   liar(c) {
     const { g, me } = c, b = g.bid, mine = g.t === me, max = g.ids.length * 5, [n, setN] = useState(1), [f, setF] = useState(2);
     useEffect(() => { if (!mine || g.ph === "end") return; let N = b ? b[0] : Math.max(1, g.ids.length - 1), F = b ? b[1] : 2; if (b && !bidOk(g, N, F)) { F = F === 6 ? 1 : F === 1 ? 2 : F + 1; if (!bidOk(g, N, F)) { N++; F = b[1] === 1 ? 2 : b[1]; } } setN(Math.min(max, N)); setF(F); }, [g.r, mine]);
@@ -143,13 +143,6 @@ export const VIEW = {
   king(c) {
     const { g, me } = c, r = g.c === null ? 0 : g.c % 13 + 1, k = C.KING[r], on = [[8, "有酒伴"], [11, "的規矩有效"], [12, "是提問女王"]].filter(x => g.on[x[0]]);
     return html`<${Gap}/><${Pan} c>${r ? html`<p><b>${c.nm(g.by)}</b> 抽到</p><h2>${g.ph === "end" ? "最後的國王" : k[0]}</h2><p>${g.ph === "end" ? "四張國王到齊，全場敬他，他自己喝兩口。" : k[1]}</p>` : html`<h2>翻開第一張</h2>`}${on.length > 0 && html`<div class="pk mt">${on.map(([z, t]) => html`<div class="o" style="font-size:14px;min-height:42px">${c.nm(g.on[z])} ${t}</div>`)}</div>`}${g.ph === "end" ? html`<${Next} c=${c} t="洗牌重來"/>` : g.ph === "give" ? me === g.by ? html`<${People} c=${c} ids=${c.ids.filter(i => i !== me)} on=${i => c.act("give", i)}/>` : html`<${Dots}>${c.nm(g.by)} 正在挑人<//>` : me === g.t || c.local ? html`<button class="b mt" onClick=${() => c.act("draw")}>${c.local ? `${c.nm(g.t)} 抽牌` : "換我抽牌"}</button>` : html`<${Dots}>等 ${c.nm(g.t)} 抽牌<//>`}<p style="font-size:14px;margin-top:10px">剩 ${g.left ?? g.deck?.length} 張，國王出現 ${g.kn} 張</p><//>`;
-  },
-  shrimp(c) {
-    const { g, me } = c, v = g.bets || g.v, dot = i => html`<span style=${`flex:0 0 16px;height:16px;border-radius:50%;background:${SHRIMP[i][0]}`}/>`;
-    if (g.ph === "bet") return html`<${Gap}/><${Pan} c><h2>${c.local ? c.nm(me) + "，" : ""}押哪一隻？</h2>${me in g.v && !c.local ? html`<p>你押了 ${SHRIMP[g.v[me]][1]}</p><${Wait} c=${c}/>` : html`<div class="pk mt" style="grid-template-columns:repeat(5,1fr);gap:7px">${SHRIMP.map(([col, n], i) => html`<button class="o col2" style=${`padding:10px 2px 13px;background:${col};color:#fff;box-shadow:inset 0 -5px 0 rgba(0,0,0,.25);text-shadow:0 1px 2px rgba(0,0,0,.45)`} onClick=${() => { sfx("ok"); c.act("bet", i); }}>${n}</button>`)}</div>`}<//>`;
-    const by = i => Object.keys(g.bets).filter(k => g.bets[k] === i);
-    if (g.ph === "race") return html`<${Gap}/><${Pan}><ul class="li" style="margin:0">${SHRIMP.map(([, n], i) => by(i).length > 0 && html`<li>${dot(i)}<span>${n}</span><em>${c.names(by(i))}</em></li>`)}</ul><//>`;
-    return html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? `冠軍是${SHRIMP[g.rk[0]][1]}` : "全部押中，碰個杯"} p=${g.lose.length ? `${g.two.length ? `${c.names(g.two)} 押到最後一名，喝兩口。` : ""}${g.lose.length > g.two.length ? `${c.names(g.lose.filter(i => !g.two.includes(i)))} 喝一口。` : ""}` : ""}/><ul class="li">${g.rk.map((i, k) => html`<li>${dot(i)}<span>第${K[k]}名 ${SHRIMP[i][1]}</span><em>${c.names(by(i))}</em></li>`)}</ul><${Next} c=${c} t="再賽一場"/><//>`;
   },
   draw(c) {
     const { g, me } = c, my = me === g.t, [t, set] = useState(""), box = useRef(null), [left, setL] = useState(80); useEffect(() => set(""), [g.r]);
@@ -287,6 +280,6 @@ export const SCENE = {
   bottle(s, g, c, first) { s.set("bottle"); if (g.ph === "spin" && s.P.k !== g.r) { s.P.k = g.r; s.spinTo(g.t, g.turns); } else if (first && g.t) s.pointAt(g.t); },
   bomb(s, g, c, first) { if (g.ph === "set" && s.P?.gone) s.mode = ""; s.set("bomb"); s.bombLit(g.ph === "run"); if (g.ph === "end") { if (!s.P.gone) { s.P.gone = 1; if (!first) s.boom(); } } else s.bombTo(g.t); },
   mine(s, g, c, first) { if (s.P?.op && g.op.length < s.P.op.size) s.mode = ""; s.set("crate"); s.onPick = i => tap.on?.(i); g.op.forEach(i => s.openCap(i, (g.hit || []).includes(i), first)); s.lift(g.ph === "dare" ? g.b : null); if (!first && g.last?.[0] === "ear" && s.P?.ear !== g.r) { s.P.ear = g.r; s.listen(g.last[2]); } },
-  shrimp(s, g, c, first) { if (g.ph === "bet" && s.P?.ran) s.mode = ""; s.set("race"); s.onPick = i => { const z = c.cur(); if (z.S.g?.ph === "bet") { sfx("ok"); z.act("bet", i); } }; if (g.ph === "race") { s.P.ran = 1; s.race(g.tr); } if (g.ph === "end" && first) s.raceEnd(g.tr); },
+  shrimp(s, g, c, first) { if (g.ph === "bet" && s.P?.leg) s.mode = ""; s.set("race"); s.onPick = i => { const z = c.cur(); if (z.S.g?.ph === "bet" && !z.sess.screen) { sfx("ok"); z.act("bet", i); } }; if (g.ph === "race") { if (s.P.leg !== g.leg) { s.P.leg = g.leg; s.race(g.tr, null, g.from, g.leg >= g.legs); } } else if (g.tr) { s.P.leg ??= g.leg; s.raceEnd(g.tr); } },
 };
 export const SIPWAIT = { likely: OPEN + 500, never: OPEN + 500, minor: OPEN + 500, far: 3000, fib: 2600, splash: 650, race2: 650, floor: 650, dodge: 650, gun: 500, slide: 650, bowl: 1500, gate: 350, king: 900, bomb: 950, mine: 1500, shrimp: 500, liar: 500, brawl: 500, tag: 700, seat: 700, sumo: 500, snake: 600, tug: 500, shout: 500, gossip: 3200 };
