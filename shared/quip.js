@@ -47,7 +47,7 @@ export const quip = {
     const d = g.D[g.i]; d.v = { ...g.v }; d.fast = Object.keys(d.v).sort((a, b) => (g.tm?.[a] ?? 0) - (g.tm?.[b] ?? 0)); g.tm = {}; if (T.local) d.one = 1; Object.assign(d, score(d)); d.p.forEach((p, k) => { if (p in g.pt) g.pt[p] += d.pt[k]; }); T.win(d.win < 0 ? [] : [d.p[d.win]]);
     T.go({ ph: "show", v: {}, endAt: 0, due: T.now() + SHOWN(Object.keys(d.v).length) });
   },
-  ask(T, g, i) { const s = 25; T.go({ ph: "vote", i, v: {}, endAt: T.local ? 0 : T.now() + s * 1000, len: s, due: T.local ? 0 : T.now() + s * 1000 + 700 }); if (!T.local && !this.need(T, T.S.g).length) T.S.g.due = T.now() + 2500; },
+  ask(T, g, i) { const s = 25; T.go({ ph: "vote", i, v: {}, endAt: T.local ? 0 : T.now() + s * 1000, len: s, due: T.local ? 0 : T.now() + s * 1000 + 700 }); if (!T.local) { const n = this.need(T, T.S.g).length; T.S.g.vn = n; if (!n) T.S.g.due = T.now() + 2500; } },
   tick(T, g) { if (g.ph !== "show") return this.open(T, g); if (g.i + 1 < g.D.length) return this.ask(T, g, g.i + 1); this.fin(T, g); },
   fin(T, g) {
     const ct = {}; g.D.forEach(d => d.p.forEach(i => ct[i] = (ct[i] || 0) + 1)); if (g.ids.length > 5) for (const i in g.pt) if (ct[i] > 1) g.pt[i] = Math.round(g.pt[i] / ct[i]);
@@ -55,7 +55,7 @@ export const quip = {
     if (lose.length) T.drink(lose, 1, "最冷的一句"); ids.forEach(i => T.best(i, "quip", g.pt[i])); T.end({ lose, D: g.D, tab: ids.map(id => ({ id, n: g.pt[id], full: g.D.filter(d => d.full && d.p[d.win] === id).length })).sort((a, b) => b.n - a.n) });
   },
   // 有人先走，他寫的答案照樣上場；剩不到三個人就重來
-  gone(T, g, id) { delete g.v[id]; if (g.ph === "vote" && !this.need(T, g)?.length && !T.local) g.due = T.now() + 900; },
+  gone(T, g, id) { if (g.ph === "write") delete g.v[id]; /* 投完才走的票照算，人數也不變，不然看得出誰是作者 */ if (g.ph === "vote" && !this.need(T, g)?.length && !T.local) g.due = T.now() + 900; },
   bk: (g, id) => g.ph === "write" ? left(g, id).length : 0,
   bot(T, g, id) {
     if (g.ph === "write") { const L = left(g, id); return L.length ? ["text", [L[0], T.pick(SAFE.filter(t => !g.D.some(d => d.a.includes(t))))], 2500 + T.rnd(9000)] : null; }

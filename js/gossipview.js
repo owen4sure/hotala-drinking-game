@@ -24,7 +24,7 @@ export function Gossip({ c }) {
   }
   if (g.ph === "end") {
     const top = g.tab.filter(r => r.n === g.tab[0].n), lock = g.L.filter(x => x.r === "safe").length;
-    return html`<${Gap}/><${Pan} c><h2>${!g.tab.length ? "沒有人敢講" : g.tab[0].n < 2 ? "大家都被講了一次" : `${c.names(top.map(r => r.id))}最常被講`}</h2>${g.tab.length > 0 && html`<p>${g.tab[0].n > 1 ? `被點了 ${g.tab[0].n} 次。` : ""}${lock ? `有 ${lock} 題永遠是秘密。` : "全部的題目都掀開了。"}</p>`}<ul class="li gosl">${g.L.map((x, i) => html`<li key=${i} class=${x.r}><img class="cup" src=${c.pic(c.P(x.x)?.av)} alt=""/><span><small>${c.nm(x.p)} 點了 ${c.nm(x.x)}</small>${x.r === "safe" ? "燒掉了" : Zh(x.q)}</span></li>`)}</ul><${Next} c=${c} t="再講一輪"/><//>`;
+    return html`<${Gap}/><${Pan} c><h2>${!g.tab.length ? "沒有人敢講" : g.tab[0].n < 2 ? g.tab.length >= g.ids.length ? "大家都被講了一次" : g.tab.length > 4 ? `${g.tab.length} 個人被講了一次` : `${c.names(top.map(r => r.id))}被講了一次` : `${c.names(top.map(r => r.id))}最常被講`}</h2>${g.tab.length > 0 && html`<p>${g.tab[0].n > 1 ? `被點了 ${g.tab[0].n} 次。` : ""}${lock ? `有 ${lock} 題永遠是秘密。` : "全部的題目都掀開了。"}</p>`}<ul class="li gosl">${g.L.map((x, i) => html`<li key=${i} class=${x.r}><img class="cup" src=${c.pic(c.P(x.x)?.av)} alt=""/><span><small>${c.nm(x.p)} 點了 ${c.nm(x.x)}</small>${x.r === "safe" ? "燒掉了" : Zh(x.q)}</span></li>`)}</ul><${Next} c=${c} t="再講一輪"/><//>`;
   }
   if (!e) return html`<${Gap}/>`;
   const v = g.ph === "flip" ? g.pc : c.local ? 50 : odds(boo, c.ids.length - 1), st = g.ph === "name" ? "shut" : g.ph === "flip" ? "shake" : e.r === "safe" ? "ash" : "open", last = g.i >= g.L.length - 1;

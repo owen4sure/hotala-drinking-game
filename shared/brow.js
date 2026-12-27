@@ -82,7 +82,7 @@ export const brow = {
     if (lose.length) T.drink(lose, 1, "默契最差"); T.end({ lose, tab: L.map(id => ({ id, n: Math.round(avg(id) * 10) / 10 })).sort((a, b) => b.n - a.n) });
   },
   gone(T, g, id) {
-    if (g.A && [g.A, g.B].some(L => L.filter(i => i !== id && T.on(i)).length < 2)) return T.S.cup ? T.pause() : T.begin("brow");
+    if (g.A && [g.A, g.B].some(L => L.filter(i => i !== id && T.on(i)).length < 2)) { const uneven = this.tm[T.S.opt.brow || 0] === "pick" && T.ids.length > 3; if (T.S.cup || uneven) { T.pause(); if (!T.S.cup) T.S.lob = "brow"; return; } /* 自己選的隊只剩一個人，沒人能演給他看：回去重新分隊 */ return T.begin("brow"); }
     if (g.ph === "recap") return; if (id !== g.t) { g.by = g.by.filter(i => i !== id); if (!g.by.length && !g.A) g.by = [T.next(g.t)].filter(i => i !== g.t); return; }
     if (g.ph === "play") { g.due = T.now() + 1; g.endAt = T.now(); return; } const z = this.turn(T, g.L, g.k + 1, g); if (z) T.go(z); else if (g.log.length) this.fin(T, g); else T.begin("brow");
   },

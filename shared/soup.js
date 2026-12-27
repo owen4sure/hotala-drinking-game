@@ -29,7 +29,7 @@ export const soup = {
       if (a === "hint" && me && g.n < 3) { T.drink(T.ids.filter(i => i !== g.t), 1, "換一個提示"); return T.go({ n: g.n + 1 }); }
       if (a === "solve" && T.local && x !== g.t && T.on(x)) return this.fin(T, g, x);
       if (a === "give" && me) return this.fin(T, g, null);
-      if (a === "know" && !T.local && p !== g.t) return T.go({ ph: "guess", by: p, rem: Math.max(8, Math.ceil((g.endAt - T.now()) / 1000)), ...this.clock(T, GUESS) });
+      if (a === "know" && !T.local && p !== g.t) { if (T.S.nu) delete T.S.nu[p]; /* 中途來的人敢搶答，就跟大家一起算 */ return T.go({ ph: "guess", by: p, rem: Math.max(8, Math.ceil((g.endAt - T.now()) / 1000)), ...this.clock(T, GUESS) }); }
       return;
     }
     if (g.ph === "guess" && me) {
@@ -55,7 +55,7 @@ export const soup = {
   tick(T, g) { if (g.ph === "read") this.open(T, g); else if (g.ph === "guess") this.back(T, g, null); else this.fin(T, g, null); },
   gone(T, g, id) {
     if (id === g.t) return T.end({ lose: [], ok: null, by: null, w: null, left: 1 });
-    g.st = g.st.filter(i => i !== id); delete g.k[id];
+    // 星星和答錯次數留著，斷線回來才不會多罰，也不能靠重連洗掉
     if (g.ph === "guess" && g.by === id) this.back(T, g, null);
     if (g.w === id) g.w = this.turn(T, g, id);
   },

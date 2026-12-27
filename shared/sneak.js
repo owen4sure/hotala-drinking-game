@@ -72,7 +72,7 @@ export const sneak = {
     T.end({ how: r.how, c: r.c, hit: r.hit, lose, win: r.win, votes: { ...g.v } });
   },
   tick(T, g) { this.open(T, g); },
-  gone(T, g, id, nx, left) { if (!g.ids.includes(id)) return; if (g.ids.filter(i => T.on(i)).length < 3 || left && g.ph === "night") return T.begin("sneak"); if (left) for (const k in g.v) if (g.v[k] === id) delete g.v[k]; },
+  gone(T, g, id, nx, left) { if (!g.ids.includes(id)) return; /* 賊自己走了就沒得抓，重來一局 */ const thief = g.card && g.card[id] === "thief" && !g.ids.some(i => i !== id && T.on(i) && g.card[i] === "thief"); if (g.ids.filter(i => T.on(i)).length < 3 || left && (g.ph === "night" || thief)) return T.begin("sneak"); if (left) for (const k in g.v) if (g.v[k] === id) delete g.v[k]; },
   bot(T, g, id) {
     if (!g.ids.includes(id) || id in g.v) return null; const o = T.shuf(g.ids.filter(i => i !== id)), k = g.card0[id];
     if (g.ph === "vote") return ["vote", o[0], 2500]; if (g.ph !== "night") return null;

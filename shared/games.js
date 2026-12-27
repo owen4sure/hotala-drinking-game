@@ -38,10 +38,13 @@ const tally = v => { const c = {}; Object.values(v).forEach(x => c[x] = (c[x] ||
 const roll = (T, n) => Array.from({ length: n }, () => 1 + T.rnd(6));
 const text = C.text;
 const everyone = T => T.ids;
+export const CLUES = 5; // 一個暗號最多指五個詞
 const nude = s => String(s).normalize("NFKC").toLowerCase().replace(/[\s\p{P}]/gu, "");
 // 寫的跟真的答案一樣，或只差一點點
 export const alike = (a, b) => { a = nude(a); b = nude(b); return a === b || a.length > 1 && b.length > 1 && (b.includes(a) && a.length / b.length >= .6 || a.includes(b)); };
 // 暗號不能用桌上還沒點掉的詞，也不能只改一點點
+// 暗號要是個詞。一串英文字母、注音、天干或數字可以拿來報第幾格，隊長一次報七格就直接贏了
+export const badClue = w => { const z = [...nude(w)]; return /\p{Nd}/u.test(z.join("")) ? "不能寫數字" : z.filter(c => !/\p{Script=Han}/u.test(c)).length > 3 ? "英文最多三個字母，請改用中文" : z.length > 1 && z.every(c => "一二三四五六七八九十零〇兩百甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥".includes(c)) ? "不能拿順序當暗號" : ""; };
 export const hitWord = (g, w) => { const z = nude(w); return g.words.find((x, i) => !(i in g.op) && (z.includes(nude(x)) || nude(x).includes(z))); };
 export { INK_MAX };
 // 猜得多近：2 猜中（前後多一兩個字也算）、1 很接近、0 差很多、-1 什麼都沒寫
@@ -497,15 +500,16 @@ export const GAMES = {
   raid,
   far: {
     n: "差很多", f: "wit", min: 2, mins: 2, d: "一題只有數字答案的怪問題，猜最離譜的喝。",
-    how: ["每個人偷偷猜一個數字，不會也要硬猜。", "全部攤開，再押一個你覺得最接近的，押自己或別人都行。", "押中最接近的就安全。沒押中的人裡面，自己猜得最離譜的喝一口。"],
+    how: ["每個人偷偷猜一個數字，不會也要硬猜。", "全部攤開，再押一個你覺得最接近的，押自己或別人都行。", "押中最接近的就安全。沒押中的人裡面，自己猜得最離譜的喝一口。", "只有兩個人玩的話不用押，直接比誰離答案遠。"],
     start(T) { const [q, a, u, nt] = T.draw("far", C.NUMS); return { ph: "guess", ids: T.ids, q, a, u, nt, no: {} }; },
     need: (T, g) => g.ids.filter(i => T.on(i) && (g.ph === "guess" || i in g.no)),
     hide(g) { delete g.a; delete g.nt; },
     act(T, g, p, a, x) { if (!g.ids.includes(p)) return; if (a === "num" && g.ph === "guess" && Number.isSafeInteger(x) && x >= 0 && x < 1e12) g.v[p] = x; if (a === "bet" && g.ph === "bet" && p in g.no && Object.values(g.no).includes(x)) g.v[p] = x; },
     open(T, g) {
-      if (g.ph === "guess") { T.go({ ph: "bet", no: { ...g.v }, v: {} }); if (this.need(T, T.S.g).length) return; g = T.S.g; } /* 猜過的人都走了，沒人能押：直接開答案 */
+      if (g.ph === "guess" && g.ids.filter(i => T.on(i)).length < 3) { /* 只有兩個人玩，押對方就等於穩贏，所以直接比誰近 */ g.no = { ...g.v }; g.duo = 1; }
+      else if (g.ph === "guess") { T.go({ ph: "bet", no: { ...g.v }, v: {} }); if (this.need(T, T.S.g).length) return; g = T.S.g; } /* 猜過的人都走了，沒人能押：直接開答案 */
       const d = i => i in g.no ? Math.abs(g.no[i] - g.a) : Infinity, best = Math.min(...Object.values(g.no).map(n => Math.abs(n - g.a))), hit = g.ids.filter(i => i in g.v && Math.abs(g.v[i] - g.a) === best), rest = g.ids.filter(i => T.on(i) && i in g.no && !hit.includes(i)), far = Math.max(...rest.map(d)), lose = rest.filter(i => d(i) === far);
-      T.drink(lose, 1, "猜得太離譜"); T.win(hit); T.end({ lose, hit, best, bets: { ...g.v } });
+      T.drink(lose, 1, "猜得太離譜"); T.win(hit); T.end({ lose, hit, best, bets: g.duo ? {} : { ...g.v } });
     },
     gone(T, g) { if (g.ph === "bet" && !this.need(T, g).length) this.open(T, g); }, bot: (T, g, id) => id in g.v || !g.ids.includes(id) ? null : g.ph === "guess" ? ["num", Math.max(0, Math.round(g.a * (.35 + T.rnd(150) / 100)) + T.rnd(5) - 2), 2500 + T.rnd(5000)] : id in g.no ? ["bet", T.pick(Object.values(g.no)), 2000 + T.rnd(3000)] : null,
   },
@@ -579,8 +583,8 @@ export const GAMES = {
     fin(T, g, w, boom) { const L = [g.A, g.B], lose = L[1 - w].filter(i => T.P(i)); T.drink(lose, boom ? 2 : 1, boom ? "點到假酒" : "菜被搶光了"); T.win(L[w]); T.end({ lose, winner: w, boom: !!boom }); },
     act(T, g, p, a, x) {
       const L = [g.A, g.B][g.tm], cap = g.cap[g.tm] === p;
-      if (a === "clue" && g.ph === "clue" && cap && Array.isArray(x)) { const w = text(x[0], 8), n = Math.floor(+x[1]); if (!nude(w) || !(n >= 1 && n <= 7) || /\p{Nd}/u.test(w.normalize("NFKC")) || hitWord(g, w)) return; g.log = [...g.log, [g.tm, w, n, []]]; T.go({ ph: "guess", clue: [w, n], left: n + 1, mark: {}, endAt: T.now() + 100000, due: T.now() + 100000 }); }
-      if (g.ph !== "guess" || cap || !L.includes(p) || g.ex?.includes(p)) return;
+      if (a === "clue" && g.ph === "clue" && cap && Array.isArray(x)) { const w = text(x[0], 8), n = Math.floor(+x[1]); if (!nude(w) || !(n >= 1 && n <= CLUES) || badClue(w) || hitWord(g, w)) return; g.log = [...g.log, [g.tm, w, n, []]]; T.go({ ph: "guess", clue: [w, n], left: n + 1, mark: {}, endAt: T.now() + 100000, due: T.now() + 100000 }); }
+      if (g.ph !== "guess" || cap || !L.includes(p) || g.seen?.includes(p)) return;
       if (a === "mark" && (x === null || Number.isInteger(x) && x >= 0 && x < 20 && !(x in g.op))) { if (x === null || g.mark[p] === x) delete g.mark[p]; else g.mark[p] = x; }
       if (a === "stop" && g.log.at(-1)[3].length) this.turn(T, g);
       if (a === "tap" && Number.isInteger(x) && x >= 0 && x < 20 && !(x in g.op)) {
@@ -590,7 +594,7 @@ export const GAMES = {
       }
     },
     tick(T, g) { g.idle = (g.idle || 0) + 1; if (g.idle > 3) return T.end({ lose: [], winner: null, idle: 4 }); this.turn(T, g); }, // 連四次沒人動就收桌
-    gone(T, g, id) { const s = g.cap.indexOf(id); /* 看過整張答案的人回來只能旁觀 */ if (s >= 0) g.ex = [...(g.ex || []), id]; const L = [g.A, g.B].map(l => l.filter(i => T.on(i) && i !== id && !g.ex?.includes(i))); if (L.some(l => l.length < 2)) return T.begin("cipher", { was: g.was }); if (s >= 0) { g.cap[s] = T.pick(L[s]); if (g.ph === "clue" && g.tm === s) g.due = g.endAt = Math.max(g.endAt, T.now() + 60000); } },
+    gone(T, g, id) { const s = g.cap.indexOf(id); /* 看過整張答案的人回來只能旁觀 */ if (s >= 0) g.seen = [...(g.seen || []), id]; const L = [g.A, g.B].map(l => l.filter(i => T.on(i) && i !== id && !g.seen?.includes(i))); if (L.some(l => l.length < 2)) return T.begin("cipher", { was: g.was }); if (s >= 0) { g.cap[s] = T.pick(L[s]); if (g.ph === "clue" && g.tm === s) g.due = g.endAt = Math.max(g.endAt, T.now() + 60000); } },
     bot(T, g, id) { const L = [g.A, g.B][g.tm], cap = g.cap[g.tm]; if (g.ph === "clue") return id === cap ? ["clue", ["嗯嗯嗯", 1 + T.rnd(2)], 2500] : null; if (g.ph !== "guess" || id === cap || L.find(i => i !== cap && T.on(i)) !== id) return null; return g.log.at(-1)[3].length && T.rnd(3) === 0 ? ["stop", null, 2500] : ["tap", T.pick(g.key.map((_, i) => i).filter(i => !(i in g.op))), 2500]; },
   },
 
@@ -637,6 +641,12 @@ export const GAMES = {
     },
     hide(g, id, T) { delete g.nx; g.nv ||= []; g.nq = this.quorum(T); },
     tick(T, g) { T.drink([g.t], 1, "炸彈爆了"); T.end({ lose: [g.t] }); },
+    // 照現在的方向傳給下一個。走掉的人喊的不算要拿掉，再看剩下的人夠不夠
+    gone(T, g, id) {
+      g.nv = (g.nv || []).filter(i => i !== id); if (g.last === id) { g.last = null; g.nv = []; }
+      if (g.t === id) { g.t = T.next(id, undefined, g.dir || 1); g.nv = []; if (g.last === g.t) g.last = null; }
+      else if (g.ph === "run" && g.last && g.nv.length >= this.quorum(T)) T.go({ t: g.last, back: 1, last: null, nv: [] });
+    },
     // 有人先喊不算，電腦有一半會跟著喊
     bk: (g, id) => id === g.t ? "" : (g.nv || []).length,
     bot: (T, g, id) => g.ph !== "run" ? null : id === g.t ? ["pass", T.pick(T.ids.filter(i => i !== id)), 1500 + T.rnd(2600)] : g.nv?.length && !g.nv.includes(id) && id !== g.last && T.rnd(3) ? ["no", null, 350 + T.rnd(700)] : null,
@@ -647,7 +657,7 @@ export const GAMES = {
     // e＝還能偷聽幾次、t2＝還能請客幾次、ear＝誰聽過哪幾瓶（全桌都看得到）、hit＝已經爆的、sc＝這箱各喝幾口
     start(T, prev) { const q = T.ids.length > 4 ? 1 : 2; return { ph: "play", bad: T.shuf([...Array(12).keys()]).slice(0, 3), op: [], hit: [], q, e: {}, t2: {}, ear: {}, sc: {}, log: [], t: T.on(prev.t) ? prev.ph === "end" && T.ids.length > 4 ? T.next(prev.t) : prev.t : T.any, run: 0, by: null, b: null, last: null, lap: T.ids.length > 4 ? [] : null }; },
     hide(g, id) { const bad = [].concat(g.bad ?? []); delete g.bad; g.hit ||= []; g.log ||= []; g.ear ||= {}; g.e ||= {}; g.t2 ||= {}; g.sc ||= {}; g.q ||= 1; g.mine = Object.fromEntries((g.ear[id] || []).map(i => [i, bad.includes(i) ? 1 : 0])); },
-    sip(T, g, id, n, why) { g.sc = { ...g.sc, [id]: (g.sc[id] || 0) + n }; T.drink([id], n, why); },
+    sip(T, g, id, n, why) { if (T.spare(id)) return; g.sc = { ...g.sc, [id]: (g.sc[id] || 0) + n }; T.drink([id], n, why); },
     // 開一瓶。回傳 true 表示整局結束了
     pop(T, g, id, b, why) {
       const bad = g.bad.includes(b); g.op = [...g.op, b]; if (bad) { g.hit = [...g.hit, b]; this.sip(T, g, id, 2, why); }
@@ -748,7 +758,7 @@ export const GAMES = {
       if (!T.local && Object.keys(g.bets).filter(i => T.on(i)).length > 1) return T.go({ ph: "call", v: {}, endAt: T.now() + 25000, due: T.now() + 25700 }); this.pay(T, g);
     },
     pay(T, g) {
-      const b = g.bets, cl = g.ph === "call" ? Object.entries(g.v).filter(([p, x]) => x && T.on(p) && T.P(x[0]) && x[0] in b).map(([p, [i, k]]) => [p, i, k, b[i] === k ? 1 : 0]) : [], at = r => Object.keys(b).filter(i => b[i] === g.rk[r]), two = at(4), one = Object.keys(b).filter(i => b[i] !== g.rk[0] && b[i] !== g.rk[4]); const ns = {}, up = new Set; two.forEach(i => ns[i] = 2); one.forEach(i => ns[i] = 1); for (const [p, i, , y] of cl) { const w = y ? i : p; if (!y || !up.has(w)) ns[w] = (ns[w] || 0) + 1; if (y) up.add(w); } /* 被好幾個人抓到也只多一口 */
+      const b = g.bets, cl = g.ph === "call" ? Object.entries(g.v).filter(([p, x]) => x && T.on(p) && x[0] in b).map(([p, [i, k]]) => [p, i, k, b[i] === k ? 1 : 0]) : [], at = r => Object.keys(b).filter(i => b[i] === g.rk[r]), two = at(4), one = Object.keys(b).filter(i => b[i] !== g.rk[0] && b[i] !== g.rk[4]); const ns = {}, up = new Set; two.forEach(i => ns[i] = 2); one.forEach(i => ns[i] = 1); for (const [p, i, , y] of cl) { const w = y ? i : p; if (!y || !up.has(w)) ns[w] = (ns[w] || 0) + 1; if (y) up.add(w); } /* 被好幾個人抓到也只多一口 */
       T.pour(ns, two.length ? "押到最後一名" : one.length ? "沒押中" : "被抓到或抓錯"); T.win(at(0)); T.end({ lose: Object.keys(ns), ns, cl, two, ok: at(0) });
     },
     hide(g, id) { if (g.bets) { g.n = Object.keys(g.bets).length; g.in = Object.keys(g.bets); g.bets = id in g.bets ? { [id]: g.bets[id] } : {}; } if (g.ph !== "call") delete g.rk; delete g.ps; if (g.ph !== "call") g.all = []; if (g.ph === "hand") g.now = g.tr.map(t => t[t.length - 1]); },
