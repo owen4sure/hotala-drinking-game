@@ -3,6 +3,7 @@ import { html, useState, useEffect, useRef } from "../vendor/preact.js";
 import { GAMES, bidOk, rank, sibala } from "../shared/games.js";
 import * as C from "../shared/content.js";
 import { teamName, teamMode } from "../shared/engine.js";
+import { MEAT } from "../shared/sheep.js";
 import { FIGHTERS, FK, MAPS, GMAPS } from "../shared/arena.js";
 import { MODES } from "../shared/gun.js";
 import { sfx, startTick, stopTick, buzz } from "./audio.js";
@@ -26,6 +27,7 @@ import { useLeft, Pic, Dark } from "./word.js";
 import { Quip, best } from "./quipview.js";
 import { Gossip } from "./gossipview.js";
 import { Soup } from "./soupview.js";
+import { sheep, pick as dish } from "./sheepview.js";
 import { SignGame, SignEnd } from "./signview.js";
 import { BrowGame, Log } from "./browview.js";
 import { likely, never, minor } from "./voteview.js";
@@ -151,7 +153,7 @@ export const VIEW = {
     return html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : "一樣好笑，沒人喝"} p=${g.lose.length ? "總分最低，下次想好笑一點。" : ""}/>${B.length > 0 && html`<ul class="qtops">${B.slice(0, 2).map(x => html`<li key=${x.q + x.p}><p>${Zh(x.q.replace(/＿+/, "＿＿＿"))}</p><b>${Zh(x.a)}</b><small>${c.nm(x.p)}　${x.full ? "全部的票" : x.n + " 票"}</small></li>`)}</ul>`}<${Board} c=${c} rows=${g.tab.map(r => [r.id, r.n + " 分", r.full ? `${r.full} 次神回覆` : null])}/><${Next} c=${c} t="再比一場"/>${B.length > 0 && html`<${Keep} c=${c} o=${() => ({ t: "神回覆", s: "", L: B.flatMap(x => [{ who: "題目", t: x.q.replace(/＿+/, "＿＿＿") }, { who: `${c.raw(x.p)}　${x.n} 票`, t: x.a, hot: x === B[0] }]) })}/>`}<//>`;
   },
   gossip: c => html`<${Gossip} c=${c}/>`,
-  soup: c => html`<${Soup} c=${c}/>`,
+  soup: c => html`<${Soup} c=${c}/>`, sheep,
   sign: c => c.g.ph === "end" ? html`<${SignEnd} c=${c}/>` : html`<${SignGame} c=${c}/>`,
   letter(c) {
     const { g, me } = c;
@@ -253,7 +255,12 @@ export const SCENE = {
   king(s, g, c, first) { s.set("king"); s.deckLeft(g.left ?? g.deck?.length ?? 52); if (g.c !== null) s.drawCard(g.c, first); },
   bottle(s, g, c, first) { s.set("bottle"); if (g.ph === "spin" && s.P.k !== g.r) { s.P.k = g.r; s.spinTo(g.t, g.turns); } else if (first && g.t) s.pointAt(g.t); },
   bomb(s, g, c, first) { if (g.ph === "set" && s.P?.gone) s.mode = ""; s.set("bomb"); s.bombLit(g.ph === "run"); if (g.ph === "end") { if (!s.P.gone) { s.P.gone = 1; if (!first) s.boom(); } } else s.bombTo(g.t); },
+  sheep(s, g, c, first) {
+    s.set("shop"); const P = s.P; if (!P?.d) return; s.front(1); s.shopSign(MEAT[g.d], first); s.onPick = i => dish.on?.(i);
+    if (["cup", "safe", "end"].includes(g.ph)) { s.shopCups(g.tr.map((v, i) => g.x === i && g.ph !== "cup" ? 0 : v), first); if (g.ph !== "cup") s.shopSip(g.x, g.ph === "end", first); return; }
+    const k = g.last ? g.rd + g.last.p + g.hc[g.last.p] : ""; if (P.k !== k || !k && (P.d.length || P.g.length)) { P.k = k; if (k) s.shopServe(g.last.p, g.last.n, first); else s.shopAway(); } if (g.ph === "flip") s.shopOpen(g.last.c, g.d, first);
+  },
   mine(s, g, c, first) { if (s.P?.op && g.op.length < s.P.op.size) s.mode = ""; s.set("crate"); s.onPick = i => tap.on?.(i); g.op.forEach(i => s.openCap(i, (g.hit || []).includes(i), first)); s.lift(g.ph === "dare" ? g.b : null); if (!first && g.last?.[0] === "ear" && s.P?.ear !== g.r) { s.P.ear = g.r; s.listen(g.last[2]); } },
   shrimp(s, g, c, first) { if (g.ph === "bet" && s.P?.leg) s.mode = ""; s.set("race"); s.onPick = i => { const z = c.cur(); if (z.S.g?.ph === "bet" && !z.sess.screen) { sfx("ok"); z.act("bet", i); } }; if (g.ph === "race") { if (s.P.leg !== g.leg) { s.P.leg = g.leg; s.race(g.tr, null, g.from, g.leg >= g.legs); } } else if (g.tr) { s.P.leg ??= g.leg; s.raceEnd(g.tr); } },
 };
-export const SIPWAIT = { likely: g => g.vd && g.vd !== "tie" && !Object.keys(g.jr || {}).length ? 400 : OPEN + 500, never: OPEN + 500, minor: OPEN + 500, far: 3000, fib: 2600, splash: 650, race2: 650, floor: 650, dodge: 650, gun: 500, slide: 650, bowl: 1500, gate: 350, king: 900, bomb: 950, mine: 1500, shrimp: 500, liar: 500, brawl: 500, tag: 700, seat: 700, sumo: 500, snake: 600, tug: 500, shout: 500, gossip: 3200 };
+export const SIPWAIT = { sheep: 2100, likely: g => g.vd && g.vd !== "tie" && !Object.keys(g.jr || {}).length ? 400 : OPEN + 500, never: OPEN + 500, minor: OPEN + 500, far: 3000, fib: 2600, splash: 650, race2: 650, floor: 650, dodge: 650, gun: 500, slide: 650, bowl: 1500, gate: 350, king: 900, bomb: 950, mine: 1500, shrimp: 500, liar: 500, brawl: 500, tag: 700, seat: 700, sumo: 500, snake: 600, tug: 500, shout: 500, gossip: 3200 };

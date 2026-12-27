@@ -175,4 +175,7 @@ console.log("即時回歸 7 8 9 18", live.join(), bad ? "FAIL" : "PASS");
 { const { Table, freshState } = await import("../shared/engine.js"), { GAMES } = await import("../shared/games.js");
   for (const [k, sc] of [["floor", [0, 2, 1, 0]], ["splash", [1, 0, 2, 1]]]) { const T = new Table(freshState("solo")); for (let i = 0; i < 4; i++) T.addPlayer("p" + i, "人" + i, [0, 0], i > 0); T.act("p0", "lob", k); T.act("p0", "start"); const g = T.S.g;
     const r = T.S.players.map((p, i) => ({ id: p.id, tm: i, out: [2, 0, 3, 1][i], n: sc[i], k: 0 })); r.sc = sc; GAMES[k].over(T, g, r); const L = T.S.g.lose.join(); ok(L === (k === "floor" ? "p3" : "p1"), k + " 電腦墊底卻算別人喝 " + L); } }
+{ const fs = await import("node:fs"), D = new URL("../shared/", import.meta.url), R = [...fs.readFileSync(new URL("engine.js", D), "utf8").matchAll(/case "(\w+)":/g)].map(m => m[1]), hit = [];
+  for (const f of fs.readdirSync(D)) if (f.endsWith(".js") && f !== "engine.js") for (const m of fs.readFileSync(new URL(f, D), "utf8").matchAll(/\ba === "(\w+)"/g)) if (R.includes(m[1])) hit.push(f + ":" + m[1]);
+  ok(R.length > 10 && !hit.length, "遊戲動作撞到引擎保留的名稱 " + hit); }
 console.log(bad ? `有 ${bad} 項壞了` : `修過的 ${n} 項都還在`); process.exit(bad ? 1 : 0);

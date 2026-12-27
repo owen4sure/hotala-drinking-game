@@ -16,11 +16,11 @@ const I = { back: "M15 5l-7 7 7 7", menu: "M4 7h16M4 12h16M4 17h16", close: "M6 
 const Ic = ({ n, l, on, b }) => html`<button class="ic" aria-label=${l} onClick=${() => { sfx("tap"); on(); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d=${I[n]}/></svg></button>`;
 const VN = ["啤酒杯", "把手杯", "紅酒杯", "一口杯", "威士忌杯", "竹杯", "茶杯", "養樂多"], DN = ["啤酒", "黑啤", "紅酒", "梅酒", "茶", "奶酒", "沙瓦", "開水"];
 const SAY = ["乾杯！", "養魚喔", "再來一局", "先不要", "哈哈哈", "換你了", "騙人", "厲害", "我醉了", "等我一下", "多喝水", "謝謝大家"];
-const HAND = { liar: ["bid"], spy: ["word", "vote"], stroke: ["word"], far: ["guess", "bet"], wave: ["clue", "guess"], quip: ["write"], fib: ["write", "vote"], know: ["pick"], letter: ["write", "read"], gossip: ["pick"], soup: ["read"], likely: ["pick"], never: ["pick"], shrimp: ["bet", "hand"], minor: ["pick"] };
+const HAND = { sheep: ["play"], liar: ["bid"], spy: ["word", "vote"], stroke: ["word"], far: ["guess", "bet"], wave: ["clue", "guess"], quip: ["write"], fib: ["write", "vote"], know: ["pick"], letter: ["write", "read"], gossip: ["pick"], soup: ["read"], likely: ["pick"], never: ["pick"], shrimp: ["bet", "hand"], minor: ["pick"] };
 const PK = [["never", "我從來沒有", "例：在電影院睡著"], ["likely", "誰最有可能", "例：半夜突然說要去看海"], ["ask", "真心話", "例：最近一次說謊是什麼時候？"], ["dare", "大冒險", "例：學在座一個人講話"], ["quip", "填空亂掰", "例：老闆最怕員工說＿＿"], ["letter", "匿名信題目", "例：寫一件你後悔沒做的事"], ["bomb", "炸彈主題", "例：便利商店買得到的東西"], ["draw", "畫畫題目", "例：珍珠奶茶"]];
 const NAMES = store.get("names") || ["", "", ""], fmt = t => new Date(t).toLocaleDateString("zh-TW", { month: "long", day: "numeric", weekday: "short" }), url = c => location.origin + location.pathname + "#" + c;
 
-const stage = new Stage(document.getElementById("stage"), document.getElementById("tags")), shot = portraits(stage), pic = av => av ? shot(av) : "";
+const stage = new Stage(document.getElementById("stage"), document.getElementById("tags")), shot = portraits(stage), pic = av => av ? shot(av) : ""; pic.dish = shot.dish;
 const App = { sess: null, page: "home", toast: null, sheet: null, bubs: [], sip: null, night: null, up: () => {} }; if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) Object.assign(window, { App, stage });
 const upd = () => App.up(), sheet = (n, p) => { App.sheet = n ? { n, p } : null; upd(); }; let tt; const toast = m => { App.toast = m; upd(); clearTimeout(tt); tt = setTimeout(() => { App.toast = null; upd(); }, 2600); };
 const share = async (t, u) => { if (navigator.share && matchMedia("(pointer:coarse)").matches) { try { await navigator.share({ title: "呼乾啦", text: t, url: u }); return; } catch (e) { if (e.name === "AbortError") return; } } try { await navigator.clipboard.writeText(u); toast("連結複製好了，貼給朋友就能進來"); } catch { toast(u); } };
@@ -82,7 +82,7 @@ const lucky = c => { const L = Object.keys(GAMES).filter(k => k !== c.S.lob && !
 // 欠的酒，想到再還
 const Owe = ({ c }) => { const n = c.sess.mode !== "local" && c.P(c.me)?.owe; return n > 0 && html`<div class="owe"><p>你還欠 <b>${SIPS(n)}</b></p><button class="b red sm" onClick=${() => { sfx("gulp"); c.act("pay"); toast(n > 1 ? `還了一口，剩 ${SIPS(n - 1)}` : "還清了，好漢"); }}>還一口</button></div>`; };
 // 照人數推薦三款，還沒玩過的排前面
-const PICKS = [["gun", "brow", "haunt", "shout", "sumo", "bang", "splash", "liar", "know"], ["haunt", "sign", "brow", "gossip", "shout", "splash", "stroke", "brawl", "fib", "race2", "far"], ["haunt", "sign", "soup", "brow", "gossip", "shout", "sneak", "dodge", "quip", "splash", "draw", "far"]];
+const PICKS = [["sheep", "gun", "brow", "haunt", "shout", "sumo", "bang", "splash", "liar", "know"], ["haunt", "sign", "brow", "gossip", "shout", "splash", "stroke", "brawl", "fib", "race2", "far"], ["haunt", "sign", "soup", "brow", "gossip", "shout", "sneak", "dodge", "quip", "splash", "draw", "far"]];
 const picks = c => { const n = c.ids.length, L = PICKS[n < 3 ? 0 : n < 6 ? 1 : 2].filter(k => !whyNot(c, k)), q = k => c.S.cnt[k] || 0; return L.map((k, i) => [k, q(k) * 10 + i]).sort((a, b) => a[1] - b[1]).slice(0, 3).map(x => x[0]); };
 // 分類的捷徑，黏在菜單最上面，滑到哪一類就亮哪一個
 function Jump() {

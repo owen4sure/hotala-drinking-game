@@ -8,6 +8,7 @@ import { likely, never, minor } from "./votes.js";
 import { know, wave, deep } from "./talk.js";
 import { gossip } from "./gossip.js";
 import { soup } from "./soup.js";
+import { sheep } from "./sheep.js";
 import { sign, sketch, INK_MAX } from "./sign.js";
 import { brow } from "./brow.js";
 import { LIMIT as BANG_LIMIT, CAP as BANG_CAP } from "./bang.js";
@@ -754,7 +755,7 @@ export const GAMES = {
     gone() {},
     bot: (T, g, id) => id in g.v || !g.ids.includes(id) ? null : g.ph === "write" ? ["text", g.opt[id][0]] : g.ph === "draw" ? ["ink", [[0, 9, 200, 200, 800, 800], [1, 9, 800, 200, 200, 800]], 3000] : g.ph === "guess" ? ["text", T.pick(C.WHO) + T.pick(C.DO), 3000] : g.ph === "vote" ? ["vote", T.pick(g.ids.filter(i => i !== id))] : null,
   },
-  quip, sign, brow, soup, gossip,
+  sheep, quip, sign, brow, soup, gossip,
 
   // ───── 聊真心 ─────
   letter: {
