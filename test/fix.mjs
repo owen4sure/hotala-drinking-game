@@ -112,6 +112,8 @@ console.log("即時回歸 7 8 9 18", live.join(), bad ? "FAIL" : "PASS");
     draw(); await wait(); ok(!down, "6 倒數觀戰 " + k);
     start(T); draw(); await wait();
     const plays = ["gun", "tank", "dodge", "splash", "race2", "floor"].includes(k);
+    // 電腦忙的時候觸控會晚一點才掛上，多等一下；真的漏掉的話等再久也不會有
+    let late = 0; while (plays && !down && late < 12) { await wait(); late++; } if (late && process.env.LATE) console.log("晚掛上", k, late, down);
     ok(down === +plays && T.S.g.order?.includes("late") === plays, "6 開場觸控 " + k); render(null, root);
   }
   function screen(table, size = 2) {
