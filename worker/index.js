@@ -171,7 +171,7 @@ export class Room extends DurableObject {
     if (m.t === "bye") { w.serializeAttachment({}); { const q = this.T.P(id); this.T.drop(id, !S.rcp && !q.rounds && !q.sips && !q.wins && !q.dry, true); }; return this.changed(); }
     if (m.t === "a") {
       if (m.a === "pack") { let x = null; if (m.x) { if (!PACK.test(m.x) || id !== S.host) return; const r = await this.env.DB.prepare("UPDATE packs SET plays=plays+1 WHERE code=? RETURNING title,kind,items").bind(m.x).first(); if (!r) return w.send('{"t":"say","m":"找不到這個題庫代碼"}'); x = { title: r.title, kind: r.kind, items: JSON.parse(r.items) }; } if (this.T.act(id, "pack", x)) this.changed(); return; }
-      const kicked = m.a === "kick" ? this.socks(m.x) : []; if (this.T.act(id, m.a, m.x ?? null, m.r)) { if (m.a === "kick" && !this.T.P(m.x)) kicked.forEach(o => { o.serializeAttachment({}); o.send('{"t":"kicked"}'); o.close(4002, "kicked"); }); this.changed(); } return;
+      const kicked = m.a === "kick" ? this.socks(m.x) : []; if (this.T.act(id, m.a, m.x ?? null, m.r)) { if (m.a === "kick" && !this.T.on(m.x)) kicked.forEach(o => { o.serializeAttachment({}); o.send('{"t":"kicked"}'); o.close(4002, "kicked"); }); this.changed(); } return;
     }
     if (m.t === "l") return this.L.msg(id, m);
     if (m.t === "e" && Number.isInteger(m.e) && m.e >= 0 && m.e < 12) return this.cast({ t: "e", p: id, e: m.e, to: this.T.P(m.to) ? m.to : null });

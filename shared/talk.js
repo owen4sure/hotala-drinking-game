@@ -7,6 +7,8 @@ export const know = {
   how: ["每一題有一個主角，他照實選，其他人猜他會選哪一個。", "猜錯的喝。全部猜錯，換主角喝，誰叫你藏這麼深。只有兩個人玩時，猜錯就是猜的人喝。", "很有把握就先拍胸脯再選。猜對了，主角陪喝一口。", "拍了胸脯還猜錯，只有你喝兩口，其他人都不用喝，主角也不用。"],
   start(T, prev) { return { ph: "pick", q: T.draw("know", C.KNOW), t: prev.t ? T.next(prev.t) : T.any, bd: {} }; }, need: T => T.ids,
   act(T, g, p, a, x) { if (a !== "vote") return; const [i, b] = Array.isArray(x) ? x : [+x, 0]; if (![0, 1, 2, 3].includes(i)) return; g.v[p] = i; (g.bd ||= {})[p] = b && p !== g.t ? 1 : 0; },
+  // 等不到主角選，就換下一個人當主角
+  fillIn(T, g) { if (!(g.t in g.v)) T.begin("know", g); },
   open(T, g) {
     if (!(g.t in g.v)) return; const o = Object.keys(g.v).filter(i => i !== g.t), bad = o.filter(i => g.v[i] !== g.v[g.t]), good = o.filter(i => !bad.includes(i)), bd = g.bd || {}, fall = bad.filter(i => bd[i]), sure = good.filter(i => bd[i]); o.forEach(i => T.knew(i, g.t, good.includes(i)));
     const deep = o.length > 1 && !good.length, lose = fall.length ? fall : deep ? [g.t] : sure.length ? [...bad, g.t] : bad, n = fall.length ? 2 : 1;

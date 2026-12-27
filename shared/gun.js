@@ -6,7 +6,7 @@ export const HP = 100, DOWN = 3.2, CD = .2, NADE_CD = 7, NADE = { T: .75, rad: 1
 export const GUNS = [
   { k: "cap", n: "瓶蓋槍", cd: .17, am: 14, rl: 1.05, dmg: 10, spd: 820, range: 620, rad: 9, push: 20 },
   { k: "soda", n: "汽水散彈", cd: .68, am: 9, dmg: 10, n: 7, fan: .075, spd: 780, range: 350, rad: 9, push: 60 },
-  { k: "stick", n: "竹籤狙擊", cd: 1.4, am: 6, dmg: 40, spd: 1500, range: 1050, rad: 9, push: 170 },
+  { k: "stick", n: "竹籤狙擊", cd: 1.6, am: 6, dmg: 34, spd: 1500, range: 1050, rad: 9, push: 170 },
   { k: "rocket", n: "沖天炮", cd: 1.25, am: 5, dmg: 44, spd: 520, range: 760, rad: 15, blast: 115, push: 420 },
   { k: "foam", n: "泡沫噴槍", cd: .12, am: 55, dmg: 11.5, spd: 680, range: 430, rad: 20, push: 14 },
 ];

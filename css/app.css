@@ -533,3 +533,5 @@ h2.mix{font-size:25px;line-height:1.35}.ltr{display:grid;grid-template-columns:1
 .late b{min-width:30px;height:30px;line-height:30px;text-align:center;border-radius:9px;background:#ffcf33;color:#2a0d05;font-variant-numeric:tabular-nums}
 .late.me{background:var(--red)}
 @media (max-height:480px) and (orientation:landscape){.late{left:25%;top:calc(10px + var(--st));font-size:14px}}
+.late.lead{pointer-events:auto;padding:6px 6px 6px 14px}.late.lead button{min-height:40px;padding:0 14px;border:0;border-radius:10px;background:#ffcf33;color:#2a0d05;font:900 15px/1 inherit;font-family:inherit}
+.nogo{padding:0 22px calc(28px + var(--sb));display:flex;flex-direction:column;gap:10px;color:var(--cream);text-align:center}.nogo p{margin:0 0 6px}
