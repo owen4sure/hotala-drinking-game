@@ -29,6 +29,7 @@ import { Soup } from "./soupview.js";
 import { SignGame, SignEnd } from "./signview.js";
 import { BrowGame, Log } from "./browview.js";
 import { likely, never, minor } from "./voteview.js";
+import { know, wave, deep } from "./talkview.js";
 // 動作遊戲的程式很大，首頁先出來，再在背景載。瀏覽器會記住失敗的下載，重抓沒用就得重整：
 // 只在人已經等在遊戲門口、網路也通了才重整（桌號在網址上，會自己坐回去），不會打斷正在打名字的人
 let AR = null, wait, need = 0; const get = () => import("./arcade.js").then(m => { try { sessionStorage.removeItem("ht.view"); } catch {} return AR = m; });
@@ -70,14 +71,14 @@ export const Awards = ({ c, kind, v, draw, rows }) => { const g = c.g, tab = row
   // 名單的前三名等頒獎台揭曉才寫出來，不先破梗；萬一動畫沒跑，十秒後全部寫出來
   useEffect(() => { if (!pod) return; const h = setTimeout(() => setTop(0), 10000); return () => clearTimeout(h); }, []);
   return html`${pod && html`<${Podium} seen=${i => setTop(n => Math.min(n, i))} rows=${tab} draw=${draw} pic=${i => c.pic(c.P(i)?.av)}/>`}<ul class="li aw">${tab.map((r, i) => html`<li key=${r.id} class=${(g.lose?.includes(r.id) ? "hi" : "") + (i < top ? " wt" : "")} data-n=${"第" + "一二三"[i] + "名"}><img class="cup" src=${c.pic(c.P(r.id)?.av)} alt=""/>${side(g, r.id) >= 0 && html`<u class=${"t" + side(g, r.id)} aria-label=${teamName(c.S, side(g, r.id))}></u>`}<span>${c.nm(r.id)}${t[r.id] && html`<small><b>${t[r.id][0]}</b>${t[r.id][1]}</small>`}</span><em>${v(r, i)}</em></li>`)}</ul>`; };
-const Board = ({ c, rows, unit }) => html`<ul class="li">${rows.map(([i, v], k) => html`<li class=${c.g.lose?.includes(i) ? "hi" : ""}><img class="cup" src=${c.pic(c.P(i)?.av)} alt=""/>${side(c.g, i) >= 0 && html`<u class=${"t" + side(c.g, i)} aria-label=${teamName(c.S, side(c.g, i))}></u>`}<span>${c.nm(i)}</span><em>${v}${unit ? " " + unit : ""}</em></li>`)}</ul>`;
+export const Board = ({ c, rows, unit }) => html`<ul class="li">${rows.map(([i, v], k) => html`<li class=${c.g.lose?.includes(i) ? "hi" : ""}><img class="cup" src=${c.pic(c.P(i)?.av)} alt=""/>${side(c.g, i) >= 0 && html`<u class=${"t" + side(c.g, i)} aria-label=${teamName(c.S, side(c.g, i))}></u>`}<span>${c.nm(i)}</span><em>${v}${unit ? " " + unit : ""}</em></li>`)}</ul>`;
 
 const HAND = { 0: "拳", 5: "掌", 10: "雙掌" };
 
 // 寫到一半的字，重新整理還在；換人或換回合就清空
 export function useDraft(c) { const k = draftKey(c), [d, set] = useState(() => ({ k, t: draft(k) || "" })); useEffect(() => { if (d.k !== k) set({ k, t: draft(k) || "" }); }, [k]); return [d.k === k && typeof d.t === "string" ? d.t : "", t => { set({ k, t }); saveDraft(k, t); }]; }
 export function Text({ c, max, rows = 2, ph, btn, a = "text", multi = true }) { const [t, set] = useDraft(c), go = () => { if (t.trim()) { sfx("ok"); c.act(a, t); } }; return html`<div class="col mt">${multi ? html`<textarea class="in" rows=${rows} maxlength=${max} placeholder=${ph} aria-label=${ph} value=${t} onInput=${e => set(e.target.value)}/>` : html`<input class="in" maxlength=${max} placeholder=${ph} aria-label=${ph} value=${t} onInput=${e => set(e.target.value)} onKeyDown=${e => e.key === "Enter" && !e.isComposing && go()}/>`}<button class="b" disabled=${!t.trim()} onClick=${go}>${btn}</button></div>`; }
-const Dial = ({ tg, pins = [], val }) => { const pt = (x, r) => { const a = Math.PI * (1 - x / 100); return [150 + r * Math.cos(a), 150 - r * Math.sin(a)]; }, wd = (a, b, r) => { a = Math.max(0, a); b = Math.min(100, b); return `M150 150L${pt(a, r)}A${r} ${r} 0 0 1 ${pt(b, r)}Z`; };
+export const Dial = ({ tg, pins = [], val }) => { const pt = (x, r) => { const a = Math.PI * (1 - x / 100); return [150 + r * Math.cos(a), 150 - r * Math.sin(a)]; }, wd = (a, b, r) => { a = Math.max(0, a); b = Math.min(100, b); return `M150 150L${pt(a, r)}A${r} ${r} 0 0 1 ${pt(b, r)}Z`; };
   return html`<svg class="dl" viewBox="0 0 300 168" style="width:100%;display:block" aria-hidden="true"><path d=${wd(0, 100, 147)} fill="#d8bd86"/><path d=${wd(0, 100, 141)} fill="#fffaf0"/>${tg !== undefined && html`<path d=${wd(tg - 20, tg + 20, 141)} fill="#ffe59a"/><path d=${wd(tg - 10, tg + 10, 141)} fill="#ffcf33"/><path d=${wd(tg - 4, tg + 4, 141)} fill=${RED}/>`}${[...Array(41)].map((_, i) => { const p = pt(i * 2.5, 141), q = pt(i * 2.5, i % 10 ? i % 2 ? 136 : 132 : 124); return html`<path d=${`M${p}L${q}`} stroke="#2a1610" stroke-width=${i % 10 ? 1.2 : 2.6}/>`; })}${pins.map(([x, l]) => { const p = pt(x, 118), q = pt(x, 103); return html`<path d=${`M150 150L${p}`} stroke="#2a1610" stroke-width="3"/><circle cx=${q[0]} cy=${q[1]} r="13" fill="#2a1610"/><text x=${q[0]} y=${q[1] + 5} font-size="14" text-anchor="middle" fill="#fff3dc" font-weight="900">${[...l][0]}</text>`; })}${val !== undefined && html`<path d=${`M${pt(val, 122)}L${150 - 6 * Math.sin(Math.PI * (1 - val / 100))} ${150 - 6 * Math.cos(Math.PI * (1 - val / 100))}L${150 + 6 * Math.sin(Math.PI * (1 - val / 100))} ${150 + 6 * Math.cos(Math.PI * (1 - val / 100))}Z`} fill=${RED}/>`}<circle cx="150" cy="150" r="15" fill="#2a1610"/><circle cx="150" cy="150" r="6" fill="#ffcf33"/></svg>`; };
 
 // ── 各遊戲 ──
@@ -125,13 +126,6 @@ export const VIEW = {
       : c.sess.screen ? html`<${Dots}>${g.bet ? `${c.nm(g.t)}押${SIPS(g.bet)}，還有 ${left} 秒選邊` : `${c.nm(g.t)}正在考慮，其他人選邊　${got} / ${N.length}`}<//>`
       : html`<div class="pk two mt"><button class="o big y" aria-pressed=${v === "y"} style=${v === "n" ? "opacity:.4" : ""} onClick=${() => { sfx("tap"); buzz(10); c.act("stand", "y"); }}>挺他<em>沒進陪他喝</em></button><button class="o big n" aria-pressed=${v === "n"} style=${v === "y" ? "opacity:.4" : ""} onClick=${() => { sfx("tap"); buzz(10); c.act("stand", "n"); }}>不信<em>進了可能被點名</em></button></div><${Dots}>${g.bet ? `${c.nm(g.t)}押${SIPS(g.bet)}，${v ? "馬上開牌" : `還有 ${left} 秒選邊`}` : `${c.nm(g.t)}正在考慮`}<//>`}<//>`;
   },
-  wave(c) {
-    const { g, me } = c, [v, set] = useState(50); useEffect(() => set(50), [g.r, me]); const ends = html`<div style="display:flex;justify-content:space-between;font-weight:900;font-size:17px;margin-top:6px"><span>${g.q[0]}</span><span>${g.q[1]}</span></div>`;
-    if (g.ph === "clue") return html`<${Gap}/><${Pan} c>${me === g.t ? html`<h2>想一個落在紅色位置的東西</h2><div class="mt"><${Dial} tg=${g.tg}/></div>${ends}<${Text} c=${c} a="clue" max="24" multi=${false} ph="你的提示，不能說數字" btn="送出提示"/>` : html`<h2>${c.nm(g.t)} 正在想提示</h2><div class="mt"><${Dial}/></div>${ends}`}<//>`;
-    if (g.ph === "guess") return html`<${Gap}/><${Pan} c><p>${c.nm(g.t)} 的提示是</p><h2>${g.clue || "（用說的）"}</h2><div class="mt">${me === g.t ? html`<${Dial} tg=${g.tg}/>` : html`<${Dial} val=${me in g.v ? g.v[me] : v}/>`}</div>${ends}${me === g.t ? html`<p class="mt">別露出表情</p>` : !(me in g.v) && html`<input class="rng" type="range" aria-label="轉動指針" min="0" max="100" value=${v} style=${`--p:${v}%`} onInput=${e => { set(+e.target.value); if (e.target.value % 5 === 0) sfx("tick"); }}/><button class="b" onClick=${() => { sfx("ok"); c.act("guess", v); }}>就猜這裡</button>`}${(me === g.t || me in g.v) && html`<${Wait} c=${c}/>`}<//>`;
-    const e = Object.entries(g.v).sort((a, b) => Math.abs(a[1] - g.tg) - Math.abs(b[1] - g.tg));
-    return html`<${Gap}/><${Pan} c><${Res} c=${c} h=${g.lose.length ? null : "心有靈犀，沒人喝"} p=${`提示是「${g.clue || "用說的"}」`}/><div class="mt"><${Dial} tg=${g.tg} pins=${e.map(([i, x]) => [x, c.raw(i)])}/></div>${ends}<${Board} c=${c} rows=${e.map(([i, x]) => [i, "差 " + Math.abs(x - g.tg)])}/><${Next} c=${c} t="換下一位出題"/><//>`;
-  },
   bottle(c) {
     const { g, me } = c, left = useLeft(c);
     if (g.ph === "ready") return html`<${Gap}/><${Pan} c><h2>${me === g.from ? "換你轉" : `等 ${c.nm(g.from)} 轉`}</h2>${me === g.from ? html`<button class="b mt" onClick=${() => c.act("spin")}>轉動酒瓶</button>` : html`<${Dots}>瓶口指到誰就是誰<//>`}<//>`;
@@ -156,14 +150,6 @@ export const VIEW = {
     const { g } = c; if (!g.nd && !g.tab) return html`<${Gap}/><${Pan} c><h2>神回覆改版了</h2><p>換成兩個人一對一比好笑。</p><${Next} c=${c} t="開新的一局"/><//>`; if (g.ph !== "end") return html`<${Quip} c=${c}/>`; const B = best(g);
     return html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : "一樣好笑，沒人喝"} p=${g.lose.length ? "總分最低，下次想好笑一點。" : ""}/>${B.length > 0 && html`<ul class="qtops">${B.slice(0, 2).map(x => html`<li key=${x.q + x.p}><p>${Zh(x.q.replace(/＿+/, "＿＿＿"))}</p><b>${Zh(x.a)}</b><small>${c.nm(x.p)}　${x.full ? "全部的票" : x.n + " 票"}</small></li>`)}</ul>`}<${Board} c=${c} rows=${g.tab.map(r => [r.id, r.n + " 分", r.full ? `${r.full} 次神回覆` : null])}/><${Next} c=${c} t="再比一場"/>${B.length > 0 && html`<${Keep} c=${c} o=${() => ({ t: "神回覆", s: "", L: B.flatMap(x => [{ who: "題目", t: x.q.replace(/＿+/, "＿＿＿") }, { who: `${c.raw(x.p)}　${x.n} 票`, t: x.a, hot: x === B[0] }]) })}/>`}<//>`;
   },
-  deep(c) {
-    const { g } = c, all = g.q.startsWith("【全場】");
-    return html`<${Gap}/><${Q} k=${g.q} t=${C.LV[g.lv][0]}>${g.q.replace("【全場】", "")}<//><${Pan} c><p>${all ? html`從 <b>${c.nm(g.t)}</b> 開始，每個人都說` : html`這題請 <b>${c.nm(g.t)}</b> 回答`}</p><div class="seg mt">${C.LV.map(([n, d], i) => html`<button aria-pressed=${g.lv === i} onClick=${() => { sfx("tap"); c.act("lv", i); }}>${d}</button>`)}</div><div class="row mt"><button class="b pap sm" onClick=${() => { sfx("card"); c.act("swap"); }}>換一題</button><button class="b pap sm" onClick=${() => c.act("pass")}>換人答</button></div><${Next} c=${c} t="聊完了，下一題"/><//>`;
-  },
-  know(c) {
-    const { g, me } = c, [q, ...o] = g.q, end = g.ph === "end", my = me === g.t;
-    return html`<${Gap}/><${Q} k=${q + g.t}>${q.replace("{n}", my && !c.local ? "你" : c.raw(g.t))}<//><${Pan} c>${end ? html`<${Res} c=${c} p=${g.lose[0] === g.t ? "沒有人猜對，說說你為什麼選這個。" : g.lose.length ? "主角可以補充一下。" : "被看透了，一起碰個杯。"} h=${g.lose.length ? null : "全部猜對"}/>` : html`<p>${my ? c.local ? html`<b>${c.nm(me)}</b> 是主角，選真心話` : "你是主角，選真心話" : html`${c.local ? c.nm(me) + "，" : ""}猜 <b>${c.nm(g.t)}</b> 會選哪個`}</p>`}<div class="pk w mt">${o.map((t, i) => end ? html`<div class=${"o " + (g.v[g.t] === i ? "y" : "")}>${t}<em style="width:auto">${c.names(Object.keys(g.v).filter(k => k !== g.t && g.v[k] === i))}</em></div>` : html`<button class="o" aria-pressed=${g.v[me] === i} onClick=${() => { sfx("tap"); c.act("vote", i); }}>${t}</button>`)}</div>${end ? html`<${Next} c=${c} t="換下一位主角"/>` : html`<${Wait} c=${c} open=${g.t in g.v}/>`}<//>`;
-  },
   gossip: c => html`<${Gossip} c=${c}/>`,
   soup: c => html`<${Soup} c=${c}/>`,
   sign: c => c.g.ph === "end" ? html`<${SignEnd} c=${c}/>` : html`<${SignGame} c=${c}/>`,
@@ -173,7 +159,7 @@ export const VIEW = {
     const b = g.box[g.i], sh = g.ph !== "read";
     return html`<${Gap}/><${Q} k=${g.i} t=${`第 ${g.i + 1} 封，共 ${g.box.length} 封`}>${b[1]}<//><${Pan} c>${sh ? html`<${Res} c=${c} h=${`是 ${c.nm(b[0])} 寫的`} p=${g.lose.length ? `${c.names(g.lose)} 喝一口${g.lose[0] === b[0] ? "，全部人都認得你" : ""}` : "沒有人要喝"}/>${g.ph === "show" ? html`<button class="b mt" onClick=${() => { sfx("card"); c.act("more"); }}>拆下一封</button>` : html`<${Next} c=${c} t="換一個題目"/>`}` : html`<p>${g.mine ? "這封是你寫的，隨便投一個，別露餡" : `${c.local ? c.nm(me) + "，" : ""}你覺得是誰寫的？`}</p><${People} c=${c} ids=${g.who || []} sel=${g.v[me]} on=${i => c.act("vote", i)}/><${Wait} c=${c}/>`}<//>`;
   },
-  likely, never, minor,
+  likely, never, minor, know, wave, deep,
   timer(c) {
     const { g, me } = c, [t0, set] = useState(0), [now, setN] = useState(0), sent = me in g.v, from = useRef(0), fk = useRef([0, 0, 1]), rd = g.rd || 0; useEffect(() => { set(0); setN(0); from.current = performance.now(); fk.current = [0, 0, 1]; if (g.ph === "show") sfx("clink"); }, [g.r, me]); useEffect(() => { if (!t0 || sent) return; let h; const f = () => { const n = performance.now() - t0, k = fk.current; /* 假時鐘：一下快一下慢，看著它數一定數錯 */ if (Math.random() < .02) k[2] = .45 + Math.random() * 1.3; k[0] += (n - k[1]) * k[2]; k[1] = n; setN(n); h = requestAnimationFrame(f); }; f(); return () => cancelAnimationFrame(h); }, [t0, sent]);
     const z = v => (v / 100).toFixed(2), R = ["第一回合", "第二回合，假時鐘", "最後一回合，按住不放"];

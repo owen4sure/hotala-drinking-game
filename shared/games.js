@@ -5,6 +5,7 @@ import { sneak } from "./sneak.js";
 import { haunt } from "./haunt.js";
 import { quip } from "./quip.js";
 import { likely, never, minor } from "./votes.js";
+import { know, wave, deep } from "./talk.js";
 import { gossip } from "./gossip.js";
 import { soup } from "./soup.js";
 import { sign, sketch, INK_MAX } from "./sign.js";
@@ -542,16 +543,6 @@ export const GAMES = {
     gone(T, g, id) { const s = g.cap.indexOf(id), L = [g.A, g.B].map(l => l.filter(i => T.on(i) && i !== id)); if (L.some(l => l.length < 2)) return T.begin("cipher", { was: g.was }); if (s >= 0) { g.cap[s] = T.pick(L[s]); if (g.ph === "clue" && g.tm === s) g.due = g.endAt = Math.max(g.endAt, T.now() + 60000); } },
     bot(T, g, id) { const L = [g.A, g.B][g.tm], cap = g.cap[g.tm]; if (g.ph === "clue") return id === cap ? ["clue", ["嗯嗯嗯", 1 + T.rnd(2)], 2500] : null; if (g.ph !== "guess" || id === cap || L.find(i => i !== cap && T.on(i)) !== id) return null; return g.log.at(-1)[3].length && T.rnd(3) === 0 ? ["stop", null, 2500] : ["tap", T.pick(g.key.map((_, i) => i).filter(i => !(i in g.op))), 2500]; },
   },
-  wave: {
-    n: "心電感應", f: "wit", min: 2, mins: 3, d: "給一個提示，看朋友能不能把指針轉到你心裡的位置。",
-    how: ["出題的人看得到目標位置，想一個剛好落在那裡的東西當提示。", "例如「冷」到「熱」之間偏右，可以說「剛買的紅茶」。不能說數字。", "猜最遠的人喝。大家都差很多，出題的人喝。"],
-    start(T, prev) { return { ph: "clue", q: T.draw("wave", C.WAVE), tg: 8 + T.rnd(85), t: prev.t ? T.next(prev.t) : T.any, clue: "" }; },
-    hide(g, id) { if (id !== g.t) delete g.tg; }, need: (T, g) => g.ph === "guess" ? T.ids.filter(i => i !== g.t) : null,
-    act(T, g, p, a, x) { if (a === "clue" && g.ph === "clue" && p === g.t) T.go({ ph: "guess", clue: text(x, 24) }); if (a === "guess" && g.ph === "guess" && p !== g.t) g.v[p] = Math.max(0, Math.min(100, Math.round(+x) || 0)); },
-    open(T, g) { const e = Object.entries(g.v).map(([i, x]) => [i, Math.abs(x - g.tg)]), m = Math.max(...e.map(x => x[1])), mi = Math.min(...e.map(x => x[1])); e.forEach(x => T.knew(x[0], g.t, x[1] <= 10)); const lose = mi > 25 ? [g.t] : m <= 10 ? [] : e.filter(x => x[1] === m).map(x => x[0]); if (lose.length) T.drink(lose, 1, lose[0] === g.t ? "提示太爛" : "差最遠"); T.win(e.filter(x => x[1] === mi && mi <= 25).map(x => x[0])); T.end({ lose }); },
-    gone(T, g, id) { if (id === g.t) T.begin("wave", g); },
-    bot: (T, g, id) => g.ph === "clue" && id === g.t ? ["clue", T.pick(["宵夜的鹹酥雞", "週一早上", "老闆的笑話", "第三杯啤酒", "半夜的海邊"]), 2600] : g.ph === "guess" && id !== g.t && !(id in g.v) ? ["guess", Math.max(0, Math.min(100, g.tg - 28 + T.rnd(56)))] : null,
-  },
 
   // ───── 炒氣氛 ─────
   bottle: {
@@ -766,20 +757,6 @@ export const GAMES = {
   quip, sign, brow, soup, gossip,
 
   // ───── 聊真心 ─────
-  deep: {
-    n: "深聊到打烊", f: "talk", min: 1, mins: 10, free: 1, d: "四杯酒，從暖場聊到打烊後。",
-    how: ["抽到題目的人先回答，其他人只聽、可以追問。", "不想答就換一題，不用說理由。", "四杯是四種深度，聊開了再往下一杯走。"],
-    start(T, prev) { const lv = T.S.lv; return { ph: "talk", lv, t: prev.t ? T.next(prev.t) : T.any, q: T.draw("deep" + lv, C.DEEP[lv]) }; },
-    act(T, g, p, a, x) { if (a === "swap") T.go({ q: T.draw("deep" + g.lv, C.DEEP[g.lv]) }); if (a === "pass") { const o = T.ids.filter(i => i !== g.t); if (o.length) T.go({ t: T.pick(o) }); } if (a === "lv" && [0, 1, 2, 3].includes(x)) { T.S.lv = x; T.go({ lv: x, q: T.draw("deep" + x, C.DEEP[x]) }); } },
-  },
-  know: {
-    n: "知己", f: "talk", min: 2, mins: 3, d: "主角選真心話，其他人猜他選什麼。",
-    how: ["每一題有一個主角，他照實選。", "其他人猜主角會選哪一個。", "猜錯的喝。全部猜錯，換主角喝，誰叫你藏這麼深。"],
-    start(T, prev) { return { ph: "pick", q: T.draw("know", C.KNOW), t: prev.t ? T.next(prev.t) : T.any }; }, need: T => T.ids,
-    act(T, g, p, a, x) { if (a === "vote" && [0, 1, 2, 3].includes(+x)) g.v[p] = +x; },
-    open(T, g) { if (!(g.t in g.v)) return; const o = Object.keys(g.v).filter(i => i !== g.t), bad = o.filter(i => g.v[i] !== g.v[g.t]); o.forEach(i => T.knew(i, g.t, !bad.includes(i))); const lose = o.length && bad.length === o.length ? [g.t] : bad; if (lose.length) T.drink(lose, 1, lose[0] === g.t ? "藏太深" : "不夠懂他"); T.win(o.filter(i => !bad.includes(i))); T.end({ lose }); },
-    gone(T, g, id) { if (id === g.t) T.begin("know", g); }, bot: (T, g, id) => id in g.v ? null : ["vote", T.rnd(4)],
-  },
   letter: {
     n: "匿名信", f: "talk", min: 3, mins: 8, d: "每人寫一封不具名的信，一封一封猜是誰寫的。",
     how: ["每個人對同一題寫一句話，不要露餡。", "信會打散，一封一封拆開，全部人投票猜作者。", "猜錯的喝。大家都猜中，作者自己喝。"],
@@ -789,6 +766,6 @@ export const GAMES = {
     open(T, g) { if (g.ph === "write") { if (Object.keys(g.v).length < 2) return; return T.go({ ph: "read", box: T.shuf(Object.entries(g.v)), v: {}, i: 0 }); } const w = g.box[g.i][0], o = Object.keys(g.v).filter(i => i !== w), bad = o.filter(i => g.v[i] !== w); o.forEach(i => T.knew(i, w, g.v[i] === w)); const lose = o.length && !bad.length ? [w] : bad; T.drink(lose, 1, lose[0] === w ? "被認出來了" : "猜錯作者"); T.win(o.filter(i => g.v[i] === w)); const last = g.i >= g.box.length - 1; if (last) T.end({ lose }); else T.go({ ph: "show", lose, sv: g.v }); },
     gone() {}, bot: (T, g, id) => id in g.v ? null : g.ph === "write" ? ["text", T.pick(["我其實很怕打雷", "偷偷把鬧鐘關掉又睡著", "希望你們少遲到一點", "上次的帳其實我忘了付", "我有寫日記的習慣"])] : g.ph === "read" ? ["vote", T.pick(g.box)[0]] : null,
   },
-  likely, never, minor,
+  likely, never, minor, know, wave, deep,
 };
 export const has = k => typeof k === "string" && Object.hasOwn(GAMES, k);

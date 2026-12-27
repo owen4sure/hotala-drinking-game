@@ -1,0 +1,31 @@
+// 知己、心電感應、深聊到打烊
+import { html, useState, useEffect } from "../vendor/preact.js";
+import * as C from "../shared/content.js";
+import { Gap, Pan, Q, Wait, Next, Res, Dial, Text, Board } from "./play.js";
+import { useLeft, Clk } from "./word.js";
+import { sfx, buzz } from "./audio.js";
+
+const Clock = ({ c }) => { const n = useLeft(c); return c.g.endAt > 0 && html`<${Clk} n=${n}/>`; };
+
+export function know(c) {
+  const { g, me } = c, [q, ...o] = g.q, end = g.ph === "end", my = me === g.t, [bold, set] = useState(0), bd = g.bd || {}, B = Object.keys(bd).filter(i => bd[i]); useEffect(() => set(0), [g.q[0], g.t, me]);
+  const pick = i => { sfx("tap"); buzz(12); c.act("vote", [i, bold]); }, flip = () => { const b = bold ? 0 : 1; sfx(b ? "slam" : "tap"); buzz(b ? 30 : 8); set(b); if (me in g.v && !c.local) c.act("vote", [g.v[me], b]); };
+  const say = end && (g.fall?.length ? `${c.names(g.fall)}拍胸脯還猜錯${(g.bad?.length || 0) > g.fall.length ? "，替其他猜錯的人擋了" : ""}。` : g.lose[0] === g.t && !g.sure?.length ? "沒有人猜對，說說你為什麼選這個。" : g.sure?.length ? `${c.names(g.sure)}拍胸脯猜對了，主角陪喝。` : g.lose.length ? "主角可以補充一下。" : "被看透了，一起碰個杯。");
+  return html`<${Gap}/><${Q} k=${q + g.t}>${q.replace("{n}", my && !c.local ? "你" : c.raw(g.t))}<//><${Pan} c>${end ? html`<${Res} c=${c} n=${g.n || 1} p=${say} h=${g.lose.length ? null : "全部猜對"}/>` : html`<p>${my ? c.local ? html`<b>${c.nm(me)}</b> 是主角，選真心話` : "你是主角，選真心話" : html`${c.local ? c.nm(me) + "，" : ""}猜 <b>${c.nm(g.t)}</b> 會選哪個`}</p>${!my && !c.sess.screen && html`<button class="tkb" aria-pressed=${!!bold} onClick=${flip}><b>${bold ? "拍胸脯了" : "很有把握？先拍胸脯"}</b><small>猜對主角陪喝，猜錯你喝兩口</small></button>`}`}<div class="pk w mt">${o.map((t, i) => end ? html`<div class=${"o " + (g.v[g.t] === i ? "y" : "")}>${t}<em style="width:auto">${c.names(Object.keys(g.v).filter(k => k !== g.t && g.v[k] === i))}</em></div>` : html`<button class="o" aria-pressed=${g.v[me] === i} onClick=${() => pick(i)}>${t}</button>`)}</div>${end ? html`<${Next} c=${c} t="換下一位主角"/>` : html`${B.length > 0 && !c.local && html`<p class="mt"><b>${c.names(B)}</b> 拍了胸脯</p>`}<${Wait} c=${c} open=${g.t in g.v}/>`}<//>`;
+}
+
+export function wave(c) {
+  const { g, me } = c, [v, set] = useState(50); useEffect(() => set(50), [g.r, me]); const my = me === g.t, ends = html`<div class="tke"><span>${g.q[0]}</span><span>${g.q[1]}</span></div>`;
+  if (g.ph === "clue") return html`<${Gap}/><${Pan} c>${my ? html`<h2>想一個落在紅色位置的東西</h2><div class="mt"><${Dial} tg=${g.tg}/></div>${ends}<${Text} c=${c} a="clue" max="24" multi=${false} ph="你的提示，不能說數字" btn="送出提示"/>${!g.sw && html`<button class="lk" onClick=${() => { sfx("card"); c.act("swap"); }}>想不出來，換一題（只有一次）</button>`}` : html`<h2>${c.nm(g.t)} 正在想提示</h2><div class="mt"><${Dial}/></div>${ends}`}<//>`;
+  if (g.ph === "guess") return html`<${Gap}/><${Pan} c><p>${c.nm(g.t)} 的提示是</p><h2>${g.clue || "（用說的）"}</h2><div class="mt">${my ? html`<${Dial} tg=${g.tg}/>` : html`<${Dial} val=${me in g.v ? g.v[me] : v}/>`}</div>${ends}${my ? html`<p class="mt">別露出表情</p>` : !(me in g.v) && !c.sess.screen && html`<input class="rng" type="range" aria-label="轉動指針" min="0" max="100" value=${v} style=${`--p:${v}%`} onInput=${e => { set(+e.target.value); if (e.target.value % 5 === 0) sfx("tick"); }}/><button class="b" onClick=${() => { sfx("ok"); c.act("guess", v); }}>就猜這裡</button>`}${(my || me in g.v || c.sess.screen) && html`<${Wait} c=${c}/>`}<//>`;
+  if (g.ph === "side") { const can = !c.sess.screen && me in g.no, sel = g.v[me];
+    return html`<${Gap}/><${Pan} c><div class="vth"><h2>紅心在平均的哪一邊</h2><${Clock} c=${c}/></div><p>提示是「${g.clue || "用說的"}」。猜對邊就保命。</p><div class="mt"><${Dial} val=${g.av} tg=${my ? g.tg : undefined} pins=${Object.entries(g.no).map(([i, x]) => [x, c.raw(i)])}/></div>${ends}${can ? html`<div class="pk two mt">${["左邊", "右邊"].map((t, i) => html`<button class=${"o big " + (i ? "y" : "n")} aria-pressed=${sel === i} style=${sel !== undefined && sel !== i ? "opacity:.4" : ""} onClick=${() => { sfx("tap"); buzz(12); c.act("lr", i); }}>${t}<em>更${g.q[i]}</em></button>`)}</div>` : my ? html`<p class="mt">你知道答案，不要笑出來</p>` : ""}<${Wait} c=${c}/><//>`; }
+  const e = Object.entries(g.v).sort((a, b) => Math.abs(a[1] - g.tg) - Math.abs(b[1] - g.tg)), safe = g.safe || [];
+  return html`<${Gap}/><${Pan} c><${Res} c=${c} h=${g.lose.length ? null : "心有靈犀，沒人喝"} p=${g.lose[0] === g.t ? "每個人都差很多，是提示的問題。" : `提示是「${g.clue || "用說的"}」`}/><div class="mt"><${Dial} tg=${g.tg} pins=${e.map(([i, x]) => [x, c.raw(i)])}/></div>${ends}<${Board} c=${c} rows=${e.map(([i, x]) => [i, `${safe.includes(i) ? "猜對邊，保命　" : ""}差 ${Math.abs(x - g.tg)}`])}/><${Next} c=${c} t="換下一位出題"/><//>`;
+}
+
+export function deep(c) {
+  const { g, me } = c, all = g.q.startsWith("【全場】"), M = Object.keys(g.m2 || {}).filter(i => c.P(i)), my = me === g.t, on = M.includes(me);
+  return html`<${Gap}/><${Q} k=${g.q} t=${C.LV[g.lv][0]}>${g.q.replace("【全場】", "")}<//><${Pan} c><p>${all ? html`從 <b>${c.nm(g.t)}</b> 開始，每個人都說` : html`這題請 <b>${c.nm(g.t)}</b> 回答`}</p><div class="tkx">${g.fu && html`<div class="tkf" key=${g.fu[1]}><small>${c.local ? "可以接著問" : `${c.nm(g.fu[0])}想問`}</small><b>${g.fu[1]}</b></div>`}${M.length > 0 && html`<div class="tkm" role="status">${M.map(i => html`<img key=${i} src=${c.pic(c.P(i)?.av)} alt=${c.raw(i)}/>`)}<span>${M.length > 1 ? `${M.length} 個人` : c.nm(M[0])}也是</span></div>`}</div>
+    <div class="tka mt">${!c.local && !my && html`<button class=${"b sm" + (on ? "" : " pap")} aria-pressed=${on} onClick=${() => { sfx("clink"); buzz(10); c.act("me2"); }}>我也是</button>`}${(c.local || !my) && html`<button class="b pap sm" onClick=${() => { sfx("card"); c.act("ask"); }}>幫我追問</button>`}<button class="b pap sm" onClick=${() => { sfx("card"); c.act("swap"); }}>換一題</button><button class="b pap sm" onClick=${() => c.act("pass")}>換人答</button></div><div class="seg mt">${C.LV.map(([n, d], i) => html`<button aria-pressed=${g.lv === i} onClick=${() => { sfx("tap"); c.act("lv", i); }}>${d}</button>`)}</div><${Next} c=${c} t="聊完了，下一題"/><//>`;
+}
