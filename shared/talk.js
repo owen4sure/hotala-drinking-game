@@ -45,7 +45,9 @@ export const wave = {
 export const deep = {
   n: "深聊到打烊", f: "talk", min: 1, mins: 10, free: 1, d: "四杯酒，從暖場聊到打烊後。",
   how: ["抽到題目的人先回答，其他人只聽。有同感就按「我也是」。", "不知道怎麼接話，按「幫我追問」，會給一句可以問的話。", "不想答就換一題，不用說理由。", "四杯是四種深度，聊開了再往下一杯走。"],
-  start(T, prev) { const lv = T.S.lv; return { ph: "talk", lv, t: prev.t ? T.next(prev.t) : T.any, q: T.draw("deep" + lv, C.DEEP[lv]), m2: {}, fu: null }; },
+  // 講過最少次的人先講，合菜分三段也不會一直輪到同一批
+  who(T, prev) { const n = T.S.dt ??= {}, c = i => n[i] || 0, m = Math.min(...T.ids.map(c)), L = T.ids.filter(i => c(i) === m), x = prev.t && L.includes(T.next(prev.t)) ? T.next(prev.t) : T.pick(L); n[x] = c(x) + 1; return x; },
+  start(T, prev) { const lv = T.S.lv; return { ph: "talk", lv, t: this.who(T, prev), q: T.draw("deep" + lv, C.DEEP[lv]), m2: {}, fu: null }; },
   act(T, g, p, a, x) {
     const fresh = { m2: {}, fu: null };
     if (a === "swap") T.go({ q: T.draw("deep" + g.lv, C.DEEP[g.lv]), ...fresh });

@@ -232,7 +232,7 @@ for(let map=0;map<3;map++)for(const opt of [0,1,2,3]){
       }
       w.ev.length=0;
     }
-    assert(F.done(w));assert.equal(Math.max(...w.sc),2);
+    assert(F.done(w));if(!team&&w.list.length>4)assert(w.rd-(w.tie||0)<=3&&w.t<260,"太久");else assert.equal(Math.max(...w.sc),2);
     if(winner>=0 && winner!==w.last)flip++;
     if(team){blue+=+(w.last===0);teams++;}else{first+=+(w.last===0);want+=1/w.list.length;}
     const r=F.result(w);GAMES.floor.over(T,g,r);

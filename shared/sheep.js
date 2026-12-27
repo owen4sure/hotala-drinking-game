@@ -25,7 +25,7 @@ export const sheep = {
     const H = g.h[p]; if (!Array.isArray(x) || x.length < 1 || x.length > 3 || new Set(x).size !== x.length || !x.every(i => Number.isInteger(i) && H[i] !== undefined)) return;
     // 上一個人沒被掀開，騙過就算他的
     if (g.last?.c.some(c => !good(g, c))) g.fib[g.last.p] = (g.fib[g.last.p] || 0) + 1;
-    const c = x.map(i => H[i]); g.h = { ...g.h, [p]: H.filter((_, i) => !x.includes(i)) }; const n = this.turn(T, g, p); T.go({ ...n, last: { p, n: c.length, c }, v: {}, ...clock(T, n.t) });
+    (g.sv ??= {})[p] = 1; const c = x.map(i => H[i]); g.h = { ...g.h, [p]: H.filter((_, i) => !x.includes(i)) }; const n = this.turn(T, g, p); T.go({ ...n, last: { p, n: c.length, c }, v: {}, ...clock(T, n.t) });
   },
   lift(T, g, p) { const lie = g.last.c.some(c => !good(g, c)), t = lie ? g.last.p : p; g.pn[t] = (g.pn[t] || 0) + 1; T.go({ ph: "flip", by: p, lie: lie ? 1 : 0, t, must: 0, endAt: 0, due: T.now() + FLIP }); },
   drinkUp(T, g, x) {
@@ -35,7 +35,7 @@ export const sheep = {
   tick(T, g) {
     if (g.ph === "flip") return T.go({ ph: "cup", v: {}, ...clock(T, g.t, 15) });
     if (g.ph === "cup") return this.drinkUp(T, g, T.pick(g.tr.flatMap((v, i) => v ? [] : [i])));
-    if (g.ph === "safe") return T.go(this.deal(T, g.ids, g.t, g.d, g.rd + 1));
+    if (g.ph === "safe") { /* 一支手機：先給還沒上過菜的人開始，不然人多時一半的人整局沒玩到 */ const L = T.local ? g.ids.filter(i => T.on(i) && !g.sv?.[i]) : []; return T.go(this.deal(T, g.ids, L.length ? T.pick(L) : g.t, g.d, g.rd + 1)); }
     if (g.must) return this.lift(T, g, g.t); const H = g.h[g.t], i = H.findIndex(c => good(g, c)); this.serve(T, g, g.t, [Math.max(0, i)]);
   },
   gone(T, g, id) {

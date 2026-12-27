@@ -182,7 +182,8 @@ function next(w, b, dt) {
 function finish(w, tm, final = false) {
   w.last = tm;
   if (tm >= 0) w.sc[tm] = final ? 2 : w.sc[tm] + 1; else w.tie = (w.tie || 0) + 1; // 平手局不算數，連三局平手才收
-  w.phase = final || w.sc[tm] === 2 || w.rd - (w.tie || 0) > w.sc.length || w.tie > 2 ? "end" : "pause";
+  const many = w.list.length > 4 && w.sc.length > 2; // 五個人以上各打各的，最多三盤，不然會打六分鐘
+  w.phase = final || w.sc[tm] === 2 || many && (w.rd - (w.tie || 0) > 2 || w.t > 160) || w.rd - (w.tie || 0) > w.sc.length || w.tie > 2 ? "end" : "pause";
   w.pause = w.phase === "end" ? 1.6 : 1.85;
   w.ev.push(["win", tm, round(w.t)]);
 }

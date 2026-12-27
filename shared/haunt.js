@@ -23,19 +23,19 @@ export function settle({ ids, pos, dead, gp, n, v, tm, ok, A, B }) {
   return { pos, dead, gp, ev, over };
 }
 // 誰要喝
-export function judge({ ids, pos, dead, A, B }) {
+export function judge({ ids, pos, dead, A, B, n = 1e9 }) {
   const out = ids.filter(i => !dead[i] && pos[i] >= GOAL);
   if (A && B) { const m = [A, B].map(L => { const v = L.filter(i => ids.includes(i)).map(i => dead[i] ? 0 : Math.max(0, Math.min(GOAL, pos[i]))); return v.length ? Math.round(mean(v) * 10) / 10 : 0; }), w = m[0] === m[1] ? null : +(m[0] < m[1]); return { how: "team", winner: w, avg: m, out, win: w === null ? [] : w ? B : A, lose: w === null ? [] : w ? A : B }; }
   const gh = ids.filter(i => dead[i]), al = ids.filter(i => !dead[i]), top = Math.max(...al.map(i => pos[i])), low = Math.min(...al.map(i => pos[i]));
   if (gh.length === ids.length) return { how: "all", out, win: [], lose: ids };
-  return gh.length ? { how: "ghost", out, win: out.length ? out : al.filter(i => pos[i] === top), lose: gh } : { how: "last", out, win: out.length ? out : al.filter(i => pos[i] === top), lose: top === low ? [] : al.filter(i => pos[i] === low) };
+  return gh.length ? { how: "ghost", out, win: out.length ? out : al.filter(i => pos[i] === top), lose: gh } : { how: "last", out, win: out.length ? out : al.filter(i => pos[i] === top), /* 每一題都答對的人，跑得再慢也不用喝 */ lose: top === low || low >= n * 2 ? [] : al.filter(i => pos[i] === low) };
 }
 
 const secs = T => LIMIT[T.S.cup || T.S.opt.haunt !== 1 ? 0 : 1];
 export const haunt = {
   n: "抓交替", f: "wit", min: 2, phones: 1, mins: 4, clip: 1, cv: 1, fmt: n => n + " 格", tm: [0, 0, "rand", "pick"], o: ["一般", "八秒快答", "隨機分隊", "自己選隊"], oh: ["", "每題只有八秒，沒時間討論。"],
   d: "鬧鬼的老旅社，答對才跑得掉。被抓到就換你當鬼，再抓別人來替。",
-  how: ["每題四選一。答對往前跑兩格，最快答對的多跑一格，答錯就跌倒。", "鬼一直在後面追，而且越走越快。被追上，你就變成鬼。", "當鬼也要答題。你答對、又有人答錯，就抓他來替你，換你活過來。", "有人衝出大門就結束，還在當鬼的喝一口。"],
+  how: ["每題四選一。答對往前跑兩格，最快答對的多跑一格，答錯就跌倒。", "鬼一直在後面追，而且越走越快。被追上，你就變成鬼。", "當鬼也要答題。你答對、又有人答錯，就抓他來替你，換你活過來。", "有人衝出大門就結束，還在當鬼的喝一口。沒有人是鬼，就跑最後的喝，每題都答對的免喝。"],
   start(T) { const t = T.split(), ids = [...T.ids]; T.hz = []; return { ph: "count", ids, seed: T.rnd(1e9), n: 0, pos: Object.fromEntries(ids.map(i => [i, 0])), dead: {}, gp: START, A: null, B: null, ...t, cnt: {}, due: T.now() + 3400 }; },
   ask(T, g) {
     const [q, a, ...w] = T.draw("quiz", QUIZ), o = T.shuf([a, ...w]), n = g.n + 1; let hx = null;

@@ -134,8 +134,10 @@ for (let n = 2; n <= 12; n++) {
       assert.deepEqual(replay.cups, g.next);
       assert(Math.abs(g.due - now - replay.steps * 1000 / 120 - 900) < 1.01);
       pump(T);
-      const end = (i + 1) % n === 0 || n > 7 && (i + 1) % n === n + 1 >> 1; if (end) for (const id of g.order) { const p = replay.cups.filter(c => c.id === id).map(c => points(c.y)), q = sum[id] ||= [0, 0]; q[0] += p.reduce((a, b) => a + b, 0); q[1] = Math.max(q[1], ...p); }
-      assert.deepEqual(g.cups, end && i + 1 < n * per ? [] : replay.cups);
+      // 最後一杯滑完全部留著算；中途四人以下每輪清桌，五人以上只留最新四杯
+      const last = i + 1 === n * per, keep = last ? replay.cups : n > 4 ? replay.cups.slice(-4) : (i + 1) % n ? replay.cups : [];
+      for (const c of last ? replay.cups : replay.cups.slice(0, replay.cups.length - keep.length)) { const q = sum[c.id] ||= [0, 0], v = points(c.y); q[0] += v; q[1] = Math.max(q[1], v); }
+      assert.deepEqual(g.cups, keep);
       shots++;
     }
     assert.equal(g.ph, "end");
@@ -143,8 +145,8 @@ for (let n = 2; n <= 12; n++) {
     const high = g.tab[0].n, low = g.tab.at(-1).n;
     assert.deepEqual(g.lose.slice().sort(), high === low ? [] : g.tab.filter(r => r.n === low).map(r => r.id).sort());
     for (const [i, r] of g.tab.entries()) {
-      assert.equal(r.n, sum[r.id][0]);
-      assert.equal(r.best, sum[r.id][1]);
+      assert.equal(r.n, sum[r.id]?.[0] || 0);
+      assert.equal(r.best, sum[r.id]?.[1] || 0);
       assert(!i || r.n <= g.tab[i - 1].n);
       assert.equal(T.P(r.id).sips, +g.lose.includes(r.id));
       ko += r.ko; fall += r.fall;

@@ -1,6 +1,6 @@
 // 即時對戰的迴圈。伺服器房間和瀏覽器練習模式共用。
 // out(msg) 是廣播；結束時把成績交回規則引擎。
-import { GAMES } from "./games.js";
+import { GAMES, sideOf } from "./games.js";
 import * as A from "./arena.js";
 import * as N from "./snake.js";
 import * as U from "./sumo.js";
@@ -31,11 +31,11 @@ export class Live {
     this.stop(); if (!want) return; this.key = want; this.sig = sig; this.pre = pre; this.kind = d.live; this.at = Date.now();
     if (this.kind === "tug") g.order ??= [...g.A, ...g.B];
     const ids = (g.order || this.T.ids).filter(i => this.T.on(i)), cpu = Object.keys(g.cpu || {}); this.cpu = cpu; // 電腦來湊人數
-    if (this.kind === "brawl") this.w = A.newWorld([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), g.team, g.map || 0);
+    if (this.kind === "brawl") this.w = A.newWorld([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: sideOf(g, id) })), g.team, g.map || 0);
     if (this.kind === "snake") this.w = N.newPit([...ids, ...cpu]);
-    if (this.kind === "sumo") { this.w = U.newRing([...ids, ...cpu].map((id, i) => ({ id, tm: g.A ? (g.B.includes(id) ? 1 : 0) : i })), Math.random, g.tb || 0); this.due = 0; }
-    if (this.kind === "tag") this.w = TG.newTag([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), !!g.A, g.map || 0);
-    if (this.kind === "seat") this.w = ST.newSeat([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: g.B?.includes(id) ? 1 : 0 })), !!g.A, g.map || 0);
+    if (this.kind === "sumo") { this.w = U.newRing([...ids, ...cpu].map((id, i) => ({ id, tm: g.A ? sideOf(g, id) : i })), Math.random, g.tb || 0); this.due = 0; }
+    if (this.kind === "tag") this.w = TG.newTag([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: sideOf(g, id) })), !!g.A, g.map || 0);
+    if (this.kind === "seat") this.w = ST.newSeat([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: sideOf(g, id) })), !!g.A, g.map || 0);
     if (this.kind === "tank") this.w = TK.newTank([...ids, ...cpu].map(id => ({ id, tm: g.tms?.[id] })), { team: !!g.A, map: g.map });
     if (this.kind === "splash") this.w = SP.fromGame(g);
     if (this.kind === "race2") this.w = RC.fromGame(g);
@@ -57,6 +57,8 @@ export class Live {
     }
     this.onChange();
   }
+  // 分隊時，補位電腦的成績也算進那一隊
+  keep(b) { return !!this.T.S.g?.A || !this.cpu.includes(b.id); }
   loop() {
     const now = Date.now(), dt = Math.min(BEAT.has(this.kind) ? 5 : .1, (now - this.last) / 1000), T = this.T, w = this.w; this.last = now; if (!w || dt <= 0) return; this.n++;
     if (this.pre) { if (this.n % 8 === 1) { const ev = w.ev, m = SNAP[this.kind](w); w.ev = ev; this.out({ t: "w", k: this.kind, at: now, r: T.S.g.r, ...m, e: [] }); } return; }
@@ -65,13 +67,13 @@ export class Live {
       for (const p of T.S.players) { const b = w.b[p.id]; if (!b) continue; if (p.bot) A.botThink(w, p.id, dt, .5); else if (!p.on || p.off) A.setInput(w, p.id, 0, 0); }
       for (const id of this.cpu) A.botThink(w, id, dt, .5);
       A.step(w, dt); this.out({ t: "w", k: "brawl", at: now, ...A.snap(w) });
-      if (w.left <= 0) this.done(Object.values(w.b).filter(b => !this.cpu.includes(b.id)).map(b => ({ id: b.id, cap: b.cap, ko: b.ko, tm: b.tm, f: b.f, dmg: Math.round(b.dmg), it: b.it, out: b.out, bst: b.bst })));
+      if (w.left <= 0) this.done(Object.values(w.b).filter(b => this.keep(b)).map(b => ({ id: b.id, cap: b.cap, ko: b.ko, tm: b.tm, f: b.f, dmg: Math.round(b.dmg), it: b.it, out: b.out, bst: b.bst })));
     } else if (this.kind === "tag") {
       for (const id in w.b) { const p = T.P(id); if (this.cpu.includes(id) || p?.bot) TG.bot(w, id, dt); else if (!p?.on || p.off) A.setInput(w, id, 0, 0); }
-      TG.step(w, dt); this.out({ t: "w", k: "tag", at: now, ...TG.snap(w) }); if (TG.done(w)) this.done(TG.result(w).filter(b => !this.cpu.includes(b.id)));
+      TG.step(w, dt); this.out({ t: "w", k: "tag", at: now, ...TG.snap(w) }); if (TG.done(w)) this.done(TG.result(w).filter(b => this.keep(b)));
     } else if (this.kind === "seat") {
       for (const id in w.b) { const p = T.P(id); if (this.cpu.includes(id) || p?.bot) ST.bot(w, id, dt); else if (!p?.on || p.off) A.setInput(w, id, 0, 0); }
-      ST.step(w, dt); this.out({ t: "w", k: "seat", at: now, ...ST.snap(w) }); if (ST.done(w)) this.done(ST.result(w).filter(b => !this.cpu.includes(b.id)));
+      ST.step(w, dt); this.out({ t: "w", k: "seat", at: now, ...ST.snap(w) }); if (ST.done(w)) this.done(ST.result(w).filter(b => this.keep(b)));
     } else if (this.kind === "tank") {
       for (const id in w.b) { const p = T.P(id); if (this.cpu.includes(id) || p?.bot) TK.bot(w, id, dt); else TK.away(w, id, !p?.on || p.off, p?.on ? dt : 4); }
       TK.step(w, dt); this.out({ t: "w", k: "tank", at: now, ...TK.snap(w) });
@@ -105,13 +107,13 @@ export class Live {
       GN.step(w, dt); this.out({ t: "w", k: "gun", at: now, ...GN.snap(w) }); if (GN.done(w)) { const r = GN.result(w); this.done(Object.assign(r.tab.filter(b => !this.cpu.includes(b.id)), { sc: r.sc, kt: r.kt })); }
     } else if (this.kind === "snake") {
       for (const id in w.s) if (this.cpu.includes(id) || T.P(id)?.bot) N.botSnake(w, id, dt);
-      let end = N.stepPit(w, dt); const g = T.S.g; if (g.A && [g.A, g.B].some(L => !L.some(i => w.s[i]?.alive))) end = true; if (this.cpu.length && !Object.values(w.s).some(s => s.alive && !this.cpu.includes(s.id))) end = true; /* 真人都出局就不用看電腦打 */ if (this.n % 2 === 0 || end) this.out({ t: "w", k: "snake", at: now, ...N.snapPit(w) });
-      if (end) this.done(N.resultPit(w).filter(s => !this.cpu.includes(s.id)));
+      let end = N.stepPit(w, dt); const g = T.S.g; if (g.A && [0, 1].some(k => !Object.values(w.s).some(s => N.inPit(s) && sideOf(g, s.id) === k))) end = true; if (this.cpu.length && !Object.values(w.s).some(s => N.inPit(s) && !this.cpu.includes(s.id))) end = true; /* 真人都出局就不用看電腦打 */ if (this.n % 2 === 0 || end) this.out({ t: "w", k: "snake", at: now, ...N.snapPit(w) });
+      if (end) this.done(N.resultPit(w).filter(b => this.keep(b)));
     } else if (this.kind === "sumo") {
       for (const id in w.b) if (this.cpu.includes(id) || T.P(id)?.bot) U.bot(w, id, dt);
       for (this.due += dt; this.due >= U.DT; this.due -= U.DT) U.step(w, U.DT);
       if (w.ev.length || this.n % 3 === 0 || U.done(w)) this.out({ t: "w", k: "sumo", at: now - Math.round(this.due * 1000), ...U.snap(w) });
-      if (U.done(w)) this.done(U.result(w).filter(b => !this.cpu.includes(b.id)));
+      if (U.done(w)) this.done(U.result(w).filter(b => this.keep(b)));
     } else if (this.kind === "tug") {
       for (const id in w.p) { const p = T.P(id); w.p[id].on = !!p?.on && !p.off; if (p?.bot) TU.bot(w, id); }
       TU.step(w, dt); if (w.ev.length || this.n % 3 === 0) this.out({ t: "w", k: "tug", at: now, ...TU.snap(w) }); if (TU.done(w)) this.done(TU.result(w));

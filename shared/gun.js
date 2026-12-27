@@ -6,9 +6,9 @@ export const HP = 100, DOWN = 3.2, CD = .2, NADE_CD = 7, NADE = { T: .75, rad: 1
 export const GUNS = [
   { k: "cap", n: "瓶蓋槍", cd: .17, am: 14, rl: 1.05, dmg: 10, spd: 820, range: 620, rad: 9, push: 20 },
   { k: "soda", n: "汽水散彈", cd: .68, am: 9, dmg: 10, n: 7, fan: .075, spd: 780, range: 350, rad: 9, push: 60 },
-  { k: "stick", n: "竹籤狙擊", cd: .95, am: 7, dmg: 60, spd: 1500, range: 1050, rad: 9, push: 170 },
-  { k: "rocket", n: "沖天炮", cd: 1, am: 5, dmg: 58, spd: 540, range: 820, rad: 15, blast: 125, push: 420 },
-  { k: "foam", n: "泡沫噴槍", cd: .12, am: 48, dmg: 8.5, spd: 540, range: 300, rad: 20, push: 14 },
+  { k: "stick", n: "竹籤狙擊", cd: 1.4, am: 6, dmg: 40, spd: 1500, range: 1050, rad: 9, push: 170 },
+  { k: "rocket", n: "沖天炮", cd: 1.25, am: 5, dmg: 44, spd: 520, range: 760, rad: 15, blast: 115, push: 420 },
+  { k: "foam", n: "泡沫噴槍", cd: .12, am: 55, dmg: 11.5, spd: 680, range: 430, rad: 20, push: 14 },
 ];
 export const MODES = [
   { k: "kill", n: "廝殺", d: "放倒一個得一分，先到目標的贏。", s: "最後二十秒，一個算兩分", t: 100 },
@@ -23,7 +23,7 @@ const FREE = [[140, 140], [1360, 1360], [1360, 140], [140, 1360], [750, 120], [7
 const ZONES = [[750, 750], [750, 330], [750, 1170]], ZONES3 = [[750, 1170], [950, 830], [550, 830]];
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, r0 = Math.round, r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, ok = b => !(b.down > 0);
 
-export const goalOf = (md, n, size) => { const big = n ? size / n : 1; return md === 0 || !n ? n ? Math.round(6 + big * 3.4) : 8 : md === 1 ? n === 3 ? 28 : 35 : n === 3 ? 4 : 6; };
+export const goalOf = (md, n, size) => { const big = n ? size / n : 1; return md === 0 || !n ? n ? Math.round(6 + big * 3.4) : 8 : md === 1 ? n === 3 ? 28 : 35 : n === 3 ? size > 8 ? 3 : 4 : 6; };
 // n 是隊數，0 就是各打各的。每一隊的人數差不多，目標分數跟著人數走
 export function newGun(list, { md = 0, n = 2, map = 0, rnd = Math.random } = {}) {
   if (!n && md) md = 0; use(GMAP + map); const w = { t: 0, md, n, map: GMAP + map, left: MODES[md].t, seq: 1, b: {}, shots: [], ev: [], items: [], itT: 1.5, itV: 1, big: n ? list.length / n : 1, sc: Array(n || list.length).fill(0), end: 0, rnd, col: 0 };
@@ -33,14 +33,24 @@ export function newGun(list, { md = 0, n = 2, map = 0, rnd = Math.random } = {})
 }
 // 三個主桌圍成正三角形，中心偏下面一點
 export const mid = n => n === 3 ? [750, 943] : [W / 2, H / 2];
-// 中間那串鞭炮放哪：離中心最近、四面都走得到的空地
-export const core = w => { const [x, y] = mid(w.n); use(w.map); for (let d = 0; d < 400; d += 10) for (const s of [-1, 1]) if (!inWall(x, y + d * s, R + 14)) return [x, y + d * s]; return [x, y]; };
+// 從一個點走到每一格要多遠，格子 50
+const paces = (x, y) => {
+  const n = W / 50, d = new Float64Array(n * n).fill(1e9), at = (i, j) => j * n + i, open = Array.from({ length: n * n }, (_, k) => !inWall((k % n + .5) * 50, (Math.floor(k / n) + .5) * 50, R)), Q = [[Math.min(n - 1, x / 50 | 0), Math.min(n - 1, y / 50 | 0)]];
+  d[at(...Q[0])] = 0; for (let q = 0; q < Q.length; q++) { const [i, j] = Q[q], v = d[at(i, j)]; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const I = i + a, J = j + b; if (I < 0 || J < 0 || I >= n || J >= n || !open[at(I, J)] || a && b && !(open[at(I, j)] && open[at(i, J)])) continue; const c = v + (a && b ? 70.7 : 50); if (c < d[at(I, J)] - .01) { d[at(I, J)] = c; Q.push([I, J]); } } } return d;
+};
+// 中間那串鞭炮放哪：離中心不遠、每一隊走過去差不多遠的空地
+const cores = {};
+export const core = w => cores[w.map + ":" + w.n] ||= (() => {
+  const [x, y] = mid(w.n); use(w.map); const D = bases(w.n).map(p => paces(...p)), n = W / 50; let best = [x, y], m = 1e9;
+  for (let k = 0; k < n * n; k++) { const X = (k % n + .5) * 50, Y = (Math.floor(k / n) + .5) * 50, off = Math.hypot(X - x, Y - y); if (off > 260 || inWall(X, Y, R + 14)) continue; const v = D.map(d => d[k]), c = (Math.max(...v) - Math.min(...v)) * 2 + off * .5; if (c < m) { m = c; best = [X, Y]; } } return best;
+})();
 const fresh = (w, wait) => ({ st: 0, x: core(w)[0], y: core(w)[1], id: null, tm: -1, at: -1, left: 0, p: 0, wait, idle: 0 });
 export const zoneAt = (w, i = w.z.i) => { if (w.n !== 3) return ZONES[i % 3]; const [x, y] = ZONES3[i % 3]; return [x, y + (GMAPS[w.map - GMAP]?.z3 || 0)]; };
 function spot(w, b, i = 0) {
   let L = w.n ? SP[w.n][b.tm] : FREE; if (w.md === 2) L = L.slice(1); const F = Object.values(w.b).filter(o => o !== b && o.tm !== b.tm && ok(o) && o.x);
   let best = L[i % L.length], m = -1; if (w.t > 0 || !w.n) for (const c of L) { const d = Math.min(1200, ...F.map(o => Math.hypot(o.x - c[0], o.y - c[1]))) + w.rnd() * 160; if (d > m) { m = d; best = c; } }
-  for (let k = 0; k < 12; k++) { b.x = clamp(best[0] + (w.rnd() - .5) * 110, R, W - R); b.y = clamp(best[1] + (w.rnd() - .5) * 110, R, H - R); if (!inWall(b.x, b.y, R)) return; } [b.x, b.y] = best;
+  const near = Object.values(w.b).filter(o => o !== b && ok(o) && o.x); // 不跟別人站在同一個位置
+  for (let k = 0; k < 30; k++) { const q = 110 + k * 9; b.x = clamp(best[0] + (w.rnd() - .5) * q, R, W - R); b.y = clamp(best[1] + (w.rnd() - .5) * q, R, H - R); if (!inWall(b.x, b.y, R) && (k > 26 || near.every(o => Math.hypot(o.x - b.x, o.y - b.y) > R * 2))) return; } [b.x, b.y] = best;
 }
 // 一次射出去的子彈。手機和伺服器用同一個算法，所以手機可以先畫
 export function volley(g, x, y, a) {
@@ -111,7 +121,7 @@ function fuse(w, B, dt) {
   const m = w.m, BS = bases(w.n); if (m.wait > 0) { m.wait -= dt; return; }
   if (m.st === 0) {
     if (!m.id) {
-      const b = B.find(b => ok(b) && Math.hypot(b.x - m.x, b.y - m.y) < R + 38); if (b) { m.id = b.id; m.p = 0; w.ev.push(["grab", b.id]); } else if (Math.hypot(m.x - core(w)[0], m.y - core(w)[1]) > 40 && (m.idle += dt) > 9) { w.m = fresh(w, 0); w.ev.push(["back"]); } return;
+      const b = B.filter(b => ok(b) && Math.hypot(b.x - m.x, b.y - m.y) < R + 38).sort((a, c) => Math.hypot(a.x - m.x, a.y - m.y) - Math.hypot(c.x - m.x, c.y - m.y))[0]; /* 同時碰到就給離得近的 */ if (b) { m.id = b.id; m.p = 0; w.ev.push(["grab", b.id]); } else if (Math.hypot(m.x - core(w)[0], m.y - core(w)[1]) > 40 && (m.idle += dt) > 9) { w.m = fresh(w, 0); w.ev.push(["back"]); } return;
     }
     const b = w.b[m.id]; m.x = b.x; m.y = b.y; const at = BS.findIndex((p, i) => i !== b.tm && Math.hypot(p[0] - b.x, p[1] - b.y) < BASE_R); if (at < 0) { m.p = Math.max(0, m.p - dt); return; }
     m.at = at; m.p += dt; if (m.p >= PLANT) { b.pl++; Object.assign(m, { st: 1, tm: b.tm, id: null, by: b.id, x: BS[at][0], y: BS[at][1], left: FUSE, p: 0 }); w.ev.push(["lit", b.id, at]); point(w, b.tm, 1); } return;
@@ -152,7 +162,7 @@ export function bot(w, id, dt, skill = .5) {
   if (w.z) { const [x, y] = zoneAt(w); if (Math.hypot(b.x - x, b.y - y) > ZONE_R - 45 && (role < 2 || w.z.own !== b.tm)) { tx = x + Math.cos(b.sd * 7) * 60; ty = y + Math.sin(b.sd * 7) * 60; go = 1; } }
   if (m && !(m.wait > 0)) {
     const BS = bases(w.n), hp = BS[b.tm]; if (m.st === 1) { if (m.at === b.tm || m.tm === b.tm && role < 2) { tx = m.x + Math.cos(b.sd * 7) * 55; ty = m.y + Math.sin(b.sd * 7) * 55; go = 1; } }
-    else if (m.id === id) { let q = null, qd = 1e9; BS.forEach((p, i) => { const d = Math.hypot(p[0] - b.x, p[1] - b.y) + (w.sc[i] < Math.max(...w.sc) ? 120 : 0); if (i !== b.tm && d < qd) { qd = d; q = p; } }); tx = q[0]; ty = q[1]; go = 1; }
+    else if (m.id === id) { let q = null, qd = 1e9; BS.forEach((p, i) => { const d = Math.hypot(p[0] - b.x, p[1] - b.y) + (w.sc[i] < Math.max(...w.sc) ? 200 : 0) + Math.sin((b.sd + b.pl) * 9 + i * 2.1) * 160; /* 不要每次都挑最近的那隊 */ if (i !== b.tm && d < qd) { qd = d; q = p; } }); tx = q[0]; ty = q[1]; go = 1; }
     else if (!m.id) { if (role % 3 !== 2) { tx = m.x; ty = m.y; go = 1; } else { tx = (hp[0] + W / 2) / 2; ty = (hp[1] + H / 2) / 2; go = nd > 500 ? 1 : 0; } } else if (w.b[m.id].tm !== b.tm || role % 2) { tx = m.x; ty = m.y; go = Math.hypot(m.x - b.x, m.y - b.y) > 260 ? 1 : 0; }
   }
   const it = w.items.filter(c => c.k ? b.g === 0 : b.hp < 62).map(c => [c, Math.hypot(c.x - b.x, c.y - b.y)]).sort((a, c) => a[1] - c[1])[0]; if (it && it[1] < (go ? 230 : 480) && m?.id !== id) { tx = it[0].x; ty = it[0].y; go = 1; }

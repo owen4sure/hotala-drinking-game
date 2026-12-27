@@ -10,8 +10,8 @@ const push = (w, id, f) => { const s = team(w, id); w.pos += s * f / Math.max(1,
 export function hit(w, id, i, q) {
   const p = Object.hasOwn(w.p, id) && w.p[id]; if (!p || w.win !== null || !Number.isInteger(i) || i < 0 || i > 17 || ![0, 1, 2].includes(q) || i in p.b || Math.abs(w.t - BEATS[i]) > 1 || q && w.t < BEATS[i] - .4) return false; // 拍子還沒到，不可能已經拉中
   p.b[i] = q; p.n += q ? q + 1 : 0; p.c += q > 0; push(w, id, GIVE[q] * PULL); w.ev.push(["h", id, q]);
-  // 全隊同一拍都拉中，多一股力。人越多越難對齊，所以給得越多，一對多才公平
-  const s = team(w, id), L = live(w, s); if (q && L.every(k => w.p[k].b[i] > 0)) { w.pos += s * PULL * Math.min(.5, .24 / .8 ** (L.length - 1)); if (L.length > 1) w.ev.push(["all", s]); } return true;
+  // 全隊同一拍都拉中，多一股力，人越多越難對齊所以給越多。兩隊人數不一樣就不給，不然人少的那隊太好拿
+  const s = team(w, id), L = live(w, s); if (q && L.length === live(w, -s).length && L.every(k => w.p[k].b[i] > 0)) { w.pos += s * PULL * Math.min(.5, .24 / .8 ** (L.length - 1)); if (L.length > 1) w.ev.push(["all", s]); } return true;
 }
 export function mash(w, id, n) { const p = Object.hasOwn(w.p, id) && w.p[id]; if (!p || w.win !== null || !(n > 0) || w.t < MASH - .1) return; n = Math.min(Math.floor(n), 8, Math.floor((w.t - MASH + .4) * 14) - p.m); if (n <= 0) return; p.m += n; p.n += n; push(w, id, n * TAP); w.ev.push(["m", id, n]); }
 export function step(w, dt) { w.t += dt; if (w.win !== null) { w.fin += dt; return; } w.hold = Math.abs(w.pos) >= 100 ? (w.hold || 0) + dt : 0; if (w.hold > HOLD || w.t >= END + .35) { w.pos = Math.max(-100, Math.min(100, w.pos)); if (Math.abs(w.pos) < .5) w.pos = 0; w.win = Math.sign(w.pos); w.ev.push(["win", w.win]); } }

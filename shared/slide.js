@@ -114,12 +114,17 @@ function scores(T, g, cups) {
   return tab.sort((a, b) => b.n - a.n);
 }
 
+const KEEP = 4;
 // 每輪開始時排一次順序，離席者跳過，不能讓後面的人少一杯。
 function advance(T, g) {
   let cups = (g.next || g.cups).filter(c => T.P(c.id)), n = g.order.length;
   delete g.next; delete g.shot;
   for (let k = g.k + 1; k < n * g.per; k++) {
-    if (k % n === 0 || n > 7 && k % n === n + 1 >> 1) { const s = scores(T, g, cups), now = Object.fromEntries(s.map(p => [p.id, p.n])); g.bank = { ...g.bank, ...Object.fromEntries(s.map(p => [p.id, [p.n, p.best]])) }; cups = []; if (k % n === 0) g.seq = k === n ? [...g.order].reverse() : T.shuf(g.order).sort((a, b) => (now[b] || 0) - (now[a] || 0)); } // 一輪滑完先記分、清空桌面；八個人以上半輪就清一次，不然先滑的太吃虧。後滑比較不會被撞：第二輪反過來，第三輪讓分數低的後滑
+    // 四人以下：一輪滑完就記分、清空桌面。五人以上：桌上最多留四杯，最舊的收走記分，每一杯被撞的機會才差不多
+    const bank = L => { for (const c of L) { const v = points(c.y), [m, q] = g.bank?.[c.id] || [0, 0]; g.bank = { ...g.bank, [c.id]: [m + v, Math.max(q, v)] }; } };
+    if (n > 4) { if (cups.length > KEEP) { bank(cups.slice(0, -KEEP)); cups = cups.slice(-KEEP); } } else if (k % n === 0) { bank(cups); cups = []; }
+    // 後滑比較不會被撞：第二輪反過來，第三輪讓分數低的後滑
+    if (k % n === 0) { const now = Object.fromEntries(scores(T, g, cups).map(p => [p.id, p.n])); g.seq = k === n ? [...g.order].reverse() : T.shuf(g.order).sort((a, b) => (now[b] || 0) - (now[a] || 0)); }
     const t = (g.seq || g.order)[k % n];
     if (T.on(t)) return T.go({ ph: "aim", k, t, cups, due: deadline(T) });
   }
@@ -131,7 +136,7 @@ function advance(T, g) {
 
 export const slide = {
   n: "滑酒杯", f: "arcade", cv: 1, min: 2, mins: 2, d: "往後拉，放手滑。越靠近桌邊越高分，小心摔杯！",
-  how: ["輪流滑，四人以下每人三杯，五人以上兩杯。每輪滑完就記分、清空桌面，下一輪換順序。八個人以上，滑一半就清一次。", "按住定住杯子，往後拉越遠就越有力。左右瞄準，放手滑出去，拉回原位就取消。", "停在色塊上得一到三分。可以撞別人的杯子，掉下去就沒分。每輪加起來，總分最低的一起喝，大家同分就沒人喝。"],
+  how: ["輪流滑，四人以下每人三杯，五人以上兩杯。四人以下，每輪滑完就記分、清空桌面。五人以上，桌上最多留四杯，最舊的先收走記分。", "按住定住杯子，往後拉越遠就越有力。左右瞄準，放手滑出去，拉回原位就取消。", "停在色塊上得一到三分。可以撞別人的杯子，掉下去就沒分。每輪加起來，總分最低的一起喝，大家同分就沒人喝。"],
   start(T) {
     const order = T.shuf(T.ids), per = order.length <= 4 ? 3 : 2;
     return { ph: "aim", order, k: 0, per, cups: [], t: order[0], seed: T.rnd(1e9), due: deadline(T) };

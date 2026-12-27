@@ -56,7 +56,7 @@ export const sees = (x1, y1, x2, y2) => { const n = Math.ceil(Math.hypot(x2 - x1
 
 export function newWorld(list, teams, map = 0) { use(map);
   // list: [{id, f}]
-  const w = { t: 0, left: MATCH, seq: 1, b: {}, shots: [], caps: [], ev: [], capT: 0, capV: 1, map, items: [], itT: 7, itV: 1, teams: !!teams };
+  const w = { t: 0, left: MATCH, seq: 1, b: {}, shots: [], caps: [], ev: [], capT: 0, capV: 1, map, items: [], itT: 7, itV: 1, teams: !!teams, many: list.length > 6 };
   list.forEach((p, i) => { const [x, y] = (list.length <= 4 ? NEAR : SPAWN)[i % (list.length <= 4 ? 4 : SPAWN.length)]; w.b[p.id] = { id: p.id, f: FIGHTERS[p.f] ? p.f : "shrimp", tm: teams ? p.tm ?? i % 2 : i, x, y, hp: HP, am: AMMO, rl: 0, cd: 0, hurt: 9, down: 0, safe: 2, cap: 0, ko: 0, dmg: 0, it: 0, out: 0, bst: 0, mx: 0, my: 0, vx: 0, vy: 0, kx: 0, ky: 0, dash: 0, da: 0, spin: 0, fast: 0, sh: 0, sc: 0, st: 0, n: 0, nt: 0, a: 0, sp: i % SPAWN.length }; });
   for (let i = 0; i < 6; i++) dropCap(w, W / 2 + (Math.random() - .5) * 300, H / 2 + (Math.random() - .5) * 300);
   return w;
@@ -109,11 +109,13 @@ function swing(w, id, ang, arc, range, dmg, push, lag = 0) {
   parry(w, b, ang, arc, range); let n = 0; // 一鏟掃到第二個人，力道就弱了
   for (const o of Object.values(w.b)) {
     if (o.tm === b.tm || o.down > 0 || o.safe > 0) continue; const p = past(w, o, lag), dx = p.x - b.x, dy = p.y - b.y, d = Math.hypot(dx, dy); if (d > range + R * .5 || Math.hypot(o.x - b.x, o.y - b.y) > range + R * .9) continue;
-    let da = Math.atan2(dy, dx) - ang; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.abs(da) < arc && sees(b.x, b.y, o.x, o.y)) hit(w, o, n++ ? dmg * .5 : dmg, id, Math.atan2(dy, dx), push);
+    let da = Math.atan2(dy, dx) - ang; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.abs(da) < arc && sees(b.x, b.y, o.x, o.y)) hit(w, o, n++ ? dmg * .35 : dmg, id, Math.atan2(dy, dx), push);
   }
 }
+// 七個人以上會擠在一起，掃一大片的鍋鏟太佔便宜、直線打的蝦兵太吃虧，所以調一下挨打的份量
+const MANY = { wok: 1.2, shrimp: .88 };
 function hit(w, o, dmg, by, ang, push = 0, si = 0) {
-  if (o.safe > 0 || o.down > 0) return; const raw = dmg; dmg *= FIGHTERS[o.f].tough || 1; if (o.sh > 0) { const s = Math.min(o.sh, dmg); o.sh -= s; dmg -= s; if (o.sh <= 0) w.ev.push(["brk", o.id]); } o.hp -= dmg; o.hurt = 0; const k = w.b[by]; if (k && k !== o) k.dmg += Math.min(dmg, dmg + o.hp); w.ev.push(["hit", o.id, Math.round(dmg), r2(ang), by, si]);
+  if (o.safe > 0 || o.down > 0) return; const raw = dmg; dmg *= (FIGHTERS[o.f].tough || 1) * (w.many ? MANY[o.f] || 1 : 1); if (o.sh > 0) { const s = Math.min(o.sh, dmg); o.sh -= s; dmg -= s; if (o.sh <= 0) w.ev.push(["brk", o.id]); } o.hp -= dmg; o.hurt = 0; const k = w.b[by]; if (k && k !== o) k.dmg += Math.min(dmg, dmg + o.hp); w.ev.push(["hit", o.id, Math.round(dmg), r2(ang), by, si]);
   o.kx = Math.cos(ang) * push; o.ky = Math.sin(ang) * push; if (k && k !== o) k.sc = Math.min(1, k.sc + raw / 150);
   if (o.hp <= 0) {
     o.hp = 0; o.down = DOWN; o.st = 0; o.kx = o.ky = o.vx = o.vy = o.dash = o.spin = o.fast = o.sh = 0; o.out++; if (k) { k.ko++; k.st++; k.bst = Math.max(k.bst, k.st); }
@@ -135,7 +137,7 @@ export function step(w, dt) {
     walk(b, dt); b.nt += dt;
     if (Math.hypot(b.mx, b.my) > .15 && b.cd <= 0) b.a = Math.atan2(b.my, b.mx);
     if (b.par > 0) { b.par -= dt; const F = FIGHTERS[b.f]; parry(w, b, b.da, F.arc * 1.15, F.range); }
-    if (b.spin > 0 || b.sw > 0) { b.sw = (b.sw || 0) - dt; if (b.spin > 0 && b.sw <= 0) { b.sw = .24; swing(w, b.id, 0, 7, 170, 17, 210); } }
+    if (b.spin > 0 || b.sw > 0) { b.sw = (b.sw || 0) - dt; if (b.spin > 0 && b.sw <= 0) { b.sw = .24; swing(w, b.id, 0, 7, 170, 16, 210); } }
     b.safe -= dt; b.hurt += dt; b.sc = Math.min(1, b.sc + dt / 50); if (b.hurt > REGEN_WAIT) b.hp = Math.min(HP, b.hp + 22 * dt);
     if (b.am < AMMO) { b.rl += dt; if (b.rl >= RELOAD) { b.rl = 0; b.am++; } }
     w.caps = w.caps.filter(c => { if (Math.hypot(c.x - b.x, c.y - b.y) > R + 34) return true; b.cap++; w.capV++; w.ev.push(["cap", b.id, r0(c.x), r0(c.y)]); return false; });

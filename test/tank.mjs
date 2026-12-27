@@ -169,8 +169,8 @@ function cup(mode) {
     const p = T.P(g.A[0]); p.off = 1;
     for (let i = 0; i < 122; i++) { L.last = Date.now() - 34; L.loop(); }
     assert(w.b[p.id].out); p.off = 0;
-    for (let i = 0; i < 54; i++) { L.last = Date.now() - 34; L.loop(); }
-    assert(!w.b[p.id].down);
+    let back = false; for (let i = 0; i < 54; i++) { L.last = Date.now() - 34; L.loop(); back ||= !w.b[p.id].down; }
+    assert(back && !w.b[p.id].out); // 回到場上就好，之後又被轟倒不算
     w.sc[0] = 2;
     for (const b of w.all) if (b.tm === 1) b.down = 1;
     for (let i = 0; i < 60 && L.w; i++) { L.last = Date.now() - 34; L.loop(); }

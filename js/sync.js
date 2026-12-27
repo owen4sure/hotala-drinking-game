@@ -86,14 +86,14 @@ export class Crowd {
 // 打別人的，跟著別人的時間播。伺服器說打中了，子彈就會飛到那個人身上才算
 export class Shots {
   // fly(s, dt) 回傳 true 表示撞牆或飛完；R 是身體半徑
-  constructor(me, fly, R) { this.me = me; this.fly = fly; this.R = R; this.L = []; this.old = []; this.hits = []; this.bend = []; }
+  constructor(me, fly, R) { this.me = me; this.fly = fly; this.R = R; this.L = []; this.old = []; this.hits = []; this.bend = []; this.again = []; }
   // 自己射的。tag 和 n 用來跟伺服器的編號對起來
   mine(s, tag, n) { this.L.push(Object.assign(s, { o: this.me, tag, n, mine: 1, a: s.vx || s.vy ? Math.atan2(s.vy, s.vx) : 0, age: 0, seen: [], ox: s.x, oy: s.y })); }
   // 別人射的。at 是伺服器時間
   add(s, at) { this.L.push(Object.assign(s, { at, age: 0, seen: [], a: s.vx || s.vy ? Math.atan2(s.vy, s.vx) : 0, ox: s.x, oy: s.y, f: 0 })); }
   link(i, tag, n) { const s = this.find(q => q.mine && q.tag === tag && q.n === n); if (s) s.i = i; }
   find(f) { return this.L.find(f) || this.old.find(f); }
-  end(i, x, y) { const s = this.find(q => q.i === i); if (s) s.end = [x, y]; }
+  end(i, x, y) { const s = this.find(q => q.i === i); if (!s) return; /* 自己畫面上擦到牆角先爆了，伺服器其實飛過去才爆：在真正的地方再炸一次，不然對手像隔空扣血 */ if (s.dead && s.blast && Math.hypot(s.x - x, s.y - y) > 40) { s.x = x; s.y = y; this.again.push(s); } s.end = [x, y]; }
   // 伺服器說打中了。畫面上還沒碰到就先記著
   hit(id, dmg, si, at, data) { const s = si ? this.find(q => q.i === si) : null, h = { id, dmg, si, at, data, land: 0, wait: 0, s: s && !s.seen.includes(id) && !(s.dead && (s.T || s.blast)) ? s : null };
     if (h.s?.dead) { s.dead = 0; s.age = 0; s.end = null; this.old = this.old.filter(q => q !== s); this.L.push(s); h.back = 1; }
@@ -102,7 +102,7 @@ export class Shots {
   hp(id, t) { let v = 0; for (const h of this.hits) if (h.id === id) { if (!h.land && h.at <= t) v += h.dmg; else if (h.land && h.at > t) v -= h.dmg; } return v; }
   // pos(id) 是畫面上那個人的位置（倒了就給 null），foe(o, id) 是不是敵人。回傳 [種類, 子彈, 對象或打中資料, x, y]
   step(rt, tm, ahead, ids, pos, foe) {
-    const ev = [], me = pos(this.me);
+    const ev = this.again.splice(0).map(s => ["gone", s, null, s.x, s.y]), me = pos(this.me);
     for (let i = this.L.length - 1; i >= 0; i--) {
       const s = this.L[i]; let gone = false, dt = rt;
       if (!s.mine) {
