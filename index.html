@@ -21,6 +21,24 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <script>
+// LINE 裡的網頁聲音和螢幕常亮都不太靈，改用手機的瀏覽器開。參數是 LINE 官方的，用完就從網址拿掉
+(function () {
+  var p = "openExternalBrowser", u; try { u = new URL(location.href); } catch (e) { return; }
+  if (u.searchParams.has(p)) { u.searchParams.delete(p); history.replaceState(null, "", u.pathname + u.search + u.hash); return; }
+  if (!/ Line\//.test(navigator.userAgent) || !/iPhone|iPad|Android/.test(navigator.userAgent)) return;
+  try { if (sessionStorage.getItem("ht.stay")) return; } catch (e) {}
+  window.htOut = new Promise(function (go) {
+    // 等這一頁的結構好了再轉，太早轉會把這頁打斷，留在 LINE 裡的人只看到空白
+    document.addEventListener("readystatechange", function f() {
+      var b = document.getElementById("boot"); if (!b || document.readyState === "loading") return; document.removeEventListener("readystatechange", f);
+      b.innerHTML = "已經用手機的瀏覽器打開了<br><button style=\"margin-top:14px;padding:14px 22px;border:0;border-radius:14px;background:#ffcf33;color:#2a0d05;font:inherit\">沒有跳出來？在這裡玩</button>"; b.style.zIndex = 9;
+      b.lastChild.onclick = function () { b.textContent = "擺桌子中"; try { sessionStorage.setItem("ht.stay", "1"); } catch (e) { window.htOut = null; return go(); } location.reload(); };
+      u.searchParams.set(p, "1"); setTimeout(function () { location.replace(u.href); }, 60);
+    });
+  });
+})();
+</script>
+<script>
 // 字型不能擋住遊戲：網路連不到 Google 字型時先用手機內建的字，晚到再換上
 // 首頁要用的字先拿（很小，排最後所以優先），完整字型等首頁出來再載，才不會搶程式的頻寬
 (function () {
@@ -128,7 +146,7 @@
 <script>
 // 載入失敗的保險：網路差時漏掉一個檔，整頁就起不來。這裡把每個檔一個一個補齊再重開，補不齊才請人按
 (function () {
-  var k = "ht.retry", busy = 0, asked = 0, el = document.getElementById("boot"), here = function () { return !!document.getElementById("boot"); };
+  var k = "ht.retry", busy = 0, asked = 0, el = document.getElementById("boot"), here = function () { return !window.htOut && !!document.getElementById("boot"); };
   var ss = function (v) { try { if (v === undefined) return +sessionStorage.getItem(k) || 0; if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) {} return 9; };
   var grab = function (u, n) { var c = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (c) c.abort(); }, 12000), again = function () { clearTimeout(t); if (n > 5) throw 0; return new Promise(function (r) { setTimeout(r, 300 * n * n); }).then(function () { return grab(u, n + 1); }); }; return fetch(u, { cache: n > 1 ? "reload" : "default", signal: c ? c.signal : undefined }).then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function () { clearTimeout(t); }, again); };
   var ask = function () { busy = 0; asked = 1; el.innerHTML = '<button style="padding:14px 26px;border-radius:14px;border:0;font-size:17px;background:#ffcf33;color:#2a1610;font-weight:900">網路斷斷續續，點這裡再試</button>'; el.style.zIndex = 9; el.firstChild.onclick = function () { asked = 0; ss(0); fix(); }; };

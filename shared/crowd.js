@@ -11,7 +11,7 @@ export class Crowd {
   // 有人喝了就對答案。最後三秒才改的不算，留到下一次
   settle() {
     const S = this.T.S, s = S.sip; if (!s || s.id === S.fsip) return false; S.fsip = s.id; const t = this.T.now();
-    for (const f of Object.values(S.fan)) { if (!f.pick || t - f.at < HOLD) continue; const ok = s.who.includes(f.pick), n = ok ? s.who.length === 1 ? 2 : 1 : 0; f.pt += n; f.last = { id: s.id, n }; f.pick = null; }
+    for (const f of Object.values(S.fan)) { if (!f.pick || f.at > Math.min(t - HOLD, S.g?.sure ?? t)) continue; const ok = s.who.includes(f.pick), n = ok ? s.who.length === 1 ? 2 : 1 : 0; f.pt += n; f.last = { id: s.id, n }; f.pick = null; }
     return true;
   }
   view(k) { const f = this.T.S.fan[k]; return f && { pick: this.T.on(f.pick) ? f.pick : null, pt: f.pt, last: f.last || null, vt: f.vt || null }; }
