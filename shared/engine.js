@@ -87,7 +87,18 @@ export class Table {
   best(id, key, v, low) { const p = this.P(id); if (!p) return; const o = p.b[key]; if (o === undefined || (low ? v < o : v > o)) p.b[key] = v; }
   go(patch) { const g = this.S.g; Object.assign(g, patch); g.r = rnd32() % 1e9; g.since = this.now(); }
   tally() { const S = this.S, k = S.game; S.cnt[k] = (S.cnt[k] || 0) + 1; S.last[k] = this.now(); const ids = GAMES[k].live ? S.g.order : this.ids; for (const id of ids) { const p = this.P(id); if (p) p.rounds++; } }
-  end(patch = {}) { this.tally(); this.go({ ph: "end", due: 0, ...patch }); if (this.S.cup?.ph === "play") this.score(); }
+  // 今晚規矩：每三局換輸的人定一條。跟電腦練習和對抗賽不定
+  lawn(g) { const S = this.S; if (S.mode === "solo" || S.cup || g.void || this.ids.length < 3) return; S.lawN = (S.lawN || 0) + 1; if (S.lawN < 3 || S.law?.ph === "pick") return; S.lawN = 0; const L = (g.lose || []).filter(i => this.on(i)); S.law = { id: uid(6), ph: "pick", by: L.length ? this.pick(L) : this.any, c: [0, 1, 2].map(() => this.draw("law", C.LAW)) }; }
+  // 抓人只能在沒開局、結算、或不用搶快的遊戲裡，免得打到一半跳出來
+  get idle() { const g = this.S.g, d = GAMES[this.S.game]; return !this.S.game || !g || g.ph === "end" || d.f === "talk"; }
+  law(p, x, boss) {
+    const L = this.S.law, [k, v] = Array.isArray(x) ? x : []; if (!L || !this.on(p)) return false;
+    if (k === "set" && L.ph === "pick" && L.c[v] && Number.isInteger(v) && (this.local || p === L.by || !this.on(L.by))) { this.S.law = { id: L.id, ph: "on", by: this.on(L.by) ? L.by : p, q: L.c[v], n: 0, t: 0 }; return true; }
+    if (k === "off" && boss) { this.S.law = null; return true; }
+    if (k === "got" && L.ph === "on" && this.on(v) && (this.local || v !== p) && this.idle && this.now() - L.t > 6000) { L.t = this.now(); L.n++; this.drink([v], 1, "壞了規矩"); return true; }
+    return false;
+  }
+  end(patch = {}) { this.tally(); this.go({ ph: "end", due: 0, ...patch }); if (this.S.cup?.ph === "play") this.score(); this.lawn(this.S.g); }
 
   // ---- 團隊對抗賽 ----
   score() {
@@ -229,11 +240,12 @@ export class Table {
       case "plan": if (!boss || !Number.isInteger(x) || !PLANS[x]) return false; S.rcp = null; S.cup = null; S.plan = { x, i: -1, done: 0, p: PLANS[x].p }; this.step(); return true;
       case "skip": if (!boss || !S.plan) return false; this.step(); return true;
       case "bill": if (!boss || S.rcp) return false; this.finish(); return true;
-      case "fresh": if (!boss) return false; this.clear(); S.rcp = null; S.plan = null; S.cup = null; S.cups = []; S.cnt = {}; S.nid = null; S.at = this.now(); S.last = {}; S.players.forEach(q => Object.assign(q, { owe: 0, du: null, sips: 0, hits: 0, wins: 0, rounds: 0, k: {}, b: {}, sv: null })); return true;
+      case "fresh": if (!boss) return false; this.clear(); S.rcp = null; S.plan = null; S.cup = null; S.cups = []; S.law = null; S.lawN = 0; S.cnt = {}; S.nid = null; S.at = this.now(); S.last = {}; S.players.forEach(q => Object.assign(q, { owe: 0, du: null, sips: 0, hits: 0, wins: 0, rounds: 0, k: {}, b: {}, sv: null })); return true;
       // 這口先欠著，之後想到再還。同一口只能欠一次
       case "owe": { const q = this.P(p), L = Array.isArray(q.du?.[0]) ? q.du : q.du ? [q.du] : [], z = L.find(d => d[0] === x); if (!z) return false; q.owe = (q.owe || 0) + z[1]; q.du = L.filter(d => d !== z); return true; }
       // 今晚不喝酒：照玩，輪到就喝飲料，全桌都看得到
       case "dry": { const q = this.P(p); q.dry = x === 0 || x === 1 ? !!x : !q.dry; return true; }
+      case "law": return this.law(p, x, boss);
       case "pay": { const q = this.P(p); if (!(q.owe > 0)) return false; q.owe--; return true; }
       case "kick": if (!boss || x === p || !this.P(x)) return false; this.drop(x, true, true); return true;
       case "host": if (!boss || S.mode !== "room" || !this.on(x) || this.P(x).bot) return false; S.host = S.owner = x; return true;

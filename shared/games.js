@@ -399,7 +399,7 @@ export const GAMES = {
     // c＝每個人現在碗裡的骰子、k＝不服了幾次、v＝已經認了
     start(T) { return { ph: "roll", ids: T.ids, last: null, c: {}, k: {} }; }, need: (T, g) => g.ph === "roll" ? g.ids.filter(i => T.on(i)) : null,
     act(T, g, p, a, x) {
-      if (a === "boot" && g.ph === "boot" && p === g.t) { if (x === 0) return this.fin(T, g); if (x === p || !g.ids.includes(x) || !T.on(x) || !g.c[x]) return; const one = () => { let d; do d = roll(T, 4); while (!sibala(d)); return d; }; /* 自己先擲，再換對方 */ return T.go({ ph: "boom", c: { ...g.c, [p]: one() }, last: p, step: (g.step || 0) + 1, bt: [p, x], nx: one(), endAt: 0, due: T.now() + 3000 }); }
+      if (a === "boot" && g.ph === "boot" && p === g.t) { if (x === 0) return this.fin(T, g); if (x === p || !g.ids.includes(x) || !T.on(x) || !g.c[x]) return; const one = () => { let d; do d = roll(T, 4); while (!sibala(d)); return d; }; /* 自己先擲，再換對方 */ return T.go({ ph: "boom", t: null, c: { ...g.c, [p]: one() }, last: p, step: (g.step || 0) + 1, bt: [p, x], nx: one(), endAt: 0, due: T.now() + 3000 }); }
       if (g.ph !== "roll" || !g.ids.includes(p) || p in g.v) return; g.c ??= {}; g.k ??= {}; const had = g.c[p];
       if (a === "keep" && had) { g.v[p] = had; return; }
       if (a !== "roll" || had && (g.k[p] || 0) >= 2) return; if (had) g.k = { ...g.k, [p]: (g.k[p] || 0) + 1 };

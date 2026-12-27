@@ -776,3 +776,9 @@ export const bits = s => { try { return Uint8Array.from(atob(s || ""), c => c.ch
 export const saw = (b, i) => b[i >> 3] >> (i & 7) & 1;
 export function mark(s, kind, i) { const n = BANK[kind].length, o = bits(s); let b = new Uint8Array(Math.ceil(n / 8)); b.set(o.slice(0, b.length)); b[i >> 3] |= 1 << (i & 7); let c = 0; for (let k = 0; k < n; k++) c += saw(b, k); if (c >= n) { b = new Uint8Array(b.length); b[i >> 3] |= 1 << (i & 7); } return btoa(String.fromCharCode(...b)); }
 export const okSeen = o => { const r = {}; if (o && typeof o === "object") for (const k in BANK) if (typeof o[k] === "string" && o[k].length <= 400 && /^[A-Za-z0-9+/=]*$/.test(o[k])) r[k] = o[k]; return r; };
+
+// 今晚規矩：全桌一起守，看得到、聽得到、抓得到的才算
+export const LAW = ["不能說「喝」", "不能說「我」", "不能說「好」", "不能說「真的」", "不能說「沒有」", "不能叫別人的名字", "不能說數字", "不能說英文", "不能說「不」", "不能說「然後」", "不能說「笑死」", "不能說「等一下」",
+  "拿杯子只能用左手", "杯子只能用兩隻手拿", "喝之前要先說「敬老闆」", "喝完要說「好喝」", "喝之前要跟旁邊的人碰杯", "喝酒的時候小指要翹起來", "喝之前要先看一眼天花板", "放下杯子不能發出聲音", "杯子不能離開桌面超過十秒", "喝之前要先謝謝一個人",
+  "不能用手指人", "不能摸自己的臉", "手肘不能放在桌上", "不能翹腳", "不能摸頭髮", "不能拍桌子", "不能雙手抱胸", "跟別人說話不能看著他", "不能滑別的 App", "笑的時候要遮嘴巴", "打哈欠就喝", "離開座位要先報告桌長",
+  "回答問題要先說「報告」", "每句話最後要加「的啦」", "叫別人都要加「老師」", "想說話要先舉手", "不能問問題", "不能回答問題，要用問題回答", "不能罵髒話", "有人說「乾杯」，大家都要跟著喊", "有人打噴嚏，最後說「保重」的喝", "講電話要開擴音", "不能提到工作或學校", "不能說別人的壞話", "聽到「老闆」要說「來了」", "不能自己倒，要請別人倒"];

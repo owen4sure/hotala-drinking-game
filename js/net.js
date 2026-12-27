@@ -48,7 +48,7 @@ export class Room extends Bus {
   inked(m) { if (m.all) this.ink = [...m.all]; else if (m.c === "clear") this.ink = []; else if (m.c === "undo") { const k = this.ink.at(-1)?.k; this.ink = this.ink.filter(s => s.k !== k); } else this.ink.push(m); }
   send(m) { if (this.screen && m.t !== "ping" && !(this.fan && ["e", "pick", "fv"].includes(m.t))) return false; if (m.t === "ink") this.inked(m); if (this.w?.readyState !== 1) return false; this.w.send(JSON.stringify(m)); return true; }
   ping() { if (this.up && Date.now() - this.seen > 14000) return this.lost(); this.send({ t: "ping", c: Date.now() }); }
-  act(a, x) { if (this.fan && a === "vote") { this.send({ t: "fv", r: this.S?.g?.r, x }); return; } if (this.screen) return; const r = this.S?.g?.r; if (r !== undefined && !["menu", "kick", "host", "bill", "skip", "wish", "pay", "dry"].includes(a)) this.pend = { a, x: x ?? null, r, at: Date.now() }; this.send({ t: "a", a, x: x ?? null, r }); }
+  act(a, x) { if (this.fan && a === "vote") { this.send({ t: "fv", r: this.S?.g?.r, x }); return; } if (this.screen) return; const r = this.S?.g?.r; if (r !== undefined && !["menu", "kick", "host", "bill", "skip", "wish", "pay", "dry", "law"].includes(a)) this.pend = { a, x: x ?? null, r, at: Date.now() }; this.send({ t: "a", a, x: x ?? null, r }); }
   live(m) { return this.send({ t: "l", ...m }); }
   close() { this.dead = true; clearInterval(this.pg); clearTimeout(this.rt); clearTimeout(this.ot); document.removeEventListener("visibilitychange", this.vis); removeEventListener("online", this.vis); removeEventListener("offline", this.gone); this.w?.close(); }
   leave() { this.send({ t: "bye" }); setTimeout(() => this.close(), 120); }

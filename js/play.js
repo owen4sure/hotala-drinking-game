@@ -6,6 +6,7 @@ import { teamName, teamMode } from "../shared/engine.js";
 import { MEAT } from "../shared/sheep.js";
 import { FIGHTERS, FK, MAPS, GMAPS } from "../shared/arena.js";
 import { MODES } from "../shared/gun.js";
+import { LawBar } from "./law.js";
 import { sfx, startTick, stopTick, buzz } from "./audio.js";
 import { Podium } from "./podium.js";
 import { INKS, Keep } from "./keep.js";
@@ -58,7 +59,7 @@ function Watch({ c }) {
   const g = c.g, fmt = GAMES[c.S.game].fmt, [pos, set] = useState({}), L = c.S.only || g.ids || []; useEffect(() => { const off = c.sess.on("pos", m => set(p => ({ ...p, [m.p]: m.d[0] }))), h = c.sess.mode === "solo" ? setInterval(() => c.sess.send({ t: "pos", d: [0] }), 300) : 0; return () => { off(); clearInterval(h); }; }, []);
   return html`<${Gap}/><${Pan} c><p>${c.sess.screen ? "大家在自己的手機上拚分數" : c.S.only ? "觀戰中" : "這局已經開始，下一局就換你加入"}</p>${g.hl && html`<p><b>${c.nm(g.hl[1])}送一把辣椒給${c.nm(g.hl[2])}！</b></p>`}${g.zl && html`<p><b>${c.nm(g.zl[1])}把抹布丟到${c.nm(g.zl[2])}臉上！</b></p>`}<div class="vs2 mt">${L.slice(0, 12).map(i => html`<div key=${i}><img src=${c.pic(c.P(i)?.av)} alt=""/><b>${c.nm(i)}</b><strong style=${fmt && "font-size:24px"}>${fmt && i in pos ? fmt(pos[i]) : i in g.v ? "好了" : pos[i] ?? "　"}</strong></div>`)}</div><//>`;
 }
-export const Next = ({ c, t = "再來一局" }) => { if (c.S.cup) return html`<${CupPt} c=${c}/><button class="b mt" onClick=${() => { sfx("ok"); c.act("next"); }}>下一戰</button>`; const N = c.S.plan, last = N && N.done + 1 >= N.p[N.i][1]; return html`<button class="b mt" onClick=${() => { sfx("ok"); c.act("next"); }}>${last ? "吃下一道" : t}</button>${!N && c.boss && html`<button class="b pap sm mt" onClick=${() => { sfx("card"); c.act("menu"); }}>換別款</button>`}${!N && c.boss && c.g.A && teamMode(c.S, c.S.game) === "pick" && html`<button class="b pap sm mt" onClick=${() => { sfx("tap"); c.act("lob", c.S.game); }}>重新分隊</button>`}`; };
+export const Next = ({ c, t = "再來一局" }) => { if (c.S.cup) return html`<${CupPt} c=${c}/><button class="b mt" onClick=${() => { sfx("ok"); c.act("next"); }}>下一戰</button>`; const N = c.S.plan, last = N && N.done + 1 >= N.p[N.i][1]; return html`<button class="b mt" onClick=${() => { sfx("ok"); c.act("next"); }}>${last ? "吃下一道" : t}</button>${!N && c.boss && html`<button class="b pap sm mt" onClick=${() => { sfx("card"); c.act("menu"); }}>換別款</button>`}${!N && c.boss && c.g.A && teamMode(c.S, c.S.game) === "pick" && html`<button class="b pap sm mt" onClick=${() => { sfx("tap"); c.act("lob", c.S.game); }}>重新分隊</button>`}<${LawBar} c=${c}/>`; };
 // 結算：誰喝、為什麼
 const side = (g, i) => g.A?.includes(i) ? 0 : g.B?.includes(i) ? 1 : -1;
 const verdict = (c, h) => c.g.void ? "上場的人都斷線了，這局不算。" : c.g.winner != null ? teamName(c.S, c.g.winner) + "贏了，沒人喝" : h;
