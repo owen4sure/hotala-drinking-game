@@ -36,7 +36,7 @@ export const brow = {
   // 輪到第 k 組。猜的人走了就跳過；演的人走了就請旁邊的人幫忙
   turn(T, L, k, s) {
     while (k < L.length && !T.on(L[k].t)) k++; if (k >= L.length) return null;
-    const t = L[k].t, mate = s?.A ? (s.A.includes(t) ? s.A : s.B) : null; let by = (mate ? mate.filter(i => i !== t) : L[k].by).filter(i => T.on(i)); if (!by.length) by = [T.next(t)].filter(i => i !== t);
+    const t = L[k].t, mate = s?.A ? (s.A.includes(t) ? s.A : s.B) : null; let by = (mate ? mate.filter(i => i !== t) : L[k].by).filter(i => T.on(i)); if (!by.length) by = mate ? [] : [T.next(t)].filter(i => i !== t); if (mate && !by.length) return this.turn(T, L, k + 1, s);
     return { ph: "ready", k, t, by, cat: null, ops: T.shuf(CATS.map((_, i) => i)).slice(0, 4), q: [], hit: [], fw: {}, fx: null, endAt: 0, due: T.local ? 0 : T.now() + 40000 };
   },
   deal(T, g) { while (g.q.length < g.hit.length + 3) g.q.push(T.draw("brow" + g.cat, BROW[g.cat][1])); },
@@ -82,7 +82,8 @@ export const brow = {
     if (lose.length) T.drink(lose, 1, "默契最差"); T.end({ lose, tab: L.map(id => ({ id, n: Math.round(avg(id) * 10) / 10 })).sort((a, b) => b.n - a.n) });
   },
   gone(T, g, id) {
-    if (g.ph === "recap") return; if (id !== g.t) { g.by = g.by.filter(i => i !== id); if (!g.by.length) g.by = [T.next(g.t)].filter(i => i !== g.t); return; }
+    if (g.A && [g.A, g.B].some(L => L.filter(i => i !== id && T.on(i)).length < 2)) return T.S.cup ? T.pause() : T.begin("brow");
+    if (g.ph === "recap") return; if (id !== g.t) { g.by = g.by.filter(i => i !== id); if (!g.by.length && !g.A) g.by = [T.next(g.t)].filter(i => i !== g.t); return; }
     if (g.ph === "play") { g.due = T.now() + 1; g.endAt = T.now(); return; } const z = this.turn(T, g.L, g.k + 1, g); if (z) T.go(z); else if (g.log.length) this.fin(T, g); else T.begin("brow");
   },
 };

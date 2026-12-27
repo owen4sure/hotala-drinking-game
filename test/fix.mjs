@@ -178,4 +178,8 @@ console.log("即時回歸 7 8 9 18", live.join(), bad ? "FAIL" : "PASS");
 { const fs = await import("node:fs"), D = new URL("../shared/", import.meta.url), R = [...fs.readFileSync(new URL("engine.js", D), "utf8").matchAll(/case "(\w+)":/g)].map(m => m[1]), hit = [];
   for (const f of fs.readdirSync(D)) if (f.endsWith(".js") && f !== "engine.js") for (const m of fs.readFileSync(new URL(f, D), "utf8").matchAll(/\ba === "(\w+)"/g)) if (R.includes(m[1])) hit.push(f + ":" + m[1]);
   ok(R.length > 10 && !hit.length, "遊戲動作撞到引擎保留的名稱 " + hit); }
+{ // 呼叫到不存在的音效會靜靜地沒聲音，沒人會發現
+  const fs = await import("node:fs"), D = new URL("../js/", import.meta.url), A = fs.readFileSync(new URL("audio.js", D), "utf8"), B = A.slice(A.indexOf("const S = {"), A.indexOf("\n};", A.indexOf("const S = {"))), H = [...B.matchAll(/(?:^|[ ,{])([a-z0-9]+)\([^()]*\) \{/gm)].map(m => m[1]).filter(k => k !== "for" && k !== "if"), no = [], two = H.filter((k, i) => H.indexOf(k) !== i);
+  for (const f of fs.readdirSync(D)) { const s = fs.readFileSync(new URL(f, D), "utf8"); for (const m of s.matchAll(/sfx\([^()]*?\)/g)) for (const q of m[0].replace(/[=!]==? *"[^"]*"/g, "").matchAll(/"([a-z0-9]+)"/g)) if (!H.includes(q[1])) no.push(f + ":" + q[1]); for (const m of s.matchAll(/SND = \[.*?\](?=[,;] ?[A-Z]|;)/g)) for (const q of m[0].matchAll(/"([a-z0-9]+)"/g)) if (!H.includes(q[1])) no.push(f + ":" + q[1]); }
+  ok(H.length > 50 && !no.length && !two.length, "沒有這個音效 " + no + " 重複 " + two); }
 console.log(bad ? `有 ${bad} 項壞了` : `修過的 ${n} 項都還在`); process.exit(bad ? 1 : 0);

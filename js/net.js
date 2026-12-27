@@ -1,6 +1,7 @@
 // 連線房間、單機輪流、電腦練習，三種玩法對畫面來說長得一樣。
 import { Table, freshState, uid } from "../shared/engine.js";
 import { Live } from "../shared/live.js";
+import { GAMES } from "../shared/games.js";
 import { BANK, mark, okSeen } from "../shared/content.js";
 import { randLook } from "../shared/look.js";
 const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), dev = local && new URLSearchParams(location.search).get("api");
@@ -59,12 +60,13 @@ export class Here extends Bus {
   constructor(mode, players, saved) {
     super(); this.mode = mode; this.up = true; this.off = 0; this.lag = 0; const S = saved || freshState(mode); this.T = new Table(S);
     if (!saved) players.forEach(p => this.T.addPlayer(p.id, p.name, p.av, p.bot)); this.L = new Live(this.T, m => this.emit(m.t, m), () => this.changed());
-    if (mode === "solo") { this.me = players[0].id; S.host = this.me; } else S.host = S.players[0]?.id; S.qz = { [S.players[0]?.id]: okSeen(store.get("seen")) }; this.sel(); this.S = this.T.viewFor(this.me); this.plan();
+    if (mode === "solo") { this.me = (saved ? S.players.find(p => !p.bot) : players[0]).id; S.host = this.me; } else S.host = S.players[0]?.id; S.qz = { [S.players[0]?.id]: okSeen(store.get("seen")) }; /* 即時對戰的場地沒有存，接回來就重新倒數 */ if (saved && S.g?.ph === "play" && GAMES[S.game]?.live) this.T.begin(S.game, S.g); if (saved) this.L.sync(); this.sel(); this.S = this.T.viewFor(this.me); this.keep(); this.plan();
   }
+  keep() { this.T.S.seen = Date.now(); store.set(this.mode === "local" ? "table" : "solo", this.T.S); }
   now() { return Date.now(); }
   // 輪流玩的時候，現在手機該在誰手上
   sel() { if (this.mode !== "local") return; const S = this.T.S, g = S.g, first = S.players.find(p => p.on)?.id; if (!g || g.ph === "end") { this.me = first; return; } const full = this.T.viewFor(first).g, wait = full.need.filter(i => !(i in g.v)); this.me = wait[0] || (g.ph === "give" && g.by) || (g.ph === "ready" && g.from) || (g.t && this.T.on(g.t) ? g.t : first); }
-  changed() { this.L.sync(); this.sel(); this.T.S.v++; this.S = this.T.viewFor(this.me); noteSeen(this.T.S); if (this.mode === "local") store.set("table", this.T.S); this.emit("s"); this.plan(); }
+  changed() { this.L.sync(); this.sel(); this.T.S.v++; this.S = this.T.viewFor(this.me); noteSeen(this.T.S); this.keep(); this.emit("s"); this.plan(); }
   plan() { clearTimeout(this.tm); if (this.dead) return; const d = this.T.dueAt(); if (d < Infinity) this.tm = setTimeout(() => { if (this.T.pump()) this.changed(); else this.plan(); }, Math.max(0, d - Date.now())); }
   act(a, x) { if (this.T.act(this.me, a, x ?? null, this.T.S.g?.r)) { store.set("draft", null); this.changed(); } }
   live(m) { this.L?.msg?.(this.me, m); }
@@ -75,5 +77,5 @@ export class Here extends Bus {
     if (!w?.a || w.a[0] !== "score") continue; const n = w.a[1], k = Math.min(1, s * 1000 / w.a[2]), run = S.game === "run", px = run ? Math.min(n * 50, 300 / .021 * (Math.exp(.021 * s) - 1)) : 0, end = k >= 1;
     if (S.game === "order" && w.a[3]) { this.emit("pos", { p: p.id, d: [w.a[3].filter(t => t <= s * 1000).length, 0, +end] }); continue; }
     this.emit("pos", { p: p.id, d: run ? [Math.floor(px / 50), end ? 0 : Math.round(Math.max(0, Math.sin(s * 2.4 + p.id.charCodeAt(3))) * 90), end ? 1 : 0, Math.round(px)] : [Math.floor(n * k), 0, end ? 1 : 0] }); } }
-  close() { this.dead = true; clearTimeout(this.tm); this.L.stop(); } leave() { if (this.mode === "local") store.set("table", null); this.close(); }
+  close() { this.dead = true; clearTimeout(this.tm); this.L.stop(); } leave() { store.set(this.mode === "local" ? "table" : "solo", null); this.close(); }
 }

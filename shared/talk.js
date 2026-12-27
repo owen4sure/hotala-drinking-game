@@ -15,13 +15,15 @@ export const know = {
   gone(T, g, id) { delete g.v[id]; if (g.bd) delete g.bd[id]; if (id === g.t) T.begin("know", g); }, bot: (T, g, id) => id in g.v ? null : ["vote", [T.rnd(4), T.rnd(6) ? 0 : 1]],
 };
 
+// 電腦想不出好比喻，就老實說偏哪邊、偏多少
+const HINT = [["完全倒向「{l}」，沒得商量", "幾乎就是「{l}」"], ["靠「{l}」，但還有更誇張的", "大部分的人會選「{l}」"], ["只比中間偏「{l}」一點點", "硬要選的話是「{l}」"], ["剛好卡在正中間", "兩邊各半，吵不出結果"], ["只比中間偏「{r}」一點點", "硬要選的話是「{r}」"], ["靠「{r}」，但還有更誇張的", "大部分的人會選「{r}」"], ["完全倒向「{r}」，沒得商量", "幾乎就是「{r}」"]];
 export const wave = {
   n: "心電感應", f: "wit", min: 2, mins: 3, d: "給一個提示，看朋友能不能把指針轉到你心裡的位置。",
   how: ["出題的人看得到目標位置，想一個剛好落在那裡的東西當提示。題目不順手可以換一次。", "例如「冷」到「熱」之間偏右，可以說「剛買的紅茶」。不能說數字。", "大家的指針攤開後，再猜目標在平均的左邊還是右邊，猜對的人保命。", "沒保住命的人裡面，差最遠的喝。每個人都差很多，出題的人喝。"], lc: "一支手機猜完位置就直接比，沒有猜左右。",
   start(T, prev) { return { ph: "clue", q: T.draw("wave", C.WAVE), tg: 8 + T.rnd(85), t: prev.t ? T.next(prev.t) : T.any, clue: "" }; },
   hide(g, id) { if (id !== g.t) delete g.tg; }, need: (T, g) => g.ph === "guess" ? T.ids.filter(i => i !== g.t) : g.ph === "side" ? T.ids.filter(i => i in g.no) : null,
   act(T, g, p, a, x) {
-    if (g.ph === "clue" && p === g.t) { if (a === "clue") T.go({ ph: "guess", clue: C.text(x, 24) }); if (a === "swap" && !g.sw) T.go({ q: T.draw("wave", C.WAVE), tg: 8 + T.rnd(85), sw: 1 }); }
+    if (g.ph === "clue" && p === g.t) { if (a === "clue" && !C.hasNum(x)) T.go({ ph: "guess", clue: C.text(x, 24) }); if (a === "swap" && !g.sw) T.go({ q: T.draw("wave", C.WAVE), tg: 8 + T.rnd(85), sw: 1 }); }
     if (a === "guess" && g.ph === "guess" && p !== g.t) g.v[p] = Math.max(0, Math.min(100, Math.round(+x) || 0));
     if (a === "lr" && g.ph === "side" && p in g.no && (x === 0 || x === 1)) g.v[p] = x;
   },
@@ -37,7 +39,7 @@ export const wave = {
   },
   tick(T, g) { this.open(T, g); },
   gone(T, g, id) { delete g.v[id]; if (id === g.t) return T.begin("wave", g); if (g.no) { delete g.no[id]; const L = Object.values(g.no); if (!L.length) return T.begin("wave", g); /* 平均變了，左右重猜 */ const av = Math.round(L.reduce((a, b) => a + b, 0) / L.length); if (av !== g.av) T.go({ ph: "side", av, v: {}, endAt: T.now() + 25000, due: T.now() + 25700 }); } },
-  bot: (T, g, id) => g.ph === "clue" && id === g.t ? ["clue", T.pick(["宵夜的鹹酥雞", "週一早上", "老闆的笑話", "第三杯啤酒", "半夜的海邊"]), 2600] : g.ph === "guess" && id !== g.t && !(id in g.v) ? ["guess", Math.max(0, Math.min(100, g.tg - 28 + T.rnd(56)))] : g.ph === "side" && id in g.no && !(id in g.v) ? ["lr", T.rnd(2), 2000 + T.rnd(4000)] : null,
+  bot: (T, g, id) => g.ph === "clue" && id === g.t ? ["clue", T.pick(HINT[g.tg < 18 ? 0 : g.tg < 34 ? 1 : g.tg < 46 ? 2 : g.tg < 55 ? 3 : g.tg < 67 ? 4 : g.tg < 83 ? 5 : 6]).replace("{l}", () => g.q[0]).replace("{r}", () => g.q[1]), 2600] : g.ph === "guess" && id !== g.t && !(id in g.v) ? ["guess", Math.max(0, Math.min(100, g.tg - 28 + T.rnd(56)))] : g.ph === "side" && id in g.no && !(id in g.v) ? ["lr", T.rnd(2), 2000 + T.rnd(4000)] : null,
 };
 
 export const deep = {

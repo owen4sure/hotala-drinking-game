@@ -23,12 +23,12 @@ export const quip = {
     return { ph: "write", ids, D, i: 0, pt: Object.fromEntries(ids.map(i => [i, 0])), ...(one ? {} : { endAt: T.now() + s * 1000, len: s, due: T.now() + s * 1000 + 900 }) };
   },
   veil: g => g.ph === "vote", need: (T, g) => !g.D ? null : g.ph === "write" ? g.ids.filter(i => T.on(i)) : g.ph === "vote" && !T.local ? T.ids.filter(i => !g.D[g.i].p.includes(i)) : null,
-  hide(g, id) {
+  hide(g, id, T) {
     delete g.tm;
     if (!g.D) return; /* 改版前就開著的舊局 */ const D = g.D, d = D[g.i]; g.nd = D.length; if (g.ph === "end") return;
     delete g.D; const v = g.v; g.v = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === id ? x : 9]));
     if (g.ph === "write") { g.mine = D.map((x, i) => [i, x]).filter(([, x]) => x.p.includes(id)).map(([i, x]) => { const k = x.p.indexOf(id); return { d: i, q: x.q, a: x.a[k], s: x.s[k] }; }); return; }
-    g.q = d.q; g.box = d.a; if (g.ph === "vote") g.own = d.p.indexOf(id); else g.cur = d;
+    g.q = d.q; g.box = d.a; if (g.ph === "vote") g.own = T.local ? -1 : d.p.indexOf(id); else g.cur = d;
   },
   act(T, g, p, a, x) {
     if (!g.D) return T.begin("quip");

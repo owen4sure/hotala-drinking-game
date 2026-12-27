@@ -32,7 +32,7 @@ export const teamMin = k => k === "cipher" || k === "shout" || k === "brow" ? 4 
 
 // 團隊對抗賽。單挑一分、團體戰兩分，先到目標分數的隊伍贏
 export const CUP = { duel: ["liar", "gun", "tank", "dodge", "splash", "race2", "floor", "brawl", "sumo", "tag", "seat", "react", "rush", "run", "roach", "catch", "stack", "bang", "tray", "order", "snake", "tug", "timer", "bowl", "mine", "bomb", "slide"], team: ["gun", "shout", "brow", "haunt", "tank", "dodge", "splash", "race2", "floor", "tug", "brawl", "sumo", "tag", "seat", "snake", "rush", "run", "roach", "catch", "stack", "bang", "tray", "order"], to: [5, 10, 15] };
-export const cupPool = (S, mode = S.cup?.mode) => (CUP[mode] || []).filter(k => !(S.mode === "local" && GAMES[k].phones) && !((k === "shout" || k === "brow") && sides(S).some(l => l.length < 2)));
+export const cupPool = (S, mode = S.cup?.mode) => (CUP[mode] || []).filter(k => !(S.mode === "local" && GAMES[k].phones) && !(S.mode === "solo" && NOBOT.includes(k)) && !((k === "shout" || k === "brow") && sides(S).some(l => l.length < 2)));
 
 export class Table {
   constructor(S, { onEnd } = {}) {
