@@ -1,6 +1,7 @@
 // 比手腳的 2D 動作遊戲。每款遊戲是一個函式，回傳 step(每一格) 和收尾。
 import { html, useEffect, useRef, useState } from "../vendor/preact.js";
 import { FX, TAU, clamp, lerp, rng, HUES, sprite, put, shade, rr, ell, lg, rg, txt, bottleS, capS, label, SIGN, BODY } from "./fx.js";
+import { watch, stale } from "./type.js";
 import { slide } from "./slideview.js";
 import { tank } from "./tankview.js";
 import { splash } from "./splashview.js";
@@ -210,7 +211,7 @@ function brawl(e) {
   };
 }
 // 地板：熱炒店的方磚，中間一張大紅圓毯
-const floorC = {}; function floorTex(m = 0) { if (floorC[m]) return floorC[m]; for (const k in floorC) delete floorC[k]; const c = floorC[m] = document.createElement("canvas"), k = .8, M = 60; c.width = (A.W + M * 2) * k; c.height = (A.H + M * 2) * k; const x = c.getContext("2d"); x.scale(k, k); x.translate(M, M); [floorShop, floorStreet, floorIce][m](x, M); return c; }
+const floorC = {}; function floorTex(m = 0) { if (floorC[m] && !stale(floorC[m])) return floorC[m]; for (const k in floorC) delete floorC[k]; const c = floorC[m] = document.createElement("canvas"), k = .8, M = 60; c.width = (A.W + M * 2) * k; c.height = (A.H + M * 2) * k; const x = watch(c.getContext("2d"), c); x.scale(k, k); x.translate(M, M); [floorShop, floorStreet, floorIce][m](x, M); return c; }
 const vign = (x, M, c, a) => { const C = A.W / 2, g = x.createRadialGradient(C, C, 500, C, C, 1130); g.addColorStop(0, `rgba(${c},0)`); g.addColorStop(1, `rgba(${c},${a})`); x.fillStyle = g; x.fillRect(-M, -M, A.W + M * 2, A.H + M * 2); };
 const rim = (x, a, b) => { x.strokeStyle = a; x.lineWidth = 26; x.strokeRect(-12, -12, A.W + 24, A.H + 24); x.strokeStyle = b; x.lineWidth = 7; x.strokeRect(-21, -21, A.W + 42, A.H + 42); };
 // 夜市的柏油路：斑馬紋磚、停車格線、積水倒映著招牌
@@ -514,6 +515,11 @@ function tag(e, seat) {
   function ban(x, W, H, rt) { banner.l -= rt; banner.t0 = (banner.t0 || 0) + rt; const k = Math.min(1, banner.t0 * 6), n = [...banner.t].length; x.globalAlpha = Math.max(0, Math.min(1, banner.l * 3)); label(x, banner.t, W / 2, H * .22, Math.min(48, (W - 50) / n), "#ffcf33", { o: INK, lw: 12 }, 1.5 - k * .5); if (banner.s) label(x, banner.s, W / 2, H * .22 + 42, 20, "#fff3dc", { w: 900, f: BODY, o: "rgba(42,22,16,.85)", lw: 6 }); x.globalAlpha = 1; if (banner.l <= 0) banner = null; }
 }
 const KIND = { shout, rush, tray, order, slide, gun, tank, dodge, splash, race2, floor, brawl, tag, seat: e => tag(e, 1), sumo, snake, run, roach, catch: catchG, stack, tug, bang };
-// 選了遊戲就先把畫面上會出現的字載好，不要開打了才從系統字跳成招牌字
-const warmed = new Set();
-export const warm = k => { if (warmed.has(k) || !KIND[k] || !document.fonts?.load) return; warmed.add(k); const t = [...new Set((KIND[k].toString() + (k === "seat" ? tag.toString() : "") + GAMES[k].n + "你是藍隊紅準備拉開始").match(/[\u4e00-\u9fff]/g))].join("") + "0123456789"; window.fontCss?.then(() => { for (const f of [`40px ${SIGN}`, `900 13px ${BODY}`]) document.fonts.load(f, t).catch(() => {}); }); };
+// 選了遊戲就先把畫面上會出現的字載好，不要開打了才從系統字跳成招牌字。畫面寫在別的檔案的，連那個檔案裡的字一起
+const VIEWS = { bang: "bang", dodge: "dodge", floor: "floor", gun: "gun", race2: "race", rush: "rush", shout: "shout", slide: "slide", splash: "splash", tank: "tank", tug: "tug" }, warmed = new Set(), had = new Set();
+const han = s => s.replace(/^\s*\/\/.*$|\s\/\/ .*$|\/\*.*?\*\//gm, "").match(/[\u4e00-\u9fff]/g) || [];
+const glyphs = async s => { await window.fontCss; const t = [...new Set(s)].filter(c => !had.has(c)).join(""); if (!t) return; for (const c of t) had.add(c); for (const f of [`40px ${SIGN}`, `900 13px ${BODY}`]) document.fonts.load(f, t).catch(() => {}); };
+export const warm = async (k, names = "") => {
+  if (!KIND[k] || !document.fonts?.load) return; glyphs(names + "你是藍隊紅準備拉開始喝口手指拖曳調整方向點一下感應拿穩機0123456789" + (k === "race2" ? "道具可樂滷蛋油漬護罩蚵仔煎" : "")); if (warmed.has(k)) return; warmed.add(k);
+  const more = VIEWS[k] ? await fetch(new URL(`./${VIEWS[k]}view.js`, import.meta.url)).then(r => r.text()).catch(() => "") : ""; glyphs(han(KIND[k].toString() + (k === "seat" ? tag.toString() : "") + GAMES[k].n + more));
+};

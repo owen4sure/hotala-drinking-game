@@ -1,10 +1,11 @@
 // 疊蒸籠、打蟑螂、接毛豆的場景。背景先畫好存成圖，每格只貼圖
 import { TAU, clamp, lerp, rng, rr, ell, lg, rg, txt, shade, bottleS, put, sprite } from "./fx.js";
+import { watch, stale } from "./type.js";
 const INK = "#2a1610", out = (x, w = 3, c = INK) => { x.lineWidth = w; x.strokeStyle = c; x.lineJoin = "round"; x.stroke(); };
-const store = new Map(); document.fonts?.addEventListener?.("loadingdone", () => store.clear());
+const store = new Map();
 function bake(key, w, h, x, draw) {
   const q = Math.min(2.5, Math.max(1, x.getTransform().a)), k = `${w | 0},${h | 0},${q.toFixed(1)}`; let c = store.get(key);
-  if (!c || c.k !== k) { c = document.createElement("canvas"); c.k = k; c.width = Math.ceil(w * q); c.height = Math.ceil(h * q); const m = c.getContext("2d"); m.scale(q, q); draw(m, w, h); store.set(key, c); }
+  if (!c || c.k !== k || stale(c)) { c = document.createElement("canvas"); c.k = k; c.width = Math.ceil(w * q); c.height = Math.ceil(h * q); const m = watch(c.getContext("2d"), c); m.scale(q, q); draw(m, w, h); store.set(key, c); }
   return c;
 }
 const glow = (x, X, Y, r, c) => { const g = x.createRadialGradient(X, Y, 0, X, Y, r); g.addColorStop(0, c); g.addColorStop(1, "rgba(255,190,90,0)"); x.fillStyle = g; x.fillRect(X - r, Y - r, r * 2, r * 2); };

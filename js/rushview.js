@@ -82,6 +82,7 @@ export function rush(e) {
   e.on("pointerdown", v => { v.preventDefault(); if (id !== null || !e.live()) return; id = v.pointerId; e.el.setPointerCapture?.(id); act(() => press(w, ...at(v))); });
   e.on("pointermove", v => { if (v.pointerId === id) { v.preventDefault(); act(() => drag(w, ...at(v))); } });
   const up = v => { if (v.pointerId !== id) return; id = null; act(() => lift(w)); }; e.on("pointerup", up); e.on("pointercancel", up);
+  let warm = 0;
   const S = (a, b) => [CX + a * K, CY + b * K];
   // 出結果的那一刻
   const hit = q => { const s = S(0, -20); if (e.see) return; if (q.ok) { row++; pop = 1; fx.pop("+" + q.pts, s[0], s[1] - 40, GOLD, q.pts > 25 ? 76 : 60); fx.burst(...s, 26, { c: [GOLD, "#fff", "#ff8a1f", "#8df0a0"], v: 420, l: .6, s: 9, k: "bit" }); fx.ring(...s, 170, "#fff", .4, 12); sfx(q.k === "open" ? "cap" : q.k === "fly" ? "squish" : q.k === "catch" ? "clink" : "ok"); sfx("combo", row); buzz(25); } else { row = 0; flash = 1; fx.shake(18); sfx(q.k === "catch" ? "glass" : "bad"); buzz([60, 30, 60]); } };
@@ -98,6 +99,8 @@ export function rush(e) {
       if (!e.see && performance.now() - sent > 300) { sent = performance.now(); e.sess.send({ t: "pos", d: [w.score, 0, fin ? 1 : 0, q.i, q.ok === null ? 0 : q.ok ? 1 : -1] }); }
     } else if (fin) fin += dt;
     const q = cur(w), t = w.t - q.at, L = LOOK[q.k], [big, small] = say(q), d = q.ok === null ? 0 : (w.over ? 1 : Math.max(0, w.t - q.when)), o = fx.off(), wait = e.g.ph === "count" || !play && !fin;
+    // 倒數的時候先把每一關的口令和東西畫過一次（下面的背景會蓋掉），開打後第一次出現才不會卡
+    if (e.g.ph === "count" && warm < w.T.length * 5 && warm++ % 5 === 0) { const n = w.T[(warm - 1) / 5], b = say(n)[0]; x.save(); label(x, b, W / 2, H / 2, Math.round(Math.min(92, W / ([...b].length + .6))), "#fff", { o: INK }); x.translate(CX, CY); x.scale(K, K); SCENE[n.k](x, n, 0, 0, w); x.restore(); }
     // 背景：放射條紋，每關換顏色
     x.fillStyle = L[0]; x.fillRect(0, 0, W, H); x.save(); x.translate(o[0], o[1]); x.save(); x.translate(CX, CY); x.rotate(T * .12); x.fillStyle = L[1]; const RR = Math.hypot(W, H); x.beginPath(); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; x.moveTo(0, 0); x.lineTo(Math.cos(a) * RR, Math.sin(a) * RR); x.lineTo(Math.cos(a + TAU / 24) * RR, Math.sin(a + TAU / 24) * RR); } x.fill(); x.restore(); x.fillStyle = rg(x, CX, CY, 120 * K, Math.max(W, H) * .75, "rgba(255,255,255,.12)", "rgba(0,0,0,0)", "rgba(0,0,0,.38)"); x.fillRect(-20, -20, W + 40, H + 40);
     if (!wait) {
@@ -105,7 +108,7 @@ export function rush(e) {
       // 出題：口令先砸在正中間，再縮到上面
       const m = clamp((t + .28) / .28, 0, 1), z = 1 + (1 - clamp((t + INTRO) / .14, 0, 1)) * 1.1, tx = side ? (CX - 180 * K) / 2 : W / 2, ty = side ? H * .34 : 78, s0 = Math.min(92, W / ([...big].length + .6)), s1 = side ? Math.min(e.see ? 84 : 54, (CX - 180 * K - 16) / [...big].length) : Math.min(54, W / ([...big].length + 1.2));
       if (m < 1) { x.fillStyle = `rgba(22,8,4,${.5 * (1 - m) * k})`; x.fillRect(-20, -20, W + 40, H + 40); }
-      const Y = lerp(CY - 14 * K, ty, m), X = lerp(CX, tx, m); label(x, big, X, Y, lerp(s0, s1, m), "#fff", { o: INK }, z); txt(x, small, X, Y + lerp(s0 * .8, s1 * .78, m), side ? e.see ? 24 : 16 : lerp(24, 18, m), "#ffe9a8", { w: 900, f: BODY, o: INK, lw: 5 });
+      const Y = lerp(CY - 14 * K, ty, m), X = lerp(CX, tx, m); /* 字級固定、只用縮放，不然縮小的每一格都要重畫一張字 */ label(x, big, X, Y, Math.round(s0), "#fff", { o: INK }, z * lerp(s0, s1, m) / Math.round(s0)); txt(x, small, X, Y + lerp(s0 * .8, s1 * .78, m), side ? e.see ? 24 : 16 : lerp(24, 18, m), "#ffe9a8", { w: 900, f: BODY, o: INK, lw: 5 });
       // 引信：燒完就來不及
       if (q.ok === null && t > 0) { const f = clamp(1 - t / q.len, 0, 1), bw = Math.min(330, W - 60) * (side ? .62 : 1), bx = tx - (side ? Math.min(bw, CX - 180 * K - 20) : bw) / 2, by = side ? H * .34 + (e.see ? 104 : 78) : 148, B = side ? Math.min(bw, CX - 180 * K - 20) : bw; rr(x, bx, by - 5, B, 10, 5); fil(x, "rgba(22,8,4,.5)"); rr(x, bx, by - 5, Math.max(10, B * f), 10, 5); fil(x, f < .3 ? "#ff5a3c" : GOLD); out(x, 3); const g = 9 + Math.random() * 7; x.save(); x.translate(bx + B * f, by); x.rotate(T * 9); for (let i = 0; i < 5; i++) { x.rotate(TAU / 5); path(x, [3, -4], [g + 6, 0], [3, 4]); fil(x, i % 2 ? "#fff" : "#ff8a1f"); } x.restore(); }
       if (q.ok !== null && !fin && !e.see) { const a = clamp(d * 7, 0, 1), z2 = 2 - a, ok = q.ok; x.save(); x.translate(CX, CY + 178 * K); x.rotate(-.06); const word = WORD(q), s = Math.min(58, 58 * K + 6); x.scale(z2, z2); const bw = [...word].length * s + 44; rr(x, -bw / 2, -s * .72, bw, s * 1.4, 14); fil(x, ok ? "#1f8a4c" : "#d5261c"); out(x, 5); txt(x, word, 0, 2, s, CREAM); x.restore(); }
