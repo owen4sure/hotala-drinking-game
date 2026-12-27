@@ -4,6 +4,7 @@
 import { sneak } from "./sneak.js";
 import { haunt } from "./haunt.js";
 import { quip } from "./quip.js";
+import { likely, never, minor } from "./votes.js";
 import { gossip } from "./gossip.js";
 import { soup } from "./soup.js";
 import { sign, sketch, INK_MAX } from "./sign.js";
@@ -788,25 +789,6 @@ export const GAMES = {
     open(T, g) { if (g.ph === "write") { if (Object.keys(g.v).length < 2) return; return T.go({ ph: "read", box: T.shuf(Object.entries(g.v)), v: {}, i: 0 }); } const w = g.box[g.i][0], o = Object.keys(g.v).filter(i => i !== w), bad = o.filter(i => g.v[i] !== w); o.forEach(i => T.knew(i, w, g.v[i] === w)); const lose = o.length && !bad.length ? [w] : bad; T.drink(lose, 1, lose[0] === w ? "被認出來了" : "猜錯作者"); T.win(o.filter(i => g.v[i] === w)); const last = g.i >= g.box.length - 1; if (last) T.end({ lose }); else T.go({ ph: "show", lose, sv: g.v }); },
     gone() {}, bot: (T, g, id) => id in g.v ? null : g.ph === "write" ? ["text", T.pick(["我其實很怕打雷", "偷偷把鬧鐘關掉又睡著", "希望你們少遲到一點", "上次的帳其實我忘了付", "我有寫日記的習慣"])] : g.ph === "read" ? ["vote", T.pick(g.box)[0]] : null,
   },
-  likely: {
-    n: "誰最有可能", f: "talk", min: 3, mins: 2, d: "一起投票，最高票喝，還要接受大家舉證。",
-    how: ["看題目，投給你覺得最有可能的人，可以投自己。", "最高票喝，投給他的人要舉一個證據。", "自己也投自己的人有自知之明，可以指定一個人陪喝。"],
-    start(T) { return { ph: "pick", q: T.draw("likely", C.LIKELY) }; }, need: T => T.ids, act(T, g, p, a, x) { if (a === "vote" && T.on(x)) g.v[p] = x; },
-    open(T, g) { const t = tally(g.v); T.drink(t.top, 1, "最高票"); T.end({ lose: t.top }); }, gone(T, g, id) { for (const k in g.v) if (g.v[k] === id) delete g.v[k]; }, bot: (T, g, id) => id in g.v ? null : ["vote", T.any],
-  },
-  never: {
-    n: "我從來沒有", f: "talk", min: 2, mins: 2, d: "做過的人喝。偷偷選，一起翻開。",
-    how: ["看題目，偷偷選你有沒有做過。", "翻開後，做過的人喝。", "只有一個人做過，他要講完整個故事。"],
-    start(T) { return { ph: "pick", q: T.draw("never", C.NEVER) }; }, need: T => T.ids, act(T, g, p, a, x) { if (a === "vote") g.v[p] = +x ? 1 : 0; },
-    hide(g, id) { g.v = Object.fromEntries(Object.entries(g.v).map(([k, v]) => [k, k === id ? v : 9])); },
-    open(T, g) { const w = Object.keys(g.v).filter(i => g.v[i]); if (w.length) T.drink(w, 1, "真的做過"); T.end({ lose: w }); }, gone() {}, bot: (T, g, id) => id in g.v ? null : ["vote", T.rnd(2)],
-  },
-  minor: {
-    n: "少數決", f: "talk", min: 3, mins: 2, d: "二選一，跟大家不一樣的喝。",
-    how: ["兩個選項，偷偷選一個。", "翻開後，人少的那邊喝。", "平手就全部一起喝。全選同一邊，大家碰杯。"],
-    start(T) { return { ph: "pick", q: T.draw("minor", C.MINOR) }; }, need: T => T.ids, act(T, g, p, a, x) { if (a === "vote") g.v[p] = +x ? 1 : 0; },
-    hide(g, id) { g.v = Object.fromEntries(Object.entries(g.v).map(([k, v]) => [k, k === id ? v : 9])); },
-    open(T, g) { const s = [0, 1].map(z => Object.keys(g.v).filter(i => g.v[i] === z)), lose = !s[0].length || !s[1].length ? [] : s[0].length === s[1].length ? [...s[0], ...s[1]] : s[0].length < s[1].length ? s[0] : s[1]; if (lose.length) { T.drink(lose, 1, s[0].length === s[1].length ? "平手" : "站錯邊"); T.win([...s[0], ...s[1]].filter(i => !lose.includes(i))); } T.end({ lose }); }, gone() {}, bot: (T, g, id) => id in g.v ? null : ["vote", T.rnd(2)],
-  },
+  likely, never, minor,
 };
 export const has = k => typeof k === "string" && Object.hasOwn(GAMES, k);

@@ -1,0 +1,25 @@
+// 誰最有可能的上訴、我從來沒有的猜人數、少數決的換邊
+import { Table, freshState } from "../shared/engine.js"; import { GAMES } from "../shared/games.js"; import { PROOF } from "../shared/votes.js";
+let clock = 1e12; Date.now = () => clock; let bad = 0; const ok = (c, m) => { if (!c) { bad++; if (bad < 15) console.log("✗", m); } };
+const mk = (n, k, mode = "room") => { const T = new Table(freshState(mode)); for (let i = 0; i < n; i++) T.addPlayer("p" + i, "玩家" + i, [0, 0]); T.S.host = "p0"; T.act("p0", "lob", k); T.act("p0", "start"); return T; }, A = (T, p, a, x) => T.act(p, a, x, T.S.g.r), sips = T => T.ids.map(i => T.P(i).sips).join(), all = (T, a, L) => L.forEach((x, i) => A(T, "p" + i, a, x));
+const up = votes => { const T = mk(votes.length, "likely"); all(T, "vote", votes); return T; };
+{ const T = up(["p1", "p2", "p1", "p1", "p0"]); ok(T.S.g.ph === "plea" && T.S.g.t === "p1", "最高票決定"); A(T, "p0", "no"); ok(T.S.g.ph === "plea", "別人不能替他"); A(T, "p1", "own"); ok(sips(T) === "0,1,0,0,0" && T.S.g.vd === "own", "認了"); }
+{ const T = up(["p1", "p2", "p1", "p0", "p0", "p1", "p3"]); A(T, "p1", "no"); ok(T.S.g.ph === "jury" && PROOF.includes(T.S.g.ev), "上訴"); ok(T.viewFor("p3").need === undefined && T.viewFor("p3").g.need.join() === "p3,p4,p6", "陪審團 " + T.viewFor("p3").g.need); A(T, "p0", "judge", 1); ok(!("p0" in T.S.g.v), "證人不能判"); A(T, "p3", "judge", 1); ok(T.viewFor("p4").g.v.p3 === 1 && T.viewFor("p4").g.need.length === 3, "判決保密"); A(T, "p4", "judge", 1); A(T, "p6", "judge", 0); ok(T.S.g.vd === "win" && sips(T) === "1,0,1,0,0,1,0", "翻案，證人喝 " + sips(T)); }
+{ const T = up(["p1", "p0", "p1", "p0", "p1", "p3"]); A(T, "p1", "no"); A(T, "p3", "judge", 1); A(T, "p5", "judge", 0); ok(T.S.g.vd === "lost" && T.P("p1").sips === 2, "平手不算翻案，喝兩口"); }
+{ const T = up(["p1", "p0", "p1", "p1"]); A(T, "p1", "no"); ok(T.S.g.vd === "iron" && T.P("p1").sips === 1, "沒有人能判"); }
+{ const T = up(["p1", "p1", "p0", "p1"]); ok(T.S.g.ph === "pal", "自知之明"); A(T, "p1", "pal", "p1"); ok(T.S.g.ph === "pal", "不能挑自己"); A(T, "p1", "pal", "p3"); ok(sips(T) === "0,1,0,1", "拉人陪喝"); }
+{ const T = up(["p1", "p0", "p1", "p0"]); ok(T.S.g.vd === "tie" && sips(T) === "1,1,0,0", "同票一起喝"); }
+{ const T = up(["p1", "p2", "p1", "p3", "p0"]); clock += 23100; T.pump(); ok(T.S.g.vd === "own", "不決定就當認了"); }
+{ const T = up(["p1", "p2", "p1", "p3", "p0"]); A(T, "p1", "no"); clock += 76000; T.pump(); ok(T.S.g.vd === "lost", "沒人判就維持"); }
+{ const T = up(["p1", "p2", "p1", "p3", "p0"]); T.drop("p1"); ok(T.S.g.ph === "pick", "當事人走了換一題"); }
+{ const T = up(["p1", "p2", "p1", "p3", "p0"]); A(T, "p1", "no"); T.drop("p3"); A(T, "p4", "judge", 1); ok(T.S.g.vd === "win", "陪審走一個照判"); }
+{ const T = mk(4, "never"); A(T, "p0", "cnt", 1); ok(!T.S.g.ct.p0, "要先選"); all(T, "vote", [1, 0, 1, 0]); ok(T.viewFor("p1").g.my === 0 && !JSON.stringify(T.viewFor("p1").g).includes('"a"'), "只看得到自己"); A(T, "p0", "cnt", 0); ok(!T.S.g.ct.p0, "自己做過不能猜零"); all(T, "cnt", [2, 0, 3, 2]); ok(T.S.g.ph === "end" && T.S.g.cn === 2 && sips(T) === "0,1,1,0", "猜中免喝、離譜要喝 " + sips(T)); }
+{ const T = mk(3, "never"); all(T, "vote", [0, 0, 0]); all(T, "cnt", [0, 1, 0]); ok(sips(T) === "0,0,0" && T.S.g.hit.length === 2, "全場清白"); }
+{ const T = mk(4, "never"); all(T, "vote", [1, 0, 0, 0]); T.drop("p0"); ok(T.ids.length === 3, "走了"); A(T, "p1", "cnt", 0); A(T, "p2", "cnt", 0); A(T, "p3", "cnt", 0); ok(T.S.g.ph === "end" && T.S.g.cn === 0, "走的人不算"); }
+{ const T = mk(5, "minor"); all(T, "vote", [0, 0, 0, 1, 1]); ok(T.S.g.ph === "swap" && T.S.g.cnt.join() === "3,2", "公布幾比幾"); const v = T.viewFor("p0").g; ok(!v.fst && v.my === 0, "不說是誰"); all(T, "vote", [1, 0, 0, 0, 0]); ok(sips(T) === "0,1,1,0,0" && T.S.g.n === 1, "換完重算 " + sips(T)); }
+{ const T = mk(5, "minor"); all(T, "vote", [0, 0, 0, 1, 1]); all(T, "vote", [0, 0, 0, 1, 0]); ok(sips(T) === "0,0,0,0,1", "剩一個"); }
+{ const T = mk(5, "minor"); all(T, "vote", [0, 0, 0, 1, 1]); all(T, "vote", [1, 1, 0, 1, 0]); ok(T.S.g.n === 2 && sips(T) === "0,0,2,2,0", "換了還站錯，整邊兩口 " + sips(T)); }
+{ const T = mk(4, "minor"); all(T, "vote", [1, 1, 1, 1]); ok(T.S.g.ph === "end" && sips(T) === "0,0,0,0", "同心直接結束"); const Q = mk(4, "minor"); all(Q, "vote", [1, 1, 0, 1]); clock += 41000; Q.pump(); ok(sips(Q) === "0,0,1,0", "時間到算留著"); }
+{ const T = mk(4, "minor", "local"); all(T, "vote", [1, 1, 0, 1]); ok(T.S.g.ph === "end", "一支手機不傳第二圈"); const L = mk(5, "likely", "local"); all(L, "vote", ["p1", "p2", "p1", "p3", "p0"]); A(L, "p1", "no"); ok(L.S.g.ph === "jury" && !L.S.g.due, "一支手機沒有倒數"); A(L, "p1", "judge", 1); ok(L.S.g.vd === "win", "大家一起判"); }
+const seen = {}; for (const k of ["likely", "never", "minor"]) for (let z = 0; z < 400; z++) { const T = mk(3 + z % 9, k); let n = 0; while (T.S.g.ph !== "end" && n++ < 400) for (const p of [...T.ids]) { if (T.S.g.ph === "end") break; if (z % 7 === 0 && n === 2 && T.ids.length > 3 && p === "p1") { T.drop(p); continue; } const b = GAMES[k].bot(T, T.S.g, p); if (b) A(T, p, b[0], b[1]); } ok(T.S.g.ph === "end", k + " 走不完 " + T.S.g.ph); const d = T.S.g.vd || k; seen[d] = (seen[d] || 0) + 1; }
+console.log(JSON.stringify(seen)); console.log(bad ? `投票遊戲：${bad} 個問題` : "投票遊戲 ok"); process.exit(bad ? 1 : 0);

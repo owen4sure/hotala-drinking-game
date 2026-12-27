@@ -28,7 +28,7 @@ import { Gossip } from "./gossipview.js";
 import { Soup } from "./soupview.js";
 import { SignGame, SignEnd } from "./signview.js";
 import { BrowGame, Log } from "./browview.js";
-import { order } from "../shared/quip.js";
+import { likely, never, minor } from "./voteview.js";
 // 動作遊戲的程式很大，首頁先出來，再在背景載。瀏覽器會記住失敗的下載，重抓沒用就得重整：
 // 只在人已經等在遊戲門口、網路也通了才重整（桌號在網址上，會自己坐回去），不會打斷正在打名字的人
 let AR = null, wait, need = 0; const get = () => import("./arcade.js").then(m => { try { sessionStorage.removeItem("ht.view"); } catch {} return AR = m; });
@@ -93,8 +93,8 @@ function Noise({ c }) {
 const Camps = ({ c, S, T, w }) => { const at = k => Object.keys(S || {}).filter(i => S[i] === k); return at("y").length + at("n").length > 0 && html`<div class="gsd">${["y", "n"].map((k, z) => html`<div class=${k + (!w ? "" : w === k ? " ok" : " no")}><b>${T[z]}</b><i>${at(k).map(i => html`<img key=${i} src=${c.pic(c.P(i)?.av)} alt=${c.raw(i)}/>`)}${!at(k).length && "沒有人"}</i></div>`)}</div>`; };
 // 開票：不管幾個人，都在兩秒左右翻完。照伺服器的時間走，每支手機、電視同時翻。回傳 [翻了幾張, 翻完沒]
 export const OPEN = 2300;
-export function useOpen(c, n) {
-  const on = c.g.ph === "end", [k, set] = useState(0);
+export function useOpen(c, n, live) {
+  const on = live || c.g.ph === "end", [k, set] = useState(0);
   useEffect(() => { if (!on) { set(0); return; } let p = -1; const f = () => { const t = c.sess.now() - c.g.since, v = t >= OPEN ? n + 1 : Math.max(0, Math.min(n, Math.floor((t - 250) / (1750 / Math.max(1, n))) + 1)); if (v === p) return; const late = p < 0 && v > n; p = v; set(v); if (late) return; if (v > n) sfx(c.g.lose?.length ? "slam" : "win"); else if (v) sfx("clink"); }, h = setInterval(f, 40); f(); return () => clearInterval(h); }, [c.g.r, on]);
   return [Math.min(k, n), k > n];
 }
@@ -173,18 +173,7 @@ export const VIEW = {
     const b = g.box[g.i], sh = g.ph !== "read";
     return html`<${Gap}/><${Q} k=${g.i} t=${`第 ${g.i + 1} 封，共 ${g.box.length} 封`}>${b[1]}<//><${Pan} c>${sh ? html`<${Res} c=${c} h=${`是 ${c.nm(b[0])} 寫的`} p=${g.lose.length ? `${c.names(g.lose)} 喝一口${g.lose[0] === b[0] ? "，全部人都認得你" : ""}` : "沒有人要喝"}/>${g.ph === "show" ? html`<button class="b mt" onClick=${() => { sfx("card"); c.act("more"); }}>拆下一封</button>` : html`<${Next} c=${c} t="換一個題目"/>`}` : html`<p>${g.mine ? "這封是你寫的，隨便投一個，別露餡" : `${c.local ? c.nm(me) + "，" : ""}你覺得是誰寫的？`}</p><${People} c=${c} ids=${g.who || []} sel=${g.v[me]} on=${i => c.act("vote", i)}/><${Wait} c=${c}/>`}<//>`;
   },
-  likely(c) {
-    const { g, me } = c, end = g.ph === "end", ids = end ? c.ids.filter(i => Object.values(g.v).includes(i)) : [], o = end ? order(Object.fromEntries(Object.entries(g.v).map(([p, x]) => [p, ids.indexOf(x)])), Math.max(1, ids.length)) : [], [k, ok] = useOpen(c, o.length), at = i => o.slice(0, k).filter(p => g.v[p] === i);
-    return html`<${Gap}/><${Q} k=${g.q} t="誰最有可能">${g.q}？<//><${Pan} c>${end ? html`<div class=${ok ? "" : "rvl"}><${Res} c=${c} p=${g.lose.some(i => g.v[i] === i) ? `${c.names(g.lose.filter(i => g.v[i] === i))} 有自知之明，指定一個人陪喝。` : "投給他的人，請舉證。"}/></div><div class=${"twr" + (ids.length > 6 ? " s" : "")} role="img" aria-label=${ids.map(i => `${c.raw(i)} ${Object.values(g.v).filter(x => x === i).length} 票`).join("，")}>${ids.map(i => { const v = at(i); return html`<div key=${i} class=${ok ? g.lose.includes(i) ? "hot" : "low" : ""}><i>${v.map((p, z) => html`<img key=${p} src=${c.pic(c.P(p)?.av)} alt="" style=${`--z:${z}`}/>`)}</i><strong>${v.length}</strong><img class="me" src=${c.pic(c.P(i)?.av)} alt=""/><b>${c.nm(i)}</b></div>`; })}</div><div class=${ok ? "" : "rvl"}><${Next} c=${c} t="下一題"/></div>` : html`${c.local && html`<p><b>${c.nm(me)}</b> 投票</p>`}<${People} c=${c} ids=${c.ids} sel=${g.v[me]} on=${i => c.act("vote", i)}/><${Wait} c=${c}/>`}<//>`;
-  },
-  never(c) {
-    const { g, me } = c, end = g.ph === "end", w = Object.keys(g.v).filter(i => g.v[i] === 1), P = end ? Object.keys(g.v) : [], last = w.at(-1), o = [...P.filter(i => i !== last).sort((a, b) => (a + g.r > b + g.r ? 1 : -1)), ...(last ? [last] : [])], [k, ok] = useOpen(c, o.length), seen = o.slice(0, k);
-    return html`<${Gap}/><${Q} k=${g.q} t="我從來沒有">${g.q}<//><${Pan} c>${end ? html`<div class=${ok ? "" : "rvl"}><${Res} c=${c} h=${w.length ? null : "全場清白，碰個杯"} p=${w.length === 1 ? "只有你，故事時間。" : w.length ? "誰的故事最精彩，先講。" : ""}/></div><div class=${"flp" + (P.length > 8 ? " s" : "")}>${P.map(i => html`<div key=${i} class=${seen.includes(i) ? g.v[i] ? "on y" : "on" : ""}><img src=${c.pic(c.P(i)?.av)} alt=""/><b>${c.nm(i)}</b><em>${seen.includes(i) ? g.v[i] ? "我有" : "我沒有" : "？"}</em></div>`)}</div><div class=${ok ? "" : "rvl"}><${Next} c=${c} t="下一題"/></div>` : html`${c.local && html`<p><b>${c.nm(me)}</b> 偷偷選</p>`}<div class="pk two"><button class="o big y" style=${me in g.v && !c.local && g.v[me] !== 0 ? "opacity:.4" : ""} onClick=${() => { sfx("tap"); c.act("vote", 0); }}>我沒有</button><button class="o big n" style=${me in g.v && !c.local && g.v[me] !== 1 ? "opacity:.4" : ""} onClick=${() => { sfx("tap"); c.act("vote", 1); }}>我有</button></div><${Wait} c=${c}/>`}<//>`;
-  },
-  minor(c) {
-    const { g, me } = c, end = g.ph === "end", by = i => Object.keys(g.v).filter(k => g.v[k] === i), o = end ? order(g.v, 2) : [], [k, ok] = useOpen(c, o.length), at = i => o.slice(0, k).filter(p => g.v[p] === i), tie = by(0).length === by(1).length;
-    return html`<${Gap}/><${Pan} c>${end ? html`<div class=${ok ? "" : "rvl"}><${Res} c=${c} h=${g.lose.length ? null : "全場同心，碰個杯"} p=${g.lose.length && tie ? "平手，一起喝。" : ""}/></div>` : html`<h2>${c.local ? c.nm(me) + "，" : ""}二選一</h2><p>跟少數人站同一邊的要喝</p>`}<div class="pk two mt">${[0, 1].map(i => end ? html`<div class=${"o big sde " + (i ? "y" : "n") + (ok && g.lose.length && !tie && by(i).some(p => g.lose.includes(p)) ? " few" : "")}>${Zh(g.q[i])}<strong>${at(i).length}</strong><i>${at(i).map(p => html`<img key=${p} src=${c.pic(c.P(p)?.av)} alt=${c.raw(p)}/>`)}</i>${ok && html`<em>${c.names(by(i)) || "沒有人"}</em>`}</div>` : html`<button class=${"o big " + (i ? "y" : "n")} style=${me in g.v && !c.local && g.v[me] !== i ? "opacity:.4" : ""} onClick=${() => { sfx("tap"); c.act("vote", i); }}>${Zh(g.q[i])}</button>`)}</div>${end ? html`<div class=${ok ? "" : "rvl"}><${Next} c=${c} t="下一題"/></div>` : html`<${Wait} c=${c}/>`}<//>`;
-  },
+  likely, never, minor,
   timer(c) {
     const { g, me } = c, [t0, set] = useState(0), [now, setN] = useState(0), sent = me in g.v, from = useRef(0), fk = useRef([0, 0, 1]), rd = g.rd || 0; useEffect(() => { set(0); setN(0); from.current = performance.now(); fk.current = [0, 0, 1]; if (g.ph === "show") sfx("clink"); }, [g.r, me]); useEffect(() => { if (!t0 || sent) return; let h; const f = () => { const n = performance.now() - t0, k = fk.current; /* 假時鐘：一下快一下慢，看著它數一定數錯 */ if (Math.random() < .02) k[2] = .45 + Math.random() * 1.3; k[0] += (n - k[1]) * k[2]; k[1] = n; setN(n); h = requestAnimationFrame(f); }; f(); return () => cancelAnimationFrame(h); }, [t0, sent]);
     const z = v => (v / 100).toFixed(2), R = ["第一回合", "第二回合，假時鐘", "最後一回合，按住不放"];
@@ -281,4 +270,4 @@ export const SCENE = {
   mine(s, g, c, first) { if (s.P?.op && g.op.length < s.P.op.size) s.mode = ""; s.set("crate"); s.onPick = i => tap.on?.(i); g.op.forEach(i => s.openCap(i, (g.hit || []).includes(i), first)); s.lift(g.ph === "dare" ? g.b : null); if (!first && g.last?.[0] === "ear" && s.P?.ear !== g.r) { s.P.ear = g.r; s.listen(g.last[2]); } },
   shrimp(s, g, c, first) { if (g.ph === "bet" && s.P?.leg) s.mode = ""; s.set("race"); s.onPick = i => { const z = c.cur(); if (z.S.g?.ph === "bet" && !z.sess.screen) { sfx("ok"); z.act("bet", i); } }; if (g.ph === "race") { if (s.P.leg !== g.leg) { s.P.leg = g.leg; s.race(g.tr, null, g.from, g.leg >= g.legs); } } else if (g.tr) { s.P.leg ??= g.leg; s.raceEnd(g.tr); } },
 };
-export const SIPWAIT = { likely: OPEN + 500, never: OPEN + 500, minor: OPEN + 500, far: 3000, fib: 2600, splash: 650, race2: 650, floor: 650, dodge: 650, gun: 500, slide: 650, bowl: 1500, gate: 350, king: 900, bomb: 950, mine: 1500, shrimp: 500, liar: 500, brawl: 500, tag: 700, seat: 700, sumo: 500, snake: 600, tug: 500, shout: 500, gossip: 3200 };
+export const SIPWAIT = { likely: g => g.vd && g.vd !== "tie" && !Object.keys(g.jr || {}).length ? 400 : OPEN + 500, never: OPEN + 500, minor: OPEN + 500, far: 3000, fib: 2600, splash: 650, race2: 650, floor: 650, dodge: 650, gun: 500, slide: 650, bowl: 1500, gate: 350, king: 900, bomb: 950, mine: 1500, shrimp: 500, liar: 500, brawl: 500, tag: 700, seat: 700, sumo: 500, snake: 600, tug: 500, shout: 500, gossip: 3200 };

@@ -3,7 +3,7 @@ globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }
 const { cue, drinks, choose, WHY, ROAST } = await import("../js/host.js"), { Table } = await import("../shared/engine.js"), { GAMES, has } = await import("../shared/games.js"), fs = await import("node:fs");
 let bad = 0; const fail = m => { bad++; console.log("✗", m); }, show = process.argv.includes("-v");
 // 喝的理由打錯字就永遠用不到
-const src = ["games", "live", "haunt", "sneak", "quip", "brow", "shout", "tug", "rush", "slide", "soup", "sign", "react"].filter(f => fs.existsSync(new URL(`../shared/${f}.js`, import.meta.url))).map(f => fs.readFileSync(new URL(`../shared/${f}.js`, import.meta.url), "utf8")).join("");
+const src = ["games", "live", "haunt", "sneak", "quip", "brow", "shout", "tug", "rush", "slide", "soup", "sign", "react", "votes"].filter(f => fs.existsSync(new URL(`../shared/${f}.js`, import.meta.url))).map(f => fs.readFileSync(new URL(`../shared/${f}.js`, import.meta.url), "utf8")).join("");
 for (const w in WHY) { if (!src.includes(w)) fail("沒有這個喝的理由：" + w); if (!WHY[w].length) fail("沒有台詞：" + w); }
 for (const t of [...Object.values(WHY).flat(), ...ROAST]) if (t.length > 32 || /—|[a-z]{2}/i.test(t)) fail("台詞太長或有怪字：" + t);
 const P = i => ({ id: "p" + i, name: ["阿明🍺", "小美", "老闆", "志明", "佳佳", "大頭"][i], on: 1 }), S = { players: [0, 1, 2, 3, 4, 5].map(P) };

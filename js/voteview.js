@@ -1,0 +1,59 @@
+// 誰最有可能、我從來沒有、少數決：投票、反轉、翻牌
+import { html } from "../vendor/preact.js";
+import { order } from "../shared/quip.js";
+import { Gap, Pan, Q, Wait, Next, Res, People, Zh, SIPS, useOpen } from "./play.js";
+import { useLeft, Clk } from "./word.js";
+import { sfx, buzz } from "./audio.js";
+
+const Clock = ({ c }) => { const n = useLeft(c); return c.g.endAt > 0 && html`<${Clk} n=${n}/>`; };
+const Face = ({ c, id, k }) => html`<img class="vtf" src=${c.pose(id, k)} alt=${c.raw(id)}/>`;
+const Faces = ({ c, ids }) => html`${ids.map(p => html`<img key=${p} src=${c.pic(c.P(p)?.av)} alt=${c.raw(p)}/>`)}`;
+
+// 票一張張疊上去，疊完才知道是誰
+function Tower({ c, vt, hot, k, o, ok }) {
+  const ids = c.ids.filter(i => Object.values(vt).includes(i)), at = i => o.slice(0, k).filter(p => vt[p] === i);
+  return html`<div class=${"twr" + (ids.length > 6 ? " s" : "")} role="img" aria-label=${ids.map(i => `${c.raw(i)} ${Object.values(vt).filter(x => x === i).length} 票`).join("，")}>${ids.map(i => { const v = at(i); return html`<div key=${i} class=${ok ? hot.includes(i) ? "hot" : "low" : ""}><i>${v.map((p, z) => html`<img key=${p} src=${c.pic(c.P(p)?.av)} alt="" style=${`--z:${z}`}/>`)}</i><strong>${v.length}</strong><img class="me" src=${c.pic(c.P(i)?.av)} alt=""/><b>${c.nm(i)}</b></div>`; })}</div>`;
+}
+const pile = (c, vt) => { const ids = c.ids.filter(i => Object.values(vt).includes(i)); return order(Object.fromEntries(Object.entries(vt).filter(([, x]) => ids.includes(x)).map(([p, x]) => [p, ids.indexOf(x)])), Math.max(1, ids.length)); };
+
+function Plea({ c }) {
+  const { g, me } = c, o = pile(c, g.vt), [k, ok] = useOpen(c, o.length, 1), pal = g.ph === "pal", my = !c.sess.screen && (c.local || me === g.t), who = c.local ? c.raw(g.t) : c.nm(g.t), by = Object.keys(g.vt).filter(i => g.vt[i] === g.t && i !== g.t);
+  return html`<${Pan} c>${ok ? html`<div class=${"vth" + (my ? " my" : "")}><h2>${pal ? `${who}投給自己` : `就是${who}`}</h2><${Clock} c=${c}/></div>` : html`<h2>開票中</h2>`}<${Tower} c=${c} vt=${g.vt} hot=${[g.t]} k=${k} o=${o} ok=${ok}/>
+    <div class=${ok ? "" : "rvl"}>${pal ? my ? html`<p>有自知之明，挑一個人陪你喝</p><${People} c=${c} ids=${c.ids.filter(i => i !== g.t)} on=${i => c.act("pal", i)}/>` : html`<p>有自知之明，他可以挑一個人陪喝。</p>`
+      : my ? html`<div class="two2b mt"><button class="b" onClick=${() => { sfx("ok"); c.act("own"); }}>認了<small>喝一口</small></button><button class="b red" onClick=${() => { sfx("slam"); buzz(30); c.act("no"); }}>不服<small>翻案換他們喝，失敗兩口</small></button></div>` : html`<p>${by.includes(me) ? "他可能會不服，先想好證據。" : "認了還是不服？等他決定。"}</p>`}</div><//>`;
+}
+function Jury({ c }) {
+  const { g, me } = c, by = Object.keys(g.vt).filter(i => g.vt[i] === g.t && i !== g.t), can = !c.sess.screen && (c.local || (g.need || []).includes(me)), sel = c.local ? undefined : g.v[me], my = me === g.t && !c.local;
+  const vote = x => { sfx("tap"); buzz(12); c.act("judge", x); };
+  return html`<${Pan} c><div class="vth"><h2>${my ? "你不服" : `${c.nm(g.t)}不服`}</h2><${Clock} c=${c}/></div><div class="vtc"><${Face} c=${c} id=${g.t} k="sad"/><div><small>證人</small><b>${c.names(by)}</b><p>${by.includes(me) && !c.local ? "換你舉證：" : "舉證："}${g.ev}</p></div></div>
+    ${can ? html`<p>${c.local ? "聽完，大家一起判" : "聽完雙方再判，過半數才翻案"}</p><div class="pk two">${[["有道理", "他喝兩口", "n"], ["冤枉", "證人喝一口", "y"]].map(([t, s, k], i) => html`<button class=${"o big " + k} aria-pressed=${sel === i} style=${sel !== undefined && sel !== i ? "opacity:.4" : ""} onClick=${() => vote(i)}>${t}<em>${s}</em></button>`)}</div>` : html`<p>${my ? "為自己講兩句，其他人在判了" : by.includes(me) ? "說服其他人，不然換你們喝" : "陪審團正在判"}</p>`}${!c.local && html`<${Wait} c=${c}/>`}<//>`;
+}
+const VD = { own: "自己認了，乾脆。", iron: "全桌都投他，沒有人可以判，罪證確鑿。", pal: "有自知之明，還拉了一個墊背的。", tie: "票數一樣高，一起喝。投給他們的人，請舉證。" };
+function Verdict({ c }) {
+  const { g } = c, vt = g.vt || g.v, jr = g.jr || {}, J = Object.keys(jr), o = g.vd === "tie" || !g.vd ? pile(c, vt) : [...J].sort((a, b) => jr[a] - jr[b]), [k, ok] = useOpen(c, o.length), n = g.n || 1, judged = J.length > 0;
+  if (g.vd === "tie" || !g.vd) return html`<${Pan} c><div class=${ok ? "" : "rvl"}><${Res} c=${c} p=${VD.tie}/></div><${Tower} c=${c} vt=${vt} hot=${g.lose} k=${k} o=${o} ok=${ok}/><div class=${ok ? "" : "rvl"}><${Next} c=${c} t="下一題"/></div><//>`;
+  const now = !judged || ok, win = g.vd === "win";
+  return html`<${Pan} c>${judged && html`<div class=${"vts" + (ok ? " fin" : "")}>${[["有道理", 0], ["冤枉", 1]].map(([t, x]) => { const L = o.slice(0, k).filter(i => jr[i] === x); return html`<div class=${"o big sde " + (x ? "y" : "n") + (ok && win === !!x ? " few" : "")}>${t}<strong>${L.length}</strong><i><${Faces} c=${c} ids=${L}/></i></div>`; })}</div>`}
+    ${now ? html`<div class="vtc end"><${Face} c=${c} id=${g.t || g.lose[0]} k=${win ? "cheer" : "sad"}/><${Res} c=${c} n=${n} p=${win ? `翻案成功，${c.nm(g.t)}是冤枉的。` : g.vd === "lost" ? "上訴失敗，加倍。" : VD[g.vd]}/></div><${Next} c=${c} t="下一題"/>` : html`<h2>宣判</h2>`}<//>`;
+}
+export function likely(c) {
+  const { g, me } = c;
+  return html`<${Gap}/><${Q} k=${g.q} t="誰最有可能">${g.q}？<//>${g.ph === "end" ? html`<${Verdict} c=${c} key="e"/>` : g.ph === "jury" ? html`<${Jury} c=${c} key="j"/>` : g.ph !== "pick" ? html`<${Plea} c=${c} key="p"/>` : html`<${Pan} c>${c.local && html`<p><b>${c.nm(me)}</b> 投票</p>`}<${People} c=${c} ids=${c.ids} sel=${g.v[me]} on=${i => c.act("vote", i)}/><${Wait} c=${c}/><//>`}`;
+}
+
+export function never(c) {
+  const { g, me } = c, end = g.ph === "end", w = Object.keys(g.v).filter(i => g.v[i] === 1), P = end ? Object.keys(g.v) : [], last = w.at(-1), o = [...P.filter(i => i !== last).sort((a, b) => (a + g.r > b + g.r ? 1 : -1)), ...(last ? [last] : [])], [k, ok] = useOpen(c, o.length), seen = o.slice(0, k), done = me in g.v && !c.local, step = !end && !done && g.my !== undefined, N = c.ids.length, ct = g.ct || {}, hit = g.hit || [];
+  const p = [hit.length > 0 && `${c.names(hit)}猜中人數${hit.some(i => g.v[i]) ? "，免喝" : ""}。`, g.far?.length > 0 && `${c.names(g.far)}猜得最離譜。`, w.length === 1 ? `只有${c.nm(w[0])}做過，故事時間。` : w.length > 1 && "誰的故事最精彩，先講。"].filter(Boolean).join("");
+  return html`<${Gap}/><${Q} k=${g.q} t="我從來沒有">${g.q}<//><${Pan} c>${end ? html`${ok ? html`<${Res} c=${c} h=${g.lose.length ? null : w.length ? "做過的都猜中了，沒人喝" : "全場清白，碰個杯"} p=${p}/>` : html`<h2>${P.length} 個人裡，<b class="vtn">${g.cn ?? w.length}</b> 個做過</h2><p>是誰呢</p>`}<div class=${"flp" + (P.length > 8 ? " s" : "")}>${P.map(i => html`<div key=${i} class=${seen.includes(i) ? g.v[i] ? "on y" : "on" : ""}><img src=${c.pic(c.P(i)?.av)} alt=""/><b>${c.nm(i)}</b><em>${seen.includes(i) ? g.v[i] ? "我有" : "我沒有" : "？"}</em>${i in ct && html`<small class=${ok && hit.includes(i) ? "ok" : ""}>猜 ${ct[i]} 個</small>`}</div>`)}</div><div class=${ok ? "" : "rvl"}><${Next} c=${c} t="下一題"/></div>`
+    : step ? html`<h2>這桌 ${N} 個人，幾個做過？</h2><p>你選了「${g.my ? "我有" : "我沒有"}」。猜中的人免喝。</p><div class="vtg">${Array.from({ length: N }, (_, i) => i + g.my).map(i => html`<button class="o" key=${i} onClick=${() => { sfx("ok"); buzz(12); c.act("cnt", i); }}>${i}</button>`)}</div><${Wait} c=${c}/>`
+    : done ? html`<h2>選好了</h2><p>先不要說，等大家選完一起翻。</p><${Wait} c=${c}/>`
+    : html`${c.local && html`<p><b>${c.nm(me)}</b> 偷偷選</p>`}<div class="pk two"><button class="o big y" onClick=${() => { sfx("tap"); c.act("vote", 0); }}>我沒有</button><button class="o big n" onClick=${() => { sfx("tap"); c.act("vote", 1); }}>我有</button></div><${Wait} c=${c}/>`}<//>`;
+}
+
+export function minor(c) {
+  const { g, me } = c, end = g.ph === "end", swap = g.ph === "swap", by = i => Object.keys(g.v).filter(k => g.v[k] === i), o = end ? order(g.v, 2) : [], [k, ok] = useOpen(c, o.length), at = i => o.slice(0, k).filter(p => g.v[p] === i), tie = by(0).length === by(1).length, mv = g.mv || {}, L = Object.keys(mv), done = me in g.v;
+  if (swap) { const eq = g.cnt[0] === g.cnt[1], few = eq ? -1 : g.cnt[0] < g.cnt[1] ? 0 : 1, my = g.my, on = my !== undefined && !c.sess.screen;
+    return html`<${Gap}/><${Pan} c><div class="vth"><h2>${g.cnt[0]} 比 ${g.cnt[1]}，要換邊嗎</h2><${Clock} c=${c}/></div><div class="pk two mt">${[0, 1].map(i => html`<div class=${"o big sde " + (i ? "y" : "n") + (few === i ? " few" : "")}>${Zh(g.q[i])}<strong>${g.cnt[i]}</strong><em>${on && my === i ? "你在這邊" : few === i ? "現在要喝" : ""}</em></div>`)}</div>
+      ${!on ? html`<p class="mt">每個人都有一次機會偷偷換邊。</p>` : done ? html`<p class="mt">${g.v[me] ? "你偷偷換過去了" : "你留在原地"}，表情穩住。</p>` : html`<p class="mt">可以喊話，也可以騙人。換了還站錯，整邊喝兩口。</p><div class="two2b"><button class="b" onClick=${() => { sfx("ok"); c.act("vote", 0); }}>留著</button><button class="b red" onClick=${() => { sfx("card"); buzz(20); c.act("vote", 1); }}>偷偷換邊</button></div>`}<${Wait} c=${c}/><//>`; }
+  return html`<${Gap}/><${Pan} c>${end ? html`<div class=${ok ? "" : "rvl"}><${Res} c=${c} n=${g.n || 1} h=${g.lose.length ? null : "全場同心，碰個杯"} p=${[g.lose.length && tie ? "平手，一起喝。" : "", g.n > 1 ? `${c.names(L.filter(i => g.lose.includes(i)))}偷偷換過來，害整邊多喝一口。` : L.length ? `偷偷換邊的是${c.names(L)}。` : ""].join("")}/></div>` : html`<h2>${c.local ? c.nm(me) + "，" : ""}二選一</h2><p>人少的那邊喝${c.local ? "" : "，等一下還能換一次邊"}</p>`}<div class="pk two mt">${[0, 1].map(i => end ? html`<div class=${"o big sde " + (i ? "y" : "n") + (ok && g.lose.length && !tie && by(i).some(p => g.lose.includes(p)) ? " few" : "")}>${Zh(g.q[i])}<strong>${at(i).length}</strong><i><${Faces} c=${c} ids=${at(i)}/></i>${ok && html`<em>${c.names(by(i)) || "沒有人"}</em>`}</div>` : html`<button class=${"o big " + (i ? "y" : "n")} style=${done && !c.local && g.v[me] !== i ? "opacity:.4" : ""} onClick=${() => { sfx("tap"); c.act("vote", i); }}>${Zh(g.q[i])}</button>`)}</div>${end ? html`<div class=${ok ? "" : "rvl"}><${Next} c=${c} t="下一題"/></div>` : html`<${Wait} c=${c}/>`}<//>`;
+}
