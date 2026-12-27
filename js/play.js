@@ -217,7 +217,7 @@ export const VIEW = {
     const z = v => (v / 100).toFixed(2);
     if (g.ph === "end") return html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : "一樣準，沒人喝"} p=${`目標 ${z(g.goal)} 秒`}/><${Line} c=${c}/><${Board} c=${c} rows=${g.tab.map(([i, x, d]) => [i, `${z(x)}　差 ${z(d)}`])}/><${Next} c=${c} t="換一個秒數"/><//>`;
     if (!g.ids.includes(me)) return html`<${Watch} c=${c}/>`; const go = e => { e.preventDefault(); if (sent || performance.now() - from.current < 700) return; if (!t0) { sfx("go"); set(performance.now()); } else if (now > 400) { sfx("ding"); c.act("score", (performance.now() - t0) / 10); } };
-    return html`<div class="c" style="padding:8px 0 16px"><p>${c.local ? c.nm(me) + "，" : ""}停在</p><div class="num" style="font-size:96px;color:var(--yel)">${z(g.goal)}</div></div><button class=${"slab tmb " + (sent ? "dn" : t0 ? "ho" : "")} onPointerDown=${go}><${Breath} s=${sent ? "out" : t0 ? "hold" : "idle"}/>${t0 && !sent && now > 2000 && html`<${Noise} c=${c} key=${g.r + me}/>`}${sent ? html`<${Wait} c=${c} open=${false}/>` : html`<strong>${!t0 ? "吸一口氣，開始" : now < 2000 ? (now / 1000).toFixed(2) : "到了就按"}</strong>`}</button>`;
+    return html`<div class="c" style="padding:8px 0 16px"><p>${c.local ? c.nm(me) + "，" : ""}停在</p><div class="num" style="font-size:96px;color:var(--yel)">${z(g.goal)}</div></div><button class=${"slab tmb " + (sent ? "dn" : t0 ? "ho" : "")} onPointerDown=${go}><${Breath} s=${sent ? "out" : t0 ? "hold" : "idle"}/>${!!t0 && !sent && now > 2000 && html`<${Noise} c=${c} key=${g.r + me}/>`}${sent ? html`<${Wait} c=${c} open=${false}/>` : html`<strong>${!t0 ? "吸一口氣，開始" : now < 2000 ? (now / 1000).toFixed(2) : "到了就按"}</strong>`}</button>`;
   },
   brawl(c) {
     const { g, me } = c;
