@@ -28,7 +28,7 @@ export function stepPit(w, dt) {
   const left = Object.values(w.s).filter(s => s.alive);
   return left.length <= 1 || w.t > LIMIT;
 }
-export function resultPit(w) { const left = Object.values(w.s).filter(s => s.alive).sort((a, b) => b.n - a.n).map(s => s.id); return [...left, ...w.out].map(id => { const s = w.s[id]; return { id, n: s.n, k: s.k || 0, pot: s.pot || 0, t: Math.round(s.t || w.t) }; }); }
+export function resultPit(w) { const left = Object.values(w.s).filter(s => s.alive).sort((a, b) => b.n - a.n).map(s => s.id); return [...left, ...w.out].map(id => { const s = w.s[id]; return { id, n: s.n, k: s.k || 0, pot: s.pot || 0, t: Math.round(s.t || w.t), z: s.alive ? -1 : +s.t.toFixed(3) }; }); }
 const r = Math.round;
 export function snapPit(w) { const e = w.ev; w.ev = []; return { tm: +w.t.toFixed(2), s: Object.values(w.s).map(s => [s.id, r(s.x), r(s.y), +s.a.toFixed(2), s.alive ? 1 : 0, s.n, s.b.filter((_, i) => i % 2 === 0).flatMap(p => [r(p[0]), r(p[1])])]), f: w.food, e }; }
 export function botSnake(w, id, dt) {

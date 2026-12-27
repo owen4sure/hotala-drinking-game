@@ -168,7 +168,7 @@ export class Room extends DurableObject {
     const S = this.T.S, g = S.g;
     if (m.t === "ping") this.quiet();
     if (m.t === "ping") return w.send(`{"t":"pong","c":${+m.c || 0},"now":${Date.now()}}`);
-    if (m.t === "bye") { w.serializeAttachment({}); this.T.drop(id, !S.rcp && !this.T.P(id).rounds, true); return this.changed(); }
+    if (m.t === "bye") { w.serializeAttachment({}); { const q = this.T.P(id); this.T.drop(id, !S.rcp && !q.rounds && !q.sips && !q.wins && !q.dry, true); }; return this.changed(); }
     if (m.t === "a") {
       if (m.a === "pack") { let x = null; if (m.x) { if (!PACK.test(m.x) || id !== S.host) return; const r = await this.env.DB.prepare("UPDATE packs SET plays=plays+1 WHERE code=? RETURNING title,kind,items").bind(m.x).first(); if (!r) return w.send('{"t":"say","m":"找不到這個題庫代碼"}'); x = { title: r.title, kind: r.kind, items: JSON.parse(r.items) }; } if (this.T.act(id, "pack", x)) this.changed(); return; }
       const kicked = m.a === "kick" ? this.socks(m.x) : []; if (this.T.act(id, m.a, m.x ?? null, m.r)) { if (m.a === "kick" && !this.T.P(m.x)) kicked.forEach(o => { o.serializeAttachment({}); o.send('{"t":"kicked"}'); o.close(4002, "kicked"); }); this.changed(); } return;
@@ -199,7 +199,7 @@ export class Room extends DurableObject {
     const ps = S.players.filter(p => !p.bot && p.rounds > 0); if (!ps.length || !S.rcp) return;
     const id = S.rcp.id, now = Date.now(), data = JSON.stringify({ id, at: now, started: S.at, players: S.players.map(p => ({ name: p.name, av: p.av, sips: p.sips, owe: p.owe || 0, wins: p.wins, rounds: p.rounds })), cnt: S.cnt, aw: S.rcp.aw, cups: S.rcp.cups, q: S.rcp.q }), DB = this.env.DB;
     // 先把這一刻的數字抄下來存好，再慢慢寫進資料庫。沒寫成功會留著，之後再補
-    const bill = JSON.parse(JSON.stringify({ id, started: S.at, now, data, ps: ps.map(p => ({ id: p.id, rounds: p.rounds, wins: p.wins, sips: p.sips, b: p.b })) }));
+    const bill = JSON.parse(JSON.stringify({ id, started: S.at, now, data, ps: ps.map(p => ({ id: p.id, rounds: p.rounds, wins: p.wins, sips: Math.max(0, p.sips - (p.owe || 0)), b: p.b })) }));
     this.ctx.storage.put("bill:" + id, bill); this.ctx.waitUntil(this.flush());
   }
   // 一次只跑一個。同一晚結好幾次帳也只補多出來的部分，寫兩次結果一樣

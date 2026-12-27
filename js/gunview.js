@@ -84,7 +84,7 @@ export function gun(e) {
         const hv = clamp((me1 ? my[4] : b[4]) + shots.hp(b[0], me1 ? Infinity : tm0), 0, G.HP); q.hv = hv; q.hp = hv > q.hp ? hv : lerp(q.hp, hv, 1 - .004 ** rt);
       }
       if (S) for (const [k, s, h, X, Y] of shots.step(rt, tm0, sv, S.b.b.map(b => b[0]), id => { const b = S.b.b.find(q => q[0] === id); return !b || (id === me ? down > 0 : b[6] > 0) && !shots.dying(id) ? null : at(id); }, (o, id) => { const a = body(o), b = body(id); return o !== id && a && b && a[10] !== b[10]; })) {
-        if (k === "boom") boomFx(X, Y, s.rad); if (k === "gone") { if (s.blast) boomFx(X, Y, s.blast); else fx.burst(X, Y, s.g === 4 ? 4 : 5, { c: s.g === 4 ? ["#fff", "#fff3c4"] : ["#ffe9a0", "#fff"], v: 130, l: .22, s: 5 }); } if (k === "touch" && !s.T && !s.blast) hurtT[h] = .1; if (k === "land") { if (window.HL && s) { const [a, b] = at(h.id); HL.push([Math.hypot(a - s.x, b - s.y) - A.R - (s.blast || s.rad), s.g, s.T ? "nade" : s.k, !!s.mine, !!s.dead, h.id === me ? "me" : "o", Math.round(s.d || 0)]); } event(h.data); if (h.ko) event(h.ko); }
+        if (k === "boom") boomFx(X, Y, s.rad); if (k === "gone") { if (s.blast) boomFx(X, Y, s.blast); else fx.burst(X, Y, s.g === 4 ? 4 : 5, { c: s.g === 4 ? ["#fff", "#fff3c4"] : ["#ffe9a0", "#fff"], v: 130, l: .22, s: 5 }); } if (k === "land") { if (window.HL && s) { const [a, b] = at(h.id); HL.push([Math.hypot(a - s.x, b - s.y) - A.R - (s.blast || s.rad), s.g, s.T ? "nade" : s.k, !!s.mine, !!s.dead, h.id === me ? "me" : "o", Math.round(s.d || 0)]); } event(h.data); if (h.ko) event(h.ko); }
       }
       const fell = down > 0 && !shots.hits.some(h => h.id === me && !h.land);
       // 開火：按著就連發。沒拖就自動瞄，拖了就照手指的方向

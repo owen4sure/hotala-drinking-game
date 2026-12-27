@@ -46,4 +46,24 @@ const tm = (L, dr) => { const T = mk(L.length, "timer"); for (let r = 0; r < 3; 
 { // 單挑只能挑上場的人；練習抽不到要真人玩的
   const T = mk(4, "bomb"), S = T.S; S.only = ["p0", "p3"]; S.g.t = "p0"; S.opt.bomb = 2; A(T, "p0", "light"); A(T, "p0", "pass", "p1"); ok(S.g.t === "p3", "炸彈不能丟給觀戰的 " + S.g.t); const Z = freshState("solo"); Z.cup = { mode: "team" }; ok(!cupPool(Z).includes("brow") && cupPool(Z).length > 5, "練習的對抗賽沒有貼額頭"); }
 { const T = mk(3, "quip", "local"), S = T.S; for (let n = 0; S.g.ph === "write" && n < 20; n++) for (const p of T.ids) for (const d of T.viewFor(p).g.mine || []) if (!d.a) A(T, p, "text", [d.d, "答" + n + p]); ok(S.g.ph === "vote" && T.ids.every(p => T.viewFor(p).g.own === -1), "一支手機不標作者"); }
+{ // 有同事長輩在、慢慢來
+  const T = mk(4, "never"), S = T.S, C = await import("../shared/content.js"); ok(!T.act("p1", "tame", 1) && T.act("p0", "tame", 1) && S.tame === 1, "桌長才能開"); const N = C.awk("never"); ok(N.size > 20 && N.size < C.NEVER.length / 3, "過濾的量 " + N.size); let hit = 0; for (let k = 0; k < C.NEVER.length - N.size; k++) if (N.has(C.NEVER.indexOf(T.draw("never", C.NEVER)))) hit++; ok(!hit, "尷尬題沒有抽到 " + hit);
+  for (const k of ["quip", "far", "cipher", "sign"]) { const a = mk(4, k).S.g, Z = new Table(freshState("room")); for (let i = 0; i < 4; i++) Z.addPlayer("p" + i, "玩家" + i, [0, 0]); Z.S.host = "p0"; Z.act("p0", "slow", 1); Z.act("p0", "lob", k); Z.act("p0", "start"); const b = Z.S.g; if (a.endAt) ok(Math.abs((b.endAt - clock) / (a.endAt - clock) - 1.5) < .01 && b.due - b.endAt === a.due - a.endAt, k + " 時間多一半"); } }
+{ // 對抗賽：分數到了直接結帳，和按下一戰再結帳要一樣
+  const go = nx => { const T = mk(2, "liar"), S = T.S; T.act("p0", "cup", ["new"]); S.cup.to = 5; S.cup.pt = [5, 0]; S.cup.ph = "play"; S.cup.log = [{ k: "liar", m: "duel", w: 0, p: 1 }]; S.game = "liar"; S.g = { ph: "end", r: 7, v: {}, due: 0 }; if (nx) T.act("p0", "next", null, 7); T.act("p0", "bill"); return S.players.map(p => p.wins + "/" + p.sips).sort().join() + S.rcp.cups.length; }; ok(go(0) === "0/2,1/01" && go(1) === "0/2,1/01", "直接結帳漏算 " + go(0) + " " + go(1));
+  const T = mk(4, "liar"), S = T.S; T.act("p0", "cup", ["new"]); const C = S.cup; T.act("p0", "cup", ["match"]); C.ph = "pick"; C.mode = "team"; C.k = "brow"; T.drop("p3"); T.drop("p3", false, true); T.act("p0", "cup", ["go"]); ok(S.game !== "brow", "少一個人還是開了貼額頭");
+}
+{ // 打到一半才來的人不算這局；重開一晚觀眾歸零
+  const T = mk(2, "far"), S = T.S; T.addPlayer("p9", "晚到", [0, 0]); T.end({ lose: [] }); ok(T.P("p9").rounds === 0 && T.P("p0").rounds === 1, "晚到的人多算一局"); S.fan = { k: { n: "觀眾", pt: 4, pick: "p0", at: 1, last: { id: 1, n: 2 } } }; T.act("p0", "fresh"); ok(S.fan.k.pt === 0 && !S.fan.k.pick && S.fan.k.n === "觀眾", "觀眾沒有歸零");
+}
+{ // 分數不能超過時間做得到的；拍錯不會變最快
+  const T = mk(2, "run"), g = T.S.g; if (g.ph === "count") { clock = g.due + 1; T.pump(); } clock += 10000; A(T, "p0", "score", 5000); ok(T.S.g.v.p0 <= 156 && T.S.g.v.p0 > 100, "十秒跑了 " + T.S.g.v.p0);
+}
+{ // 酒蟲同時相撞同分：沒有人輸，也不看順序
+  const N = await import("../shared/snake.js"); for (const L of [["p0", "p1"], ["p1", "p0"]]) { const w = N.newPit(L); L.forEach((id, i) => Object.assign(w.s[id], { x: 870 - i * 40, y: 850, a: i ? 0 : Math.PI, want: i ? 0 : Math.PI, n: 0, b: [] })); w.food = []; let n = 0; while (!N.stepPit(w, 1 / 30) && n++ < 60) w.food = []; const r = N.resultPit(w); ok(r.every(x => x.z >= 0) && r[0].z === r[1].z, "沒有同時出局"); const T = mk(2, "snake"); GAMES.snake.over(T, T.S.g, r); ok(!T.S.g.lose.length && T.P("p0").wins === 0, "同時相撞還有人輸"); }
+}
+{ // 拔河：拍子還沒到不能先報拉中；八個人全中也不會兩三拍就贏
+  const G = await import("../shared/tug.js"); const w = G.newTug(["a"], ["b"]); ok(!G.hit(w, "a", 0, 2), "還沒到拍就拉中"); const z = G.newTug(["a"], [..."bcdefghi"]); let n = 0; for (const [i, b] of G.BEATS.entries()) { while (z.t < b && z.win === null) G.step(z, 1 / 60); if (z.win !== null) break; n++; for (const k of "abcdefghi") G.hit(z, k, i, 2); } ok(n >= 13, "八打一只撐 " + n + " 拍"); }
+{ // 手機睡著就停下來
+  const { Live } = await import("../shared/live.js"), R = Date.now; let t = 5e6; Date.now = () => t; const T = mk(2, "brawl"), L = new Live(T, () => {}, () => {}); T.S.g.ph = "play"; T.S.g.fs ||= {}; L.sync(); clearInterval(L.iv); if (L.w) { L.pre = false; L.msg("p0", { k: "i", x: 1, y: 0, n: 1 }); const b = L.w.b.p0, go = n => { for (let i = 0; i < n; i++) { t += 33; L.loop(); } }; go(5); ok(b.mx === 1, "正常要會走"); go(40); ok(b.mx === 0, "睡著了還在走"); L.msg("p0", { k: "i", x: 1, y: 0, n: 2 }); L.msg("p0", { k: "halt" }); ok(b.mx === 0, "halt"); } else ok(false, "沒有開場"); L.stop?.(); Date.now = R; }
 console.log(bad ? `新規則：${bad} 個問題` : "新規則 ok"); process.exit(bad ? 1 : 0);

@@ -78,12 +78,14 @@ function hot(T, g, p) {
   (g.hc ||= {})[p] = t; (g.hv ||= {})[x] = t; g.hl = [(g.hl?.[0] || 0) + 1, p, x]; const w = T.P(x).bot && T.bw?.[x]?.a; if (w?.[0] === "score" && T.rnd(5) < 3) w[1] = Math.max(0, w[1] - 3);
 }
 // 比分數的動作遊戲共用同一套流程：倒數、開打、收分數、最低分喝
+// 走得再快也有極限：分數不能超過這段時間做得到的
+const fair = (T, g, d, cap, x) => Math.max(0, Math.min(cap, d.top && !T.local ? Math.floor(d.top(Math.max(0, T.now() - g.since) / 1000)) : cap, Math.floor(+x) || 0));
 const arcade = (key, d, cap, bot) => ({
   f: "arcade", min: 2, score: key, tm: [0, "rand", "pick"], o: ["各打各的", "隨機分隊", "自己選隊"], ...d,
   start(T) { return { ph: T.local ? "play" : "count", ids: T.ids, seed: T.rnd(1e9), due: T.local ? 0 : T.now() + 3400, ...T.split() }; },
   need(T, g) { return g.ph === "play" ? g.ids.filter(i => T.on(i)) : null; },
-  tick(T, g) { if (g.ph === "count") T.go({ ph: "play", due: T.now() + d.limit }); else { /* 手機睡著沒交分的，用最後看到的分數 */ g.ids.filter(i => T.on(i)).forEach(i => { const h = T.hint?.[i]; g.v[i] ??= h && h[0] === g.seed ? Math.max(0, Math.min(cap, Math.floor(h[1]) || 0)) : 0; }); } },
-  act(T, g, p, a, x) { if (a === "zap") return zap(T, g, p, x); if (a === "hot") return hot(T, g, p); if (a === "score" && g.ph === "play" && g.ids.includes(p) && !(p in g.v)) { g.v[p] = Math.max(0, Math.min(cap, Math.floor(+x) || 0)); const z = g.zv?.[p]; if (z && T.now() - z[1] < 4500) (g.zk ||= []).push([z[0], p]); } },
+  tick(T, g) { if (g.ph === "count") T.go({ ph: "play", due: T.now() + d.limit }); else { /* 手機睡著沒交分的，用最後看到的分數 */ g.ids.filter(i => T.on(i)).forEach(i => { const h = T.hint?.[i]; g.v[i] ??= h && h[0] === g.seed ? fair(T, g, d, cap, h[1]) : 0; }); } },
+  act(T, g, p, a, x) { if (a === "zap") return zap(T, g, p, x); if (a === "hot") return hot(T, g, p); if (a === "score" && g.ph === "play" && g.ids.includes(p) && !(p in g.v)) { g.v[p] = fair(T, g, d, cap, x); const z = g.zv?.[p]; if (z && T.now() - z[1] < 4500) (g.zk ||= []).push([z[0], p]); } },
   open(T, g) { const e = Object.entries(g.v), lo = Math.min(...e.map(x => x[1])), hi = Math.max(...e.map(x => x[1])); e.forEach(([i, s]) => T.best(i, key, s)); if (g.A) return beat(T, g, avg(g, i => g.v[i]), "整隊" + d.why, { top: e.sort((a, b) => b[1] - a[1]) }); const lose = lo === hi ? [] : e.filter(x => x[1] === lo).map(x => x[0]); if (lose.length) { T.drink(lose, 1, d.why); T.win(e.filter(x => x[1] === hi).map(x => x[0])); } T.end({ lose, top: e.sort((a, b) => b[1] - a[1]) }); },
   gone() {}, bk: (g, id) => (g.zc?.[id] || 0) + ":" + (id in g.v ? prey(g, id).length : ""), bot: (T, g, id) => { if (g.ph !== "play") return null; if (id in g.v) { const L = ZAP.includes(key) ? prey(g, id) : []; return L.length ? ["zap", T.pick(L), 5200 + T.rnd(5000)] : null; } if (d.bot) return id && (!g.ids.includes(id) || id in g.v) ? null : d.bot(T, g); const s = bot(T); return ["score", s, key === "run" ? Math.log(1 + s * 50 * .021 / 300) / .021 * 1000 : key === "stack" ? 1500 + s * 1100 : d.limit - 11500]; },
 });
@@ -277,10 +279,10 @@ export const GAMES = {
     how: ["手指往哪拖，酒蟲就往哪鑽。吃到酒滴會變長。", "頭撞到別人的身體或鍋邊就出局，鍋子會越縮越小。", "最早出局的人喝。撐到最後的是酒蟲王。"],
     tm: [0, "rand", "pick"], o: SOLO4, fill: 1,
     start(T) { return fill(T, { ph: "count", order: T.shuf(T.ids), seed: T.rnd(1e9), due: T.now() + 3400, ...T.split() }); },
-    over(T, g, r) { if (g.A) { const w = g.A.includes(r[0].id) ? 1 : 0; return beat(T, g, [w, 1 - w], "整隊先被清光", { tab: r }); } const lose = r.length > 1 ? [r[r.length - 1].id] : []; T.drink(lose, 1, "最早出局"); T.win([r[0].id]); T.end({ lose, tab: r }); },
+    over(T, g, r) { if (g.A) { const w = g.A.includes(r[0].id) ? 1 : 0; const z = [g.A, g.B].map(L => Math.max(-1, ...r.filter(x => L.includes(x.id)).map(x => x.z))); return beat(T, g, r.every(x => x.z >= 0) && z[0] === z[1] ? [0, 0] : [w, 1 - w], "整隊先被清光", { tab: r }); } /* 同一刻出局、分數又一樣，就一起算 */ const same = q => r.filter(x => x.z === q.z && x.n === q.n).map(x => x.id), last = same(r[r.length - 1]), lose = last.length === r.length ? [] : last; T.drink(lose, 1, "最早出局"); if (lose.length) T.win(same(r[0])); T.end({ lose, tab: r }); },
   }),
   run: arcade("run", {
-    n: "醉步回家", wide: 1, d: "點一下跳，連點兩下跳更高，看誰走最遠。", mins: 1, limit: 95000, unit: "公尺", why: "走得最近",
+    n: "醉步回家", wide: 1, d: "點一下跳，連點兩下跳更高，看誰走最遠。", mins: 1, limit: 95000, unit: "公尺", top: s => 30 + s * 12.6, why: "走得最近",
     how: ["醉漢會自己往前走，越走越快。", "點畫面跳過路障，在空中可以再跳一次。", "每個人的路都一樣，看得到朋友的影子。走最近的人喝。", "先出局別走開：按朋友的頭像，把抹布丟到他的畫面上。"],
   }, 5000, T => 60 + T.rnd(260)),
   rush: arcade("rush", {
@@ -304,7 +306,7 @@ export const GAMES = {
     how: ["歌從桌長的手機或大螢幕放，音量開大。東西滑過來碰到圈圈的那一刻，敲那一格。", "敲得剛好三分，差一點一分。連敲十下開始加倍，最多四倍，漏掉或敲歪就重算。", "最後一小節隨便敲，越快越多分。分數最低的人喝。"],
   }, BANG_CAP),
   tray: arcade("tray", {
-    n: "端酒不灑", d: "手機當托盤，酒越端越多杯，掉一杯少賺一杯。", mins: 1, limit: TRAY_LIMIT * 1000 + 2000, unit: "元", why: "小費最少", fmt: n => n + " 元",
+    n: "端酒不灑", d: "手機當托盤，酒越端越多杯，掉一杯少賺一杯。", mins: 1, limit: TRAY_LIMIT * 1000 + 2000, unit: "元", top: s => 10 + s * CUPS.length, why: "小費最少", fmt: n => n + " 元",
     how: ["開始前拿穩手機，輕輕傾斜把杯子移回中間。沒感應就用手拖，電腦也能按方向鍵。", "每一杯每秒賺一塊小費。越晚越多杯，最多五杯，還會互相碰。", `箭頭指哪，杯子就往哪滑，滑出去就少一杯。端 ${TRAY_LIMIT} 秒，小費最少的喝。`, "先出局別走開：按朋友的頭像，把抹布丟到他的畫面上。"], bot: trayBot,
   }, TRAY_LIMIT * CUPS.length),
   order: arcade("order", {
@@ -325,7 +327,7 @@ export const GAMES = {
       else if (g.ph === "res") { if (g.i + 1 < RX.ROUNDS) T.go({ ph: "rule", i: g.i + 1, k: g.R[g.i + 1], card: null, v: {}, due: T.now() + RX.SHOWR }); else this.fin(T, g); }
     },
     need: (T, g) => g.R && (g.ph === "hit" || g.ph === "wait") ? g.ids.filter(i => T.on(i)) : null,
-    act(T, g, p, a, x) { if (a !== "slap" || !g.R || p in g.v || !g.ids.includes(p) || g.ph !== "hit" && g.ph !== "wait") return; g.v[p] = g.ph === "wait" ? -1 : Math.max(80, Math.min(RX.HITW, Math.round(+x) || RX.HITW)); },
+    act(T, g, p, a, x) { if (a !== "slap" || !g.R || p in g.v || !g.ids.includes(p) || g.ph !== "hit" && g.ph !== "wait") return; g.v[p] = g.ph === "wait" || x < 0 ? -1 : Math.max(100, Math.min(RX.HITW, Math.round(+x) || RX.HITW)); },
     open(T, g) {
       const v = {}; g.ids.forEach(i => { if (T.P(i)) v[i] = g.v[i] ?? RX.HITW; }); const add = RX.score(v), x = g.i === RX.ROUNDS - 1 ? 2 : 1;
       for (const i in v) { add[i] *= x; g.pt[i] = (g.pt[i] || 0) + add[i]; g.ms[i] = (g.ms[i] || 0) + (v[i] < 0 ? RX.HITW : v[i]); if (v[i] < 0) g.bad[i] = (g.bad[i] || 0) + 1; if (g.k === "gan" && v[i] > 0 && v[i] < RX.HITW) T.best(i, "react", v[i], true); }

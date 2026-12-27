@@ -60,6 +60,7 @@ export class Live {
   loop() {
     const now = Date.now(), dt = Math.min(BEAT.has(this.kind) ? 5 : .1, (now - this.last) / 1000), T = this.T, w = this.w; this.last = now; if (!w || dt <= 0) return; this.n++;
     if (this.pre) { if (this.n % 8 === 1) { const ev = w.ev, m = SNAP[this.kind](w); w.ev = ev; this.out({ t: "w", k: this.kind, at: now, r: T.S.g.r, ...m, e: [] }); } return; }
+    if (w.b && this.kind !== "sumo") for (const id in w.b) { const b = w.b[id]; if (b.n > 0 && b.nt > 1 && (b.mx || b.my)) b.mx = b.my = 0; }
     if (this.kind === "brawl") {
       for (const p of T.S.players) { const b = w.b[p.id]; if (!b) continue; if (p.bot) A.botThink(w, p.id, dt, .5); else if (!p.on || p.off) A.setInput(w, p.id, 0, 0); }
       for (const id of this.cpu) A.botThink(w, id, dt, .5);
@@ -124,6 +125,7 @@ export class Live {
     if (BEAT.has(this.kind) && Date.now() - this.last > 60) this.loop(); const w = this.w; if (!w || this.pre || !raw || typeof raw !== "object") return;
     // 只收正常大小的數字，奇怪的值一律當作沒送
     const m = { k: raw.k, u: !!raw.u }; for (const k in LIM) { const v = raw[k]; if (typeof v === "number" && Number.isFinite(v)) m[k] = k === "a" ? Math.atan2(Math.sin(v), Math.cos(v)) : Math.max(-LIM[k], Math.min(LIM[k], v)); }
+    if (m.k === "halt") { const b = this.kind !== "sumo" && w.b && Object.hasOwn(w.b, id) && w.b[id]; if (b && "mx" in b) b.mx = b.my = 0; return; }
     if (this.kind === "brawl") { if (m.k === "i") A.setInput(w, id, m.x, m.y, m.n | 0); if (m.k === "f") A.fire(w, id, typeof m.a === "number" ? m.a : null, m.d, m.s, !!m.u, A.lagOf(m.l)); }
     if (this.kind === "tag") { if (m.k === "i") A.setInput(w, id, m.x, m.y, m.n | 0); if (m.k === "d") TG.dash(w, id, typeof m.a === "number" ? m.a : NaN); }
     if (this.kind === "seat") { if (m.k === "i") A.setInput(w, id, m.x, m.y, m.n | 0); if (m.k === "d") ST.dash(w, id, typeof m.a === "number" ? m.a : NaN); }

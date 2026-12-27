@@ -62,6 +62,7 @@ export const WHY = {
   提示太爛: ["這個提示，連你自己都猜不到。"], 差最遠: ["你們兩個不在同一個頻道。"], 差最多: ["八秒而已，你數到明天去了。", "心裡的時鐘該換電池了。"], 菜被搶光了: ["菜都被夾走了，剩下一片薑。"], 點到假酒: ["老闆說那瓶沒有賣。"], 最後的國王: ["國王到齊，全場敬你。"], 被指定: ["人家指名找你，不能不給面子。", "被點到名了，笑一個。"],
 };
 export const ROAST = ["不要看旁邊，就是你。", "喝慢一點，沒有人跟你搶。", "這杯記在你頭上。", "大家給一點掌聲。", "願賭服輸，喝吧。", "表情不要那麼委屈。", "酒是涼的，心也是涼的。", "下一局再討回來。", "輸了沒關係，姿勢要好看。", "拍照的朋友可以準備了。", "不用裝沒聽到。", "先喝，再檢討。", "配一口菜，再配一口水。", "老闆都替你緊張。", "今天的運氣，好像還在路上。", "好的，現場有請。", "乾脆的人，運氣會比較好。", "喝完記得笑一下。", "不要跟杯子講話，喝就好。", "可以換成無酒精的，不能換人。", "這一口，敬你的勇氣。", "全桌都在等你。", "你剛剛是不是說你很強？", "再輸一次就有感情了。"];
+const SOFT = ["不要看旁邊，就是你。", "大家給一點掌聲。", "願賭服輸，喝吧。", "表情不要那麼委屈。", "下一局再討回來。", "輸了沒關係，姿勢要好看。", "拍照的朋友可以準備了。", "喝完記得笑一下。"];
 const TEAM = ["整隊一起，誰都不要怪誰。", "輸也要輸得整整齊齊。", "檢討會等一下再開，先喝。", "隊友是自己選的，喝吧。", "對面那隊笑得很開心。"], ALL = ["全桌一起，沒有人可以笑別人。", "一個都跑不掉。", "難得這麼有默契。", "杯子舉高，一起來。"], AGAIN = ["{n}，又是你。", "{n}，你今天是不是跟酒約好了？", "{n}，要不要換個位子坐？"], OPEN = ["下一款，{g}。", "來玩{g}。", "再來，{g}。", "接下來是{g}。"];
 
 const bag = {}; const pick = (k, L) => { let b = bag[k]; if (!b?.length) b = bag[k] = L.map((_, i) => i).sort(() => Math.random() - .5); return L[b.pop()]; };
@@ -113,9 +114,9 @@ export function cue(S) {
 let last = "", row = 0;
 export function drinks(S, o) {
   const one = o.who.length === 1, id = o.who.join(); row = id === last ? row + 1 : 0; last = id; const all = S.players.filter(p => p.on).every(p => o.who.includes(p.id)) && o.who.length > 2, W = WHY[o.why] || (/^整隊/.test(o.why) ? TEAM : []);
-  const j = one && row > 0 ? pick("again", AGAIN) : all ? pick("all", ALL) : W.length && Math.random() < .75 ? pick("w" + o.why, W) : pick("r", ROAST), who = crowd(S, o.who);
+  const dry = o.who.filter(i => S.players.find(p => p.id === i)?.dry).length, j = dry ? pick("soft", SOFT) : one && row > 0 ? pick("again", AGAIN) : all ? pick("all", ALL) : W.length && Math.random() < .75 ? pick("w" + o.why, W) : pick("r", ROAST), who = crowd(S, o.who);
   if (o.ns) return `${o.who.slice(0, 3).map(i => nameOf(S, i) + num(o.ns[i]) + "口").join("，")}${o.who.length > 3 ? "，其他人看手機" : ""}。${j.startsWith("{n}，") ? j.replace("{n}，", "") : ""}`;
-  return `${who}，喝${num(o.n)}口。${j.startsWith("{n}，") && who === crowd(S, o.who) ? j.replace("{n}，", "") : j.replace("{n}", who)}`;
+  return `${who}，喝${num(o.n)}口${dry === o.who.length ? "飲料" : ""}。${j.startsWith("{n}，") && who === crowd(S, o.who) ? j.replace("{n}，", "") : j.replace("{n}", who)}`;
 }
 
 // ── 說話 ──
