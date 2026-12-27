@@ -12,9 +12,10 @@ import { INKS, Keep } from "./keep.js";
 import { paint, one, usePen, Tools } from "./ink.js";
 import { titles } from "../shared/award.js";
 import { draft, draftKey, saveDraft } from "./net.js";
-import { Snatch, Breath } from "./art.js";
+import { Breath } from "./art.js";
 import { fib, chain, cipher, stroke } from "./word.js";
 import { spy } from "./spyview.js";
+import { react } from "./reactview.js";
 import { far } from "./far.js";
 import { sneak } from "./sneakview.js";
 import { Haunt } from "./hauntview.js";
@@ -62,7 +63,7 @@ const Me = ({ c, id, children }) => html`<b>${id === c.me ? "你" : c.nm(id)}</b
 export const Late = () => html`<${Pan} c><p>這局已經開始，下一局就換你加入。</p><//>`;
 // 頒獎台加稱號
 const TAU = Math.PI * 2, doll = (x, r, X, Y, t, s) => { if (!AR) return; const p = AR.poseS(r.f, 0, Math.floor(t / TAU * 5 * 8) & 7); x.drawImage(p, X - p.W * s / 2, Y - p.H * s / 2 + 4, p.W * s, p.H * s); };
-const Awards = ({ c, kind, v, draw, rows }) => { const g = c.g, tab = rows || g.tab, t = titles(kind, tab), flat = rows && rows.every(r => r.n === rows[0].n), pod = tab.length > 1 && !flat, [top, setTop] = useState(pod ? Math.min(3, tab.length) : 0);
+export const Awards = ({ c, kind, v, draw, rows }) => { const g = c.g, tab = rows || g.tab, t = titles(kind, tab), flat = rows && rows.every(r => r.n === rows[0].n), pod = tab.length > 1 && !flat, [top, setTop] = useState(pod ? Math.min(3, tab.length) : 0);
   // 名單的前三名等頒獎台揭曉才寫出來，不先破梗；萬一動畫沒跑，十秒後全部寫出來
   useEffect(() => { if (!pod) return; const h = setTimeout(() => setTop(0), 10000); return () => clearTimeout(h); }, []);
   return html`${pod && html`<${Podium} seen=${i => setTop(n => Math.min(n, i))} rows=${tab} draw=${draw} pic=${i => c.pic(c.P(i)?.av)}/>`}<ul class="li aw">${tab.map((r, i) => html`<li key=${r.id} class=${(g.lose?.includes(r.id) ? "hi" : "") + (i < top ? " wt" : "")} data-n=${"第" + "一二三"[i] + "名"}><img class="cup" src=${c.pic(c.P(r.id)?.av)} alt=""/>${side(g, r.id) >= 0 && html`<u class=${"t" + side(g, r.id)} aria-label=${teamName(c.S, side(g, r.id))}></u>`}<span>${c.nm(r.id)}${t[r.id] && html`<small><b>${t[r.id][0]}</b>${t[r.id][1]}</small>`}</span><em>${v(r, i)}</em></li>`)}</ul>`; };
@@ -96,7 +97,7 @@ export function useOpen(c, n) {
 }
 const Line = ({ c }) => { const g = c.g, m = Math.max(60, ...g.tab.map(r => Math.min(400, r[2]))), at = x => 50 + Math.max(-1, Math.min(1, (x - g.goal) / m)) * 43; return html`<div class="tln" aria-hidden="true"><b></b><small>太快</small><small>太慢</small>${[...g.tab].reverse().map(([i, x], k) => html`<img key=${i} class=${g.lose.includes(i) ? "hi" : ""} src=${c.pic(c.P(i)?.av)} alt="" style=${`left:${at(x)}%;--h:${k % 3 * 15}px;animation-delay:${k * .09}s`}/>`)}</div>`; };
 export const VIEW = {
-  fib, chain, cipher, stroke, far, sneak, spy,
+  fib, chain, cipher, stroke, far, sneak, spy, react,
   liar(c) {
     const { g, me } = c, b = g.bid, mine = g.t === me, max = g.ids.length * 5, [n, setN] = useState(1), [f, setF] = useState(2);
     useEffect(() => { if (!mine || g.ph === "end") return; let N = b ? b[0] : Math.max(1, g.ids.length - 1), F = b ? b[1] : 2; if (b && !bidOk(g, N, F)) { F = F === 6 ? 1 : F === 1 ? 2 : F + 1; if (!bidOk(g, N, F)) { N++; F = b[1] === 1 ? 2 : b[1]; } } setN(Math.min(max, N)); setF(F); }, [g.r, mine]);
@@ -199,13 +200,6 @@ export const VIEW = {
   minor(c) {
     const { g, me } = c, end = g.ph === "end", by = i => Object.keys(g.v).filter(k => g.v[k] === i), o = end ? order(g.v, 2) : [], [k, ok] = useOpen(c, o.length), at = i => o.slice(0, k).filter(p => g.v[p] === i), tie = by(0).length === by(1).length;
     return html`<${Gap}/><${Pan} c>${end ? html`<div class=${ok ? "" : "rvl"}><${Res} c=${c} h=${g.lose.length ? null : "全場同心，碰個杯"} p=${g.lose.length && tie ? "平手，一起喝。" : ""}/></div>` : html`<h2>${c.local ? c.nm(me) + "，" : ""}二選一</h2><p>跟少數人站同一邊的要喝</p>`}<div class="pk two mt">${[0, 1].map(i => end ? html`<div class=${"o big sde " + (i ? "y" : "n") + (ok && g.lose.length && !tie && by(i).some(p => g.lose.includes(p)) ? " few" : "")}>${Zh(g.q[i])}<strong>${at(i).length}</strong><i>${at(i).map(p => html`<img key=${p} src=${c.pic(c.P(p)?.av)} alt=${c.raw(p)}/>`)}</i>${ok && html`<em>${c.names(by(i)) || "沒有人"}</em>`}</div>` : html`<button class=${"o big " + (i ? "y" : "n")} style=${me in g.v && !c.local && g.v[me] !== i ? "opacity:.4" : ""} onClick=${() => { sfx("tap"); c.act("vote", i); }}>${Zh(g.q[i])}</button>`)}</div>${end ? html`<div class=${ok ? "" : "rvl"}><${Next} c=${c} t="下一題"/></div>` : html`<${Wait} c=${c}/>`}<//>`;
-  },
-  react(c) {
-    const { g, me } = c, t0 = useRef(0), rr = useRef(0), [hit, set] = useState(null); useEffect(() => { set(null); }, [g.r, me]); useEffect(() => { if (g.ph === "hit") { sfx("slam"); buzz(30); } else if (g.say) sfx("tick"); }, [g.ph, g.step]); if (g.ph === "hit" && rr.current !== g.r) { rr.current = g.r; t0.current = performance.now(); }
-    if (g.ph === "end") return html`<${Gap}/><${Pan}><${Res} c=${c} p=${g.early ? "搶拍，先喝再說。" : "手最慢。"}/><${Board} c=${c} rows=${g.tab.map(([i, ms]) => [i, ms < 0 ? "搶拍" : ms >= 3000 ? "沒拍到" : ms + " 毫秒"])}/><${Next} c=${c}/><//>`;
-    const see = c.S.only && !c.S.only.includes(me), go = g.ph === "hit", done = !see && (hit !== null || me in g.v), tap = e => { e.preventDefault(); if (done || see) return; const ms = go ? performance.now() - t0.current : -1; set(ms); sfx(go ? "clink" : "bad"); buzz(go ? 40 : [60, 40, 60]); c.act("slap", ms); };
-    const oth = (c.S.only || c.ids).filter(i => i !== me).slice(0, 11).map(i => ({ id: i, hit: i in g.v }));
-    return html`<button class=${"slab snb" + (go && !done ? " go" : "") + (done ? " dn" : "")} onPointerDown=${tap} aria-label="搶杯"><${Snatch} go=${go} mine=${see ? null : done} others=${oth}/><span class="wd">${done ? html`<b class="s">${hit !== null && hit >= 0 ? `${Math.round(hit)} 毫秒` : go && hit === null ? "拍到了" : "搶拍了"}</b>` : g.say ? html`<b key=${g.step + g.ph}>${g.say}</b>` : html`<b class="s">${see ? "看誰手快" : "看到「乾！」就拍"}</b>`}</span></button>`;
   },
   timer(c) {
     const { g, me } = c, [t0, set] = useState(0), [now, setN] = useState(0), sent = me in g.v, from = useRef(0); useEffect(() => { set(0); setN(0); from.current = performance.now(); }, [g.r, me]); useEffect(() => { if (!t0 || sent) return; let h; const f = () => { setN(performance.now() - t0); h = requestAnimationFrame(f); }; f(); return () => cancelAnimationFrame(h); }, [t0, sent]);

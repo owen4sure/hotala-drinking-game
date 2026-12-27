@@ -17,6 +17,7 @@ import { TABLES } from "./sumo.js";
 import { MAPS as COURTS } from "./dodge.js";
 import { goalOf } from "./gun.js";
 import * as SH from "./shout.js";
+import * as RX from "./react.js";
 import { trayBot, orderBot, TRAY_LIMIT, ORDER_LIMIT } from "./mini.js";
 
 export const CATS = [
@@ -292,15 +293,27 @@ export const GAMES = {
     how: ["從兩道菜開始，每輪多一道。老闆報完再點，三輪換一次位置。", "劃掉的菜別點。喊倒著點，就從最後一道開始。", `點錯或超時扣一條命，兩條用完就結束。最多玩 ${ORDER_LIMIT / 60} 分鐘，點對最少的人喝。`],
   }, 600),
   react: {
-    n: "搶杯", f: "arcade", min: 2, phones: 1, mins: 1, d: "看到「乾」就拍，最慢的喝，搶拍也喝。",
-    how: ["盯著畫面。出現「乾！」的瞬間拍下去。", "前面會有假的字騙你，拍到假的算搶拍。", "搶拍的人喝。沒人搶拍，就最慢的喝。"],
-    start(T) { const seq = Array.from({ length: T.rnd(4) }, () => T.pick(C.FAKE)); return { ph: "wait", seq, step: 0, say: "", due: T.now() + 2600 + T.rnd(1800) }; },
-    hide(g) { delete g.seq; },
-    tick(T, g) { if (g.ph === "wait") { if (g.step < g.seq.length) { g.say = g.seq[g.step++]; g.due = T.now() + 1000 + T.rnd(1900); } else T.go({ ph: "hit", say: "乾！", due: T.now() + 3500 }); } else T.ids.forEach(i => g.v[i] ??= 3000); },
-    need(T, g) { return g.ph === "hit" || g.ph === "wait" ? T.ids : null; },
-    act(T, g, p, a, x) { if (a !== "slap" || p in g.v) return; g.v[p] = g.ph === "wait" ? -1 : Math.max(80, Math.min(3000, Math.round(+x) || 3000)); },
-    open(T, g) { const e = Object.entries(g.v), bad = e.filter(x => x[1] < 0).map(x => x[0]), ok = e.filter(x => x[1] > 0); ok.forEach(([i, ms]) => ms < 3000 && T.best(i, "react", ms, true)); const m = Math.max(...ok.map(x => x[1])), fast = Math.min(...ok.map(x => x[1])); const lose = bad.length ? bad : ok.filter(x => x[1] === m).map(x => x[0]); T.drink(lose, 1, bad.length ? "搶拍" : "手最慢"); if (ok.length) T.win(ok.filter(x => x[1] === fast).map(x => x[0])); T.end({ lose, early: bad.length > 0, tab: e.sort((a, b) => (a[1] < 0 ? 9e9 : a[1]) - (b[1] < 0 ? 9e9 : b[1])) }); },
-    gone() {}, bot: (T, g) => g.ph === "hit" ? ["slap", 240 + T.rnd(380), 240 + T.rnd(380)] : null,
+    n: "搶杯", f: "arcade", min: 2, phones: 1, mins: 2, clip: 1, d: "五回合，每回合規則都不一樣，看準了再拍。",
+    how: ["每回合先告訴你看到什麼才能拍，再一張一張翻牌。", "看到對的牌馬上拍。最快的拿 3 分，第二快 2 分，第三快 1 分。", "拍錯扣 2 分，那回合也不能再拍。最後一回合分數加倍。", "五回合總分最低的喝。"],
+    start(T) { const R = RX.plan(T); return { ph: "rule", ids: [...T.ids], R, i: 0, k: R[0], pt: {}, ms: {}, bad: {}, due: T.now() + RX.SHOWR }; },
+    hide(g) { delete g.R; delete g.seq; delete g.yes; },
+    tick(T, g) {
+      if (!g.R) return T.begin("react"); // 更新前開到一半的局，重開
+      if (g.ph === "rule") { const [seq, yes] = RX.deal(T, g.k); T.go({ ph: "wait", seq, yes, step: 0, card: null, v: {}, due: T.now() + 900 + T.rnd(1100) }); }
+      else if (g.ph === "wait") { if (g.step < g.seq.length) { g.card = g.seq[g.step++]; g.due = T.now() + (g.k === "gan" ? 1000 : 1150) + T.rnd(1000); } else T.go({ ph: "hit", card: g.yes, v: g.v, due: T.now() + RX.HITW + 500 }); }
+      else if (g.ph === "hit") { this.need(T, g).forEach(i => g.v[i] ??= RX.HITW); }
+      else if (g.ph === "res") { if (g.i + 1 < RX.ROUNDS) T.go({ ph: "rule", i: g.i + 1, k: g.R[g.i + 1], card: null, v: {}, due: T.now() + RX.SHOWR }); else this.fin(T, g); }
+    },
+    need: (T, g) => g.R && (g.ph === "hit" || g.ph === "wait") ? g.ids.filter(i => T.on(i)) : null,
+    act(T, g, p, a, x) { if (a !== "slap" || !g.R || p in g.v || !g.ids.includes(p) || g.ph !== "hit" && g.ph !== "wait") return; g.v[p] = g.ph === "wait" ? -1 : Math.max(80, Math.min(RX.HITW, Math.round(+x) || RX.HITW)); },
+    open(T, g) {
+      const v = {}; g.ids.forEach(i => { if (T.P(i)) v[i] = g.v[i] ?? RX.HITW; }); const add = RX.score(v), x = g.i === RX.ROUNDS - 1 ? 2 : 1;
+      for (const i in v) { add[i] *= x; g.pt[i] = (g.pt[i] || 0) + add[i]; g.ms[i] = (g.ms[i] || 0) + (v[i] < 0 ? RX.HITW : v[i]); if (v[i] < 0) g.bad[i] = (g.bad[i] || 0) + 1; if (g.k === "gan" && v[i] > 0 && v[i] < RX.HITW) T.best(i, "react", v[i], true); }
+      T.go({ ph: "res", card: g.yes, rv: v, add, v: {}, due: T.now() + RX.RESW });
+    },
+    // 同分比總秒數，再一樣就一起喝
+    fin(T, g) { const L = g.ids.filter(i => T.P(i) && i in g.pt), key = i => g.pt[i] * 1e6 - g.ms[i], m = L.map(key), lo = Math.min(...m), hi = Math.max(...m), lose = lo === hi ? [] : L.filter(i => key(i) === lo); if (lose.length) { T.drink(lose, 1, "搶杯分數最低"); T.win(L.filter(i => key(i) === hi)); } T.end({ lose, top: L.sort((a, b) => key(b) - key(a)).map(i => [i, g.pt[i]]) }); },
+    gone() {}, bot(T, g) { if (g.ph === "wait" && g.step > 0 && T.rnd(100) < 5) return ["slap", -1, 350]; const s = g.k === "gan" ? 250 : 420, n = g.ph === "hit" && s + T.rnd(480); return n ? ["slap", n, n] : null; },
   },
   shout: versus({
     n: "喊菜", d: "單子在你手上，東西在別人檯子上。大聲喊！", mins: 2, live: "shout",
