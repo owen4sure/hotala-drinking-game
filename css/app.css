@@ -507,3 +507,4 @@ body:has(.sip.dim) .pan h2,body:has(.sip.dim) .pan h2+p{visibility:hidden}
 .tkb[aria-pressed=true] b{color:inherit}.tka{display:grid;grid-template-columns:repeat(auto-fit,minmax(40%,1fr));gap:9px}.tka .b{margin:0}.tka .b:nth-child(3):last-child{grid-column:1/-1}
 @media(orientation:landscape) and (max-height:500px){.tka{grid-template-columns:repeat(auto-fit,minmax(74px,1fr));gap:6px;margin-top:6px}.tka .b{padding-left:4px;padding-right:4px;font-size:15px}.tka .b:nth-child(3):last-child{grid-column:auto}.tkx{display:flex;align-items:center;justify-content:center;gap:12px}.tkf{margin:4px 0 0;padding:4px 12px 6px}.tkf b{font-size:17px}.tkf small{display:none}.tkm{margin-top:4px;flex-wrap:nowrap}.tkm img{width:26px;height:26px}.tkx~.seg{margin-top:6px}}
 .pan .lk{color:var(--red);text-decoration-color:rgba(213,38,28,.4)}
+.pan .slip .lk{color:#ffcf33;text-decoration-color:rgba(255,207,51,.45)}
