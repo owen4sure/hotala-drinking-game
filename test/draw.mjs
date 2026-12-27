@@ -1,0 +1,11 @@
+// 酒後畫家：猜得多近、露字的時機、誰看得到什麼、三個詞、重播資料
+import { near } from "../shared/games.js"; import { Table, freshState } from "../shared/engine.js"; import { DRAW } from "../shared/content.js";
+let clock = 1e12; Date.now = () => clock; let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log("✗", m); } };
+for (const [s, w, k] of [["珍珠奶茶", "珍珠奶茶", 2], [" 珍珠 奶茶！", "珍珠奶茶", 2], ["是珍珠奶茶", "珍珠奶茶", 2], ["奶茶", "珍珠奶茶", 1], ["珍珠", "珍珠奶茶", 1], ["紅茶", "珍珠奶茶", 0], ["貓", "貓", 2], ["黑貓", "貓", 1], ["狗", "貓", 0], ["  ", "貓", -1], ["貓狗鳥魚豬羊", "貓", 0], ["飛機火車汽車船珍珠奶茶", "珍珠奶茶", 0], ["KTV", "ktv", 2]]) ok(near(s, w) === k, `${s} 對 ${w} 應該是 ${k}，現在 ${near(s, w)}`);
+for (const w of DRAW) ok(near(w, w) === 2, "題目自己猜不中 " + w);
+const mk = () => { const T = new Table(freshState("room")); for (let i = 0; i < 4; i++) T.addPlayer("p" + i, "玩家" + i, [0, 0]); T.S.host = "p0"; T.act("p0", "lob", "draw"); T.act("p0", "start"); return T; }, A = (T, p, a, x) => T.act(p, a, x, T.S.g.r), G = (T, p) => T.viewFor(p).g;
+for (const word of ["珍珠奶茶", "貓", "手機", "長頸鹿"]) { const T = mk(), t = T.S.g.t, o = T.ids.filter(i => i !== t), n = [...word].length; ok(G(T, t).w2.length === 3 && new Set(T.S.g.w2).size === 3 && !G(T, o[0]).w2, "三個詞只有畫家看得到"); T.S.g.w2[1] = word; A(T, t, "word", 1); const r = T.S.g.r; ok(G(T, o[0]).tip.length === n && !G(T, o[0]).tip.some(Boolean), "一開始不露字");
+  if (n > 1) { A(T, o[0], "say", [...word][0] + (n > 2 ? [...word][1] : "")); ok(G(T, o[0]).log.at(-1)[2] === 1 && !G(T, o[1]).log.at(-1)[2] && !G(T, "tv").log.at(-1)[2], "很接近只有自己知道"); }
+  clock += 43000; T.pump(); ok(T.S.g.ph === "draw" && T.S.g.r === r && G(T, o[0]).tip.filter(Boolean).length === (n > 1 ? 1 : 0), word + " 過一半露一個字"); clock += 20000; T.pump(); ok(G(T, o[0]).tip.filter(Boolean).length === (n >= 4 ? 2 : n > 1 ? 1 : 0), word + " 長的再露一個"); ok(!JSON.stringify(G(T, o[0])).includes(word), "整個詞漏出去"); A(T, o[0], "say", word); ok(o[0] in T.S.g.v && T.S.g.log.at(-1)[1] === null, "猜中不會把答案貼出來"); clock += 18000; T.pump(); ok(T.S.g.ph === "end" && T.S.g.lose.length === 2 && !T.S.g.lose.includes(o[0]), "時間到沒猜中的喝 " + T.S.g.ph); }
+{ const T = mk(), t = T.S.g.t; A(T, t, "word", 0); const w = T.S.g.word; for (const p of T.ids) if (p !== t) A(T, p, "say", w); ok(T.S.g.ph === "end" && !T.S.g.lose.length, "全部猜中就結束"); }
+console.log(bad ? `酒後畫家：${bad} 個問題` : "酒後畫家 ok"); process.exit(bad ? 1 : 0);

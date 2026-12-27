@@ -40,6 +40,11 @@ export const alike = (a, b) => { a = nude(a); b = nude(b); return a === b || a.l
 // 暗號不能用桌上還沒點掉的詞，也不能只改一點點
 export const hitWord = (g, w) => { const z = nude(w); return g.words.find((x, i) => !(i in g.op) && (z.includes(nude(x)) || nude(x).includes(z))); };
 export { INK_MAX };
+// 猜得多近：2 猜中（前後多一兩個字也算）、1 很接近、0 差很多、-1 什麼都沒寫
+export function near(s, w) {
+  const f = z => [...z.toLowerCase().replace(/[\s，。！？、.!?]/g, "")], a = f(s), b = f(w); if (!a.length) return -1; const A = a.join(""), B = b.join(""); if (A === B || A.includes(B) && b.length > 1 && a.length <= b.length + 2) return 2;
+  const d = Array(b.length + 1).fill(0); for (const c of a) { let p = 0; for (let j = 1; j <= b.length; j++) { const o = d[j]; d[j] = c === b[j - 1] ? p + 1 : Math.max(d[j], d[j - 1]); p = o; } } return a.length <= b.length + 3 && d[b.length] / b.length >= .5 ? 1 : 0;
+}
 // 手機在 endAt 自動交卷，伺服器多等兩秒半
 const clock = (T, s) => ({ endAt: T.now() + s * 1000, due: T.now() + s * 1000 + 2500 });
 
@@ -578,18 +583,22 @@ export const GAMES = {
     hide(g) { delete g.rk; }, gone() {}, bot: (T, g, id) => g.ph === "bet" && !(id in g.v) ? ["bet", T.rnd(5)] : null,
   },
   draw: {
-    n: "酒後畫家", f: "party", min: 3, phones: 1, mins: 3, d: "一個人畫，大家搶著猜，畫面即時同步。", openV: 1,
-    how: ["輪到的人從兩個詞裡挑一個，用手指畫出來，不能寫字。", "其他人直接打字猜，越快猜中越好。", "時間到還沒猜中的人喝。沒有半個人猜中，畫家喝兩口。"],
-    start(T, prev) { return { ph: "choose", t: prev.t ? T.next(prev.t) : T.any, w2: [T.draw("draw", C.DRAW), T.draw("draw", C.DRAW)], word: null, log: [], due: T.now() + 12000 }; },
-    hide(g, id) { if (id !== g.t) { if (g.word) g.len = [...g.word].length; delete g.word; delete g.w2; } },
+    n: "酒後畫家", f: "party", min: 3, phones: 1, mins: 3, clip: 1, d: "一個人畫，大家搶著猜，畫面即時同步。", openV: 1,
+    how: ["輪到的人從三個詞裡挑一個，用手指畫出來，不能寫字。", "其他人直接打字猜，猜幾次都行，越快越好。時間過一半會開始露字。", "時間到還沒猜中的人喝。沒有半個人猜中，畫家喝兩口。"],
+    start(T, prev) { return { ph: "choose", t: prev.t ? T.next(prev.t) : T.any, w2: [0, 0, 0].map(() => T.draw("draw", C.DRAW)), word: null, log: [], due: T.now() + 12000 }; },
+    // 只有自己看得到「很接近」；露出來的字放在 tip，沒露的是空的
+    hide(g, id) { if (id !== g.t) { if (g.word) { const w = [...g.word]; g.len = w.length; g.tip = w.map((c, i) => g.ph === "end" || g.op?.includes(i) ? c : ""); } delete g.word; delete g.w2; } delete g.op; g.log = g.log.map(([p, s, k]) => k && p === id ? [p, s, 1] : [p, s]); },
     need: (T, g) => g.ph === "draw" ? T.ids.filter(i => i !== g.t) : null,
-    go(T, g, w) { T.ink = []; T.go({ ph: "draw", word: w, at: T.now(), endAt: T.now() + 75000, due: T.now() + 75000 }); },
+    go(T, g, w) { T.ink = []; const n = [...w].length, now = T.now(), end = now + 80000, h = n < 2 ? [] : n < 4 ? [42000] : [42000, 62000]; T.go({ ph: "draw", word: w, at: now, endAt: end, op: [], hs: h.map(x => now + x), due: h.length ? now + h[0] : end }); },
     act(T, g, p, a, x) {
       if (a === "word" && g.ph === "choose" && p === g.t && g.w2[+x]) return this.go(T, g, g.w2[+x]);
-      if (a === "say" && g.ph === "draw" && p !== g.t && !(p in g.v)) { const s = text(x, 24), n = z => z.toLowerCase().replace(/[\s，。！？、.!?]/g, ""); if (!n(s)) return; if (n(s) === n(text(g.word, 24))) { g.v[p] = Math.round((T.now() - g.at) / 1000); g.log = [...g.log, [p, null]].slice(-7); } else g.log = [...g.log, [p, s]].slice(-7); }
+      if (a === "say" && g.ph === "draw" && p !== g.t && !(p in g.v)) { const s = text(x, 24), k = near(s, text(g.word, 24)); if (k < 0) return; if (k === 2) { g.v[p] = Math.round((T.now() - g.at) / 1000); g.log = [...g.log, [p, null]].slice(-7); } else g.log = [...g.log, k ? [p, s, 1] : [p, s]].slice(-7); }
     },
     open(T, g) { const o = T.ids.filter(i => i !== g.t), bad = o.filter(i => !(i in g.v)), none = bad.length === o.length; T.drink(none ? [g.t] : bad, none ? 2 : 1, none ? "沒人看得懂" : "沒猜出來"); if (!none) { const m = Math.min(...Object.values(g.v)); T.win([g.t, ...o.filter(i => g.v[i] === m)]); o.forEach(i => T.knew(i, g.t, i in g.v)); } T.end({ lose: none ? [g.t] : bad }); },
-    tick(T, g) { if (g.ph === "choose") this.go(T, g, g.w2[0]); else this.open(T, g); },
+    tick(T, g) {
+      if (g.ph === "choose") return this.go(T, g, g.w2[0]); if (!g.hs?.length || T.now() >= g.endAt) return this.open(T, g);
+      const w = [...g.word], left = w.map((_, i) => i).filter(i => !g.op.includes(i)); g.op.push(T.pick(left)); g.hs.shift(); g.due = g.hs[0] || g.endAt;
+    },
     gone(T, g, id) { if (id === g.t) T.begin("draw", g); },
     bot: (T, g, id) => g.ph === "choose" && id === g.t ? ["word", 0, 1500] : g.ph === "draw" && id !== g.t && !(id in g.v) ? ["say", T.rnd(3) ? T.pick(C.DRAW) : g.word, 9000 + T.rnd(16000)] : null,
   },

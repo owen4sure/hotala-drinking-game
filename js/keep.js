@@ -2,10 +2,9 @@
 import { html } from "../vendor/preact.js";
 import { SIGN, BODY, rr, ell, lg, txt, label } from "./fx.js";
 import { sfx } from "./audio.js";
+import { INKS, paint } from "./ink.js";
 const HAND = getComputedStyle(document.documentElement).getPropertyValue("--hand").trim() || BODY, INK = "#2a1610", W = 1080, M = 60;
-export const INKS = ["#241009", "#d5261c", "#f0a51a", "#1f8a5b", "#1d6aa8", "#8a5a3a", "#fffdf6"];
-// 一筆：[顏色, 粗細, x, y, x, y…]，座標 0 到 1000
-export const one = (x, z, s, n = s.length, pal = INKS) => { const w = s[1]; x.strokeStyle = x.fillStyle = pal[s[0]] || pal[0]; x.lineWidth = w * z * 1.6; x.lineCap = x.lineJoin = "round"; if (n < 6) { x.beginPath(); x.arc(s[2] * z, s[3] * z, w * z * .8, 0, 7); x.fill(); return; } x.beginPath(); x.moveTo(s[2] * z, s[3] * z); for (let i = 4; i < n - 2; i += 2) x.quadraticCurveTo(s[i] * z, s[i + 1] * z, (s[i] + s[i + 2]) / 2 * z, (s[i + 1] + s[i + 3]) / 2 * z); x.lineTo(s[n - 2] * z, s[n - 1] * z); x.stroke(); };
+export { INKS };
 // 照寬度斷行，標點不放行首
 const wrap = (x, t, w) => { const L = [""]; for (const c of String(t)) { const l = L[L.length - 1]; if (l && x.measureText(l + c).width > w && !"，。、？！」』）…".includes(c)) L.push(c); else L[L.length - 1] += c; } return L; };
 /* o = { t: 遊戲名, s: 副標, L: [{ who, t, hot } 或 { who, d, pal } 或 { dots: [[色, 名字, 亮]] }] } */
@@ -21,7 +20,7 @@ async function poster(o) {
     if (r.dots) { r.dots.forEach(([col, n, on], i) => { const [X, l, w] = r.P[i], Y = y + l * 72; rr(x, M + X, Y, w, 58, 16); x.fillStyle = on ? "#d5261c" : "#fff7e6"; x.fill(); ell(x, M + X + 30, Y + 29, 13, 13); x.fillStyle = col; x.fill(); if (on) { x.lineWidth = 4; x.strokeStyle = "#fff"; x.stroke(); } txt(x, n, M + X + 52, Y + 30, 32, on ? "#fff" : INK, { a: "left", w: 900, f: BODY }); }); y += r.h + gap; return; }
     txt(x, r.who, M + 8, y + 28, 34, r.hot ? "#ffcf33" : "#f0c9a0", { a: "left", w: 900, f: BODY });
     if (r.fn) { x.save(); x.translate(M, y + 60); r.fn(x); x.restore(); }
-    else if (r.d) { const s = 850, X = (W - s) / 2, Y = y + 60; x.save(); rr(x, X, Y, s, s, 26); x.fillStyle = "#fffdf6"; x.fill(); x.clip(); x.translate(X, Y); if (r.d.length) for (const q of r.d) one(x, s / 1000, q, q.length, r.pal); else txt(x, "這個人沒畫出來", s / 2, s / 2, 44, "#b9a58c", { w: 900, f: BODY }); x.restore(); }
+    else if (r.d) { const s = 850, X = (W - s) / 2, Y = y + 60; x.save(); rr(x, X, Y, s, s, 26); x.fillStyle = "#fffdf6"; x.fill(); x.clip(); x.translate(X, Y); if (r.d.length) paint(x, s / 1000, r.d, { pal: r.pal }); else txt(x, "這個人沒畫出來", s / 2, s / 2, 44, "#b9a58c", { w: 900, f: BODY }); x.restore(); }
     else { rr(x, M, y + 60, IN, r.h - 64, 26); x.fillStyle = r.hot ? "#ffcf33" : "#fff7e6"; x.fill(); r.T.forEach((l, i) => txt(x, l, W / 2, y + 60 + 35 + (i + .5) * (r.hot ? 82 : 70), r.hot ? 62 : 52, INK, { w: 700, f: HAND })); }
     y += r.h + gap;
   });

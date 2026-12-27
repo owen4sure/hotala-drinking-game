@@ -5,7 +5,8 @@ import { SHOPS, DOODLES } from "../shared/content.js";
 import { T0, STEP } from "../shared/quip.js";
 import { TAU, SIGN, rr, ell, lg, rg, rng } from "./fx.js";
 import { watch, later } from "./type.js";
-import { one, Keep } from "./keep.js";
+import { Keep } from "./keep.js";
+import { paint } from "./ink.js";
 import { Pan, Gap, Res, Next, useDraft } from "./play.js";
 import { useLeft, Clk, Sketch } from "./word.js";
 import { sfx, buzz } from "./audio.js";
@@ -29,9 +30,9 @@ function inside(t) {
 // 一個圖案：只留有畫的地方放到最大，外面描一圈奶油色的邊，貼在什麼底色上都看得清楚
 function sticker(d) {
   const S = 640, c = document.createElement("canvas"), x = c.getContext("2d"); c.width = c.height = S; let a = 1e4, b = 1e4, e = -1e4, f = -1e4;
-  for (const s of d) if (s[0] !== 6) for (let i = 2; i < s.length; i += 2) { const w = s[1]; a = Math.min(a, s[i] - w); e = Math.max(e, s[i] + w); b = Math.min(b, s[i + 1] - w); f = Math.max(f, s[i + 1] + w); }
+  for (const s of d) if (s[0] !== 6 && s[1]) for (let i = 2; i < s.length; i += 2) { const w = s[1]; a = Math.min(a, s[i] - w); e = Math.max(e, s[i] + w); b = Math.min(b, s[i + 1] - w); f = Math.max(f, s[i + 1] + w); }
   if (e < a) { a = b = 0; e = f = 1000; } const w = Math.max(e - a, 120), h = Math.max(f - b, 120), k = Math.min((S - 60) / Math.max(w, h), 1.5); x.translate(S / 2, S / 2); x.scale(k, k); x.translate(-(a + e) / 2, -(b + f) / 2);
-  for (const s of d) { x.globalCompositeOperation = s[0] === 6 ? "destination-out" : "source-over"; one(x, 1, s); }
+  paint(x, 1, d, { cut: 1 });
   const t = document.createElement("canvas"), y = t.getContext("2d"); t.width = t.height = S; for (let i = 0; i < 20; i++) y.drawImage(c, Math.cos(i / 20 * TAU) * 13, Math.sin(i / 20 * TAU) * 13); y.globalCompositeOperation = "source-in"; y.fillStyle = "#fffaf0"; y.fillRect(0, 0, S, S); y.globalCompositeOperation = "destination-over"; y.drawImage(inside(t), 0, 0, S, S); y.globalCompositeOperation = "source-over"; y.drawImage(c, 0, 0); return t;
 }
 // 店名怎麼斷行：全部斷法都試，字越大越好，斷在詞中間要扣分，標點不放行首

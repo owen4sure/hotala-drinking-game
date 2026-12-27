@@ -1,9 +1,9 @@
 // 掛招牌：每人畫一個圖案、寫幾個店名，全部打散重發，各自拼成一塊招牌，兩兩對決全桌投票，贏的留在台上
 import { SHOPS, IDEAS, DOODLES, text } from "./content.js";
 import { REVEAL, order } from "./quip.js";
-// 手機送來的畫：[[顏色, 粗細, x, y, x, y…], …]，座標 0 到 1000
+// 手機送來的畫：[[顏色, 粗細, x, y, x, y…], …]，座標 0 到 1000。粗細 0 只有一個點，是倒色
 export const INK_MAX = 2600;
-export const sketch = x => { if (!Array.isArray(x) || !x.length || x.length > 300) return null; let n = 0; const o = []; for (const s of x) { if (!Array.isArray(s) || s.length < 4 || s.length % 2 || (n += s.length) > INK_MAX) return null; const v = s.map(z => Math.round(+z)); if (!v.every(Number.isFinite)) return null; o.push([Math.max(0, Math.min(6, v[0])), Math.max(1, Math.min(40, v[1])), ...v.slice(2).map(z => Math.max(0, Math.min(1000, z)))]); } return o; };
+export const sketch = x => { if (!Array.isArray(x) || !x.length || x.length > 300) return null; let n = 0; const o = []; for (const s of x) { if (!Array.isArray(s) || s.length < 4 || s.length % 2 || (n += s.length) > INK_MAX) return null; const v = s.map(z => Math.round(+z)); if (!v.every(Number.isFinite)) return null; o.push([Math.max(0, Math.min(12, v[0])), v[1] === 0 && v.length === 4 ? 0 : Math.max(1, Math.min(44, v[1])), ...v.slice(2).map(z => Math.max(0, Math.min(1000, z)))]); } return o; };
 export const LEN = 12, BOARDS = 6, NAMES = 3, PIC = 3, TXT = 4;
 export const SHOWN = n => REVEAL(n) + 3800;
 const clock = (T, s) => ({ endAt: T.now() + s * 1000, len: s, due: T.now() + s * 1000 + 2500 });
