@@ -123,4 +123,22 @@ const tm = (L, dr) => { const T = mk(L.length, "timer"); for (let r = 0; r < 3; 
   { const T = R("quip", 4), g = G(T); GAMES.quip.open(T, g); const d = G(T).D[0].p, out = T.ids.filter(i => !d.includes(i)), n = () => T.viewFor("tv").g.need.length, a = n(); T.drop(out[0], false, true); ok(n() === a, "投票人數變了，看得出誰是作者 " + a + " " + n()); }
 }
 
+{ const R = (k, n) => mk(n, k), G = T => T.S.g, wait = T => { for (let i = 0; i < 130 && G(T).ph !== "end"; i++) { clock += 1000; T.pump(); } };
+  { // 放著手機不動不能最安全
+    const T = R("never", 5); for (const p of ["p1", "p2", "p3", "p4"]) { A(T, p, "vote", 0); A(T, p, "cnt", 0); } wait(T); ok(G(T).ph === "end" && T.P("p0").sips === 1 && G(T).nap.join() === "p0", "掛機沒喝 " + T.P("p0").sips);
+    const Z = R("know", 5), t = G(Z).t, o = Z.ids.filter(i => i !== t); A(Z, t, "vote", [0, 0]); A(Z, o[0], "vote", [1, 0]); A(Z, o[1], "vote", [0, 0]); A(Z, o[2], "vote", [0, 0]); wait(Z); ok(Z.P(o[3]).sips === 1 && Z.P(o[0]).sips === 1 && Z.S.sip.who.length === 2, "跟輸的人一起喝 " + JSON.stringify(Z.S.sip));
+    const Y = R("minor", 5); Y.addPlayer("x", "晚來", [0, 0]); [0, 0, 0, 1].forEach((v, i) => A(Y, "p" + i, "vote", v)); A(Y, "p4", "vote", 0); wait(Y); ok(!Y.P("x").sips, "晚來的發呆不能罰");
+    const X = R("never", 5); for (const p of ["p1", "p2", "p3", "p4"]) { A(X, p, "vote", 0); A(X, p, "cnt", 0); } X.act("p0", "open", null, G(X).r); ok(!X.P("p0").sips, "桌長說不算他們就不罰");
+  }
+  { const T = R("spy", 5), g = G(T); Object.assign(g, { md: 1, spy: ["p0"], out: ["p0"], ph: "guess", t: "p0", last: "p0", vt: {}, w: ["珍奶", "你是白板"] }); T.drop("p1", false, true); ok(G(T).ph === "guess", "別人走了，白板就沒得猜"); }
+  { const T = R("haunt", 4), g = G(T); Object.assign(g, { ph: "show", over: 1, n: 5, pos: { p0: 15, p1: 10, p2: 8, p3: 3 }, dead: { p3: 1 }, ev: { swap: [], got: [], hit: [] }, due: clock + 100 }); T.drop("p3", true, true); clock += 200; T.pump(); ok(G(T).ph === "end" && !T.P("p2").sips, "鬼走了改罰活人"); }
+  { const T = R("liar", 3), g = G(T); Object.assign(g, { bid: [2, 4, "p1"], t: "p2" }); T.drop("p2", false, true); ok(!G(T).bid, "骰子少了還照舊喊的算"); }
+  { const T = R("minor", 4); [0, 0, 1, 1].forEach((v, i) => A(T, "p" + i, "vote", v)); const b = G(T).cnt.join(); T.drop("p3"); ok(G(T).cnt.join() === b, "票數變了會洩漏他選哪邊"); T.addPlayer("p3"); A(T, "p3", "vote", 1); ok("p3" in G(T).v, "回來還能換邊"); }
+  { const T = R("never", 2); A(T, "p0", "vote", 0); A(T, "p0", "cnt", 0); A(T, "p1", "vote", 1); A(T, "p1", "cnt", 1); ok(G(T).lose.join() === "p0", "兩個人固定猜零還是會喝 " + G(T).lose); }
+  { const T = R("never", 4); A(T, "p0", "vote", 1); A(T, "p0", "cnt", 4); T.drop("p3", false, true); ok(!("p0" in G(T).v), "不可能的人數要重猜"); }
+  { const T = R("sign", 4), p = T.ids[1]; A(T, p, "ink", [[0, 9, 1, 1, 200, 200]]); const had = p in G(T).v; T.drop(p); T.addPlayer(p); ok(had && p in G(T).v, "畫完斷線回來要算交了"); }
+  { const T = R("timer", 3), g = G(T); Object.assign(g, { rd: 2, goal: 800, sum: { p0: 0, p1: 0, p2: 0 } }); A(T, "p2", "dare", 1); A(T, "p2", "score", 900); T.drop("p2"); T.addPlayer("p2"); ok(G(T).dr.p2 === 1, "賭輸離席洗掉"); }
+  { const T = R("tug", 3), g = G(T), one = g.A.length === 1 ? g.A[0] : g.B[0]; T.drop(one, false, true); clock += 5000; T.pump(); ok(!G(T) || G(T).A.length && G(T).B.length, "空隊開打"); }
+}
+
 console.log(bad ? `新規則：${bad} 個問題` : "新規則 ok"); process.exit(bad ? 1 : 0);

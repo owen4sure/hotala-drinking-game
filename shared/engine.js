@@ -28,6 +28,8 @@ export function freshState(mode) {
 export const TEAMS = ["藍隊", "紅隊"];
 export const teamName = (S, i) => S.cup?.name[i] || TEAMS[i];
 export function sides(S) { const L = [[], []], on = S.players.filter(p => p.on).map(p => p.id), at = S.side || {}; on.forEach(i => (at[i] === 0 || at[i] === 1) && L[at[i]].push(i)); on.forEach(i => at[i] !== 0 && at[i] !== 1 && L[L[1].length < L[0].length ? 1 : 0].push(i)); return L; }
+// 這些階段不作答就不會輸，放著手機反而最安全。倒數到了還沒選的，結算時跟著喝一口
+export const NAP = { letter: ["read", "pair"], know: ["pick"], fib: ["vote"], minor: ["pick"], never: ["pick"], far: ["guess"], wave: ["guess"] };
 export const teamMode = (S, k) => (has(k) && GAMES[k].tm?.[S.opt[k] || 0]) || 0;
 export const NOBOT = ["spy", "draw", "deep", "chain", "cipher", "stroke", "sneak", "brow", "soup"]; // 一定要跟真人玩
 export const sideMin = k => ["cipher", "shout", "brow"].includes(k) ? 2 : 1; // 一隊至少要幾個人才玩得起來
@@ -81,12 +83,18 @@ export class Table {
   drink(who, n = 1, why = "") {
     who = who.filter(i => this.P(i) && (why === "壞了規矩" || !this.spare(i))); if (!who.length) return;
     who.forEach(i => { const p = this.P(i); p.sips += n; p.hits++; });
-    this.S.sip = { id: uid(8), who, n, why }; who.forEach(i => this.due1(i, n)); if (why !== "壞了規矩") this.S.hit = [...new Set([...(this.S.hit || []), ...who])];
+    this.sipAt = this.S.g?.r; this.S.sip = { id: uid(8), who, n, why }; who.forEach(i => this.due1(i, n)); if (why !== "壞了規矩") this.S.hit = [...new Set([...(this.S.hit || []), ...who])];
+  }
+  // 發呆的人跟這次結算一起喝，不另外跳一次
+  dozed(L) {
+    if (!L.length) return; const s = this.S.sip; if (!s || this.sipAt !== this.S.g.r) return this.drink(L, 1, "發呆太久");
+    const ns = { ...Object.fromEntries(s.who.map(i => [i, s.n])), ...s.ns }; L = L.filter(i => !(i in ns)); if (!L.length) return; L.forEach(i => { const p = this.P(i); p.sips++; p.hits++; ns[i] = 1; });
+    Object.assign(s, { who: [...s.who, ...L], ...(new Set(Object.values(ns)).size > 1 || s.ns ? { ns, n: Math.max(...Object.values(ns)) } : {}) }); L.forEach(i => this.due1(i, 1)); this.S.hit = [...new Set([...(this.S.hit || []), ...L])];
   }
   // 最近幾口都能欠，不會被下一口蓋掉
   due1(i, n) { const q = this.P(i), L = Array.isArray(q.du?.[0]) ? q.du : []; q.du = [...L, [this.S.sip.id, n]].slice(-6); }
   // 同一次結算，每個人喝的不一樣多
-  pour(ns, why = "") { const who = Object.keys(ns).filter(i => ns[i] > 0 && !this.spare(i)); if (!who.length) return; const n = Math.max(...who.map(i => ns[i])); if (who.every(i => ns[i] === n)) return this.drink(who, n, why); who.sort((a, b) => ns[b] - ns[a]).forEach(i => { const p = this.P(i); p.sips += ns[i]; p.hits++; }); this.S.sip = { id: uid(8), who, n, ns: Object.fromEntries(who.map(i => [i, ns[i]])), why }; who.forEach(i => this.due1(i, ns[i])); this.S.hit = [...new Set([...(this.S.hit || []), ...who])]; }
+  pour(ns, why = "") { const who = Object.keys(ns).filter(i => ns[i] > 0 && !this.spare(i)); if (!who.length) return; const n = Math.max(...who.map(i => ns[i])); if (who.every(i => ns[i] === n)) return this.drink(who, n, why); who.sort((a, b) => ns[b] - ns[a]).forEach(i => { const p = this.P(i); p.sips += ns[i]; p.hits++; }); this.sipAt = this.S.g?.r; this.S.sip = { id: uid(8), who, n, ns: Object.fromEntries(who.map(i => [i, ns[i]])), why }; who.forEach(i => this.due1(i, ns[i])); this.S.hit = [...new Set([...(this.S.hit || []), ...who])]; }
   win(who) { who.forEach(i => { const p = this.P(i); if (p) p.wins++; }); }
   knew(p, t, ok) { const q = this.P(p); if (!q) return; const k = q.k[t] ||= [0, 0]; k[1]++; if (ok) k[0]++; }
   best(id, key, v, low) { const p = this.P(id); if (!p) return; const o = p.b[key]; if (o === undefined || (low ? v < o : v > o)) p.b[key] = v; }
@@ -112,6 +120,8 @@ export class Table {
   end(patch = {}) {
     // 畫面上寫誰喝，也要跟真的罰的人一樣
     if (patch.lose?.length) { const ex = patch.lose.filter(i => this.spare(i)); if (ex.length) { patch = { ...patch, ex: ex.filter(i => this.on(i)), lose: patch.lose.filter(i => !ex.includes(i)) }; if (patch.ns) patch.ns = Object.fromEntries(Object.entries(patch.ns).filter(([i]) => !ex.includes(i))); } }
+    if (patch.ns && patch.ex?.length && patch.n) patch.n = Math.max(1, ...Object.values(patch.ns));
+    if (this.S.g.nap) { const L = this.S.g.nap.filter(i => !patch.lose?.includes(i) && !this.spare(i) && !this.P(i).off); this.S.g.nap = L; this.dozed(L); }
     this.tally(); this.go({ ph: "end", due: 0, ...patch }); if (this.S.cup?.ph === "play") this.score(); this.lawn(this.S.g); }
 
   // ---- 團隊對抗賽 ----
@@ -324,7 +334,8 @@ export class Table {
   }
   hurry() {
     const g = this.S.g, d = GAMES[this.S.game], k = g.late[2], t = this.turn; delete g.late;
-    if (k < 3) { d.fillIn?.(this, g); const n = d.need?.(this, g); if (this.S.g !== g || g.ph === "end") return; if (n?.every(i => i in g.v)) this.settle(); else if (Object.keys(g.v).length) d.open(this, g); return; }
+    if (k < 3) { d.fillIn?.(this, g); const n = d.need?.(this, g); if (this.S.g !== g || g.ph === "end") return; const nap = NAP[this.S.game]?.includes(g.ph) ? (n || []).filter(i => !(i in g.v) && !this.P(i).bot && !this.P(i).off && !g.cut?.[i] && this.S.st?.includes(i) && !this.S.nu?.[i]) : []; if (nap.length) g.nap = [...new Set([...(g.nap || []), ...nap])];
+      if (n?.every(i => i in g.v)) this.settle(); else if (Object.keys(g.v).length) d.open(this, g); return; }
     const m = g.ph === "set" ? ["light"] : g.ph === "ready" ? ["spin"] : d.bot?.(this, g, t); if (m) this.act(t, m[0], m[1], g.r);
   }
   dueAt() {

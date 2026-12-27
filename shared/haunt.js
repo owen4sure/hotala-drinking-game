@@ -62,10 +62,10 @@ export const haunt = {
   },
   fin(T, g) {
     const j = judge(g), here = L => L.filter(i => T.P(i)), lose = here(j.lose); if (lose.length) T.drink(lose, 1, j.how === "team" ? "整隊跑比較慢" : j.how === "last" ? "跑在最後面" : "被鬼抓走"); T.win(here(j.win));
-    T.end({ ...j, lose, winner: j.winner ?? null, tab: g.ids.map(id => ({ id, n: g.pos[id], dead: +!!g.dead[id], ...(g.cnt[id] || {}) })).sort((a, b) => a.dead - b.dead || b.n - a.n || (b.ok || 0) - (a.ok || 0)) });
+    T.end({ ...j, lose, winner: j.winner ?? null, tab: g.ids.filter(i => T.P(i)).map(id => ({ id, n: g.pos[id], dead: +!!g.dead[id], ...(g.cnt[id] || {}) })).sort((a, b) => a.dead - b.dead || b.n - a.n || (b.ok || 0) - (a.ok || 0)) });
   },
   gone(T, g, id, nx, left) {
-    if (!left || !g.ids.includes(id)) return; const ids = g.ids.filter(i => i !== id);
+    if (!left || !g.ids.includes(id) || g.ph === "show" && g.over) return; /* 結局定了，現在走也不改 */ const ids = g.ids.filter(i => i !== id);
     if (ids.length < 2 || g.A && (!g.A.some(i => i !== id) || !g.B.some(i => i !== id))) return T.begin("haunt");
     g.ids = ids; for (const k of ["pos", "dead", "v", "boo", "tm", "cnt"]) if (g[k]) delete g[k][id]; for (const k of ["A", "B"]) if (g[k]) g[k] = g[k].filter(i => i !== id);
     if (g.ev) { const e = g.ev; e.swap = e.swap.filter(s => !s.includes(id)); e.got = e.got.filter(i => i !== id); e.hit = e.hit.filter(i => i !== id); }

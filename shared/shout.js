@@ -41,7 +41,7 @@ export function step(w, dt, R = Math.random) {
   w.t += dt; if (w.win !== null) { w.fin += dt; return; }
   w.kit.forEach((K, k) => {
     const L = crew(w, k), n = size(w, k);
-    if (K.fire) { const f = K.fire; f.l -= dt; if (f.n >= f.need || f.l <= 0) { const ok = f.n >= f.need; add(w, k, ok ? -8 : 22); K.fire = null; w.ev.push(["out", k, ok ? 1 : 0]); } return; }
+    if (K.fire) { const f = K.fire; f.l -= dt; f.need = Math.min(f.need, PER * Math.max(1, L.length)); /* 有人斷線就少按一點 */ if (f.n >= f.need || f.l <= 0) { const ok = f.n >= f.need; add(w, k, ok ? -8 : 22); K.fire = null; w.ev.push(["out", k, ok ? 1 : 0]); } return; }
     if (K.n < FIRE.length && w.t >= FIRE[K.n]) { K.n++; K.fire = { l: FLEN, n: 0, need: PER * Math.max(1, L.length), by: {} }; w.ev.push(["fire", k]); return; }
     for (const id of L) { const p = w.p[id]; if (!p.o) { if ((p.wait -= dt) <= 0) give(w, id, R); continue; }
       if (!w.p[p.o.q].on) { p.o = null; p.wait = .3; continue; }

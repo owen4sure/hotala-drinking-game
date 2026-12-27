@@ -46,10 +46,10 @@ export const sign = {
     }
     if (g.ph === "make") { for (const i of g.ids) if (!g.M[i]) g.M[i] = [g.O[i].d[0], g.O[i].t[0], T.rnd(BOARDS)]; const q = T.shuf(g.ids); return this.duel(T, { ...g, best: Object.fromEntries(g.ids.map(i => [i, 0])), run: 0, no: 0, wn: {} }, [q[0], q[1]], 0, q.slice(2)); }
     const aud = T.local ? -1 : T.crowd?.(2) ?? -1; if (aud >= 0) { g.v.fans = aud; g.tm.fans = T.crowdAt?.() ?? T.now(); }
-    const f = Object.keys(g.v).sort((a, b) => (g.tm[a] ?? 0) - (g.tm[b] ?? 0)), r = judge(g.v, f, g.top); g.s.forEach((p, k) => { g.best[p] = Math.max(g.best[p], r.pct[k]); });
+    for (const i in g.v) if (i !== "fans" && !T.P(i)) delete g.v[i]; const f = Object.keys(g.v).sort((a, b) => (g.tm[a] ?? 0) - (g.tm[b] ?? 0)), r = judge(g.v, f, g.top); g.s.forEach((p, k) => { g.best[p] = Math.max(g.best[p], r.pct[k]); });
     const wn = { ...g.wn }; wn[g.s[r.w]] = (wn[g.s[r.w]] || 0) + 1; T.go({ ph: "show", ...r, wn, sv: g.v, v: {}, endAt: 0, run: r.w === g.top ? g.run + 1 : 1, due: T.now() + SHOWN(f.length) });
   },
-  duel(T, g, s, top, q) { T.go({ ph: "vote", s, top, q, best: g.best, wn: g.wn || {}, run: g.run, no: g.no + 1, all: g.ids.length - 1, O: null, v: {}, tm: {}, sv: null, ...clock(T, 25) }); if (!this.need(T, T.S.g).length) T.S.g.due = T.now() + 2500; },
+  duel(T, g, s, top, q) { T.go({ ph: "vote", s, top, q, best: g.best, wn: g.wn || {}, run: g.run, no: g.no + 1, all: g.ids.length - 1, O: null, v: {}, tm: {}, sv: null, ...clock(T, 25) }); const n = this.need(T, T.S.g).length; T.S.g.vn = n; if (!n) T.S.g.due = T.now() + 2500; },
   tick(T, g) {
     if (g.ph !== "show") return this.open(T, g);
     if (g.q.length) { const s = [...g.s]; s[1 - g.w] = g.q[0]; return this.duel(T, g, s, g.w, g.q.slice(1)); }
@@ -58,7 +58,7 @@ export const sign = {
     const L = g.ids.map(i => { const q = g.M[i]; return { id: i, d: i === c ? g.D[q[0]][1] : null, t: g.X[q[1]][1], k: q[2], by: [i, g.D[q[0]][0], g.X[q[1]][0]], n: g.best[i] }; }).sort((x, y) => (y.id === c) - (x.id === c) || y.n - x.n);
     T.end({ lose, champ: c, won: wn[c] || 0, L, K: null, W: null, D: null, X: null, O: null, M: null, s: null, q: null, tm: null });
   },
-  gone(T, g, id) { delete g.v[id]; if (g.ph === "vote" && !this.need(T, g).length) g.due = T.now() + 900; },
+  gone(T, g, id) { /* 交過的留著，回來不用重畫 */ if (g.ph === "vote" && !this.need(T, g).length) g.due = T.now() + 900; },
   bk: (g, id) => g.ph === "write" ? g.W?.[id]?.length || 0 : 0,
   bot(T, g, id) {
     if (g.ph === "vote") return id in g.v || g.s.includes(id) ? null : ["vote", T.rnd(2), 2600 + T.rnd(4200)];

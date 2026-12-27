@@ -2,7 +2,7 @@ import { LawBar, LawSheet } from "./law.js";
 import { html, render, useState, useEffect, useLayoutEffect, useRef, useReducer } from "../vendor/preact.js";
 import qrcode from "../vendor/qrcode.js";
 import { GAMES, CATS, has } from "../shared/games.js";
-import { PLANS, VESSELS, DRINKS, MAX, uid, clean, sides, teamMode, teamMin, sideMin, teamName, CUP, cupPool, NOBOT, LEAD } from "../shared/engine.js";
+import { PLANS, VESSELS, DRINKS, MAX, uid, clean, sides, teamMode, teamMin, sideMin, teamName, CUP, cupPool, NOBOT, LEAD, NAP } from "../shared/engine.js";
 import { Stage, portraits, HOME } from "./stage.js";
 import { PARTS, cast, randLook, lookOf } from "../shared/look.js";
 import { api, store, me, saveMe, Room, Here } from "./net.js";
@@ -238,7 +238,7 @@ function Lead({ c }) {
 function Late({ c }) {
   const l = c.g?.late, [, up] = useReducer(x => x + 1, 0), n = l ? Math.ceil((l[1] - c.sess.now()) / 1000) : 0; useEffect(() => { if (!l) return; const i = setInterval(up, 500); return () => clearInterval(i); }, [l?.[1]]);
   if (!l || l[0] !== c.g.r || n > 20 || n < 0) return null; const L = l[2] === 3 ? [c.g.t || c.g.from] : (c.g.need || []).filter(i => !(i in c.g.v)), mine = !c.sess.screen && !c.sess.fan && L.includes(c.me);
-  return html`<div class=${"late" + (mine ? " me" : "")} role="status"><b>${n}</b>${mine ? l[2] === 3 ? "換你了，不然幫你出" : "快選，不然不等你了" : l[2] === 3 ? `等${c.nm(c.g.t || c.g.from)}，時間到幫忙出` : `還差 ${L.length} 個人，時間到直接開`}</div>`;
+  return html`<div class=${"late" + (mine ? " me" : "")} role="status"><b>${n}</b>${mine ? l[2] === 3 ? "換你了，不然幫你出" : NAP[c.S.game]?.includes(c.g.ph) ? "快選，不選就喝一口" : "快選，不然不等你了" : l[2] === 3 ? `等${c.nm(c.g.t || c.g.from)}，時間到幫忙出` : `還差 ${L.length} 個人，時間到直接開`}</div>`;
 }
 function Root() {
   const [, up] = useReducer(x => x + 1, 0); App.up = up; const s = App.sess, old = s?.S && stale(s.S), S = old ? null : s?.S, c = S ? ctx(s) : null;

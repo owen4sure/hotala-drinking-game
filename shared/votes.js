@@ -40,7 +40,7 @@ export const likely = {
 
 export const never = {
   n: "我從來沒有", f: "talk", min: 2, mins: 2, d: "做過的人喝。猜中這桌有幾個人做過，就能免喝。",
-  how: ["看題目，偷偷選你有沒有做過。", "再猜這桌一共有幾個人做過，自己也算。", "先公布人數，再一個一個翻開。做過的人喝，猜中人數的免喝。", "猜得最離譜、差兩個人以上的，沒做過也要喝。只有一個人做過，他要講完整個故事。"],
+  how: ["看題目，偷偷選你有沒有做過。", "再猜這桌一共有幾個人做過，自己也算。", "先公布人數，再一個一個翻開。做過的人喝，猜中人數的免喝。", "猜得最離譜、差兩個人以上的，沒做過也要喝。兩三個人玩，有人做過的話，差一個就算。只有一個人做過，他要講完整個故事。"],
   start(T) { return { ph: "pick", q: T.draw("never", C.NEVER), a: {}, ct: {} }; }, need: T => T.ids,
   act(T, g, p, a, x) {
     g.a ??= {}; g.ct ??= {}; if (p in g.v) return; if (a === "vote") g.a[p] = +x ? 1 : 0; if (a === "undo") delete g.a[p];
@@ -48,10 +48,10 @@ export const never = {
   },
   hide(g, id) { g.my = g.a?.[id]; delete g.a; delete g.ct; },
   open(T, g) {
-    const v = Object.fromEntries(Object.entries(g.a).filter(([i]) => i in g.v)), /* 還沒猜完人數的不算交卷 */ ct = g.ct, P = Object.keys(v), cn = P.filter(i => v[i]).length, off = i => i in ct ? Math.abs(ct[i] - cn) : 0, m = Math.max(0, ...P.map(off)), far = m > 1 ? P.filter(i => off(i) === m) : [], hit = P.filter(i => ct[i] === cn), did = P.filter(i => v[i] && !hit.includes(i)), lose = P.filter(i => did.includes(i) || far.includes(i));
+    const v = Object.fromEntries(Object.entries(g.a).filter(([i]) => i in g.v)), /* 還沒猜完人數的不算交卷 */ ct = g.ct, P = Object.keys(v), cn = P.filter(i => v[i]).length, off = i => i in ct ? Math.abs(ct[i] - cn) : 0, m = Math.max(0, ...P.map(off)), /* 兩三個人怎麼猜都差不到兩個，差一個就算 */ far = m > (P.length < 4 && cn ? 0 : 1) ? P.filter(i => off(i) === m) : [], hit = P.filter(i => ct[i] === cn), did = P.filter(i => v[i] && !hit.includes(i)), lose = P.filter(i => did.includes(i) || far.includes(i));
     if (lose.length) T.drink(lose, 1, !did.length ? "猜得太離譜" : far.some(i => !v[i]) ? "做過，或猜太離譜" : "真的做過"); T.win(hit); T.end({ lose, v, ct, cn, hit, far });
   },
-  gone(T, g, id) { delete g.v[id]; if (g.a) { delete g.a[id]; delete g.ct[id]; } },
+  gone(T, g, id) { delete g.v[id]; if (g.a) { delete g.a[id]; delete g.ct[id]; /* 人少了，猜的數字已經不可能，請他重猜 */ for (const i in g.ct) if (g.ct[i] > T.ids.length - 1 + g.a[i]) { delete g.ct[i]; delete g.v[i]; } } },
   bk: (g, id) => g.a && id in g.a ? 1 : 0,
   bot: (T, g, id) => id in g.v ? null : !g.a || !(id in g.a) ? ["vote", T.rnd(2)] : ["cnt", g.a[id] + T.rnd(T.ids.length)],
 };
@@ -69,9 +69,10 @@ export const minor = {
   },
   fin(T, v, mv) {
     const s = [0, 1].map(z => Object.keys(v).filter(i => v[i] === z)), tie = s[0].length === s[1].length, lose = !s[0].length || !s[1].length ? [] : tie ? [...s[0], ...s[1]] : s[0].length < s[1].length ? s[0] : s[1], n = !tie && lose.some(i => mv[i]) ? 2 : 1;
-    if (lose.length) { T.drink(lose, n, tie ? "平手" : n > 1 ? "換邊還站錯" : "站錯邊"); T.win([...s[0], ...s[1]].filter(i => !lose.includes(i))); } T.end({ lose, v, mv, n, fst: null });
+    if (lose.length) { T.drink(lose, n, tie ? "平手" : n > 1 ? "換邊還站錯" : "站錯邊"); T.win([...s[0], ...s[1]].filter(i => !lose.includes(i))); } T.end({ lose, v: Object.fromEntries(Object.entries(v).filter(([i]) => T.P(i))), mv, n, fst: null });
   },
   tick(T, g) { this.open(T, g); },
-  gone(T, g, id) { delete g.v[id]; if (g.fst) { delete g.fst[id]; g.cnt = [0, 1].map(z => Object.values(g.fst).filter(x => x === z).length); if (Object.keys(g.fst).length < 2) return T.begin("minor"); } },
+  // 換邊的時候有人走，他那一票留著：票數一變，大家就知道他選哪邊
+  gone(T, g, id) { if (!g.fst) { delete g.v[id]; return; } if (Object.keys(g.fst).filter(i => T.on(i)).length < 2) return T.begin("minor"); },
   bot(T, g, id) { if (id in g.v) return null; if (g.ph === "pick") return ["vote", T.rnd(2)]; if (!(id in g.fst)) return null; const few = g.cnt[g.fst[id]] < g.cnt[1 - g.fst[id]]; return ["vote", T.rnd(10) < (few ? 6 : 2) ? 1 : 0, 2500 + T.rnd(5000)]; },
 };
