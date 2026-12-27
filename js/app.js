@@ -47,7 +47,7 @@ const catOf = k => GAMES[k].live || k === "slide" ? "vs" : GAMES[k].f;
 // 選了哪種玩法，說明要捲到看得見的地方
 const Oh = ({ t }) => { const r = useRef(); useEffect(() => r.current.scrollIntoView({ block: "nearest", behavior: "smooth" }), []); return html`<p class="oh" ref=${r}>${t}</p>`; };
 const Clip = ({ k }) => GAMES[k].f === "arcade" || GAMES[k].clip ? html`<picture class="clip" key=${k}><source media="(prefers-reduced-motion: reduce)" srcset=${`assets/pv/${k}-s.webp`}/><img src=${`assets/pv/${k}.webp`} width="448" height="252" alt="" decoding="async" onError=${e => e.target.parentNode.remove()}/></picture>` : null;
-const RUSH = k => GAMES[k].f === "arcade" || ["draw", "bomb", "chain", "cipher", "stroke", "sneak", "haunt", "quip", "sign", "brow"].includes(k);
+const RUSH = k => GAMES[k].f === "arcade" || ["draw", "bomb", "chain", "cipher", "stroke", "sneak", "haunt", "raid", "quip", "sign", "brow"].includes(k);
 // 桌長的手機比較新，開了這支手機還不認得的遊戲
 const stale = S => [S.game, S.lob === "water" ? null : S.lob, S.cup?.k].some(k => k && !GAMES[k]);
 const Old = () => html`<div class="bar"><${Ic} n="back" l="回首頁" on=${() => stand()}/><h1>要更新</h1></div><div class="gap" data-stage></div><div class="pan c"><h2>這款是新遊戲</h2><p>你的版本比較舊，更新一下就能一起玩。座位會幫你留著。</p><button class="b mt" onClick=${() => location.reload()}>更新，回到這桌</button></div>`;
@@ -87,7 +87,7 @@ const lucky = c => { const L = Object.keys(GAMES).filter(k => k !== c.S.lob && !
 // 欠的酒，想到再還
 const Owe = ({ c }) => { const n = c.sess.mode !== "local" && c.P(c.me)?.owe; return n > 0 && html`<div class="owe"><p>你還欠 <b>${SIPS(n)}</b></p><button class="b red sm" onClick=${() => { sfx("gulp"); c.act("pay", n); toast(n > 1 ? `還了一口，剩 ${SIPS(n - 1)}` : "還清了，好漢"); }}>還一口</button></div>`; };
 // 照人數推薦三款，還沒玩過的排前面
-const PICKS = [["sheep", "gun", "brow", "haunt", "shout", "sumo", "bang", "splash", "liar", "know"], ["haunt", "sign", "brow", "gossip", "shout", "splash", "stroke", "brawl", "fib", "race2", "far"], ["haunt", "sign", "soup", "brow", "gossip", "shout", "sneak", "dodge", "quip", "splash", "draw", "far"]];
+const PICKS = [["sheep", "gun", "raid", "brow", "haunt", "shout", "sumo", "bang", "splash", "liar", "know"], ["raid", "haunt", "sign", "brow", "gossip", "shout", "splash", "stroke", "brawl", "fib", "race2", "far"], ["raid", "haunt", "sign", "soup", "brow", "gossip", "shout", "sneak", "dodge", "quip", "splash", "draw", "far"]];
 const picks = c => { const n = c.ids.length, L = PICKS[n < 3 ? 0 : n < 6 ? 1 : 2].filter(k => !whyNot(c, k)), q = k => c.S.cnt[k] || 0; return L.map((k, i) => [k, q(k) * 10 + i]).sort((a, b) => a[1] - b[1]).slice(0, 3).map(x => x[0]); };
 // 分類的捷徑，黏在菜單最上面，滑到哪一類就亮哪一個
 function Jump() {

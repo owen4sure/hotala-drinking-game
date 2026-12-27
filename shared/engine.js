@@ -16,7 +16,7 @@ export const LAWMAX = 2, LEAD = 90000;
 const HURRY = ["liar", "mine", "king", "bomb", "wave", "bottle"]; // 輪到誰就等誰、又沒有倒數的遊戲
 export const PLANS = [
   { n: "熱身小菜", d: "約 20 分鐘，兩個人就能開。", min: 2, p: [["bottle", 2], ["never", 3], ["far", 3], ["mine", 1], ["stack", 1], ["bang", 1], ["tray", 1], ["order", 1], ["slide", 1]] },
-  { n: "招牌合菜", d: "約 60 分鐘，四個人以上最熱鬧。", min: 3, p: [["rush", 1], ["react", 1], ["haunt", 1], ["likely", 3], ["mine", 1], ["shout", 1], ["gun", 1], ["splash", 1], ["race2", 1], ["dodge", 1], ["floor", 1], ["sumo", 1], ["liar", 2], ["water", 1], ["sheep", 1], ["draw", 2], ["stroke", 2], ["sneak", 1], ["fib", 2], ["shrimp", 2], ["quip", 2], ["sign", 1], ["brow", 1], ["tug", 1], ["bomb", 2]] },
+  { n: "招牌合菜", d: "約 60 分鐘，四個人以上最熱鬧。", min: 3, p: [["rush", 1], ["react", 1], ["haunt", 1], ["raid", 1], ["likely", 3], ["mine", 1], ["shout", 1], ["gun", 1], ["splash", 1], ["race2", 1], ["dodge", 1], ["floor", 1], ["sumo", 1], ["liar", 2], ["water", 1], ["sheep", 1], ["draw", 2], ["stroke", 2], ["sneak", 1], ["fib", 2], ["shrimp", 2], ["quip", 2], ["sign", 1], ["brow", 1], ["tug", 1], ["bomb", 2]] },
   { n: "打烊不走", d: "約 50 分鐘，越玩越慢，越聊越深。", min: 3, p: [["never", 3], ["know", 3], ["deep", 3, 1], ["gossip", 1], ["soup", 1], ["letter", 1], ["water", 1], ["wave", 2], ["deep", 3, 2], ["deep", 3, 3]] },
 ];
 
@@ -375,7 +375,7 @@ export class Table {
       // 匿名對決：誰在投票也不能說，不然扣掉就知道作者是誰
       if (d.veil?.(S.g)) { const N = g.need, me = N.includes(id), o = N.filter(i => i !== id), k = o.filter(i => i in S.g.v).length; g.need = [...(me ? [id] : []), ...o.map((_, i) => "#" + i)]; g.v = { ...(id in S.g.v ? { [id]: S.g.v[id] } : {}), ...Object.fromEntries(Array.from({ length: k }, (_, i) => ["#" + i, 9])) }; }
     }
-    const hush = g && g.ph !== "end" && ["draw", "spy", "cipher", "stroke", "far", "haunt", "quip", "brow", "gossip", "soup", "sign"].includes(S.game);
+    const hush = g && g.ph !== "end" && ["draw", "spy", "cipher", "stroke", "far", "haunt", "raid", "quip", "brow", "gossip", "soup", "sign"].includes(S.game);
     return { ...S, g, decks: undefined, used: undefined, fan: undefined, fsip: undefined, qz: undefined, lq: hush ? [] : S.lq, pack: S.pack && { title: S.pack.title, kind: S.pack.kind, n: S.pack.items.length } };
   }
 }

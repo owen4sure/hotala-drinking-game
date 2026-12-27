@@ -2,7 +2,7 @@
 // f 分類、min 最少人數、phones 一定要各拿手機、o 玩法選項、how 規則、live 即時對戰種類
 // start 開局、need 還在等誰、open 到齊後結算、act 玩家動作、tick 計時到、hide 先遮住的資訊、bot 電腦玩家
 import { sneak } from "./sneak.js";
-import { haunt } from "./haunt.js";
+import { haunt } from "./haunt.js"; import { raid } from "./raid.js";
 import { quip } from "./quip.js";
 import { likely, never, minor } from "./votes.js";
 import { know, wave, deep } from "./talk.js";
@@ -494,6 +494,7 @@ export const GAMES = {
   },
   sneak,
   haunt,
+  raid,
   far: {
     n: "差很多", f: "wit", min: 2, mins: 2, d: "一題只有數字答案的怪問題，猜最離譜的喝。",
     how: ["每個人偷偷猜一個數字，不會也要硬猜。", "全部攤開，再押一個你覺得最接近的，押自己或別人都行。", "押中最接近的就安全。沒押中的人裡面，自己猜得最離譜的喝一口。"],
