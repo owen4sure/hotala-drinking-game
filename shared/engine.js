@@ -76,8 +76,12 @@ export class Table {
   drink(who, n = 1, why = "") {
     who = who.filter(i => this.P(i)); if (!who.length) return;
     who.forEach(i => { const p = this.P(i); p.sips += n; p.hits++; });
-    this.S.sip = { id: uid(8), who, n, why }; who.forEach(i => { this.P(i).du = [this.S.sip.id, n]; });
+    this.S.sip = { id: uid(8), who, n, why }; who.forEach(i => this.due1(i, n));
   }
+  // 最近幾口都能欠，不會被下一口蓋掉
+  due1(i, n) { const q = this.P(i), L = Array.isArray(q.du?.[0]) ? q.du : []; q.du = [...L, [this.S.sip.id, n]].slice(-6); }
+  // 同一次結算，每個人喝的不一樣多
+  pour(ns, why = "") { const who = Object.keys(ns).filter(i => ns[i] > 0 && this.P(i)); if (!who.length) return; const n = Math.max(...who.map(i => ns[i])); if (who.every(i => ns[i] === n)) return this.drink(who, n, why); who.sort((a, b) => ns[b] - ns[a]).forEach(i => { const p = this.P(i); p.sips += ns[i]; p.hits++; }); this.S.sip = { id: uid(8), who, n, ns: Object.fromEntries(who.map(i => [i, ns[i]])), why }; who.forEach(i => this.due1(i, ns[i])); }
   win(who) { who.forEach(i => { const p = this.P(i); if (p) p.wins++; }); }
   knew(p, t, ok) { const q = this.P(p); if (!q) return; const k = q.k[t] ||= [0, 0]; k[1]++; if (ok) k[0]++; }
   best(id, key, v, low) { const p = this.P(id); if (!p) return; const o = p.b[key]; if (o === undefined || (low ? v < o : v > o)) p.b[key] = v; }
@@ -227,9 +231,9 @@ export class Table {
       case "bill": if (!boss || S.rcp) return false; this.finish(); return true;
       case "fresh": if (!boss) return false; this.clear(); S.rcp = null; S.plan = null; S.cup = null; S.cups = []; S.cnt = {}; S.nid = null; S.at = this.now(); S.last = {}; S.players.forEach(q => Object.assign(q, { owe: 0, du: null, sips: 0, hits: 0, wins: 0, rounds: 0, k: {}, b: {}, sv: null })); return true;
       // 這口先欠著，之後想到再還。同一口只能欠一次
-      case "owe": { const q = this.P(p); if (!q.du || q.du[0] !== x) return false; q.owe = (q.owe || 0) + q.du[1]; q.du = null; return true; }
+      case "owe": { const q = this.P(p), L = Array.isArray(q.du?.[0]) ? q.du : q.du ? [q.du] : [], z = L.find(d => d[0] === x); if (!z) return false; q.owe = (q.owe || 0) + z[1]; q.du = L.filter(d => d !== z); return true; }
       // 今晚不喝酒：照玩，輪到就喝飲料，全桌都看得到
-      case "dry": { const q = this.P(p); q.dry = !q.dry; return true; }
+      case "dry": { const q = this.P(p); q.dry = x === 0 || x === 1 ? !!x : !q.dry; return true; }
       case "pay": { const q = this.P(p); if (!(q.owe > 0)) return false; q.owe--; return true; }
       case "kick": if (!boss || x === p || !this.P(x)) return false; this.drop(x, true, true); return true;
       case "host": if (!boss || S.mode !== "room" || !this.on(x) || this.P(x).bot) return false; S.host = S.owner = x; return true;
@@ -247,6 +251,8 @@ export class Table {
       return true;
     }
     if (g.ph === "end") return false;
+    // 時間已經到了，計時還沒跑：先結算，晚到的不算
+    if (g.due && this.now() >= g.due) { this.pump(); return true; }
     if (a === "open") { if (!boss) return false; const n = d.need?.(this, g); if (n && Object.keys(g.v).length && !d.phones) d.open(this, g); }
     else d.act?.(this, g, p, a, x);
     this.settle();
@@ -296,6 +302,8 @@ export class Table {
         d.hide?.(g, id, this);
       }
       delete g.due; g.need = d.need && S.g.ph !== "end" ? (d.need(this, S.g) || []) : [];
+      // 匿名對決：誰在投票也不能說，不然扣掉就知道作者是誰
+      if (d.veil?.(S.g)) { const N = g.need, me = N.includes(id), o = N.filter(i => i !== id), k = o.filter(i => i in S.g.v).length; g.need = [...(me ? [id] : []), ...o.map((_, i) => "#" + i)]; g.v = { ...(id in S.g.v ? { [id]: S.g.v[id] } : {}), ...Object.fromEntries(Array.from({ length: k }, (_, i) => ["#" + i, 9])) }; }
     }
     const hush = g && g.ph !== "end" && ["draw", "spy", "cipher", "stroke", "far", "haunt", "quip", "brow", "gossip", "soup", "sign"].includes(S.game);
     return { ...S, g, decks: undefined, used: undefined, fan: undefined, fsip: undefined, qz: undefined, lq: hush ? [] : S.lq, pack: S.pack && { title: S.pack.title, kind: S.pack.kind, n: S.pack.items.length } };

@@ -4,7 +4,7 @@ export const FOLLOW = ["那時候你幾歲？", "後來呢？", "當下你心裡
 
 export const know = {
   n: "知己", f: "talk", min: 2, mins: 3, d: "主角選真心話，其他人猜。很有把握就拍胸脯。",
-  how: ["每一題有一個主角，他照實選，其他人猜他會選哪一個。", "猜錯的喝。全部猜錯，換主角喝，誰叫你藏這麼深。", "很有把握就先拍胸脯再選。猜對了，主角陪喝一口。", "拍了胸脯還猜錯，你喝兩口，其他猜錯的人都不用喝。"],
+  how: ["每一題有一個主角，他照實選，其他人猜他會選哪一個。", "猜錯的喝。全部猜錯，換主角喝，誰叫你藏這麼深。", "很有把握就先拍胸脯再選。猜對了，主角陪喝一口。", "拍了胸脯還猜錯，只有你喝兩口，其他人都不用喝，主角也不用。"],
   start(T, prev) { return { ph: "pick", q: T.draw("know", C.KNOW), t: prev.t ? T.next(prev.t) : T.any, bd: {} }; }, need: T => T.ids,
   act(T, g, p, a, x) { if (a !== "vote") return; const [i, b] = Array.isArray(x) ? x : [+x, 0]; if (![0, 1, 2, 3].includes(i)) return; g.v[p] = i; (g.bd ||= {})[p] = b && p !== g.t ? 1 : 0; },
   open(T, g) {
@@ -12,12 +12,12 @@ export const know = {
     const deep = o.length > 0 && !good.length, lose = fall.length ? fall : deep ? [g.t] : sure.length ? [...bad, g.t] : bad, n = fall.length ? 2 : 1;
     if (lose.length) T.drink(lose, n, fall.length ? "拍胸脯還猜錯" : deep ? "藏太深" : sure.length ? "主角陪喝" : "不夠懂他"); T.win(good); T.end({ lose, n, fall, sure, bad });
   },
-  gone(T, g, id) { if (id === g.t) T.begin("know", g); }, bot: (T, g, id) => id in g.v ? null : ["vote", [T.rnd(4), T.rnd(6) ? 0 : 1]],
+  gone(T, g, id) { delete g.v[id]; if (g.bd) delete g.bd[id]; if (id === g.t) T.begin("know", g); }, bot: (T, g, id) => id in g.v ? null : ["vote", [T.rnd(4), T.rnd(6) ? 0 : 1]],
 };
 
 export const wave = {
   n: "心電感應", f: "wit", min: 2, mins: 3, d: "給一個提示，看朋友能不能把指針轉到你心裡的位置。",
-  how: ["出題的人看得到目標位置，想一個剛好落在那裡的東西當提示。題目不順手可以換一次。", "例如「冷」到「熱」之間偏右，可以說「剛買的紅茶」。不能說數字。", "大家的指針攤開後，再猜目標在平均的左邊還是右邊，猜對的人保命。", "沒保住命的人裡面，差最遠的喝。每個人都差很多，出題的人喝。"],
+  how: ["出題的人看得到目標位置，想一個剛好落在那裡的東西當提示。題目不順手可以換一次。", "例如「冷」到「熱」之間偏右，可以說「剛買的紅茶」。不能說數字。", "大家的指針攤開後，再猜目標在平均的左邊還是右邊，猜對的人保命。", "沒保住命的人裡面，差最遠的喝。每個人都差很多，出題的人喝。"], lc: "一支手機猜完位置就直接比，沒有猜左右。",
   start(T, prev) { return { ph: "clue", q: T.draw("wave", C.WAVE), tg: 8 + T.rnd(85), t: prev.t ? T.next(prev.t) : T.any, clue: "" }; },
   hide(g, id) { if (id !== g.t) delete g.tg; }, need: (T, g) => g.ph === "guess" ? T.ids.filter(i => i !== g.t) : g.ph === "side" ? T.ids.filter(i => i in g.no) : null,
   act(T, g, p, a, x) {
@@ -36,7 +36,7 @@ export const wave = {
     e.forEach(x => T.knew(x[0], g.t, x[1] <= 10)); if (lose.length) T.drink(lose, 1, all ? "提示太爛" : "差最遠"); T.win(e.filter(x => x[1] === mi && !all).map(x => x[0])); T.end({ lose, v: no, sd, safe: all ? [] : safe });
   },
   tick(T, g) { this.open(T, g); },
-  gone(T, g, id) { delete g.v[id]; if (id === g.t) return T.begin("wave", g); if (g.no) { delete g.no[id]; if (!Object.keys(g.no).length) T.begin("wave", g); } },
+  gone(T, g, id) { delete g.v[id]; if (id === g.t) return T.begin("wave", g); if (g.no) { delete g.no[id]; const L = Object.values(g.no); if (!L.length) return T.begin("wave", g); /* 平均變了，左右重猜 */ const av = Math.round(L.reduce((a, b) => a + b, 0) / L.length); if (av !== g.av) { g.av = av; g.v = {}; } } },
   bot: (T, g, id) => g.ph === "clue" && id === g.t ? ["clue", T.pick(["宵夜的鹹酥雞", "週一早上", "老闆的笑話", "第三杯啤酒", "半夜的海邊"]), 2600] : g.ph === "guess" && id !== g.t && !(id in g.v) ? ["guess", Math.max(0, Math.min(100, g.tg - 28 + T.rnd(56)))] : g.ph === "side" && id in g.no && !(id in g.v) ? ["lr", T.rnd(2), 2000 + T.rnd(4000)] : null,
 };
 
@@ -49,7 +49,7 @@ export const deep = {
     if (a === "swap") T.go({ q: T.draw("deep" + g.lv, C.DEEP[g.lv]), ...fresh });
     if (a === "pass") { const o = T.ids.filter(i => i !== g.t); if (o.length) { const t = T.pick(o); T.go({ t, fu: null, m2: Object.fromEntries(Object.entries(g.m2 || {}).filter(([i]) => i !== t)) }); } }
     if (a === "lv" && [0, 1, 2, 3].includes(x)) { T.S.lv = x; T.go({ lv: x, q: T.draw("deep" + x, C.DEEP[x]), ...fresh }); }
-    if (a === "me2" && p !== g.t) { g.m2 ||= {}; if (g.m2[p]) delete g.m2[p]; else g.m2[p] = 1; }
+    if (a === "me2" && p !== g.t) { g.m2 ||= {}; if (x === 0) delete g.m2[p]; else g.m2[p] = 1; }
     if (a === "ask") { const L = FOLLOW.filter(f => f !== g.fu?.[1]); g.fu = [p, T.pick(L)]; }
   },
   gone(T, g, id) { if (g.m2) delete g.m2[id]; if (id === g.t) T.begin("deep", g); },

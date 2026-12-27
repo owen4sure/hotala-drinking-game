@@ -22,7 +22,7 @@ export const quip = {
     const ids = [...T.ids], one = T.local, D = pairs(T.shuf(ids)).map(p => ({ q: T.draw("quip", QUIP), p: T.shuf(p), a: p.map(() => ""), s: p.map(() => 0), v: {} })), s = ids.length <= 5 ? 100 : 65;
     return { ph: "write", ids, D, i: 0, pt: Object.fromEntries(ids.map(i => [i, 0])), ...(one ? {} : { endAt: T.now() + s * 1000, len: s, due: T.now() + s * 1000 + 900 }) };
   },
-  need: (T, g) => !g.D ? null : g.ph === "write" ? g.ids.filter(i => T.on(i)) : g.ph === "vote" && !T.local ? T.ids.filter(i => !g.D[g.i].p.includes(i)) : null,
+  veil: g => g.ph === "vote", need: (T, g) => !g.D ? null : g.ph === "write" ? g.ids.filter(i => T.on(i)) : g.ph === "vote" && !T.local ? T.ids.filter(i => !g.D[g.i].p.includes(i)) : null,
   hide(g, id) {
     delete g.tm;
     if (!g.D) return; /* 改版前就開著的舊局 */ const D = g.D, d = D[g.i]; g.nd = D.length; if (g.ph === "end") return;
@@ -43,7 +43,7 @@ export const quip = {
   open(T, g) {
     if (!g.D) return T.begin("quip");
     if (g.ph === "write") { for (const d of g.D) d.p.forEach((_, k) => { if (!d.a[k]) this.fill(T, g, d, k); }); return this.ask(T, g, 0); }
-    const aud = T.local ? -1 : T.crowd?.(g.D[g.i].p.length) ?? -1; if (aud >= 0) { g.v.fans = aud; (g.tm ||= {}).fans = T.now(); }
+    const aud = T.local ? -1 : T.crowd?.(g.D[g.i].p.length) ?? -1; if (aud >= 0) { g.v.fans = aud; (g.tm ||= {}).fans = T.crowdAt?.() ?? T.now(); }
     const d = g.D[g.i]; d.v = { ...g.v }; d.fast = Object.keys(d.v).sort((a, b) => (g.tm?.[a] ?? 0) - (g.tm?.[b] ?? 0)); g.tm = {}; if (T.local) d.one = 1; Object.assign(d, score(d)); d.p.forEach((p, k) => { if (p in g.pt) g.pt[p] += d.pt[k]; }); T.win(d.win < 0 ? [] : [d.p[d.win]]);
     T.go({ ph: "show", v: {}, endAt: 0, due: T.now() + SHOWN(Object.keys(d.v).length) });
   },

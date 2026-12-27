@@ -21,6 +21,12 @@ export const WHY = {
   換邊還站錯: ["有人偷偷換邊，害了整邊。", "聰明反被聰明誤，兩口。"],
   猜得太離譜: ["你把大家想成什麼樣子了。", "對朋友的認識，還要加強。"],
   "做過，或猜太離譜": ["有做過的，也有想太多的，一起喝。", "敢做的跟亂猜的，都有份。"],
+  話說太滿: ["說好的零點三秒呢。", "話說太滿，酒也倒滿。"],
+  有人賭中了: ["有人算得比時鐘還準，輸家加倍。", "賭中的人笑，墊底的人喝。"],
+  被看穿的人點名: ["眾人皆醉他獨醒，被點名了。", "全場只有一個人看懂，他點你。"],
+  配錯信: ["信送錯人了。", "認字，沒認人。"],
+  起鬨失敗: ["起鬨沒成功，自己先喝。", "看熱鬧也要付門票。"],
+  被抓到或抓錯: ["抓人或被抓，總有人要喝。", "演技跟眼力，差一點。"],
   挑到高粱: ["六選一也能挑到，真會挑。兩口。", "這杯不是茶。兩口，慢慢來。", "高粱找到主人了。"],
   拍胸脯還猜錯: ["胸脯白拍了，兩口。", "話說太滿，酒也倒滿。", "一個人扛下來，很有義氣。"],
   主角陪喝: ["被看得這麼透，主角陪一口。", "真的很懂你，這杯一起喝。"],
@@ -72,12 +78,12 @@ export function cue(S) {
     likely: () => g.ph === "pick" ? `誰最有可能，${g.q}？` : g.ph === "plea" || g.ph === "pal" ? "開票了，看看最高票是誰。" : g.ph === "jury" && `${N(g.t)}不服。證人請舉證，其他人來判。`,
     minor: () => g.ph === "pick" ? `二選一。${g.q[0]}，還是，${g.q[1]}？` : g.ph === "swap" && `${num(g.cnt[0]).replace("兩", "二")}比${num(g.cnt[1]).replace("兩", "二")}。要不要偷偷換邊？`,
     know: () => g.ph === "pick" && `${g.q[0].replace("{n}", N(g.t))}${g.q.slice(1).map((x, i) => `${num(i + 1).replace("兩", "二")}，${x}。`).join("")}`,
-    letter: () => g.ph === "write" ? g.q : g.ph === "read" ? `第${num(g.i + 1).replace("兩", "二")}封信。上面寫著，${g.box[g.i]?.[1]}。是誰寫的？` : g.ph === "show" && `答案是，${N(g.box[g.i]?.[0])}。`,
+    letter: () => g.ph === "write" ? g.q : g.ph === "read" ? `第${num(g.i + 1).replace("兩", "二")}封信。上面寫著，${g.box[g.i]?.[1]}。是誰寫的？` : g.ph === "pair" ? `最後兩封一起拆。第一封，${g.box[g.i]?.[1]}。第二封，${g.box[g.i + 1]?.[1]}。哪封是誰的？` : g.ph === "show" && `答案是，${N(g.box[g.i]?.[0])}。`,
     gossip: () => { const e = g.L?.[g.i]; return g.ph === "pick" ? "每個人都有一題秘密題目，偷偷點一個人。" : g.ph === "name" ? `${N(e.p)}點了${N(e.x)}。${N(e.x)}，想知道題目嗎？` : g.ph === "show" && (e.r === "safe" ? "沒掀開，永遠是秘密。" : e.q); },
     sheep: () => g.ph === "flip" ? `${N(g.by)}要掀${N(g.last.p)}的蓋子！` : g.ph === "cup" ? `${g.lie ? "掛羊頭，被抓到了" : "貨真價實，冤枉人了"}。${N(g.t)}，挑一杯。` : g.ph === "play" && !g.last && `今天的招牌，${MEAT[g.d]}。從${N(g.t)}開始上菜。｜裡面是什麼都沒關係，嘴巴說是${MEAT[g.d]}就對了。`,
     soup: () => g.ph === "ask" ? (g.n ? `第${num(g.n).replace("兩", "二")}個提示。${g.H[g.n - 1]}` : g.f + "｜一個一個問，湯主只能回答是，或不是。") : g.ph === "guess" ? `${N(g.by)}說知道了，請講。` : g.ph === "end" && !g.left && `湯底是，${g.bt}`,
     deep: () => g.ph === "talk" && (/【全場】/.test(g.q) ? "" : `${N(g.t)}，`) + g.q,
-    gate: () => g.ph === "flip" ? `${N(g.t)}押${num(g.bet)}口，開牌！` : g.ph === "give" && `進了！${N(g.t)}，選一個人喝。`,
+    gate: () => g.ph === "flip" ? `${N(g.t)}押${num(g.bet)}口，開牌！` : g.ph === "give" && (g.lone ? `只有${N(g.lone)}押對！換${N(g.lone)}點名。` : `進了！${N(g.t)}，選一個人喝。`),
     brow: () => g.ph === "ready" ? `${N(g.t)}猜，${g.by?.length > 2 ? "全隊" : names((g.by || []).map(N))}演。${N(g.t)}先選一類。｜選完把手機貼在額頭上。` : g.ph === "recap" && `時間到，${N(g.t)}猜對${num(g.n)}個。`,
     quip: () => g.ph === "write" ? "兩個人答同一題，把空格填完，越好笑越好。" : g.ph === "vote" ? `${g.q}。${g.box.join("。還是，")}。｜投給最好笑的。` : g.ph === "show" && (g.cur.win < 0 ? "平手！" : g.cur.tb ? `平手！${N(g.cur.p[g.cur.win])}的先被投，加二十分。` : g.cur.full ? `全部的票，都給${N(g.cur.p[g.cur.win])}。神回覆！` : `${N(g.cur.p[g.cur.win])}拿下這題。`),
     fib: () => g.ph === "write" ? g.q + "。｜編一個假的騙大家。" : g.ph === "vote" && `哪一個是真的？${g.box.map(b => b[0]).join("。")}。`,
@@ -86,7 +92,7 @@ export function cue(S) {
     bottle: () => g.ph === "choose" ? `${N(g.t)}，就是你。真心話，還是大冒險？` : g.ph === "card" ? g.q : g.ph === "judge" && `大家評評看，${N(g.t)}過關嗎？`,
     timer: () => g.ph === "play" && g.rs > 1 && `${["第一回合", "第二回合，小心假時鐘", "最後一回合，按住不放，誤差兩倍"][g.rd]}。`,
     king: () => g.ph === "slap" ? "搶拍！" : g.ph === "do" ? `國王命令${N(g.to)}，${g.q}` : g.ph === "mate" ? `${N(g.t)}，選一個酒伴。` : g.ph === "rule" ? `${N(g.t)}要立規矩了。` : g.ph === "play" && g.rule && g.c % 13 === 10 && `新規矩，${g.rule}。`,
-    shrimp: () => { const Z = ["阿紅", "小藍", "金寶", "青仔", "紫姐"]; if (g.ph === "hand" && g.now) return `${Z[g.now.indexOf(Math.max(...g.now))]}領先！要不要動手腳？`; if (g.ph !== "race") return false; const h = g.hands?.[0]; return h ? `抓到了，${N(h[0])}${h[1] > 0 ? "幫" : "潑"}了${Z[Math.abs(h[1]) - 1]}！` : g.leg === 1 ? "開跑！" : "這次沒有人動手腳。"; },
+    shrimp: () => { const Z = ["阿紅", "小藍", "金寶", "青仔", "紫姐"]; if (g.ph === "hand" && g.now) return `${Z[g.now.indexOf(Math.max(...g.now))]}領先！要不要動手腳？`; if (g.ph === "call") return `${Z[g.rk[0]]}第一名！先別開獎，抓一個人，猜他押哪一隻。`; if (g.ph !== "race") return false; const h = g.hands?.[0]; return h ? `抓到了，${N(h[0])}${h[1] > 0 ? "幫" : "潑"}了${Z[Math.abs(h[1]) - 1]}！` : g.leg === 1 ? "開跑！" : "這次沒有人動手腳。"; },
     mine: () => g.ph === "dare" ? `${N(g.by)}請${N(g.t)}開${num(g.b + 1)}號。敢不敢？` : g.ph === "give" ? `連開三瓶都沒事！${N(g.t)}，選一個人喝。` : g.ph === "play" && g.op?.length === 0 && !g.last && `十二瓶裡面，有三瓶被搖過。${N(g.t)}先開。`,
     bomb: () => g.ph === "set" ? `主題是，${g.q}。從${N(g.t)}開始。` : g.ph === "run" && (g.back ? `不算！退回去給${N(g.t)}。` : g.tw && g.tn === g.n && (g.tw.k === "swap" ? `換主題！${g.q}。` : g.tw.k === "rev" ? "反方向！" : `現在開始，${g.tw.t}。`)),
     wave: () => g.ph === "side" ? "指針都出來了。紅心在平均的左邊，還是右邊？" : g.ph === "guess" && g.clue && `${N(g.t)}的提示是，${g.clue}。`,
@@ -103,6 +109,7 @@ let last = "", row = 0;
 export function drinks(S, o) {
   const one = o.who.length === 1, id = o.who.join(); row = id === last ? row + 1 : 0; last = id; const all = S.players.filter(p => p.on).every(p => o.who.includes(p.id)) && o.who.length > 2, W = WHY[o.why] || (/^整隊/.test(o.why) ? TEAM : []);
   const j = one && row > 0 ? pick("again", AGAIN) : all ? pick("all", ALL) : W.length && Math.random() < .75 ? pick("w" + o.why, W) : pick("r", ROAST), who = crowd(S, o.who);
+  if (o.ns) return `${o.who.slice(0, 3).map(i => nameOf(S, i) + num(o.ns[i]) + "口").join("，")}${o.who.length > 3 ? "，其他人看手機" : ""}。${j.startsWith("{n}，") ? j.replace("{n}，", "") : ""}`;
   return `${who}，喝${num(o.n)}口。${j.startsWith("{n}，") && who === crowd(S, o.who) ? j.replace("{n}，", "") : j.replace("{n}", who)}`;
 }
 

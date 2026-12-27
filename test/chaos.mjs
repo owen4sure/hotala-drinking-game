@@ -13,7 +13,7 @@ for(const k in GAMES)for(let it=0;it<ITER;it++){
   const cup=it%3===0; const n0=GAMES[k].min+rnd(pick([1,3,12-GAMES[k].min+1])); for(let i=0;i<n0;i++)T.addPlayer("p"+nx++,"n",[0,0]);
   const boss=()=>T.S.host; const inv=w=>{const S=T.S,g=S.g;const on=T.ids; if(on.length&&!T.on(S.host))note("host offline while others on|"+w,k); for(const p of S.players)if(p.sips<0||p.wins<0||!Number.isInteger(p.sips))note("neg|"+w,k); const z=bad(S);if(z)note("nan "+z.replace(/p\d+/g,"P")+"|"+k,w);
     for(const p of on){try{JSON.stringify(T.viewFor(p));}catch(e){note("view throw "+k+" "+e.message,w);}}
-    if(g&&g.ph!=="end"&&g.t&&!T.on(g.t)&&on.length&&!((T.S.game==="brow"||T.S.game==="spy"&&g.ph==="guess")&&g.due))note("turn offline "+k+" ph="+g.ph,w); if(g&&g.ph!=="end"&&g.t&&g.ids&&!g.ids.includes(g.t))note("turn not in ids "+k,w)};
+    if(g&&g.ph!=="end"&&g.t&&!T.on(g.lone||g.t)&&on.length&&!((T.S.game==="brow"||T.S.game==="spy"&&g.ph==="guess")&&g.due))note("turn offline "+k+" ph="+g.ph,w); if(g&&g.ph!=="end"&&g.t&&g.ids&&!g.ids.includes(g.t))note("turn not in ids "+k,w)};
   const Tr=(w,f)=>{trace.push(w);if(trace.length>12)trace.shift();try{f();}catch(e){note("THROW "+k+" ["+w.split(" ")[0]+"] "+e.message+" @"+(e.stack.split("\n")[1]||"").trim().slice(-60),trace.join(" > "));}inv(w);};
   Tr("lob",()=>{T.act(boss(),"lob",k);if(GAMES[k].o)T.act(boss(),"opt",rnd(GAMES[k].o.length));if(rnd(2))T.act(boss(),"side",[pick(T.ids),rnd(2)]);T.act(boss(),"start");if(cup){T.act(boss(),"cup",["new"]);T.act(boss(),"cup",["ready"]);T.act(boss(),"cup",["mode",pick(["duel","team"])]);T.act(boss(),"cup",["game",k]);T.act(boss(),"cup",["go"]);}changed();});
   const coop=()=>{const g=T.S.g;if(!g)return; 
@@ -36,7 +36,7 @@ for(const k in GAMES)for(let it=0;it<ITER;it++){
     if(!T.S.g){ if(T.S.cup){Tr("cup",()=>{if(T.S.cup.ph==="over")T.act(boss(),"cup",["again"]);else if(T.S.cup.ph==="set")T.act(boss(),"cup",["ready"]);T.act(boss(),"cup",["go"]);changed();});}else if(T.ids.length>=GAMES[k].min&&T.on(boss()))Tr("restart",()=>{T.act(boss(),"lob",k);T.act(boss(),"start");changed();}); }
   }
   // 收尾：現在大家都不再進出，能不能自然玩到下一局
-  if(T.S.g&&T.S.game===k&&T.ids.length>=2){ const r0=T.S.cnt[k]||0; let s=0; for(;s<6000&&T.S.g&&(T.S.cnt[k]||0)===r0;s++){coop(); if((!loop||L.pre)&&s%20===19){const d=T.dueAt();if(d<Infinity)clock=Math.max(clock,d);Tr("pump",()=>{if(T.pump())changed();});}} if(T.S.g&&(T.S.cnt[k]||0)===r0)note(`STUCK ${k} ph=${T.S.g.ph}`,JSON.stringify({on:T.ids,g:T.S.g}).slice(0,500)); }
+  if(T.S.g&&T.S.game===k&&T.ids.length>=2){ const r0=T.S.cnt[k]||0; let s=0; for(;s<6000&&T.S.g&&(T.S.cnt[k]||0)===r0;s++){coop(); if((!loop||L.pre)&&s%20===19){const d=T.dueAt();if(d<Infinity)clock=Math.max(clock,d);Tr("pump",()=>{if(T.pump())changed();});}} if(T.S.g&&T.ids.length&&(T.S.cnt[k]||0)===r0)/* 收尾時斷線的人可能全部逾時離席，沒人就不算卡住 */note(`STUCK ${k} ph=${T.S.g.ph}`,JSON.stringify({on:T.ids,g:T.S.g}).slice(0,500)); }
   L.stop();
 }
 for(const k of Object.keys(issues).sort())console.log(issues[k].n,k,"\n     ",issues[k].ex);

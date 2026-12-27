@@ -5,7 +5,7 @@ export const PICK = 40, THINK = 15, FLIP = 2600, READ = 8500, ASH = 5000;
 export const odds = (boo, all) => 30 + Math.round(40 * Math.min(1, boo / Math.max(1, all)));
 export const gossip = {
   n: "說誰壞話", f: "talk", min: 3, mins: 4, clip: 1, d: "偷偷答一題，點一個在場的人。被點到的想看題目，就得喝。",
-  how: ["每個人拿到不一樣的秘密題目，偷偷點一個在場的人。", "一個一個公布誰點了誰，題目先蓋著。", "被點的人喝一口，題目就掀給全桌看。也可以裝沒事賭一把：沒掀開就永遠是秘密，掀開喝兩口。", "其他人可以起鬨。起鬨的人越多，越容易被掀開。"],
+  how: ["每個人拿到不一樣的秘密題目，偷偷點一個在場的人。", "一個一個公布誰點了誰，題目先蓋著。", "被點的人喝一口，題目就掀給全桌看。也可以裝沒事賭一把：沒掀開就永遠是秘密，掀開喝兩口。", "其他人可以起鬨，起鬨的人越多，越容易被掀開。但是沒掀開的話，起鬨的人每個喝一口。"], lc: "一支手機不能起鬨，被掀開的機率固定一半。",
   start(T) { const ids = [...T.ids]; return { ph: "pick", ids, Q: Object.fromEntries(ids.map(i => [i, T.draw("gossip", GOSSIP)])), to: {}, L: [], i: 0, ...(T.local ? {} : { endAt: T.now() + PICK * 1000, len: PICK, due: T.now() + PICK * 1000 + 700 }) }; },
   need: (T, g) => g.ph === "pick" ? g.ids.filter(i => T.on(i)) : null,
   hide(g, id) {
@@ -32,11 +32,11 @@ export const gossip = {
     T.go({ ph: "name", i, t: g.L[i].x, v: {}, Q: {}, to: {}, endAt: T.local ? 0 : T.now() + THINK * 1000, len: THINK, due: T.local ? 0 : T.now() + THINK * 1000 + 500 });
   },
   // 結果等牌抖完才決定，不會先傳到誰的手機上
-  flip(T, g) { T.go({ ph: "flip", pc: this.pct(T, g), v: {}, endAt: 0, due: T.now() + FLIP }); },
+  flip(T, g) { T.go({ ph: "flip", bo: Object.keys(g.v).filter(i => i !== g.L[g.i].x), pc: this.pct(T, g), v: {}, endAt: 0, due: T.now() + FLIP }); },
   show(T, g) { T.go({ ph: "show", v: {}, endAt: 0, due: T.local ? 0 : T.now() + (g.L[g.i].r === "safe" ? ASH : READ) }); },
   tick(T, g) {
     if (g.ph === "pick") return this.open(T, g); if (g.ph === "name") return this.flip(T, g);
-    if (g.ph === "flip") { const e = g.L[g.i]; e.r = T.rnd(100) < g.pc ? "bust" : "safe"; if (e.r === "bust") T.drink([e.x], 2, "被掀開了"); else T.win([e.x]); return this.show(T, g); }
+    if (g.ph === "flip") { const e = g.L[g.i]; e.r = T.rnd(100) < g.pc ? "bust" : "safe"; if (e.r === "bust") T.drink([e.x], 2, "被掀開了"); else { T.win([e.x]); const L = (g.bo || []).filter(i => T.on(i)); if (L.length) T.drink(L, 1, "起鬨失敗"); } return this.show(T, g); }
     this.next(T, g);
   },
   fin(T, g) {

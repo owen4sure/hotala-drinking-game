@@ -1,5 +1,5 @@
 // 地雷啤酒：開瓶、偷聽、請客
-import { html, useState, useEffect } from "../vendor/preact.js";
+import { html, useState, useEffect, useRef } from "../vendor/preact.js";
 import { Pan, Gap, Next, Dots, People } from "./play.js";
 import { useLeft } from "./word.js";
 import { sfx, buzz } from "./audio.js";
@@ -30,8 +30,8 @@ export function mine(c) {
   const left = (o, i = me) => o?.[i] ?? g.q, ears = left(g.e), tr = left(g.t2), own = g.mine || {}, hot = g.last?.[0] === "ear" && g.last[1] === me ? g.last[2] : null;
   // 每次換人或進下一步，都回到「自己開」
   useEffect(() => { pick(null); set("cap"); setPeek(false); if (my && !g.run) buzz(g.ph === "dare" ? [50, 40, 50] : 30); }, [g.t, g.ph]);
-  useEffect(() => { if (hot !== null) set("cap"); }, [g.r]);
-  const go = i => { if (!my || g.ph !== "play" || g.op.includes(i)) return; if (md === "ear") { if (!g.run && ears > 0 && !(g.ear[me] || []).includes(i)) c.act("ear", i); } else if (md === "treat") { sfx("tap"); pick(i); } else c.act("cap", i); };
+  const rest = useRef(0); useEffect(() => { if (hot !== null) { set("cap"); rest.current = performance.now(); } }, [g.r]);
+  const go = i => { if (!my || g.ph !== "play" || g.op.includes(i)) return; if (md === "ear") { if (!g.run && ears > 0 && !(g.ear[me] || []).includes(i)) c.act("ear", i); } else if (md === "treat") { sfx("tap"); pick(i); } else if (performance.now() - rest.current > 900) c.act("cap", i); };
   useEffect(() => { tap.on = go; return () => { tap.on = null; }; });
   if (g.ph === "end") { const who = g.lose?.[0]; return html`<${Gap}/><${Pan} c><h2>${who ? `${c.nm(who)}喝最多` : "收攤了"}</h2><p>${who ? `這箱喝了 ${g.sc[who]} 口。` : ""}地雷在 ${[].concat(g.bad).map(i => i + 1).sort((a, b) => a - b).join("、")} 號</p><${Truth} c=${c} g=${g}/><${Next} c=${c} t="再搬一箱"/><//>`; }
   if (!g.hit) return html`<${Gap}/><${Pan} c><h2>換一箱新的</h2>${my && html`<button class="b mt" onClick=${() => c.act("cap", 0)}>搬上桌</button>`}<//>`;
@@ -39,7 +39,7 @@ export function mine(c) {
   if (g.ph === "give") return html`<${Gap}/><${Pan} c>${my ? html`<h2>連開三瓶都沒事</h2><p>指定一個人喝一口</p><${People} c=${c} ids=${c.ids.filter(i => i !== me)} on=${i => c.act("give", i)}/>` : html`<h2>${c.nm(g.t)}連開三瓶沒事</h2><${Dots}>正在挑人喝<//>`}<//>`;
   if (g.ph === "dare") { const his = (g.ear[g.by] || []).includes(g.b), I = c.local ? undefined : own[g.b]; return html`<${Gap}/><${Pan} c><p>${c.nm(g.by)}請客</p><h2>${my && !c.local ? `${NO(g.b)}，你敢開嗎？` : `${c.raw(g.t)}，${NO(g.b)}敢開嗎？`}</h2><p class=${his ? "mnh" : ""}>${his ? `${c.nm(g.by)}偷聽過這瓶` : `${c.nm(g.by)}沒聽過這瓶`}${my && I !== undefined ? I ? "，你也聽過：有鬼" : "，你也聽過：沒事" : ""}</p>${my ? html`<div class="mn2"><button class="b red" onClick=${() => { sfx("cap"); c.act("yes"); }}>開！<small>沒事就${c.nm(g.by)}喝，地雷喝兩口</small></button><button class="b pap" onClick=${() => { sfx("bad"); c.act("no"); }}>不敢<small>喝一口</small></button></div>` : html`<${Dots}>快問${c.nm(g.by)}聽到什麼<//>`}<${Left} c=${c} g=${g}/><//>`; }
   if (my && md === "treat" && bt !== null) return html`<${Gap}/><${Pan} c><h2>請誰開 ${NO(bt)}？</h2><p>${c.local ? "叫他開，看他敢不敢" : bt in own ? own[bt] ? "你知道這瓶有鬼，裝得像一點" : "你知道這瓶沒事，嚇嚇他" : "你沒聽過這瓶，用膽子撐"}</p><${People} c=${c} ids=${c.ids.filter(i => i !== me)} on=${i => { c.act("treat", [bt, i]); pick(null); }}/><button class="b pap sm mt" onClick=${() => pick(null)}>換一瓶</button><//>`;
-  const tip = md === "ear" ? "點一瓶偷聽，結果只有你知道" : md === "treat" ? "點一瓶，等一下再選請誰開" : g.run ? `已經開了 ${g.run} 瓶，連開三瓶就能指定人喝` : "點一瓶打開，連開三瓶就能指定人喝";
+  const tip = md === "ear" ? "點一瓶偷聽，結果只有你知道" : md === "treat" ? "點一瓶，等一下再選請誰開" : g.run ? `已經開了 ${g.run} 瓶，連開三瓶就能指定人喝` : hot !== null ? "聽完了，現在點瓶子就會打開。還要聽就再按「偷聽」" : "點一瓶打開，連開三瓶就能指定人喝";
   return html`<${Gap}/><${Pan} c><h2 class="mnt1">${my ? c.local ? `換${c.raw(me)}` : g.run ? "再開一瓶？" : "換你了" : html`${c.nm(g.t)}的回合`}</h2><p class="mns" key=${g.r}>${news(c, g) || "十二瓶裡有三瓶被搖過"}<b>${g.hit.length ? `，剩 ${3 - g.hit.length} 顆地雷` : ""}</b></p>
     ${my && hot !== null && !g.run && (c.local ? html`<button class=${"b sm mt " + (peek ? own[hot] ? "red" : "grn" : "pap")} onPointerDown=${() => setPeek(true)} onPointerUp=${() => setPeek(false)} onPointerLeave=${() => setPeek(false)} onContextMenu=${e => e.preventDefault()}>${peek ? own[hot] ? "有鬼！" : "沒事" : `遮好，按住看 ${NO(hot)}`}</button>` : html`<p class=${"mnr " + (own[hot] ? "bad" : "good")} key=${"h" + hot}>${NO(hot)}${own[hot] ? "滋滋響，有鬼！" : "很安靜，沒事"}</p>`)}
     ${my && html`<div class="seg mt mnm">${[["cap", "自己開", 1], ["ear", `偷聽 ${ears}`, ears > 0 && !g.run], ["treat", `請客 ${tr}`, tr > 0]].map(([k, t, can]) => html`<button key=${k} aria-pressed=${md === k} disabled=${!can} onClick=${() => { sfx("tap"); set(k); }}>${t}</button>`)}</div><p class="mnp">${tip}</p>`}${grid}

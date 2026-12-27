@@ -15,7 +15,7 @@ export const sign = {
   n: "掛招牌", f: "party", min: 3, keep: 3, phones: 1, mins: 7, clip: 1, cv: 1, d: "你畫圖、他取名、我來拼。打散重組成招牌，看哪一塊最好笑。",
   how: ["先畫一個圖案，再寫幾個店名，越怪越好。", "全部打散重發。你拿到別人的圖和別人的字，挑一組拼成招牌掛上去。", "招牌兩兩對決，全桌投票，贏的留在台上繼續被挑戰。", "最沒人要的那塊，掛的人喝一口。最後站在台上的，畫圖、寫字、掛牌的三個人都算贏。"],
   start(T) { const ids = T.shuf(T.ids); return { ph: "draw", ids, K: {}, W: {}, idea: Object.fromEntries(ids.map(i => [i, [0, 1, 2, 3].map(() => T.draw("idea", IDEAS))])), ...clock(T, 90) }; },
-  need: (T, g) => g.ph === "show" ? null : g.ph === "vote" ? T.ids.filter(i => !g.s.includes(i)) : g.ids.filter(i => T.on(i)),
+  veil: g => g.ph === "vote", need: (T, g) => g.ph === "show" ? null : g.ph === "vote" ? T.ids.filter(i => !g.s.includes(i)) : g.ids.filter(i => T.on(i)),
   hide(g, id) {
     const { K, W, D, X, O, M } = g; for (const k of ["K", "W", "D", "X", "O", "M", "tm", "q", "best"]) delete g[k];
     g.idea = g.ph === "draw" ? g.idea?.[id] : null;
@@ -45,7 +45,7 @@ export const sign = {
       const a = deal(T, g.ids, D, PIC), b = deal(T, g.ids, X, TXT); return T.go({ ph: "make", v: {}, K: null, W: null, D, X, O: Object.fromEntries(g.ids.map(i => [i, { d: a[i], t: b[i] }])), M: {}, ...clock(T, 50) });
     }
     if (g.ph === "make") { for (const i of g.ids) if (!g.M[i]) g.M[i] = [g.O[i].d[0], g.O[i].t[0], T.rnd(BOARDS)]; const q = T.shuf(g.ids); return this.duel(T, { ...g, best: Object.fromEntries(g.ids.map(i => [i, 0])), run: 0, no: 0 }, [q[0], q[1]], 0, q.slice(2)); }
-    const aud = T.local ? -1 : T.crowd?.(2) ?? -1; if (aud >= 0) { g.v.fans = aud; g.tm.fans = T.now(); }
+    const aud = T.local ? -1 : T.crowd?.(2) ?? -1; if (aud >= 0) { g.v.fans = aud; g.tm.fans = T.crowdAt?.() ?? T.now(); }
     const f = Object.keys(g.v).sort((a, b) => (g.tm[a] ?? 0) - (g.tm[b] ?? 0)), r = judge(g.v, f, g.top); g.s.forEach((p, k) => { g.best[p] = Math.max(g.best[p], r.pct[k]); });
     T.go({ ph: "show", ...r, sv: g.v, v: {}, endAt: 0, run: r.w === g.top ? g.run + 1 : 1, due: T.now() + SHOWN(f.length) });
   },

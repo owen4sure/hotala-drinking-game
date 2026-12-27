@@ -40,7 +40,7 @@ export const sheep = {
   },
   gone(T, g, id) {
     if (!g.ids.includes(id)) return; const nx = T.next(id, g.ids.filter(i => i !== id)); g.ids = g.ids.filter(i => i !== id); delete g.v[id]; if (g.h) delete g.h[id]; if (g.ids.length < 2) return T.begin(T.S.game); // 同局只剩一個，連剛坐下的一起重開
-    if (g.t === id || g.last?.p === id) return T.go(this.deal(T, g.ids, g.t === id ? nx : g.t, g.d, g.rd)); if (g.ph === "play" && g.last) g.must = this.turn(T, g, g.last.p).must;
+    if (g.t === id || g.ph === "play" && g.last?.p === id) return T.go(this.deal(T, g.ids, g.t === id ? nx : g.t, g.d, g.rd)); if (g.ph === "play" && g.last) g.must = this.turn(T, g, g.last.p).must;
   },
   bk: (g, id) => (g.last ? g.last.p : "") + (id in g.v),
   bot(T, g, id) {

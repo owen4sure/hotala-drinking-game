@@ -296,7 +296,7 @@ export const GAMES = {
   }, 600),
   react: {
     n: "搶杯", f: "arcade", min: 2, phones: 1, mins: 2, clip: 1, d: "五回合，每回合規則都不一樣，看準了再拍。",
-    how: ["每回合先告訴你看到什麼才能拍，再一張一張翻牌。", "看到對的牌馬上拍。最快的拿 3 分，第二快 2 分，第三快 1 分。", "拍錯扣 2 分，那回合也不能再拍。最後一回合分數加倍。", "五回合總分最低的喝。"],
+    how: ["每回合先告訴你看到什麼才能拍，再一張一張翻牌。", "看到對的牌馬上拍。最快的拿 3 分，第二快 2 分，第三快 1 分。", "拍錯扣 2 分，那回合也不能再拍。最後一回合分數加倍。", "五回合總分最低的喝。同分就看誰拍得慢。"],
     start(T) { const R = RX.plan(T); return { ph: "rule", ids: [...T.ids], R, i: 0, k: R[0], pt: {}, ms: {}, bad: {}, due: T.now() + RX.SHOWR }; },
     hide(g) { delete g.R; delete g.seq; delete g.yes; },
     tick(T, g) {
@@ -338,26 +338,28 @@ export const GAMES = {
   }),
   timer: {
     n: "憋八秒", f: "arcade", min: 2, mins: 2, d: "心裡默數三回合，還有假時鐘來亂，誤差加起來最多的喝。",
-    how: ["畫面會給一個秒數，例如 8.00。按一下開始數，覺得到了再按一次。", "兩秒後數字就會消失，還會有人亂喊數字鬧你。", "第二回合有一個亂跑的假時鐘，不要看它。第三回合要按住不放，到了才鬆手，誤差算兩倍。", "三回合誤差加起來最多的人喝。"],
+    how: ["畫面會給一個秒數，例如 8.00。按一下開始數，覺得到了再按一次。", "兩秒後數字就會消失，還會有人亂喊數字鬧你。", "第二回合有一個亂跑的假時鐘，不要看它。第三回合要按住不放，到了才鬆手，誤差算兩倍。", "三回合誤差加起來最多的人喝一口。", "最後一回合開始前可以賭自己差不到 0.30 秒。賭中免喝，而且輸的人改喝兩口；沒賭中自己多喝一口。"], lc: "一支手機只比一回合，一樣可以先賭。",
     // rd＝第幾回合、sum＝每個人累計的誤差（百分之一秒）
     start(T) { return { ph: "play", rd: 0, rs: T.local ? 1 : 3, sum: {}, ids: T.ids, goal: 500 + T.rnd(700), due: T.local ? 0 : T.now() + 45000 }; }, need: (T, g) => g.ph === "play" ? g.ids.filter(i => T.on(i)) : null,
     tick(T, g) { if (g.ph === "show") return T.go({ ph: "play", rd: g.rd + 1, v: {}, goal: (g.rd ? 400 : 500) + T.rnd(g.rd ? 500 : 700), due: T.now() + 45000 }); g.ids.filter(i => T.on(i)).forEach(i => g.v[i] ??= 0); this.open(T, g); },
-    act(T, g, p, a, x) { if (a === "score" && g.ph === "play" && g.ids.includes(p) && !(p in g.v)) g.v[p] = Math.max(0, Math.min(6000, Math.round(+x) || 0)); },
+    act(T, g, p, a, x) { if (a === "dare" && g.ph === "play" && (g.rd || 0) + 1 >= (g.rs || 1) && g.ids.includes(p) && !(p in g.v)) g.dr = { ...g.dr, [p]: x === 1 ? 1 : 0 }; if (a === "score" && g.ph === "play" && g.ids.includes(p) && !(p in g.v)) g.v[p] = Math.max(0, Math.min(6000, Math.round(+x) || 0)); },
     open(T, g) {
       if (g.ph !== "play") return; g.rs ??= 1; g.rd ??= 0; g.sum ??= {}; const k = g.rd === 2 ? 2 : 1, e = Object.entries(g.v).map(([i, x]) => [i, x, Math.abs(x - g.goal) * k]).sort((a, b) => a[2] - b[2]); if (!e.length) return;
       // 中途沒按到的人，那回合算差最多，不會因為躲掉就贏
       const top = e[e.length - 1][2], sum = {}; for (const i of g.ids) if (T.on(i) || i in g.v) sum[i] = (g.sum[i] || 0) + (e.find(r => r[0] === i)?.[2] ?? top);
       if (g.rd + 1 < g.rs) return T.go({ ph: "show", v: {}, sum, tab: e, due: T.now() + 5000 });
-      const R = Object.entries(sum).filter(r => T.P(r[0])).sort((a, b) => a[1] - b[1]), m = R[R.length - 1][1], lo = R[0][1], lose = m === lo ? [] : R.filter(r => r[1] === m).map(r => r[0]); if (lose.length) { T.drink(lose, 1, "誤差最多"); T.win(R.filter(r => r[1] === lo).map(r => r[0])); } T.end({ lose, sum, tab: e, fin: R });
+      const R = Object.entries(sum).filter(r => T.P(r[0])).sort((a, b) => a[1] - b[1]), lo = R[0][1], dr = Object.keys(g.dr || {}).filter(i => g.dr[i] && T.P(i)), hit = dr.filter(i => (e.find(r => r[0] === i)?.[2] ?? 9999) / k <= 30), flop = dr.filter(i => !hit.includes(i));
+      // 賭中的人免喝，所以墊底要從剩下的人裡面找
+      const Z = R.filter(r => !hit.includes(r[0])), m = Z.length ? Z[Z.length - 1][1] : lo, worst = m === lo && !hit.length ? [] : Z.filter(r => r[1] === m).map(r => r[0]), ns = {}; worst.forEach(i => ns[i] = hit.length ? 2 : 1); flop.forEach(i => ns[i] = (ns[i] || 0) + 1); const lose = Object.keys(ns); if (lose.length) T.pour(ns, flop.length && !worst.length ? "話說太滿" : hit.length ? "有人賭中了" : "誤差最多"); T.win([...new Set([...R.filter(r => r[1] === lo).map(r => r[0]), ...hit])].filter(i => !(i in ns))); T.end({ lose, ns, n: Math.max(1, ...Object.values(ns)), hit, flop, sum, tab: e, fin: R });
     },
-    gone() {}, bot: (T, g) => g.ph === "play" ? ["score", g.goal - 130 + T.rnd(260), g.goal * 10 + T.rnd(2000)] : null,
+    gone(T, g, id) { if (g.dr) delete g.dr[id]; }, bk: (g, id) => g.dr && id in g.dr ? 1 : 0, bot: (T, g, id) => g.ph !== "play" || id in g.v || !g.ids.includes(id) ? null : (g.rd || 0) + 1 >= (g.rs || 1) && !(id in (g.dr || {})) ? ["dare", T.rnd(100) < 28 ? 1 : 0, 700 + T.rnd(1500)] : ["score", g.goal - 130 + T.rnd(260), g.goal * 10 + T.rnd(2000)],
   },
 
   // ───── 拚輸贏 ─────
   liar: {
     n: "吹牛骰", f: "wit", min: 2, mins: 4, d: "每人一個骰盅，喊大、抓包，酒桌的看家本領。",
-    how: ["每人五顆骰子，只看得到自己的。輪流喊「全場有幾個幾」。", "要喊得比上一個大：數量變多，或數量一樣、點數更大。一點最大。", "覺得他吹牛就按「抓」。真的有那麼多，抓的人喝；沒有，喊的人喝。"],
-    o: ["一點萬用", "一點不萬用"], oh: ["骰到一點，可以當成任何點數來算。", "一點就只是一點，喊的時候要保守一點。"],
+    how: ["每人五顆骰子，只看得到自己的。輪流喊「全場有幾個幾」。", "要喊得比上一個大：數量變多，或數量一樣、點數更大。一點最大。", "覺得他吹牛就按「抓」，不用等輪到你。真的有那麼多，抓的人喝；沒有，喊的人喝。"],
+    o: ["一點萬用", "一點不萬用"], oh: ["一點可以當任何點數。只要有人喊過「幾個一」，這局的一點就只算一點。", "一點就只是一點，喊的時候要保守一點。"],
     start(T, prev) { const ids = T.ids; return { ph: "bid", ids, d: Object.fromEntries(ids.map(i => [i, roll(T, 5)])), t: ids.includes(prev.loser) ? prev.loser : T.any, bid: null, log: [], wild: T.opt === 0, k: T.rnd(1e9) }; },
     hide(g, id) { g.d = g.d[id] ? { [id]: g.d[id] } : {}; },
     act(T, g, p, a, x) {
@@ -377,7 +379,7 @@ export const GAMES = {
   },
   bowl: {
     n: "十八啦", f: "wit", min: 2, mins: 2, d: "四顆骰子一個碗，不服可以再擲，越不服越危險。", openV: 1,
-    how: ["一次擲四顆，要有兩顆一樣，另外兩顆加起來就是點數。沒有對子會自動重擲。", "四顆全同是「一色」最大，雙六是「十八啦」，剩一和二只有三點就是 BG。", "擲完可以認了，也可以不服再擲，最多兩次，新的點數一定要收。", "點數最小的人喝一口。每不服一次多喝一口，擲出 BG 再多一口。"],
+    how: ["一次擲四顆，要有兩顆一樣，另外兩顆加起來就是點數。沒有對子會自動重擲。", "四顆全同是「一色」最大，雙六是「十八啦」，剩一和二只有三點就是 BG。", "擲完可以認了，也可以不服再擲，最多兩次，新的點數一定要收。", "點數最小的喝一口，擲過幾次不服就多喝幾口，擲出 BG 再多一口。"],
     // c＝每個人現在碗裡的骰子、k＝不服了幾次、v＝已經認了
     start(T) { return { ph: "roll", ids: T.ids, last: null, c: {}, k: {} }; }, need: (T, g) => g.ids.filter(i => T.on(i)),
     act(T, g, p, a) {
@@ -386,24 +388,25 @@ export const GAMES = {
       if (a !== "roll" || had && (g.k[p] || 0) >= 2) return; if (had) g.k = { ...g.k, [p]: (g.k[p] || 0) + 1 };
       let d; do d = roll(T, 4); while (!sibala(d)); g.c = { ...g.c, [p]: d }; g.last = p; g.step = (g.step || 0) + 1; if (g.k[p] >= 2) g.v[p] = d;
     },
-    open(T, g) { const c = { ...g.c, ...g.v }, k = Object.keys(c), s = i => sibala(c[i])[0], m = Math.min(...k.map(s)), x = Math.max(...k.map(s)), lose = m === x ? [] : k.filter(i => s(i) === m), n = lose.length ? 1 + (m === 3 ? 1 : 0) + Math.max(...lose.map(i => g.k?.[i] || 0)) : 0; if (lose.length) { T.drink(lose, n, m === 3 ? "擲出 BG" : lose.some(i => g.k?.[i]) ? "不服還是最小" : "點數最小"); T.win(k.filter(i => s(i) === x)); } T.end({ lose, n, v: c }); },
+    open(T, g) { const c = { ...g.c, ...g.v }, k = Object.keys(c), s = i => sibala(c[i])[0], m = Math.min(...k.map(s)), x = Math.max(...k.map(s)), lose = m === x ? [] : k.filter(i => s(i) === m), ns = Object.fromEntries(lose.map(i => [i, 1 + (m === 3 ? 1 : 0) + (g.k?.[i] || 0)])), n = Math.max(0, ...Object.values(ns)); if (lose.length) { T.pour(ns, m === 3 ? "擲出 BG" : lose.some(i => g.k?.[i]) ? "不服還是最小" : "點數最小"); T.win(k.filter(i => s(i) === x)); } T.end({ lose, n, ns, v: c }); },
     gone() {}, bot: (T, g, id) => id in g.v ? null : !g.c?.[id] ? ["roll", null, 900 + T.rnd(1800)] : sibala(g.c[id])[0] <= 6 - 2 * (g.k[id] || 0) ? ["roll", null, 2200 + T.rnd(1500)] : ["keep", null, 1500 + T.rnd(1200)],
   },
   gate: {
     n: "射龍門", f: "wit", min: 2, mins: 3, d: "兩張牌當門柱，賭第三張射不射得進。其他人押他進不進。",
-    how: ["先翻兩張當門柱，輪到的人決定押幾口。其他人選「挺他」或「不信」。", "第三張落在中間就是射進，他從不信的人裡面挑一個喝。", "落在外面，他自己喝，挺他的人陪喝一樣多。撞到門柱喝兩倍，最多四口。", "不敢射就喝一口走人。"],
+    how: ["先翻兩張當門柱，輪到的人決定押幾口。其他人選「挺他」或「不信」。", "第三張落在中間就是射進，他從不信的人裡面挑一個喝。沒有人不信他，就大家碰杯。", "落在外面，他自己喝，挺他的人陪喝一樣多。撞到門柱喝兩倍，最多四口。", "全場只有你一個人押對邊：換你點名，挑一個押錯的人喝兩口，其他押錯的免喝。", "不敢射就喝一口走人。"], lc: "一支手機不用選邊，射進了隨便挑一個人喝。",
     start(T, prev) { let a, b; do { a = T.rnd(52); b = T.rnd(52); } while (Math.abs(a % 13 - b % 13) < 2); if (a % 13 > b % 13) [a, b] = [b, a]; return { ph: "bet", a, b, c: null, t: prev.t ? T.next(prev.t) : T.any, bet: 0 }; },
     // v 記誰選好了：射的人是 1，其他人 y 是挺他、n 是不信。開牌前別人看不到你選哪邊
     need: (T, g) => T.local || g.ph !== "bet" ? null : T.ids,
     act(T, g, p, a, x) {
       if (a === "stand" && g.ph === "bet" && !T.local && p !== g.t && (x === "y" || x === "n")) { g.v[p] = x; return; }
-      if (p !== g.t) return;
+      if (a === "give" && g.ph === "give" && g.lone && p === g.lone && g.ok.includes(x)) { T.drink([x], 2, "被看穿的人點名"); T.win([p]); return T.end({ lose: g.out === "in" ? [x] : [g.t, x], hot: x, n: 2 }); }
+      if (p !== g.t || g.lone) return;
       if (a === "fold" && g.ph === "bet" && !g.bet) { T.drink([p], 1, "不敢射"); T.end({ out: "fold", lose: [p] }); }
       if (a === "shoot" && g.ph === "bet" && !g.bet && [1, 2, 3].includes(+x)) { g.bet = +x; g.v[p] = 1; if (T.local) return this.open(T, g); g.endAt = T.now() + 10000; g.due = g.endAt + 400; }
       if (a === "give" && g.ph === "give" && this.who(T, g).includes(x)) { T.drink([x], g.bet, "被指定"); T.end({ lose: [x] }); }
     },
     // 射進之後可以指定誰：有人不信就只能挑不信的，大家都挺他就隨便挑
-    who(T, g) { const no = T.ids.filter(i => i !== g.t && g.side?.[i] === "n"); return no.length ? no : T.ids.filter(i => i !== g.t); },
+    who(T, g) { const no = T.ids.filter(i => i !== g.t && g.side?.[i] === "n"); return no.length || !T.local && g.side ? no : T.ids.filter(i => i !== g.t); },
     open(T, g) {
       if (!g.bet) return; let c; do c = T.rnd(52); while (c === g.a || c === g.b); const v = c % 13, lo = g.a % 13, hi = g.b % 13;
       T.go({ ph: "flip", c, side: Object.fromEntries(Object.entries(g.v).filter(([i, x]) => i !== g.t && (x === "y" || x === "n"))), v: {}, endAt: 0, out: v > lo && v < hi ? "in" : v === lo || v === hi ? "post" : "miss", due: T.now() + 2500 });
@@ -411,11 +414,12 @@ export const GAMES = {
     tick(T, g) {
       if (g.ph === "bet") return this.open(T, g); if (!T.on(g.t)) return T.begin("gate", { t: g.t });
       const y = Object.keys(g.side).filter(i => g.side[i] === "y" && T.on(i)), n = Object.keys(g.side).filter(i => g.side[i] === "n" && T.on(i));
-      if (g.out === "in") { T.win([g.t, ...y]); return T.go({ ph: "give", ok: this.who(T, g) }); }
-      const k = g.out === "post" ? Math.min(4, g.bet * 2) : g.bet; T.win(n); T.drink([g.t, ...y], k, g.out === "post" ? "撞到門柱" : "射歪了"); T.end({ lose: [g.t, ...y], n: k });
+      const solo = y.length + n.length > 2 && (g.out === "in" ? y : n).length === 1 ? (g.out === "in" ? y : n)[0] : null;
+      if (g.out === "in") { T.win([g.t, ...y]); if (solo) return T.go({ ph: "give", lone: solo, ok: n }); const ok = this.who(T, g); if (!ok.length) return T.end({ lose: [] }); return T.go({ ph: "give", ok }); }
+      const k = g.out === "post" ? Math.min(4, g.bet * 2) : g.bet; T.win(n); if (solo) { T.drink([g.t], k, g.out === "post" ? "撞到門柱" : "射歪了"); return T.go({ ph: "give", lone: solo, ok: y, n: k }); } T.drink([g.t, ...y], k, g.out === "post" ? "撞到門柱" : "射歪了"); T.end({ lose: [g.t, ...y], n: k });
     },
-    gone(T, g, id, nx) { delete g.v[id]; if (id === g.t) return T.begin("gate", { t: id }); if (g.ph === "give") g.ok = this.who(T, g); },
-    bot(T, g, id) { if (id !== g.t) return g.ph === "bet" && !(id in g.v) ? ["stand", T.rnd(13) < g.b % 13 - g.a % 13 - 1 ? "y" : "n", 900 + T.rnd(2600)] : null; if (g.ph === "give") return ["give", T.pick(this.who(T, g)), 2600]; if (g.ph !== "bet" || g.bet) return null; const gap = g.b % 13 - g.a % 13 - 1; return gap < 3 ? ["fold", null, 3600] : ["shoot", gap > 8 ? 3 : gap > 5 ? 2 : 1, 3200]; },
+    gone(T, g, id, nx) { delete g.v[id]; if (g.lone) { if (id === g.lone) return T.end({ lose: g.out === "in" ? [] : [g.t] }); g.ok = g.ok.filter(i => i !== id); if (!g.ok.length) T.end({ lose: g.out === "in" ? [] : [g.t] }); return; } if (id === g.t) return T.begin("gate", { t: id }); if (g.ph === "give") { g.ok = this.who(T, g); if (!g.ok.length) T.end({ lose: [] }); } },
+    bot(T, g, id) { if (g.lone) return id === g.lone ? ["give", T.pick(g.ok), 2600] : null; if (id !== g.t) return g.ph === "bet" && !(id in g.v) ? ["stand", T.rnd(13) < g.b % 13 - g.a % 13 - 1 ? "y" : "n", 900 + T.rnd(2600)] : null; if (g.ph === "give") return ["give", T.pick(this.who(T, g)), 2600]; if (g.ph !== "bet" || g.bet) return null; const gap = g.b % 13 - g.a % 13 - 1; return gap < 3 ? ["fold", null, 3600] : ["shoot", gap > 8 ? 3 : gap > 5 ? 2 : 1, 3200]; },
   },
   spy: {
     n: "誰是臥底", f: "wit", min: 3, keep: 3, mins: 8, d: "大家的詞一樣，只有臥底不同，他自己也不知道。",
@@ -592,7 +596,7 @@ export const GAMES = {
   },
   mine: {
     n: "地雷啤酒", f: "party", min: 2, mins: 4, d: "十二瓶藏三顆地雷。偷聽哪瓶有鬼，再唬爛朋友去開。", openV: 1, clip: 1,
-    how: ["十二瓶啤酒，有三瓶被用力搖過。輪到你可以自己開，開越多瓶越危險，連開三瓶沒事就指定一個人喝。", "開之前可以偷聽一瓶，有沒有氣只有你知道。大家只看得到你聽了哪瓶。", "也可以請客，指定一瓶叫別人開。他不敢開就喝一口；開了沒事換你喝一口。", "開到地雷喝兩口。三顆都找到就收攤，最後公布誰在騙人。"],
+    how: ["十二瓶啤酒，有三瓶被用力搖過。輪到你可以自己開，開越多瓶越危險，連開三瓶沒事就指定一個人喝。", "開之前可以偷聽一瓶，有沒有氣只有你知道。大家只看得到你聽了哪瓶。", "也可以請客，指定一瓶叫別人開。他不敢開就喝一口；開了沒事換你喝一口。", "開到地雷喝兩口。三顆都找到，或沒事的九瓶都開完就收攤，最後公布誰在騙人。"],
     // e＝還能偷聽幾次、t2＝還能請客幾次、ear＝誰聽過哪幾瓶（全桌都看得到）、hit＝已經爆的、sc＝這箱各喝幾口
     start(T, prev) { const q = T.ids.length > 4 ? 1 : 2; return { ph: "play", bad: T.shuf([...Array(12).keys()]).slice(0, 3), op: [], hit: [], q, e: {}, t2: {}, ear: {}, sc: {}, log: [], t: T.on(prev.t) ? prev.t : T.any, run: 0, by: null, b: null, last: null }; },
     hide(g, id) { const bad = [].concat(g.bad ?? []); delete g.bad; g.hit ||= []; g.log ||= []; g.ear ||= {}; g.e ||= {}; g.t2 ||= {}; g.sc ||= {}; g.q ||= 1; g.mine = Object.fromEntries((g.ear[id] || []).map(i => [i, bad.includes(i) ? 1 : 0])); },
@@ -676,11 +680,11 @@ export const GAMES = {
   },
   shrimp: {
     n: "賽蝦", f: "party", min: 2, mins: 2, d: "偷偷押一隻蝦，中途還能動手腳，看誰最會演。", clip: 1,
-    how: ["每人偷偷押一隻蝦，押哪隻先不要說。", "比賽分三段。每段中間可以動一次手腳，幫一隻加油，或潑一隻冷水。", "下一段開跑，才公布剛剛是誰動了誰。看他幫誰，就猜得到他押誰。", "押中第一名沒事，押到最後一名喝兩口，其他人喝一口。"],
+    how: ["每人偷偷押一隻蝦，押哪隻先不要說。", "比賽分三段。每段中間可以動一次手腳，幫一隻加油，或潑一隻冷水。", "下一段開跑，才公布剛剛是誰動了誰。看他幫誰，就猜得到他押誰。", "押中第一名沒事，押到最後一名喝兩口，其他人喝一口。", "跑完先不公布。每個人可以抓一個人，猜他押哪隻。猜中他多喝一口，猜錯你自己多喝一口，不抓也可以。"], lc: "一支手機只比兩段，也沒有最後抓人。",
     // ps＝現在跑到哪、tr＝這一段每隻的路線、hands＝上一輪誰動了誰（正數加油、負數潑水）
     start(T) { return { ph: "bet", leg: 0, legs: T.local ? 2 : 3, ps: [0, 0, 0, 0, 0], hands: null, all: [] }; },
-    need: (T, g) => g.ph === "bet" ? T.ids : g.ph === "hand" ? Object.keys(g.bets).filter(i => T.on(i)) : null,
-    act(T, g, p, a, x) { x = +x; if (a === "bet" && g.ph === "bet" && [0, 1, 2, 3, 4].includes(x)) g.v[p] = x; if (a === "hand" && g.ph === "hand" && p in g.bets && Number.isInteger(x) && Math.abs(x) <= 5) g.v[p] = x; },
+    need: (T, g) => g.ph === "bet" ? T.ids : g.ph === "hand" || g.ph === "call" ? Object.keys(g.bets).filter(i => T.on(i)) : null,
+    act(T, g, p, a, x) { if (a === "call" && g.ph === "call" && p in g.bets && !(p in g.v)) { if (x === 0) g.v[p] = 0; else if (Array.isArray(x) && x[0] !== p && x[0] in g.bets && [0, 1, 2, 3, 4].includes(x[1])) g.v[p] = [x[0], x[1]]; return; } x = +x; if (a === "bet" && g.ph === "bet" && [0, 1, 2, 3, 4].includes(x)) g.v[p] = x; if (a === "hand" && g.ph === "hand" && p in g.bets && Number.isInteger(x) && Math.abs(x) <= 5) g.v[p] = x; },
     leg(T, g, hands) {
       g.ps ??= [0, 0, 0, 0, 0]; g.leg ??= 0; g.legs ??= 3; g.all ??= [];
       const N = 10, last = g.leg + 1 >= g.legs, n = Object.keys(g.bets).length, net = [0, 0, 0, 0, 0]; for (const x of Object.values(hands || {})) if (x) net[Math.abs(x) - 1] += Math.sign(x);
@@ -689,15 +693,22 @@ export const GAMES = {
       const tr = add.map((a, i) => { const s = Array.from({ length: N }, () => .35 + T.rnd(100) / 60 + (T.rnd(8) === 0 ? 1.4 : 0)), z = s.reduce((p, q) => p + q, 0); let c = 0; return s.map(q => +(g.ps[i] + (c += q) / z * a * k).toFixed(4)); });
       const rk = [0, 1, 2, 3, 4].sort((a, b) => to[b] - to[a]), h = Object.entries(hands || {}).filter(e => e[1]); T.go({ ph: "race", v: {}, from: g.ps, tr, ps: to, rk, leg: g.leg + 1, hands: hands ? h : null, all: [...g.all, ...h.map(([p, x]) => [g.leg, p, x])], endAt: 0, due: T.now() + 4300 });
     },
-    open(T, g) { if (g.ph === "bet") { g.bets = { ...g.v }; this.leg(T, g, null); } else if (g.ph === "hand") this.leg(T, g, { ...g.v }); },
+    open(T, g) { if (g.ph === "bet") { g.bets = { ...g.v }; this.leg(T, g, null); } else if (g.ph === "hand") this.leg(T, g, { ...g.v }); else if (g.ph === "call") this.pay(T, g); },
     tick(T, g) {
+      if (g.ph === "call") return this.pay(T, g);
       if (g.ph === "hand") return this.leg(T, g, { ...g.v });
       if (g.ph === "race" && g.legs && g.leg < g.legs) return T.go({ ph: "hand", v: {}, endAt: T.local ? 0 : T.now() + 20000, due: T.local ? 0 : T.now() + 20000 });
-      const b = g.bets, at = r => Object.keys(b).filter(i => b[i] === g.rk[r]), two = at(4), one = Object.keys(b).filter(i => b[i] !== g.rk[0] && b[i] !== g.rk[4]); one.forEach(i => { const p = T.P(i); if (p) { p.sips++; p.hits++; } }); if (two.length) T.drink(two, 2, "押到最後一名"); else if (one.length) { one.forEach(i => { const p = T.P(i); if (p) { p.sips--; p.hits--; } }); T.drink(one, 1, "沒押中"); } T.win(at(0)); T.end({ lose: [...two, ...one], two, ok: at(0) });
+      if (!T.local && Object.keys(g.bets).filter(i => T.on(i)).length > 1) return T.go({ ph: "call", v: {}, endAt: T.now() + 25000, due: T.now() + 25700 }); this.pay(T, g);
     },
-    hide(g, id) { if (g.bets) { g.n = Object.keys(g.bets).length; g.in = Object.keys(g.bets); g.bets = id in g.bets ? { [id]: g.bets[id] } : {}; } delete g.rk; delete g.ps; g.all = []; if (g.ph === "hand") g.now = g.tr.map(t => t[t.length - 1]); },
+    pay(T, g) {
+      const b = g.bets, cl = g.ph === "call" ? Object.entries(g.v).filter(([, x]) => x && x[0] in b).map(([p, [i, k]]) => [p, i, k, b[i] === k ? 1 : 0]) : [], at = r => Object.keys(b).filter(i => b[i] === g.rk[r]), two = at(4), one = Object.keys(b).filter(i => b[i] !== g.rk[0] && b[i] !== g.rk[4]); const ns = {}, up = new Set; two.forEach(i => ns[i] = 2); one.forEach(i => ns[i] = 1); for (const [p, i, , y] of cl) { const w = y ? i : p; if (!y || !up.has(w)) ns[w] = (ns[w] || 0) + 1; if (y) up.add(w); } /* 被好幾個人抓到也只多一口 */
+      T.pour(ns, two.length ? "押到最後一名" : one.length ? "沒押中" : "被抓到或抓錯"); T.win(at(0)); T.end({ lose: Object.keys(ns), ns, cl, two, ok: at(0) });
+    },
+    hide(g, id) { if (g.bets) { g.n = Object.keys(g.bets).length; g.in = Object.keys(g.bets); g.bets = id in g.bets ? { [id]: g.bets[id] } : {}; } if (g.ph !== "call") delete g.rk; delete g.ps; if (g.ph !== "call") g.all = []; if (g.ph === "hand") g.now = g.tr.map(t => t[t.length - 1]); },
     gone() {},
-    bot(T, g, id) { if (g.ph === "bet" && !(id in g.v)) return ["bet", T.rnd(5)]; if (g.ph !== "hand" || id in g.v || !(id in g.bets)) return null; const my = g.bets[id], ld = g.rk[0] === my ? g.rk[1] : g.rk[0], z = T.rnd(10); return ["hand", z < 5 ? my + 1 : z < 9 ? -(ld + 1) : 0, 2200 + T.rnd(4500)]; },
+    bot(T, g, id) {
+      if (g.ph === "call") { if (id in g.v || !(id in g.bets)) return null; const o = {}; for (const [, p, x] of g.all) if (p !== id && x > 0 && p in g.bets) (o[p] ||= []).push(x - 1); const k = Object.keys(o); if (!k.length || T.rnd(10) < 5) return ["call", 0, 2500 + T.rnd(5000)]; const p = T.pick(k); return ["call", [p, T.pick(o[p])], 3500 + T.rnd(6000)]; }
+      if (g.ph === "bet" && !(id in g.v)) return ["bet", T.rnd(5)]; if (g.ph !== "hand" || id in g.v || !(id in g.bets)) return null; const my = g.bets[id], ld = g.rk[0] === my ? g.rk[1] : g.rk[0], z = T.rnd(10); return ["hand", z < 5 ? my + 1 : z < 9 ? -(ld + 1) : 0, 2200 + T.rnd(4500)]; },
   },
   draw: {
     n: "酒後畫家", f: "party", min: 3, phones: 1, mins: 3, clip: 1, o: ["一般", "畫家矇眼", "一筆畫完"], oh: ["", "畫家放開手指，線就從自己手機上不見，別人都看得到。不能偷看大螢幕。", "手指放開就不能再畫。不滿意可以清空重來，時間照走。"], d: "一個人畫，大家搶著猜，畫面即時同步。", openV: 1,
@@ -760,12 +771,15 @@ export const GAMES = {
   // ───── 聊真心 ─────
   letter: {
     n: "匿名信", f: "talk", min: 3, mins: 8, d: "每人寫一封不具名的信，一封一封猜是誰寫的。",
-    how: ["每個人對同一題寫一句話，不要露餡。", "信會打散，一封一封拆開，全部人投票猜作者。", "猜錯的喝。大家都猜中，作者自己喝。"],
-    start(T) { return { ph: "write", q: T.draw("letter", C.LETTER), box: [], i: 0 }; }, need: (T, g) => g.ph === "write" || g.ph === "read" ? T.ids : null,
-    hide(g, id) { const sh = g.ph === "show"; g.who = g.box.map(b => b[0]).sort(); g.mine = g.box[g.i]?.[0] === id; g.box = g.box.map((b, j) => [sh && j === g.i ? b[0] : "", j <= g.i ? b[1] : ""]); if (sh) g.v = g.sv; },
-    act(T, g, p, a, x) { if (a === "text" && g.ph === "write" && text(x, 60)) g.v[p] = text(x, 60); if (a === "vote" && g.ph === "read" && g.box.some(b => b[0] === x)) g.v[p] = x; if (a === "more" && g.ph === "show") T.go({ ph: "read", i: g.i + 1, v: {} }); },
-    open(T, g) { if (g.ph === "write") { if (Object.keys(g.v).length < 2) return; return T.go({ ph: "read", box: T.shuf(Object.entries(g.v)), v: {}, i: 0 }); } const w = g.box[g.i][0], o = Object.keys(g.v).filter(i => i !== w), bad = o.filter(i => g.v[i] !== w); o.forEach(i => T.knew(i, w, g.v[i] === w)); const lose = o.length && !bad.length ? [w] : bad; T.drink(lose, 1, lose[0] === w ? "被認出來了" : "猜錯作者"); T.win(o.filter(i => g.v[i] === w)); const last = g.i >= g.box.length - 1; if (last) T.end({ lose }); else T.go({ ph: "show", lose, sv: g.v }); },
-    gone() {}, bot: (T, g, id) => id in g.v ? null : g.ph === "write" ? ["text", T.pick(["我其實很怕打雷", "偷偷把鬧鐘關掉又睡著", "希望你們少遲到一點", "上次的帳其實我忘了付", "我有寫日記的習慣"])] : g.ph === "read" ? ["vote", T.pick(g.box)[0]] : null,
+    how: ["每個人對同一題寫一句話，不要露餡。", "信會打散，一封一封拆開，全部人投票猜作者。", "猜錯的喝。大家都猜中，作者自己喝。", "最後兩封一起拆：剩下兩個作者，哪封是誰的？配錯的喝；沒有人配錯，兩個作者一起喝。"],
+    start(T) { return { ph: "write", q: T.draw("letter", C.LETTER), box: [], i: 0 }; }, need: (T, g) => g.ph === "write" || g.ph === "read" ? T.ids : g.ph === "pair" ? T.ids.filter(i => !g.duo.includes(i)) : null,
+    hide(g, id) { const sh = g.ph === "show", pr = g.ph === "pair"; g.who = g.box.slice(g.i).map(b => b[0]).sort(); g.mine = g.box[g.i]?.[0] === id; g.box = g.box.map((b, j) => [sh && j === g.i ? b[0] : "", j <= g.i || pr ? b[1] : ""]); if (sh) g.v = g.sv; },
+    act(T, g, p, a, x) { if (a === "text" && g.ph === "write" && text(x, 60)) g.v[p] = text(x, 60); if (a === "vote" && g.ph === "read" && g.box.some(b => b[0] === x)) g.v[p] = x; if (a === "vote" && g.ph === "pair" && !g.duo.includes(p) && (x === 0 || x === 1)) g.v[p] = x; if (a === "more" && g.ph === "show") this.unseal(T, g, g.box, g.i + 1); },
+    // 剩最後兩封，又有別人能猜，就一起拆。不然最後一封用刪的就知道
+    unseal(T, g, box, i) { const duo = box.slice(i).map(b => b[0]).sort(); if (box.length - i === 2 && T.ids.some(p => !duo.includes(p))) return T.go({ ph: "pair", box, i, duo, v: {}, lose: [] }); T.go({ ph: "read", box, i, v: {} }); },
+    open(T, g) { if (g.ph === "write") { if (Object.keys(g.v).length < 2) return; return this.unseal(T, g, T.shuf(Object.entries(g.v)), 0); }
+      if (g.ph === "pair") { const y = g.box[g.i][0] === g.duo[0] ? 0 : 1, o = Object.keys(g.v), bad = o.filter(i => g.v[i] !== y), lose = !o.length ? [] : bad.length ? bad : g.duo.filter(i => T.P(i)); o.forEach(i => g.duo.forEach(d => T.knew(i, d, g.v[i] === y))); if (lose.length) T.drink(lose, 1, bad.length ? "配錯信" : "被認出來了"); T.win(o.filter(i => g.v[i] === y)); return T.end({ lose, pr: 1, bad }); } const w = g.box[g.i][0], o = Object.keys(g.v).filter(i => i !== w), bad = o.filter(i => g.v[i] !== w); o.forEach(i => T.knew(i, w, g.v[i] === w)); const lose = o.length && !bad.length ? [w] : bad; T.drink(lose, 1, lose[0] === w ? "被認出來了" : "猜錯作者"); T.win(o.filter(i => g.v[i] === w)); const last = g.i >= g.box.length - 1; if (last) T.end({ lose }); else T.go({ ph: "show", lose, sv: g.v }); },
+    gone(T, g, id) { if (g.ph !== "write") delete g.v[id]; if (g.ph === "pair" && !this.need(T, g).length) T.end({ lose: [], pr: 1, bad: [] }); }, bot: (T, g, id) => g.ph === "pair" ? g.duo.includes(id) || id in g.v ? null : ["vote", T.rnd(2), 2500 + T.rnd(3000)] : id in g.v ? null : g.ph === "write" ? ["text", T.pick(["我其實很怕打雷", "偷偷把鬧鐘關掉又睡著", "希望你們少遲到一點", "上次的帳其實我忘了付", "我有寫日記的習慣"])] : g.ph === "read" ? ["vote", T.pick(g.box.slice(g.i))[0]] : null,
   },
   likely, never, minor, know, wave, deep,
 };

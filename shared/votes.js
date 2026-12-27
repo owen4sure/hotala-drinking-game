@@ -43,12 +43,12 @@ export const never = {
   how: ["看題目，偷偷選你有沒有做過。", "再猜這桌一共有幾個人做過，自己也算。", "先公布人數，再一個一個翻開。做過的人喝，猜中人數的免喝。", "猜得最離譜、差兩個人以上的，沒做過也要喝。只有一個人做過，他要講完整個故事。"],
   start(T) { return { ph: "pick", q: T.draw("never", C.NEVER), a: {}, ct: {} }; }, need: T => T.ids,
   act(T, g, p, a, x) {
-    g.a ??= {}; g.ct ??= {}; if (p in g.v) return; if (a === "vote") g.a[p] = +x ? 1 : 0;
+    g.a ??= {}; g.ct ??= {}; if (p in g.v) return; if (a === "vote") g.a[p] = +x ? 1 : 0; if (a === "undo") delete g.a[p];
     if (a === "cnt" && p in g.a && Number.isInteger(x) && x >= g.a[p] && x <= T.ids.length - 1 + g.a[p]) { g.ct[p] = x; g.v[p] = 1; }
   },
   hide(g, id) { g.my = g.a?.[id]; delete g.a; delete g.ct; },
   open(T, g) {
-    const v = g.a, ct = g.ct, P = Object.keys(v), cn = P.filter(i => v[i]).length, off = i => i in ct ? Math.abs(ct[i] - cn) : 0, m = Math.max(0, ...P.map(off)), far = m > 1 ? P.filter(i => off(i) === m) : [], hit = P.filter(i => ct[i] === cn), did = P.filter(i => v[i] && !hit.includes(i)), lose = P.filter(i => did.includes(i) || far.includes(i));
+    const v = Object.fromEntries(Object.entries(g.a).filter(([i]) => i in g.v)), /* 還沒猜完人數的不算交卷 */ ct = g.ct, P = Object.keys(v), cn = P.filter(i => v[i]).length, off = i => i in ct ? Math.abs(ct[i] - cn) : 0, m = Math.max(0, ...P.map(off)), far = m > 1 ? P.filter(i => off(i) === m) : [], hit = P.filter(i => ct[i] === cn), did = P.filter(i => v[i] && !hit.includes(i)), lose = P.filter(i => did.includes(i) || far.includes(i));
     if (lose.length) T.drink(lose, 1, !did.length ? "猜得太離譜" : far.some(i => !v[i]) ? "做過，或猜太離譜" : "真的做過"); T.win(hit); T.end({ lose, v, ct, cn, hit, far });
   },
   gone(T, g, id) { delete g.v[id]; if (g.a) { delete g.a[id]; delete g.ct[id]; } },
@@ -58,9 +58,9 @@ export const never = {
 
 export const minor = {
   n: "少數決", f: "talk", min: 3, mins: 2, d: "二選一，人少的那邊喝。開票後還有一次機會偷偷換邊。",
-  how: ["兩個選項，偷偷選一個。人少的那邊要喝。", "先公布幾比幾，但是不說誰選哪邊。這時候可以套話、可以騙人。", "每個人有一次機會偷偷換邊，換完才算數。", "換了邊還站錯，那一邊每個人都喝兩口。平手全部一起喝，全選同一邊就碰杯。"],
+  how: ["兩個選項，偷偷選一個。人少的那邊要喝。", "先公布幾比幾，但是不說誰選哪邊。這時候可以套話、可以騙人。", "每個人有一次機會偷偷換邊，換完才算數。", "換了邊還站錯，那一邊每個人都喝兩口。平手全部一起喝，全選同一邊就碰杯。"], lc: "一支手機選完直接開票，沒有換邊。",
   start(T) { return { ph: "pick", q: T.draw("minor", C.MINOR) }; }, need: (T, g) => g.ph === "swap" ? T.ids.filter(i => i in g.fst) : T.ids,
-  act(T, g, p, a, x) { if (a !== "vote" || x !== 0 && x !== 1) return; if (g.ph === "swap" && !(p in g.fst)) return; g.v[p] = x; },
+  act(T, g, p, a, x) { if (a !== "vote" || x !== 0 && x !== 1) return; if (g.ph === "swap" && (!(p in g.fst) || p in g.v)) return; g.v[p] = x; },
   hide(g, id) { g.v = Object.fromEntries(Object.entries(g.v).map(([k, v]) => [k, k === id ? v : 9])); if (g.fst) { g.my = g.fst[id]; delete g.fst; } },
   open(T, g) {
     if (g.ph === "swap") { const v = {}, mv = {}; for (const i in g.fst) { const m = g.v[i] === 1 ? 1 : 0; v[i] = g.fst[i] ^ m; if (m) mv[i] = 1; } return this.fin(T, v, mv); }
