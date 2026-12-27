@@ -17,6 +17,7 @@ import { fib, chain, cipher, stroke } from "./word.js";
 import { spy } from "./spyview.js";
 import { react } from "./reactview.js";
 import { bomb } from "./bombview.js";
+import { mine, tap } from "./mineview.js";
 import { far } from "./far.js";
 import { sneak } from "./sneakview.js";
 import { Haunt } from "./hauntview.js";
@@ -98,7 +99,7 @@ export function useOpen(c, n) {
 }
 const Line = ({ c }) => { const g = c.g, m = Math.max(60, ...g.tab.map(r => Math.min(400, r[2]))), at = x => 50 + Math.max(-1, Math.min(1, (x - g.goal) / m)) * 43; return html`<div class="tln" aria-hidden="true"><b></b><small>太快</small><small>太慢</small>${[...g.tab].reverse().map(([i, x], k) => html`<img key=${i} class=${g.lose.includes(i) ? "hi" : ""} src=${c.pic(c.P(i)?.av)} alt="" style=${`left:${at(x)}%;--h:${k % 3 * 15}px;animation-delay:${k * .09}s`}/>`)}</div>`; };
 export const VIEW = {
-  fib, chain, cipher, stroke, far, sneak, spy, react, bomb,
+  fib, chain, cipher, stroke, far, sneak, spy, react, bomb, mine,
   liar(c) {
     const { g, me } = c, b = g.bid, mine = g.t === me, max = g.ids.length * 5, [n, setN] = useState(1), [f, setF] = useState(2);
     useEffect(() => { if (!mine || g.ph === "end") return; let N = b ? b[0] : Math.max(1, g.ids.length - 1), F = b ? b[1] : 2; if (b && !bidOk(g, N, F)) { F = F === 6 ? 1 : F === 1 ? 2 : F + 1; if (!bidOk(g, N, F)) { N++; F = b[1] === 1 ? 2 : b[1]; } } setN(Math.min(max, N)); setF(F); }, [g.r, mine]);
@@ -138,10 +139,6 @@ export const VIEW = {
     return html`<${Gap}/><${Q} k=${g.q} t=${g.kind === "ask" ? "真心話" : "大冒險"} col=${g.kind === "ask" ? RED : "#1f8a5b"}>${g.q}<//><${Pan} c>${g.ph === "end" ? html`<${Res} c=${c} n=${g.n || 2} h=${g.ok ? `${c.nm(g.t)}過關！` : null} p=${g.ok ? "" : g.n === 1 ? "過半的人覺得太敷衍。" : "放棄挑戰，喝兩口。"}/><${Camps} c=${c} S=${g.side} T=${["過關", "太敷衍"]} w=${g.ok ? "y" : "n"}/><${Next} c=${c} t="再轉一次"/>`
       : g.ph === "judge" ? c.local || me !== g.t && !c.sess.screen ? html`<h2>${c.local ? "大家說，算不算過關？" : `${c.nm(g.t)}做得怎麼樣？`}</h2><div class="pk two mt">${[["y", "過關"], ["n", "太敷衍"]].map(([k, t]) => html`<button class=${"o big " + k} aria-pressed=${g.v[me] === k} style=${g.v[me] && g.v[me] !== k ? "opacity:.4" : ""} onClick=${() => { sfx("tap"); buzz(10); c.act("rate", k); }}>${t}</button>`)}</div>${!c.local && html`<${Dots}>還有 ${left} 秒，過半敷衍就要喝<//>`}` : html`<h2>${me === g.t && !c.sess.screen ? "評審在打分數" : `${c.nm(g.t)}等評審打分數`}</h2><${Dots}>${(g.need || []).filter(i => i in g.v).length} / ${(g.need || []).length} 人評好了<//>`
       : me === g.t ? html`<div class="row"><button class="b pap" onClick=${() => c.act("drink")}>我喝兩口</button><button class="b grn" onClick=${() => { sfx("ok"); c.act("done"); }}>做完了</button></div>${!g.sw && html`<button class="b pap sm mt" onClick=${() => { sfx("card"); c.act("swap"); }}>這題不行，換一題（只能換一次）</button>`}` : html`<${Dots}>看 ${c.nm(g.t)} 表演，等一下換你評分<//>`}<//>`;
-  },
-  mine(c) {
-    const { g, me } = c, my = me === g.t;
-    return html`<${Gap}/><${Pan} c>${g.ph === "end" ? html`<${Res} c=${c} n="2" p="那瓶被搖過。"/><${Next} c=${c} t="再搬一箱"/>` : g.ph === "give" ? my ? html`<h2>連開三瓶都沒事</h2><p>指定一個人喝一口</p><${People} c=${c} ids=${c.ids.filter(i => i !== me)} on=${i => c.act("give", i)}/>` : html`<h2>${c.nm(g.t)} 連開三瓶沒事</h2><${Dots}>他正在挑人喝<//>` : html`<h2>${my ? g.run ? "再開一瓶？" : c.local ? `${c.nm(me)}，挑一瓶開` : "換你，挑一瓶開" : `${c.nm(g.t)} 正在挑`}</h2><p>剩 ${12 - g.op.length} 瓶，其中一瓶被搖過${my ? "。直接點上面的瓶蓋" : ""}</p>${my && html`<div class="pk mt" style="grid-template-columns:repeat(6,1fr);gap:6px">${[...Array(12).keys()].map(i => html`<button class="o" style="min-height:44px;padding:4px 0 8px" disabled=${g.op.includes(i)} aria-label=${`第 ${i + 1} 瓶`} onClick=${() => c.act("cap", i)}>${g.op.includes(i) ? html`<span style="opacity:.3">開</span>` : i + 1}</button>`)}</div>`}${my && g.run > 0 && html`<button class="b mt" onClick=${() => { sfx("ok"); c.act("pass"); }}>見好就收，換下一位</button>`}`}<//>`;
   },
   king(c) {
     const { g, me } = c, r = g.c === null ? 0 : g.c % 13 + 1, k = C.KING[r], on = [[8, "有酒伴"], [11, "的規矩有效"], [12, "是提問女王"]].filter(x => g.on[x[0]]);
@@ -289,7 +286,7 @@ export const SCENE = {
   king(s, g, c, first) { s.set("king"); s.deckLeft(g.left ?? g.deck?.length ?? 52); if (g.c !== null) s.drawCard(g.c, first); },
   bottle(s, g, c, first) { s.set("bottle"); if (g.ph === "spin" && s.P.k !== g.r) { s.P.k = g.r; s.spinTo(g.t, g.turns); } else if (first && g.t) s.pointAt(g.t); },
   bomb(s, g, c, first) { if (g.ph === "set" && s.P?.gone) s.mode = ""; s.set("bomb"); s.bombLit(g.ph === "run"); if (g.ph === "end") { if (!s.P.gone) { s.P.gone = 1; if (!first) s.boom(); } } else s.bombTo(g.t); },
-  mine(s, g, c, first) { if (s.P?.op && g.op.length < s.P.op.size) s.mode = ""; s.set("crate"); s.onPick = i => { const z = c.cur(); if (z.S.g?.t === z.me && z.S.g.ph === "play") z.act("cap", i); }; g.op.forEach(i => s.openCap(i, g.ph === "end" && i === g.bad, first)); },
+  mine(s, g, c, first) { if (s.P?.op && g.op.length < s.P.op.size) s.mode = ""; s.set("crate"); s.onPick = i => tap.on?.(i); g.op.forEach(i => s.openCap(i, (g.hit || []).includes(i), first)); s.lift(g.ph === "dare" ? g.b : null); if (!first && g.last?.[0] === "ear" && s.P?.ear !== g.r) { s.P.ear = g.r; s.listen(g.last[2]); } },
   shrimp(s, g, c, first) { if (g.ph === "bet" && s.P?.ran) s.mode = ""; s.set("race"); s.onPick = i => { const z = c.cur(); if (z.S.g?.ph === "bet") { sfx("ok"); z.act("bet", i); } }; if (g.ph === "race") { s.P.ran = 1; s.race(g.tr); } if (g.ph === "end" && first) s.raceEnd(g.tr); },
 };
 export const SIPWAIT = { likely: OPEN + 500, never: OPEN + 500, minor: OPEN + 500, far: 3000, fib: 2600, splash: 650, race2: 650, floor: 650, dodge: 650, gun: 500, slide: 650, bowl: 1500, gate: 350, king: 900, bomb: 950, mine: 1500, shrimp: 500, liar: 500, brawl: 500, tag: 700, seat: 700, sumo: 500, snake: 600, tug: 500, shout: 500, gossip: 3200 };

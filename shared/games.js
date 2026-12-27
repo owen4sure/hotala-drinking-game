@@ -585,18 +585,48 @@ export const GAMES = {
     bot: (T, g, id) => g.ph === "run" && id === g.t ? ["pass", T.pick(T.ids.filter(i => i !== id)), 1500 + T.rnd(2600)] : null,
   },
   mine: {
-    n: "地雷啤酒", f: "party", min: 2, mins: 2, d: "一箱啤酒有一瓶被搖過，輪流開，噴到的喝。", openV: 1,
-    how: ["箱子裡十二瓶，其中一瓶被用力搖過。", "輪到你至少開一瓶。膽子大可以再開，最多三瓶，再交給下一位。", "開到地雷的喝兩口。連開三瓶平安，指定一個人喝一口。"],
-    start(T, prev) { return { ph: "play", n: 12, bad: T.rnd(12), op: [], t: T.on(prev.t) ? prev.t : T.any, run: 0 }; },
-    hide(g) { delete g.bad; },
+    n: "地雷啤酒", f: "party", min: 2, mins: 4, d: "十二瓶藏三顆地雷。偷聽哪瓶有鬼，再唬爛朋友去開。", openV: 1, clip: 1,
+    how: ["十二瓶啤酒，有三瓶被用力搖過。輪到你可以自己開，開越多瓶越危險，連開三瓶沒事就指定一個人喝。", "開之前可以偷聽一瓶，有沒有氣只有你知道。大家只看得到你聽了哪瓶。", "也可以請客，指定一瓶叫別人開。他不敢開就喝一口；開了沒事換你喝一口。", "開到地雷喝兩口。三顆都找到就收攤，最後公布誰在騙人。"],
+    // e＝還能偷聽幾次、t2＝還能請客幾次、ear＝誰聽過哪幾瓶（全桌都看得到）、hit＝已經爆的、sc＝這箱各喝幾口
+    start(T, prev) { const q = T.ids.length > 4 ? 1 : 2; return { ph: "play", bad: T.shuf([...Array(12).keys()]).slice(0, 3), op: [], hit: [], q, e: {}, t2: {}, ear: {}, sc: {}, log: [], t: T.on(prev.t) ? prev.t : T.any, run: 0, by: null, b: null, last: null }; },
+    hide(g, id) { const bad = [].concat(g.bad ?? []); delete g.bad; g.hit ||= []; g.log ||= []; g.ear ||= {}; g.e ||= {}; g.t2 ||= {}; g.sc ||= {}; g.q ||= 1; g.mine = Object.fromEntries((g.ear[id] || []).map(i => [i, bad.includes(i) ? 1 : 0])); },
+    sip(T, g, id, n, why) { g.sc = { ...g.sc, [id]: (g.sc[id] || 0) + n }; T.drink([id], n, why); },
+    // 開一瓶。回傳 true 表示整局結束了
+    pop(T, g, id, b, why) {
+      const bad = g.bad.includes(b); g.op = [...g.op, b]; if (bad) { g.hit = [...g.hit, b]; this.sip(T, g, id, 2, why); }
+      if (g.hit.length < g.bad.length && g.op.length - g.hit.length < 12 - g.bad.length) return false;
+      const top = Math.max(0, ...Object.values(g.sc)), L = Object.keys(g.sc).filter(i => g.sc[i] === top && T.P(i)); T.end({ lose: L.length ? [bad && L.includes(id) ? id : L[0]] : [], b: null, by: null }); return true;
+    },
     act(T, g, p, a, x) {
       if (p !== g.t) return;
-      if (a === "cap" && g.ph === "play" && Number.isInteger(+x) && +x >= 0 && +x < 12 && !g.op.includes(+x)) { x = +x; const op = [...g.op, x]; if (x === g.bad) { T.drink([p], 2, "開到地雷"); return T.end({ op, lose: [p] }); } const run = g.run + 1; if (run >= 3) return T.go({ op, run, ph: "give" }); T.go({ op, run }); }
-      if (a === "pass" && g.ph === "play" && g.run > 0) T.go({ t: T.next(p), run: 0 });
-      if (a === "give" && g.ph === "give" && x !== p && T.on(x)) { T.drink([x], 1, "被指定"); T.win([p]); T.go({ ph: "play", t: T.next(p), run: 0 }); }
+      if (!g.hit) return T.go(this.start(T, { t: g.t })); // 改版前就開著的桌子，換一箱新的
+      const free = i => Number.isInteger(i) && i >= 0 && i < 12 && !g.op.includes(i), left = (o, i) => (o[i] ?? g.q);
+      if (g.ph === "play") {
+        if (a === "ear" && g.run === 0 && free(+x) && left(g.e, p) > 0 && !(g.ear[p] || []).includes(+x)) { x = +x; return T.go({ e: { ...g.e, [p]: left(g.e, p) - 1 }, ear: { ...g.ear, [p]: [...g.ear[p] || [], x] }, log: [...g.log, ["ear", p, x]], last: ["ear", p, x] }); }
+        if (a === "cap" && free(+x)) { x = +x; const boom = g.bad.includes(x); g.log = [...g.log, ["cap", p, x]]; g.last = ["cap", p, x, boom ? 1 : 0]; if (this.pop(T, g, p, x, "開到地雷")) return; const run = g.run + 1; return boom ? T.go({ t: T.next(p), run: 0 }) : run >= 3 ? T.go({ run, ph: "give" }) : T.go({ run }); }
+        if (a === "treat" && Array.isArray(x) && free(x[0]) && x[1] !== p && T.on(x[1]) && left(g.t2, p) > 0) return T.go({ ph: "dare", by: p, t: x[1], b: x[0], t2: { ...g.t2, [p]: left(g.t2, p) - 1 }, last: ["treat", p, x[0], x[1]], endAt: T.local ? 0 : T.now() + 20000, due: T.local ? 0 : T.now() + 20000 });
+        if (a === "pass" && g.run > 0) return T.go({ t: T.next(p), run: 0, last: ["pass", p] });
+      }
+      if (g.ph === "dare" && (a === "yes" || a === "no")) return this.reply(T, g, a === "yes");
+      if (a === "give" && g.ph === "give" && x !== p && T.on(x)) { this.sip(T, g, x, 1, "被指定"); T.win([p]); T.go({ ph: "play", t: T.next(p), run: 0, last: ["give", p, x] }); }
     },
-    gone(T, g, id, nx) { if (g.t === id) T.go({ ph: "play", t: nx, run: 0 }); },
-    bot(T, g, id) { if (id !== g.t) return null; if (g.ph === "give") return ["give", T.pick(T.ids.filter(i => i !== id)), 1800]; const left = [...Array(12).keys()].filter(i => !g.op.includes(i)); return g.run && T.rnd(10) < 7 - (left.length > 7 ? 3 : 0) ? ["pass"] : ["cap", T.pick(left), 1500 + T.rnd(1200)]; },
+    reply(T, g, yes) {
+      const { by, t: to, b } = g, boom = g.bad.includes(b); g.log = [...g.log, ["treat", by, b, to, yes ? 1 : 0]]; g.last = ["reply", by, b, to, yes ? boom ? 2 : 1 : 0]; g.due = 0; g.endAt = 0;
+      if (!yes) this.sip(T, g, to, 1, "不敢開"); else { if (!boom) this.sip(T, g, by, 1, "請客請到好酒"); if (this.pop(T, g, to, b, "開到地雷")) return; }
+      T.go({ ph: "play", t: T.next(by), run: 0, by: null, b: null });
+    },
+    tick(T, g) { if (g.ph === "dare") this.reply(T, g, false); },
+    gone(T, g, id, nx) { if (g.t === id || g.by === id) T.go({ ph: "play", t: g.by && g.by !== id && T.on(g.by) ? T.next(g.by) : nx, run: 0, by: null, b: null, due: 0, endAt: 0 }); },
+    // 電腦只看自己偷聽過的那幾瓶，不偷看答案
+    bot(T, g, id) {
+      if (id !== g.t || !g.hit) return null; const own = g.ear[id] || [], shut = [...Array(12).keys()].filter(i => !g.op.includes(i)), un = shut.filter(i => !own.includes(i)), kb = shut.filter(i => own.includes(i) && g.bad.includes(i)), kg = shut.filter(i => own.includes(i) && !g.bad.includes(i)), risk = un.length ? (g.bad.length - g.hit.length - kb.length) / un.length : 1, w = 1700 + T.rnd(1500), O = T.ids.filter(i => i !== id);
+      if (g.ph === "give") return ["give", T.pick(O), w];
+      if (g.ph === "dare") { const his = (g.ear[g.by] || []).includes(g.b); return [own.includes(g.b) ? kb.includes(g.b) ? "no" : "yes" : T.rnd(100) < (his ? 38 : 100 * (1 - risk)) ? "yes" : "no", null, w + 900]; }
+      if (!g.run && (g.e[id] ?? g.q) > 0 && un.length && T.rnd(10) < 6) return ["ear", T.pick(un), w];
+      if ((g.t2[id] ?? g.q) > 0 && O.length) { if (kb.length && T.rnd(10) < 8) return ["treat", [kb[0], T.pick(O)], w]; if (T.rnd(100) < (risk > .4 ? 60 : 12) && shut.length) return ["treat", [T.pick(shut), T.pick(O)], w]; }
+      if (g.run && !kg.length && T.rnd(100) < 25 + risk * 140) return ["pass", null, w];
+      return ["cap", kg.length ? kg[0] : T.pick(un.length ? un : shut), w];
+    },
   },
   king: {
     n: "國王牌", f: "party", min: 2, mins: 8, d: "輪流翻牌，照牌面做。8、J、Q 的效果會留在場上。", openV: 1,

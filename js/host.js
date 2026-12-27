@@ -71,6 +71,7 @@ export function cue(S) {
     far: () => g.ph === "guess" ? g.q : g.ph === "bet" && "數字都出來了，押你覺得最準的那一個。",
     haunt: () => g.ph === "ask" && (!g.hx || g.hx === "swap") && g.q,
     bottle: () => g.ph === "choose" ? `${N(g.t)}，就是你。真心話，還是大冒險？` : g.ph === "card" ? g.q : g.ph === "judge" && `大家評評看，${N(g.t)}過關嗎？`,
+    mine: () => g.ph === "dare" ? `${N(g.by)}請${N(g.t)}開${num(g.b + 1)}號。敢不敢？` : g.ph === "give" ? `連開三瓶都沒事！${N(g.t)}，選一個人喝。` : g.ph === "play" && g.op?.length === 0 && !g.last && `十二瓶裡面，有三瓶被搖過。${N(g.t)}先開。`,
     bomb: () => g.ph === "set" ? `主題是，${g.q}。從${N(g.t)}開始。` : g.ph === "run" && (g.back ? `不算！退回去給${N(g.t)}。` : g.tw && g.tn === g.n && (g.tw.k === "swap" ? `換主題！${g.q}。` : g.tw.k === "rev" ? "反方向！" : `現在開始，${g.tw.t}。`)),
     wave: () => g.ph === "guess" && g.clue && `${N(g.t)}的提示是，${g.clue}。`,
     react: () => g.ph === "rule" && (g.i ? "" : "五回合，規則一直換。") + (g.i === 4 ? "最後一回合，分數加倍。" : "") + RULES[g.k].t + "。",
