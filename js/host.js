@@ -104,7 +104,7 @@ const wake = () => { const s = syn(); if (!s) return; load(); try { const u = ne
 
 export const canTalk = () => !!syn() && !!voice;
 // 有電視就由電視講，沒有就桌長的手機講；自己跟電腦練的時候預設安靜
-export const mine = c => c.mode === "room" ? (c.tv ? !!c.screen : !!c.S && c.S.host === c.me && !c.screen) : true;
+export const mine = c => c.mode === "room" ? (c.fan ? false : c.tv ? !!c.screen : !!c.S && c.S.host === c.me && !c.screen) : true;
 export const hostOn = c => { const v = store.get("host"); return v === null || v === undefined ? c.mode !== "solo" : !!v; };
 export function setHost(v) { store.set("host", v ? 1 : 0); if (!v) hush(); }
 export function hush() { clearTimeout(tm); after = null; if (live) { live = null; duck(false); try { syn()?.cancel(); } catch {} } }

@@ -298,7 +298,7 @@ export class Table {
       delete g.due; g.need = d.need && S.g.ph !== "end" ? (d.need(this, S.g) || []) : [];
     }
     const hush = g && g.ph !== "end" && ["draw", "spy", "cipher", "stroke", "far", "haunt", "quip", "brow", "gossip", "soup", "sign"].includes(S.game);
-    return { ...S, g, decks: undefined, used: undefined, qz: undefined, lq: hush ? [] : S.lq, pack: S.pack && { title: S.pack.title, kind: S.pack.kind, n: S.pack.items.length } };
+    return { ...S, g, decks: undefined, used: undefined, fan: undefined, fsip: undefined, qz: undefined, lq: hush ? [] : S.lq, pack: S.pack && { title: S.pack.title, kind: S.pack.kind, n: S.pack.items.length } };
   }
 }
 

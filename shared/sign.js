@@ -45,6 +45,7 @@ export const sign = {
       const a = deal(T, g.ids, D, PIC), b = deal(T, g.ids, X, TXT); return T.go({ ph: "make", v: {}, K: null, W: null, D, X, O: Object.fromEntries(g.ids.map(i => [i, { d: a[i], t: b[i] }])), M: {}, ...clock(T, 50) });
     }
     if (g.ph === "make") { for (const i of g.ids) if (!g.M[i]) g.M[i] = [g.O[i].d[0], g.O[i].t[0], T.rnd(BOARDS)]; const q = T.shuf(g.ids); return this.duel(T, { ...g, best: Object.fromEntries(g.ids.map(i => [i, 0])), run: 0, no: 0 }, [q[0], q[1]], 0, q.slice(2)); }
+    const aud = T.local ? -1 : T.crowd?.(2) ?? -1; if (aud >= 0) { g.v.fans = aud; g.tm.fans = T.now(); }
     const f = Object.keys(g.v).sort((a, b) => (g.tm[a] ?? 0) - (g.tm[b] ?? 0)), r = judge(g.v, f, g.top); g.s.forEach((p, k) => { g.best[p] = Math.max(g.best[p], r.pct[k]); });
     T.go({ ph: "show", ...r, sv: g.v, v: {}, endAt: 0, run: r.w === g.top ? g.run + 1 : 1, due: T.now() + SHOWN(f.length) });
   },

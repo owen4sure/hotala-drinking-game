@@ -1,4 +1,5 @@
 // 呼乾啦的伺服器：每個房間一個 Durable Object 當裁判，D1 存戰績、收據和自訂題庫。
+import { Crowd } from "../shared/crowd.js";
 import { DurableObject } from "cloudflare:workers";
 import { Table, freshState, clean, uid } from "../shared/engine.js";
 import { okLook } from "../shared/look.js";
@@ -88,7 +89,7 @@ export class Room extends DurableObject {
       if (this.T) { const here = new Set(ctx.getWebSockets().map(w => w.deserializeAttachment()?.id)); this.T.S.players.forEach(p => { if (p.on && !p.bot && !here.has(p.id)) this.T.lost(p.id); }); this.L.sync(); }
     });
   }
-  boot(S) { this.T = new Table(S, { onEnd: s => this.record(s) }); this.L = new Live(this.T, m => this.cast(m), () => this.changed()); }
+  boot(S) { this.T = new Table(S, { onEnd: s => this.record(s) }); this.L = new Live(this.T, m => this.cast(m), () => this.changed()); this.C = new Crowd(this.T); this.C.here = () => [...new Set(this.ctx.getWebSockets().filter(w => w.readyState === 1).map(w => w.deserializeAttachment()?.fan).filter(Boolean))]; }
   // 開新房間。還有人在用的代碼不會被搶走。
   async open(c) {
     if (this.T && this.ctx.getWebSockets().length) return false;
@@ -103,14 +104,16 @@ export class Room extends DurableObject {
     return new Response(null, { status: 101, webSocket: a });
   }
   socks(id) { return this.ctx.getWebSockets().filter(w => w.deserializeAttachment()?.id === id); }
-  cast(m, except) { const s = JSON.stringify(m); for (const w of this.ctx.getWebSockets()) { const t = w.deserializeAttachment(); if (t?.tv || t?.id && t.id !== except) try { w.send(s); } catch {} } }
+  cast(m, except) { const s = JSON.stringify(m); for (const w of this.ctx.getWebSockets()) { const t = w.deserializeAttachment(); if (t?.tv || t?.fan || t?.id && t.id !== except) try { w.send(s); } catch {} } }
   changed() {
-    const S = this.T.S; S.v++; S.seen = Date.now(); this.L.sync();
+    const S = this.T.S; S.v++; S.seen = Date.now(); this.C.settle(); this.L.sync();
     const W = this.ctx.getWebSockets().map(w => [w, w.deserializeAttachment()]), tv = W.filter(([, t]) => t?.tv).length;
-    for (const [w, t] of W) if (t?.id || t?.tv) try { w.send(this.state(t.id || "tv", tv)); } catch {}
+    const fans = this.C.sum(); let see = "";
+    for (const [w, t] of W) if (t?.id || t?.tv || t?.fan) try { w.send(t.id ? this.state(t.id, tv, fans) : (see ||= this.state("tv", tv, fans), t.fan ? this.mine(see, t.fan) : see)); } catch {}
     this.ctx.storage.put("S", S); this.plan();
   }
-  state(id, tv) { return JSON.stringify({ t: "s", now: Date.now(), tv, S: this.T.viewFor(id) }); }
+  state(id, tv, fans) { return JSON.stringify({ t: "s", now: Date.now(), tv, fans, S: this.T.viewFor(id) }); }
+  mine(see, k) { return see.slice(0, -1) + `,"my":${JSON.stringify(this.C.view(k) || null)}}`; }
   plan() { const d = this.T.dueAt(); this.ctx.storage.setAlarm(d < Infinity ? Math.max(Date.now() + 1, d) : Date.now() + IDLE); }
   async alarm() {
     if (!this.T) return;
@@ -131,6 +134,19 @@ export class Room extends DurableObject {
       w.serializeAttachment({ tv: 1 }); this.changed(); if (this.T.ink.length) w.send(JSON.stringify({ t: "ink", all: this.T.ink })); return;
     }
     if (at.tv) { if (m.t === "ping") { this.quiet(); w.send(`{"t":"pong","c":${+m.c || 0},"now":${Date.now()}}`); } return; }
+    // 觀眾：不佔座位、不進資料庫，看到的跟大螢幕一樣
+    if (m.t === "fan") {
+      if (at.id || at.fan) return; const n = clean(m.name, 8); if (!n) return;
+      if (!this.C.join(m.k, n)) { w.send('{"t":"full"}'); return w.close(4009, "full"); }
+      w.serializeAttachment({ fan: m.k }); this.changed(); if (this.T.ink.length) w.send(JSON.stringify({ t: "ink", all: this.T.ink })); return;
+    }
+    if (at.fan) {
+      const k = at.fan, now = Date.now(); if (m.t === "ping") { this.quiet(); return w.send(`{"t":"pong","c":${+m.c || 0},"now":${now}}`); }
+      if (m.t === "pick" ? this.C.pick(k, m.p) : m.t === "fv" && this.C.vote(k, m.r, m.x)) { this.ctx.storage.put("S", this.T.S); return w.send(JSON.stringify({ t: "my", my: this.C.view(k) })); }
+      // 一個人兩秒一句，整個觀眾席每秒最多兩句，免得洗版
+      if (m.t === "e" && Number.isInteger(m.e) && m.e >= 0 && m.e < 12) { this.said ??= new Map; if (now - (this.said.get(k) || 0) < 2000 || now - (this.said.get("") || 0) < 500) return; this.said.set(k, now); this.said.set("", now); this.cast({ t: "e", p: null, n: this.T.S.fan[k]?.n || "觀眾", e: m.e }); }
+      return;
+    }
     if (m.t === "hi") {
       if (at.id) return; const me = await auth(this.env, m, true); if (!me) { w.send('{"t":"auth"}'); return w.close(4003, "auth"); }
       const p = this.T.addPlayer(me.id, clean(m.name, 8) || me.name, okAv(m.av)); if (!p) { w.send('{"t":"full"}'); return w.close(4009, "full"); }
@@ -164,11 +180,12 @@ export class Room extends DurableObject {
   quiet() {
     const now = Date.now(); let ch = false; this.heard ??= new Map;
     for (const w of this.ctx.getWebSockets()) { const id = w.deserializeAttachment()?.id, p = id && this.T.P(id); if (!p?.on || p.off) continue; const at = this.heard.get(w); if (!at) this.heard.set(w, now); else if (now - at > 20000) { this.T.lost(id); ch = true; } }
+    for (const w of this.ctx.getWebSockets()) if (w.deserializeAttachment()?.fan) { const at = this.heard.get(w); if (!at) this.heard.set(w, now); else if (now - at > 30000) try { w.close(4000, "quiet"); } catch {} }
     if (ch) this.changed();
   }
   webSocketClose(w) { this.left(w); }
   webSocketError(w) { this.left(w); }
-  left(w) { const t = w.deserializeAttachment(), id = t?.id; this.rate?.delete(w); this.heard?.delete(w); if (t?.tv && this.T) { try { w.serializeAttachment({}); } catch {} this.changed(); return; } if (!id || !this.T || this.socks(id).some(o => o !== w && o.readyState === 1)) return; this.T.lost(id); this.changed(); }
+  left(w) { const t = w.deserializeAttachment(), id = t?.id; this.rate?.delete(w); this.heard?.delete(w); if ((t?.tv || t?.fan) && this.T) { try { w.serializeAttachment({}); } catch {} this.changed(); return; } if (!id || !this.T || this.socks(id).some(o => o !== w && o.readyState === 1)) return; this.T.lost(id); this.changed(); }
   // 散場：存收據、累計每個人的戰績
   record(S) {
     const ps = S.players.filter(p => !p.bot && p.rounds > 0); if (!ps.length || !S.rcp) return;

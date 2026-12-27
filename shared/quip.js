@@ -43,6 +43,7 @@ export const quip = {
   open(T, g) {
     if (!g.D) return T.begin("quip");
     if (g.ph === "write") { for (const d of g.D) d.p.forEach((_, k) => { if (!d.a[k]) this.fill(T, g, d, k); }); return this.ask(T, g, 0); }
+    const aud = T.local ? -1 : T.crowd?.(g.D[g.i].p.length) ?? -1; if (aud >= 0) { g.v.fans = aud; (g.tm ||= {}).fans = T.now(); }
     const d = g.D[g.i]; d.v = { ...g.v }; d.fast = Object.keys(d.v).sort((a, b) => (g.tm?.[a] ?? 0) - (g.tm?.[b] ?? 0)); g.tm = {}; if (T.local) d.one = 1; Object.assign(d, score(d)); d.p.forEach((p, k) => { if (p in g.pt) g.pt[p] += d.pt[k]; }); T.win(d.win < 0 ? [] : [d.p[d.win]]);
     T.go({ ph: "show", v: {}, endAt: 0, due: T.now() + SHOWN(Object.keys(d.v).length) });
   },

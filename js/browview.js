@@ -80,7 +80,7 @@ function Recap({ c }) {
 export function BrowGame({ c }) {
   const { g, me } = c, on = g.ph === "count" || g.ph === "play";
   if (on && !c.sess.screen && (c.local || me === g.t)) return html`<${Brow} c=${c} key=${g.k}/>`;
-  return html`<div class=${"arc qd" + (c.sess.screen ? " big" : "")}>${g.ph === "ready" ? html`<${Ready} c=${c} key=${g.k}/>` : on ? html`<${Side} c=${c} key=${g.k}/>` : html`<${Recap} c=${c} key=${g.k}/>`}</div>`;
+  return html`<div class=${"arc qd" + (c.sess.screen && !c.sess.fan ? " big" : "")}>${g.ph === "ready" ? html`<${Ready} c=${c} key=${g.k}/>` : on ? html`<${Side} c=${c} key=${g.k}/>` : html`<${Recap} c=${c} key=${g.k}/>`}</div>`;
 }
 // 結果頁：每一輪誰猜、誰演、猜對幾個
 export const Log = ({ c }) => html`<ul class="bll">${[...c.g.log].sort((a, b) => b.n - a.n).slice(0, 6).map(x => html`<li><img src=${c.pic(c.P(x.t)?.av)} alt=""/><span><b>${c.nm(x.t)}</b> 猜，${x.by.length > 2 ? "全隊" : c.names(x.by)}演<small>${CATS[x.cat]}</small></span><em>${x.n} 個</em></li>`)}</ul>`;
