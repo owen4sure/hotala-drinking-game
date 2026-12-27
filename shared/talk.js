@@ -36,7 +36,7 @@ export const wave = {
     e.forEach(x => T.knew(x[0], g.t, x[1] <= 10)); if (lose.length) T.drink(lose, 1, all ? "提示太爛" : "差最遠"); T.win(e.filter(x => x[1] === mi && !all).map(x => x[0])); T.end({ lose, v: no, sd, safe: all ? [] : safe });
   },
   tick(T, g) { this.open(T, g); },
-  gone(T, g, id) { delete g.v[id]; if (id === g.t) return T.begin("wave", g); if (g.no) { delete g.no[id]; const L = Object.values(g.no); if (!L.length) return T.begin("wave", g); /* 平均變了，左右重猜 */ const av = Math.round(L.reduce((a, b) => a + b, 0) / L.length); if (av !== g.av) { g.av = av; g.v = {}; } } },
+  gone(T, g, id) { delete g.v[id]; if (id === g.t) return T.begin("wave", g); if (g.no) { delete g.no[id]; const L = Object.values(g.no); if (!L.length) return T.begin("wave", g); /* 平均變了，左右重猜 */ const av = Math.round(L.reduce((a, b) => a + b, 0) / L.length); if (av !== g.av) T.go({ ph: "side", av, v: {}, endAt: T.now() + 25000, due: T.now() + 25700 }); } },
   bot: (T, g, id) => g.ph === "clue" && id === g.t ? ["clue", T.pick(["宵夜的鹹酥雞", "週一早上", "老闆的笑話", "第三杯啤酒", "半夜的海邊"]), 2600] : g.ph === "guess" && id !== g.t && !(id in g.v) ? ["guess", Math.max(0, Math.min(100, g.tg - 28 + T.rnd(56)))] : g.ph === "side" && id in g.no && !(id in g.v) ? ["lr", T.rnd(2), 2000 + T.rnd(4000)] : null,
 };
 

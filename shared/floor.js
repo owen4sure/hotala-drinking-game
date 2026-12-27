@@ -116,7 +116,7 @@ function contacts(w) {
   for (const b of w.list) {
     const s = b.swing; if (!s || s.at > w.t + EPS) continue;
     b.swing = null; const o = s.to;
-    if (!alive(o) || o.z !== b.z || o.fall || o.air || o.kick > w.t && o.hit !== w.t) continue;
+    if (!alive(o) || o.z !== b.z || o.fall || o.air || o.kick > w.t && o.hit !== w.t || Math.hypot(o.x - b.x, o.y - b.y) > REACH + 22) { w.ev.push(["miss", b.id, round(w.t), s.i]); continue; }
     if (o.swing?.at > w.t + EPS) o.swing = null;
     if (o.hit !== w.t) { o.kx = o.ky = 0; o.hit = w.t; }
     o.kick = w.t + .24; o.kx += Math.cos(s.a) * D / .24; o.ky += Math.sin(s.a) * D / .24;

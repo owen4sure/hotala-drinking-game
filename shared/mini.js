@@ -4,6 +4,8 @@ export const TRAY_LIMIT = 60, ORDER_LIMIT = 180;
 
 // 距離以托盤可滑半徑為單位，每步 10 毫秒。撞擊時間也是整數步。
 export const CUPS = [0, 800, 1700, 2700, 3800], CR = .235; // 第幾步加一杯、杯子半徑
+// 有人丟抹布過來，托盤馬上被撞一下。不動到原本排好的撞擊
+export function knock(w, a = Math.random() * 6.28) { const p = (1.05 + w.tick * .00027) * .8; for (const c of w.c) if (c.on) { c.vx += Math.cos(a) * p * c.wt; c.vy += Math.sin(a) * p * c.wt; } }
 function bump(w) {
   const a = w.r() * Math.PI * 2;
   w.next += 300 + Math.floor(w.r() * 201);

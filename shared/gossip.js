@@ -9,7 +9,7 @@ export const gossip = {
   start(T) { const ids = [...T.ids]; return { ph: "pick", ids, Q: Object.fromEntries(ids.map(i => [i, T.draw("gossip", GOSSIP)])), to: {}, L: [], i: 0, ...(T.local ? {} : { endAt: T.now() + PICK * 1000, len: PICK, due: T.now() + PICK * 1000 + 700 }) }; },
   need: (T, g) => g.ph === "pick" ? g.ids.filter(i => T.on(i)) : null,
   hide(g, id) {
-    if (g.ph === "pick") { g.q = g.Q[id]; g.pick = g.to[id]; } else g.L = g.L.map((e, k) => k < g.i || k === g.i && g.ph === "show" ? e : k === g.i ? { p: e.p, x: e.x } : 0);
+    if (g.ph === "pick") { g.q = g.Q[id]; g.pick = g.to[id]; } else g.L = g.L.map((e, k) => k < g.i || k === g.i && g.ph === "show" ? e.r === "safe" && e.p !== id ? { ...e, q: undefined } : e : k === g.i ? { p: e.p, x: e.x } : 0);
     delete g.Q; delete g.to;
   },
   act(T, g, p, a, x) {
@@ -41,6 +41,7 @@ export const gossip = {
   },
   fin(T, g) {
     const L = g.L.filter(e => e.r).map(e => e.r === "safe" ? { p: e.p, x: e.x, r: e.r } : e), n = {}; g.L.forEach(e => { if (T.P(e.x)) n[e.x] = (n[e.x] || 0) + 1; });
+    /* 沒掀開的題目不能從題號查回來 */ const open = L.map(e => e.q).filter(Boolean); T.S.lq = (T.S.lq || []).filter(([k, i]) => k !== "gossip" || open.includes(GOSSIP[i]));
     T.end({ lose: [], L, Q: null, to: null, tab: Object.entries(n).map(([id, k]) => ({ id, n: k })).sort((a, b) => b.n - a.n) });
   },
   gone(T, g, id) {

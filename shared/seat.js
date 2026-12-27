@@ -47,7 +47,7 @@ export function step(w, dt) {
 export function snap(w) {
   const e = w.ev; w.ev = []; return { l: r2(w.left), p: w.ph, r: w.round, s: w.st.map(s => [s.i, r0(s.x), r0(s.y), s.bad, s.by ? 1 : 0, r2(s.z)]), b: Object.values(w.b).map(b => [b.id, r1(b.x), r1(b.y), r2(b.a), b.hp, 0, b.down, 0, 0, b.f, b.tm, b.n, +b.nt.toFixed(3), r2(b.dc), b.sit ? 1 : 0, 0, 0, 0, 0, r2(b.stun)]), e };
 }
-export function result(w) { const L = alive(w).sort((a, b) => b.hp - a.hp || b.sits - a.sits).map(b => b.id); return [...L, ...w.out].map(id => { const b = w.b[id]; return { id, f: b.f, tm: b.tm, hp: Math.max(0, b.hp), rd: up(b) ? 99 : b.rd, bonk: b.bonk, hurt: b.hurt, first: b.first, crack: b.crack, scare: b.scare }; }); }
+export function result(w) { const L = alive(w).sort((a, b) => b.hp - a.hp || b.sits - a.sits).map(b => b.id); return [...L, ...w.out].map(id => { const b = w.b[id]; return { id, f: b.f, tm: b.tm, hp: Math.max(0, b.hp), rd: up(b) ? 99 : b.rd, bonk: b.bonk, hurt: b.hurt, first: b.first, crack: b.crack, scare: b.scare, sits: b.sits }; }); }
 // 電腦：音樂放著就繞圈，停了愣一下再跑向最近的空板凳，偶爾會看走眼坐到壞的
 export function bot(w, id, dt, skill = .55) {
   use(w.map); const b = w.b[id]; if (!b || b.sit || (b.th -= dt) > 0) return; b.th = .13 + w.rnd() * .2; let tx, ty, v = .75; const foes = alive(w).filter(o => o.tm !== b.tm && !o.sit);

@@ -10,7 +10,7 @@ export const slide = (t, p) => push(t, p) / (t.fr || FRIC);
 export const tableR = (n, left) => { const r = (n < 3 ? 280 : 300) + Math.min(12, n) * 17; return left > LAST ? r : r * (1 - .34 * Math.min(1, (LAST - left) / (LAST - 3))) * (left < 0 ? 1 - .5 * Math.min(1, -left / 10) : 1); };
 // 時間到了還同分就驟死：桌子一直縮，縮到有人掉下去。最多再十三秒
 export const OVER = 13;
-const even = w => { const t = {}; for (const b of Object.values(w.b)) { const q = t[b.tm] ||= [0, 0]; q[0] += b.pt; q[1]++; } return new Set(Object.values(t).map(q => Math.round(q[0] / q[1] * 100))).size < 2; };
+const even = w => { const t = {}; for (const b of Object.values(w.b)) { const q = t[b.tm] ||= [0, 0]; q[0] += b.pt; q[1]++; } const v = Object.values(t).map(q => Math.round(q[0] / q[1] * 100)), m = Math.min(...v); return v.length > 1 && v.filter(x => x === m).length > 1; };
 export const done = w => w.left <= 0 && (w.left <= -OVER || !even(w));
 export const size = b => b.big > 0 ? BIG : R;
 export function newRing(list, seed = Math.random, tb = 0) {

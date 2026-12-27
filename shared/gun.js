@@ -33,7 +33,9 @@ export function newGun(list, { md = 0, n = 2, map = 0, rnd = Math.random } = {})
 }
 // 三個主桌圍成正三角形，中心偏下面一點
 export const mid = n => n === 3 ? [750, 943] : [W / 2, H / 2];
-const fresh = (w, wait) => ({ st: 0, x: mid(w.n)[0], y: mid(w.n)[1], id: null, tm: -1, at: -1, left: 0, p: 0, wait, idle: 0 });
+// 中間那串鞭炮放哪：離中心最近、四面都走得到的空地
+export const core = w => { const [x, y] = mid(w.n); use(w.map); for (let d = 0; d < 400; d += 10) for (const s of [-1, 1]) if (!inWall(x, y + d * s, R + 14)) return [x, y + d * s]; return [x, y]; };
+const fresh = (w, wait) => ({ st: 0, x: core(w)[0], y: core(w)[1], id: null, tm: -1, at: -1, left: 0, p: 0, wait, idle: 0 });
 export const zoneAt = (w, i = w.z.i) => { if (w.n !== 3) return ZONES[i % 3]; const [x, y] = ZONES3[i % 3]; return [x, y + (GMAPS[w.map - GMAP]?.z3 || 0)]; };
 function spot(w, b, i = 0) {
   let L = w.n ? SP[w.n][b.tm] : FREE; if (w.md === 2) L = L.slice(1); const F = Object.values(w.b).filter(o => o !== b && o.tm !== b.tm && ok(o) && o.x);
@@ -89,8 +91,8 @@ export function step(w, dt) {
   w.shots = w.shots.filter(s => {
     const own = w.b[s.o]; if (!own) return false; const foe = o => o.tm !== own.tm && ok(o);
     if (s.T) { s.t += dt; if (s.t < s.T) return true; boom(w, s, s.x, s.y, s.rad); return false; }
-    for (let i = 0; i < 3; i++) {
-      let stop = fly(s, dt / 3), who = null; if (!stop) for (const o of B) if (foe(o)) { const p = past(w, o, s.lag); if (Math.hypot(p.x - s.x, p.y - s.y) < R + s.rad) { who = o; break; } }
+    for (let i = 0, n = Math.max(3, Math.ceil(dt / .0115)); i < n; i++) { // 伺服器卡一下，快的子彈也不能跳過人
+      let stop = fly(s, dt / n), who = null; if (!stop) for (const o of B) if (foe(o)) { const p = past(w, o, s.lag); if (Math.hypot(p.x - s.x, p.y - s.y) < R + s.rad) { who = o; break; } }
       if (who && !s.blast) hit(w, who, s.dmg * (s.g === 1 && s.d > 210 ? .7 : 1), s.o, Math.atan2(s.vy, s.vx), s.push, s.i, s.g); if (who || stop) { w.ev.push(["x", s.i, r0(s.x), r0(s.y)]); if (s.blast) boom(w, s, s.x, s.y, s.blast); return false; }
     } return true;
   });
@@ -109,7 +111,7 @@ function fuse(w, B, dt) {
   const m = w.m, BS = bases(w.n); if (m.wait > 0) { m.wait -= dt; return; }
   if (m.st === 0) {
     if (!m.id) {
-      const b = B.find(b => ok(b) && Math.hypot(b.x - m.x, b.y - m.y) < R + 38); if (b) { m.id = b.id; m.p = 0; w.ev.push(["grab", b.id]); } else if (Math.hypot(m.x - mid(w.n)[0], m.y - mid(w.n)[1]) > 40 && (m.idle += dt) > 9) { w.m = fresh(w, 0); w.ev.push(["back"]); } return;
+      const b = B.find(b => ok(b) && Math.hypot(b.x - m.x, b.y - m.y) < R + 38); if (b) { m.id = b.id; m.p = 0; w.ev.push(["grab", b.id]); } else if (Math.hypot(m.x - core(w)[0], m.y - core(w)[1]) > 40 && (m.idle += dt) > 9) { w.m = fresh(w, 0); w.ev.push(["back"]); } return;
     }
     const b = w.b[m.id]; m.x = b.x; m.y = b.y; const at = BS.findIndex((p, i) => i !== b.tm && Math.hypot(p[0] - b.x, p[1] - b.y) < BASE_R); if (at < 0) { m.p = Math.max(0, m.p - dt); return; }
     m.at = at; m.p += dt; if (m.p >= PLANT) { b.pl++; Object.assign(m, { st: 1, tm: b.tm, id: null, by: b.id, x: BS[at][0], y: BS[at][1], left: FUSE, p: 0 }); w.ev.push(["lit", b.id, at]); point(w, b.tm, 1); } return;

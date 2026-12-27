@@ -1,5 +1,5 @@
 // 端酒不灑、老闆點菜。規則和電腦玩家共用 shared/mini.js。
-import { newTray, trayTick, trayScore, newOrder, pickDish, orderStep, DISH, ORDER_LIMIT, TRAY_LIMIT } from "../shared/mini.js";
+import { newTray, trayTick, trayScore, knock, newOrder, pickDish, orderStep, DISH, ORDER_LIMIT, TRAY_LIMIT } from "../shared/mini.js";
 import { GAMES } from "../shared/games.js";
 import { TAU, clamp, lerp, rng, sprite, put, rr, ell, lg, rg, txt, label, BODY, bottleS } from "./fx.js";
 import { buzz, sfx } from "./audio.js";
@@ -71,7 +71,7 @@ function scores(e, game) {
     x.fillStyle = "rgba(22,8,4," + .8 * z + ")"; x.fillRect(0, 0, W, H);
     label(x, reason, W / 2, H * .26, 30, PAPER, outline);
     label(x, final, W / 2, H * .41, Math.min(80, W / 6), GOLD, outline, 1 + (1 - z) * .3);
-    if (!e.c.local) {
+    if (!e.c.local && !e.zap()) {
       txt(x, "等其他人玩完", W / 2, H * .41 + 58, 18, PAPER, body);
       board(x, W / 2, H * .41 + 98, W - 12, W >= 610 ? 3 : 2, H < 500 ? 9 : 12);
     }
@@ -204,7 +204,7 @@ const arrow = () => sprite("miniArrow", 86, 70, x => {
 export function tray(e) {
   const w = newTray(e.g.seed), hand = controls(e), fx = e.fx, hud = scores(e, GAMES.tray);
   let acc = 0, t = 0, hit = 0, sent = 0, pop = 0, say = "", sayT = 0; const slosh = [];
-  return { end: hand.end, step(x, dt, W, H) {
+  return { end: hand.end, zap() { if (!w.done) knock(w); }, step(x, dt, W, H) {
     const wide = W >= H * 1.35, k = Math.min(W / (wide ? 760 : 420), H / (wide ? 404 : 690), 1.85);
     const cx = W / 2, cy = H * (wide ? .5 : .49), side = cx - 202 * k;
     const hint = hand.read(w.tick / 100 + (e.raw ?? dt));

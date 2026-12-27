@@ -87,7 +87,8 @@ export function flyShot(s, dt) { s.x += s.vx * dt; s.y += s.vy * dt; s.d += Math
 // 射擊的人看到的對手，是稍早的位置。伺服器記住每個人剛才在哪，照射擊者當時看到的畫面判定；最多往回算 0.2 秒，免得躲過的人還被打中
 export const REWIND = .2;
 export function trace(w) { for (const b of Object.values(w.b)) { const h = b.hs ??= []; h.push([w.t, b.x, b.y]); if (h.length > 9) h.shift(); } }
-export function past(w, b, lag) { const h = b.hs; if (!(lag > 0) || !h?.length) return b; const t = w.t - lag; let i = h.length - 1; while (i > 0 && h[i][0] > t) i--; const a = h[i], c = h[i + 1]; if (!c || a[0] > t) return c ? { x: a[1], y: a[2] } : b; const k = (t - a[0]) / (c[0] - a[0] || 1); return { x: a[1] + (c[1] - a[1]) * k, y: a[2] + (c[2] - a[2]) * k }; }
+export function past(w, b, lag) { const h = b.hs; if (!(lag > 0) || !h?.length) return b; const q = back(w, h, lag); if (!q) return b; /* 最多差半個身體多一點：衝出去閃掉了就是閃掉了 */ const x = q.x - b.x, y = q.y - b.y, d = Math.hypot(x, y); return d > SLACK ? { x: b.x + x / d * SLACK, y: b.y + y / d * SLACK } : q; }
+const SLACK = 42, back = (w, h, lag) => { const t = w.t - lag; let i = h.length - 1; while (i > 0 && h[i][0] > t) i--; const a = h[i], c = h[i + 1]; if (!c || a[0] > t) return c ? { x: a[1], y: a[2] } : null; const k = (t - a[0]) / (c[0] - a[0] || 1); return { x: a[1] + (c[1] - a[1]) * k, y: a[2] + (c[2] - a[2]) * k }; };
 export const lagOf = ms => Number.isFinite(ms) ? clamp(ms / 1000, 0, REWIND) : 0;
 export function fire(w, id, ang, dist, tag, sup, lag = 0) {
   use(w.map);
@@ -148,8 +149,8 @@ export function step(w, dt) {
       s.t += dt; if (s.t < s.T) return true; w.ev.push(["boom", r0(s.x), r0(s.y), s.i]);
       for (const o of B) { const p = past(w, o, s.lag); if (o.tm !== own.tm && Math.hypot(p.x - s.x, p.y - s.y) < s.rad + R * .6 && Math.hypot(o.x - s.x, o.y - s.y) < s.rad + R * .8) hit(w, o, s.dmg, s.o, Math.atan2(p.y - s.y, p.x - s.x), s.push, s.i); } return false;
     }
-    for (let i = 0; i < 2; i++) {
-      if (flyShot(s, dt / 2)) { w.ev.push(["x", s.i, r0(s.x), r0(s.y)]); return false; }
+    for (let i = 0, n = Math.max(2, Math.ceil(dt / .0175)); i < n; i++) {
+      if (flyShot(s, dt / n)) { w.ev.push(["x", s.i, r0(s.x), r0(s.y)]); return false; }
       for (const o of B) if (o.tm !== own.tm && o.down <= 0 && !s.got?.includes(o.id) && (p => Math.hypot(p.x - s.x, p.y - s.y) < R + s.rad)(past(w, o, s.lag))) { hit(w, o, s.dmg, s.o, Math.atan2(s.vy, s.vx), s.push, s.i); if (s.thru) { (s.got ??= []).push(o.id); continue; } w.ev.push(["x", s.i, r0(s.x), r0(s.y)]); return false; }
     } return true;
   });

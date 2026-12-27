@@ -50,7 +50,7 @@ export function gun(e) {
     if (k === "bang") { const [, X, Y, , t] = v; broken[t] = T; for (let n = 0; n < 5; n++) boomFx(X + Math.cos(n * 1.26) * 70, Y + Math.sin(n * 1.26) * 60, 150); fx.ring(X, Y, G.BLAST, "#fff", .6, 26); fx.shake(26); fx.stop = .1; buzz([90, 40, 160]); sfx("boom"); say(`${tn(t)}主桌炸了`, "加兩分", 2); }
     if (k === "win") { over = 1; sfx("cheer"); say(nt ? `${tn(i)}贏了` : `${raw(rows().find(b => b[10] === i)?.[0])}贏了`, "", 9); } if (k === "time") { over = 1; sfx("slam"); say("時間到", "", 9); }
   };
-  const foes = () => rows().filter(o => o[10] !== my0() && !o[6]).map(o => { const z = move[o[0]]; return { x: z?.x ?? o[1], y: z?.y ?? o[2], vx: z?.vx || 0, vy: z?.vy || 0 }; });
+  const foes = () => rows().filter(o => o[10] !== my0() && !o[6] && !o[7]).map(o => { const z = move[o[0]]; return { x: z?.x ?? o[1], y: z?.y ?? o[2], vx: z?.vx || 0, vy: z?.vy || 0 }; });
   const shoot = (a, now) => {
     const g = gi(), W = G.GUNS[g]; if (ammo() < 1) { if (dry > .3) { dry = 0; sfx("tick"); } return; } next = now + W.cd * 1000; const t = G.autoAim({ x: P.x, y: P.y }, foes(), W);
     if (a === null) { if (!t || !t[2]) a = face; else a = t[0]; } else if (t) { let d = 9, z = a; for (const o of foes()) { const q = G.autoAim({ x: P.x, y: P.y }, [o], W); if (!q[2] || q[1] > W.range) continue; const w = Math.atan2(Math.sin(q[0] - a), Math.cos(q[0] - a)); if (Math.abs(w) < Math.abs(d)) { d = w; z = q[0]; } } if (Math.abs(d) < .15) a = lerpA(a, z, .75); }

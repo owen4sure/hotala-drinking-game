@@ -15,7 +15,7 @@ import * as GN from "./gun.js";
 import * as TU from "./tug.js";
 import * as SH from "./shout.js";
 
-const HZ = 30;
+const HZ = 30, BEAT = new Set(["tug", "shout"]); // 看時間的遊戲：伺服器卡一下也不能少算
 const SNAP = { brawl: A.snap, tag: TG.snap, seat: ST.snap, tank: TK.snap, splash: SP.snap, dodge: DG.snap, gun: GN.snap, snake: N.snapPit }, PRE = new Set(Object.keys(SNAP));
 const LIM = { x: 1, y: 1, a: 0, d: 3000, n: 2e9, s: 2e9, l: 5000, p: 10, tile: 4096, rd: 1e6, r: 1e9 };
 export class Live {
@@ -58,7 +58,7 @@ export class Live {
     this.onChange();
   }
   loop() {
-    const now = Date.now(), dt = Math.min(.1, (now - this.last) / 1000), T = this.T, w = this.w; this.last = now; if (!w || dt <= 0) return; this.n++;
+    const now = Date.now(), dt = Math.min(BEAT.has(this.kind) ? 5 : .1, (now - this.last) / 1000), T = this.T, w = this.w; this.last = now; if (!w || dt <= 0) return; this.n++;
     if (this.pre) { if (this.n % 8 === 1) { const ev = w.ev, m = SNAP[this.kind](w); w.ev = ev; this.out({ t: "w", k: this.kind, at: now, r: T.S.g.r, ...m, e: [] }); } return; }
     if (this.kind === "brawl") {
       for (const p of T.S.players) { const b = w.b[p.id]; if (!b) continue; if (p.bot) A.botThink(w, p.id, dt, .5); else if (!p.on || p.off) A.setInput(w, p.id, 0, 0); }
@@ -121,7 +121,7 @@ export class Live {
   }
   // 玩家送來的即時訊息
   msg(id, raw) {
-    const w = this.w; if (!w || this.pre || !raw || typeof raw !== "object") return;
+    if (BEAT.has(this.kind) && Date.now() - this.last > 60) this.loop(); const w = this.w; if (!w || this.pre || !raw || typeof raw !== "object") return;
     // 只收正常大小的數字，奇怪的值一律當作沒送
     const m = { k: raw.k, u: !!raw.u }; for (const k in LIM) { const v = raw[k]; if (typeof v === "number" && Number.isFinite(v)) m[k] = k === "a" ? Math.atan2(Math.sin(v), Math.cos(v)) : Math.max(-LIM[k], Math.min(LIM[k], v)); }
     if (this.kind === "brawl") { if (m.k === "i") A.setInput(w, id, m.x, m.y, m.n | 0); if (m.k === "f") A.fire(w, id, typeof m.a === "number" ? m.a : null, m.d, m.s, !!m.u, A.lagOf(m.l)); }
