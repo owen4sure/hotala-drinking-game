@@ -366,12 +366,18 @@ export const GAMES = {
     },
   },
   bowl: {
-    n: "十八啦", f: "wit", min: 2, mins: 2, d: "四顆骰子一個碗，擲出 BG 就認命。", openV: 1,
-    how: ["一次擲四顆，要有兩顆一樣，另外兩顆加起來就是點數。沒有對子會自動重擲。", "四顆全同是「一色」最大，雙六是「十八啦」，剩一和二只有三點就是 BG。", "點數最小的人喝。擲出 BG 還最小，喝兩口。"],
-    start(T) { return { ph: "roll", ids: T.ids, last: null }; }, need: (T, g) => g.ids.filter(i => T.on(i)),
-    act(T, g, p, a) { if (a !== "roll" || !g.ids.includes(p) || p in g.v) return; let d; do d = roll(T, 4); while (!sibala(d)); g.v[p] = d; g.last = p; g.step = (g.step || 0) + 1; },
-    open(T, g) { const k = Object.keys(g.v), s = i => sibala(g.v[i])[0], m = Math.min(...k.map(s)), x = Math.max(...k.map(s)), lose = m === x ? [] : k.filter(i => s(i) === m); if (lose.length) { T.drink(lose, m === 3 ? 2 : 1, m === 3 ? "擲出 BG" : "點數最小"); T.win(k.filter(i => s(i) === x)); } T.end({ lose }); },
-    gone() {}, bot: (T, g, id) => id in g.v ? null : ["roll"],
+    n: "十八啦", f: "wit", min: 2, mins: 2, d: "四顆骰子一個碗，不服可以再擲，越不服越危險。", openV: 1,
+    how: ["一次擲四顆，要有兩顆一樣，另外兩顆加起來就是點數。沒有對子會自動重擲。", "四顆全同是「一色」最大，雙六是「十八啦」，剩一和二只有三點就是 BG。", "擲完可以認了，也可以不服再擲，最多兩次，新的點數一定要收。", "點數最小的人喝一口。每不服一次多喝一口，擲出 BG 再多一口。"],
+    // c＝每個人現在碗裡的骰子、k＝不服了幾次、v＝已經認了
+    start(T) { return { ph: "roll", ids: T.ids, last: null, c: {}, k: {} }; }, need: (T, g) => g.ids.filter(i => T.on(i)),
+    act(T, g, p, a) {
+      if (!g.ids.includes(p) || p in g.v) return; g.c ??= {}; g.k ??= {}; const had = g.c[p];
+      if (a === "keep" && had) { g.v[p] = had; return; }
+      if (a !== "roll" || had && (g.k[p] || 0) >= 2) return; if (had) g.k = { ...g.k, [p]: (g.k[p] || 0) + 1 };
+      let d; do d = roll(T, 4); while (!sibala(d)); g.c = { ...g.c, [p]: d }; g.last = p; g.step = (g.step || 0) + 1; if (g.k[p] >= 2) g.v[p] = d;
+    },
+    open(T, g) { const c = { ...g.c, ...g.v }, k = Object.keys(c), s = i => sibala(c[i])[0], m = Math.min(...k.map(s)), x = Math.max(...k.map(s)), lose = m === x ? [] : k.filter(i => s(i) === m), n = lose.length ? 1 + (m === 3 ? 1 : 0) + Math.max(...lose.map(i => g.k?.[i] || 0)) : 0; if (lose.length) { T.drink(lose, n, m === 3 ? "擲出 BG" : lose.some(i => g.k?.[i]) ? "不服還是最小" : "點數最小"); T.win(k.filter(i => s(i) === x)); } T.end({ lose, n, v: c }); },
+    gone() {}, bot: (T, g, id) => id in g.v ? null : !g.c?.[id] ? ["roll", null, 900 + T.rnd(1800)] : sibala(g.c[id])[0] <= 6 - 2 * (g.k[id] || 0) ? ["roll", null, 2200 + T.rnd(1500)] : ["keep", null, 1500 + T.rnd(1200)],
   },
   gate: {
     n: "射龍門", f: "wit", min: 2, mins: 3, d: "兩張牌當門柱，賭第三張射不射得進。其他人押他進不進。",
