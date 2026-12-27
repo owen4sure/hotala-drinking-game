@@ -85,8 +85,9 @@ export class Room extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
-      const S = await ctx.storage.get("S"); if (S) this.boot(S);
-      if (this.T) { const here = new Set(ctx.getWebSockets().map(w => w.deserializeAttachment()?.id)); this.T.S.players.forEach(p => { if (p.on && !p.bot && !here.has(p.id)) this.T.lost(p.id); }); this.L.sync(); }
+      const S = await ctx.storage.get("S"); if (S) { this.boot(S); this.T.ink = await this.inks(); }
+      if (this.T) { const here = new Set(ctx.getWebSockets().map(w => w.deserializeAttachment()?.id)); this.T.S.players.forEach(p => { if (p.on && !p.bot && !here.has(p.id)) this.T.lost(p.id); }); /* 即時對戰的場地只在記憶體裡，伺服器重開就接不回去：這一局重新倒數 */ const g = this.T.S.g; if (g?.ph === "play" && GAMES[this.T.S.game]?.live) { this.T.begin(this.T.S.game, g); ctx.storage.put("S", this.T.S); } this.L.sync(); this.plan(); }
+      if ((await ctx.storage.list({ prefix: "bill:" })).size) this.flush();
     });
   }
   boot(S) { this.T = new Table(S, { onEnd: s => this.record(s) }); this.L = new Live(this.T, m => this.cast(m), () => this.changed()); this.C = new Crowd(this.T); this.C.here = () => [...new Set(this.ctx.getWebSockets().filter(w => w.readyState === 1).map(w => w.deserializeAttachment()?.fan).filter(Boolean))]; }
@@ -99,7 +100,7 @@ export class Room extends DurableObject {
   }
   async fetch() {
     const [a, b] = Object.values(new WebSocketPair());
-    this.ctx.acceptWebSocket(b); b.serializeAttachment({});
+    this.ctx.acceptWebSocket(b); b.serializeAttachment({ born: Date.now() });
     if (!this.T) { b.send('{"t":"none"}'); b.close(4004, "none"); }
     return new Response(null, { status: 101, webSocket: a });
   }
@@ -114,11 +115,15 @@ export class Room extends DurableObject {
   }
   state(id, tv, fans) { return JSON.stringify({ t: "s", now: Date.now(), tv, fans, S: this.T.viewFor(id) }); }
   mine(see, k) { return see.slice(0, -1) + `,"my":${JSON.stringify(this.C.view(k) || null)}}`; }
-  plan() { const d = this.T.dueAt(); this.ctx.storage.setAlarm(d < Infinity ? Math.max(Date.now() + 1, d) : Date.now() + IDLE); }
+  // 畫到一半的畫布，每兩秒存一次。一段存不下，切開來存
+  keepInk() { this.inkT ??= setTimeout(() => { this.inkT = null; if (!this.T) return; const s = JSON.stringify(this.T.ink), o = { ink: [this.T.S.g?.r, Math.ceil(s.length / 90000)] }; for (let i = 0; i < o.ink[1]; i++) o["ink" + i] = s.slice(i * 90000, (i + 1) * 90000); this.ctx.storage.put(o); }, 2000); }
+  async inks() { const h = await this.ctx.storage.get("ink"), S = this.T.S; if (!h || h[0] !== S.g?.r || !["draw", "stroke"].includes(S.game)) return []; const p = await this.ctx.storage.get(Array.from({ length: h[1] }, (_, i) => "ink" + i)); try { return JSON.parse(Array.from({ length: h[1] }, (_, i) => p.get("ink" + i)).join("")); } catch { return []; } }
+  plan() { const d = Math.min(this.T.dueAt(), this.again || Infinity); this.ctx.storage.setAlarm(d < Infinity ? Math.max(Date.now() + 1, d) : Date.now() + IDLE); }
   async alarm() {
+    if (this.again && Date.now() >= this.again) { this.again = 0; await this.flush(); }
     if (!this.T) return;
     if (this.T.pump()) return this.changed();
-    if (!this.ctx.getWebSockets().length && Date.now() - (this.T.S.seen || 0) >= IDLE - 1000) { this.L.stop(); this.T = null; await this.ctx.storage.deleteAll(); return; }
+    if (!this.ctx.getWebSockets().length && Date.now() - (this.T.S.seen || 0) >= IDLE - 1000) { if (!await this.flush()) return this.plan(); this.L.stop(); this.T = null; await this.ctx.storage.deleteAll(); return; }
     this.plan();
   }
   async webSocketMessage(w, raw) {
@@ -148,11 +153,14 @@ export class Room extends DurableObject {
       return;
     }
     if (m.t === "hi") {
-      if (at.id) return; const me = await auth(this.env, m, true); if (!me) { w.send('{"t":"auth"}'); return w.close(4003, "auth"); }
+      if (at.id) return; const me = await auth(this.env, m, true);
+      // 查身分的時候，這條線可能斷了，或同一個人已經用更新的分頁坐下
+      if (w.readyState !== 1 || !this.T || w.deserializeAttachment()?.id) return; if (me && this.socks(me.id).some(o => o.readyState === 1 && (o.deserializeAttachment().born || 0) > (at.born || 0))) { w.send('{"t":"moved"}'); return w.close(4001, "moved"); }
+      if (!me) { w.send('{"t":"auth"}'); return w.close(4003, "auth"); }
       const p = this.T.addPlayer(me.id, clean(m.name, 8) || me.name, okAv(m.av)); if (!p) { w.send('{"t":"full"}'); return w.close(4009, "full"); }
       (this.T.S.qz ||= {})[me.id] = okSeen(m.seen);
       for (const o of this.socks(me.id)) { try { o.serializeAttachment({}); o.send('{"t":"moved"}'); o.close(4001, "moved"); } catch {} }
-      w.serializeAttachment({ id: me.id }); this.changed(); if (this.T.ink.length) w.send(JSON.stringify({ t: "ink", all: this.T.ink })); return;
+      w.serializeAttachment({ id: me.id, born: at.born }); this.changed(); if (this.T.ink.length) w.send(JSON.stringify({ t: "ink", all: this.T.ink })); return;
     }
     const id = at.id, who = id && this.T.P(id); if (!who) return;
     // 手機只是睡著又醒來：連線還在，直接當他回來了
@@ -173,7 +181,7 @@ export class Room extends DurableObject {
     if (m.t === "ink" && (S.game === "draw" || S.game === "stroke") && g?.ph === "draw" && g.t === id) {
       if (m.c === "clear") this.T.ink = []; else if (m.c === "undo") { const k = this.T.ink.at(-1)?.k; this.T.ink = this.T.ink.filter(s => s.k !== k); }
       else { if (!Array.isArray(m.p) || m.p.length > 400 || this.T.ink.length > 1500) return; m = { t: "ink", k: m.k | 0, h: Math.max(0, Math.min(12, m.h | 0)), w: m.w === 0 && m.p.length === 2 ? 0 : Math.max(1, Math.min(44, m.w | 0)), p: m.p.map(x => Math.round(+x || 0)) }; this.T.ink.push(m); }
-      this.cast(m, id);
+      this.cast(m, id); this.keepInk();
     }
   }
   // 沒電、進電梯、手機睡著時連線不會馬上斷。超過 20 秒沒聲音就當斷線，別讓整桌等他
@@ -190,16 +198,29 @@ export class Room extends DurableObject {
   record(S) {
     const ps = S.players.filter(p => !p.bot && p.rounds > 0); if (!ps.length || !S.rcp) return;
     const id = S.rcp.id, now = Date.now(), data = JSON.stringify({ id, at: now, started: S.at, players: S.players.map(p => ({ name: p.name, av: p.av, sips: p.sips, owe: p.owe || 0, wins: p.wins, rounds: p.rounds })), cnt: S.cnt, aw: S.rcp.aw, cups: S.rcp.cups, q: S.rcp.q }), DB = this.env.DB;
-    // 同一晚可能結帳好幾次，只補上次結帳之後多出來的部分
-    const add = ps.map(p => { const o = p.sv || [0, 0, 0], d = [p.rounds - o[0], p.wins - o[1], p.sips - o[2], p.sv ? 0 : 1]; p.sv = [p.rounds, p.wins, p.sips]; return d; });
-    const job = async () => {
-      const rows = await DB.batch(ps.map(p => DB.prepare("SELECT best FROM players WHERE id=?").bind(p.id)));
-      await DB.batch([DB.prepare("INSERT OR REPLACE INTO nights (id,started,ended,data) VALUES (?,?,?,?)").bind(id, S.at, now, data), ...ps.flatMap((p, i) => {
-        const b = JSON.parse(rows[i].results[0]?.best || "{}"); for (const k in p.b) b[k] = b[k] === undefined ? p.b[k] : k === "react" ? Math.min(b[k], p.b[k]) : Math.max(b[k], p.b[k]);
-        return [DB.prepare("INSERT OR REPLACE INTO night_players (night,player,ended,rounds,wins,sips) VALUES (?,?,?,?,?,?)").bind(id, p.id, now, p.rounds, p.wins, p.sips), DB.prepare("UPDATE players SET rounds=rounds+?,wins=wins+?,sips=sips+?,nights=nights+?,best=?,seen=? WHERE id=?").bind(...add[i], JSON.stringify(b), now, p.id)];
-      })]);
-    };
-    const run = async n => { try { await job(); } catch (e) { console.error("record", n, e.stack); if (n < 4) { await new Promise(r => setTimeout(r, 700 * 2 ** n)); return run(n + 1); } } };
-    this.ctx.waitUntil(run(0));
+    // 先把這一刻的數字抄下來存好，再慢慢寫進資料庫。沒寫成功會留著，之後再補
+    const bill = JSON.parse(JSON.stringify({ id, started: S.at, now, data, ps: ps.map(p => ({ id: p.id, rounds: p.rounds, wins: p.wins, sips: p.sips, b: p.b })) }));
+    this.ctx.storage.put("bill:" + id, bill); this.ctx.waitUntil(this.flush());
+  }
+  // 一次只跑一個。同一晚結好幾次帳也只補多出來的部分，寫兩次結果一樣
+  flush() { return this.busy = (this.busy || Promise.resolve()).then(() => this.write()); }
+  async write() {
+    const DB = this.env.DB, L = await this.ctx.storage.list({ prefix: "bill:" });
+    for (const [key, B] of L) {
+      let ok = false;
+      for (let n = 0; n < 4 && !ok; n++) try {
+        const rows = await DB.batch(B.ps.map(p => DB.prepare("SELECT best FROM players WHERE id=?").bind(p.id)));
+        await DB.batch([DB.prepare("INSERT OR REPLACE INTO nights (id,started,ended,data) VALUES (?,?,?,?)").bind(B.id, B.started, B.now, B.data), ...B.ps.flatMap((p, i) => {
+          const b = JSON.parse(rows[i].results[0]?.best || "{}"); for (const k in p.b) b[k] = b[k] === undefined ? p.b[k] : k === "react" ? Math.min(b[k], p.b[k]) : Math.max(b[k], p.b[k]);
+          const more = c => `${c}=${c}+MAX(0,?-COALESCE((SELECT ${c} FROM night_players WHERE night=? AND player=?),0))`;
+          return [DB.prepare(`UPDATE players SET ${more("rounds")},${more("wins")},${more("sips")},nights=nights+(NOT EXISTS(SELECT 1 FROM night_players WHERE night=? AND player=?)),best=?,seen=? WHERE id=?`).bind(p.rounds, B.id, p.id, p.wins, B.id, p.id, p.sips, B.id, p.id, B.id, p.id, JSON.stringify(b), B.now, p.id),
+            DB.prepare("INSERT OR REPLACE INTO night_players (night,player,ended,rounds,wins,sips) VALUES (?,?,?,?,?,?)").bind(B.id, p.id, B.now, p.rounds, p.wins, p.sips)];
+        })]); ok = true;
+      } catch (e) { console.error("record", n, e.stack); await new Promise(r => setTimeout(r, 700 * 2 ** n)); }
+      if (!ok) { this.again = Date.now() + 60000; if (this.T) this.plan(); return false; }
+      // 寫的時候又結了一次帳：那份比較新，留著下一輪寫
+      const cur = await this.ctx.storage.get(key); if (cur?.now === B.now) await this.ctx.storage.delete(key);
+    }
+    return true;
   }
 }

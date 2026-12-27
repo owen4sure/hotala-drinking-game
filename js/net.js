@@ -51,7 +51,7 @@ export class Room extends Bus {
   act(a, x) { if (this.fan && a === "vote") { this.send({ t: "fv", r: this.S?.g?.r, x }); return; } if (this.screen) return; const r = this.S?.g?.r; if (r !== undefined && !["menu", "kick", "host", "bill", "skip", "wish", "pay", "dry", "law"].includes(a)) this.pend = { a, x: x ?? null, r, at: Date.now() }; this.send({ t: "a", a, x: x ?? null, r }); }
   live(m) { return this.send({ t: "l", ...m }); }
   close() { this.dead = true; clearInterval(this.pg); clearTimeout(this.rt); clearTimeout(this.ot); document.removeEventListener("visibilitychange", this.vis); removeEventListener("online", this.vis); removeEventListener("offline", this.gone); this.w?.close(); }
-  leave() { this.send({ t: "bye" }); setTimeout(() => this.close(), 120); }
+  leave() { this.send({ t: "bye" }); this.dead = true; setTimeout(() => this.close(), 120); }
 }
 
 // 單機：mode 是 local（一支手機輪流）或 solo（跟電腦練）

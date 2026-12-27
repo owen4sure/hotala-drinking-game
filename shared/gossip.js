@@ -9,7 +9,7 @@ export const gossip = {
   start(T) { const ids = [...T.ids]; return { ph: "pick", ids, Q: Object.fromEntries(ids.map(i => [i, T.draw("gossip", GOSSIP)])), to: {}, L: [], i: 0, ...(T.local ? {} : { endAt: T.now() + PICK * 1000, len: PICK, due: T.now() + PICK * 1000 + 700 }) }; },
   need: (T, g) => g.ph === "pick" ? g.ids.filter(i => T.on(i)) : null,
   hide(g, id) {
-    if (g.ph === "pick") { g.q = g.Q[id]; g.pick = g.to[id]; } else g.L = g.L.map((e, k) => k < g.i || k === g.i && g.ph === "show" ? e.r === "safe" && e.p !== id ? { ...e, q: undefined } : e : k === g.i ? { p: e.p, x: e.x } : 0);
+    if (g.ph === "pick") { g.q = g.Q[id]; g.pick = g.to[id]; } else g.L = g.L.map((e, k) => k < g.i || k === g.i && g.ph === "show" ? e.r === "buy" || e.r === "bust" || e.p === id ? e : { ...e, q: undefined } : k === g.i ? { p: e.p, x: e.x } : 0);
     delete g.Q; delete g.to;
   },
   act(T, g, p, a, x) {

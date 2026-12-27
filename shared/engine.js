@@ -76,26 +76,26 @@ export class Table {
   drink(who, n = 1, why = "") {
     who = who.filter(i => this.P(i)); if (!who.length) return;
     who.forEach(i => { const p = this.P(i); p.sips += n; p.hits++; });
-    this.S.sip = { id: uid(8), who, n, why }; who.forEach(i => this.due1(i, n));
+    this.S.sip = { id: uid(8), who, n, why }; who.forEach(i => this.due1(i, n)); if (why !== "壞了規矩") this.S.hit = [...new Set([...(this.S.hit || []), ...who])];
   }
   // 最近幾口都能欠，不會被下一口蓋掉
   due1(i, n) { const q = this.P(i), L = Array.isArray(q.du?.[0]) ? q.du : []; q.du = [...L, [this.S.sip.id, n]].slice(-6); }
   // 同一次結算，每個人喝的不一樣多
-  pour(ns, why = "") { const who = Object.keys(ns).filter(i => ns[i] > 0 && this.P(i)); if (!who.length) return; const n = Math.max(...who.map(i => ns[i])); if (who.every(i => ns[i] === n)) return this.drink(who, n, why); who.sort((a, b) => ns[b] - ns[a]).forEach(i => { const p = this.P(i); p.sips += ns[i]; p.hits++; }); this.S.sip = { id: uid(8), who, n, ns: Object.fromEntries(who.map(i => [i, ns[i]])), why }; who.forEach(i => this.due1(i, ns[i])); }
+  pour(ns, why = "") { const who = Object.keys(ns).filter(i => ns[i] > 0 && this.P(i)); if (!who.length) return; const n = Math.max(...who.map(i => ns[i])); if (who.every(i => ns[i] === n)) return this.drink(who, n, why); who.sort((a, b) => ns[b] - ns[a]).forEach(i => { const p = this.P(i); p.sips += ns[i]; p.hits++; }); this.S.sip = { id: uid(8), who, n, ns: Object.fromEntries(who.map(i => [i, ns[i]])), why }; who.forEach(i => this.due1(i, ns[i])); this.S.hit = [...new Set([...(this.S.hit || []), ...who])]; }
   win(who) { who.forEach(i => { const p = this.P(i); if (p) p.wins++; }); }
   knew(p, t, ok) { const q = this.P(p); if (!q) return; const k = q.k[t] ||= [0, 0]; k[1]++; if (ok) k[0]++; }
   best(id, key, v, low) { const p = this.P(id); if (!p) return; const o = p.b[key]; if (o === undefined || (low ? v < o : v > o)) p.b[key] = v; }
   go(patch) { const g = this.S.g; Object.assign(g, patch); g.r = rnd32() % 1e9; g.since = this.now(); }
   tally() { const S = this.S, k = S.game; S.cnt[k] = (S.cnt[k] || 0) + 1; S.last[k] = this.now(); const ids = GAMES[k].live ? S.g.order : this.ids; for (const id of ids) { const p = this.P(id); if (p) p.rounds++; } }
   // 今晚規矩：每三局換輸的人定一條。跟電腦練習和對抗賽不定
-  lawn(g) { const S = this.S; if (S.mode === "solo" || S.cup || g.void || this.ids.length < 3) return; S.lawN = (S.lawN || 0) + 1; if (S.lawN < 3 || S.law?.ph === "pick") return; S.lawN = 0; const L = (g.lose || []).filter(i => this.on(i)); S.law = { id: uid(6), ph: "pick", by: L.length ? this.pick(L) : this.any, c: [0, 1, 2].map(() => this.draw("law", C.LAW)) }; }
+  lawn(g) { const S = this.S; if (S.mode === "solo" || S.cup || g.void || this.ids.length < 3) return; S.lawN = (S.lawN || 0) + 1; if (S.lawN < 3 || S.law?.ph === "pick") return; S.lawN = 0; let L = (g.lose || []).filter(i => this.on(i)); /* 有些遊戲邊玩邊喝，結算沒有輸家：找這局喝過的人 */ if (!L.length) L = (S.hit || []).filter(i => this.on(i)); S.law = { id: uid(6), ph: "pick", by: L.length ? this.pick(L) : this.any, c: [0, 1, 2].map(() => this.draw("law", C.LAW)) }; }
   // 抓人只能在沒開局、結算、或不用搶快的遊戲裡，免得打到一半跳出來
   get idle() { const g = this.S.g, d = GAMES[this.S.game]; return !this.S.game || !g || g.ph === "end" || d.f === "talk"; }
   law(p, x, boss) {
-    const L = this.S.law, [k, v] = Array.isArray(x) ? x : []; if (!L || !this.on(p)) return false;
-    if (k === "set" && L.ph === "pick" && L.c[v] && Number.isInteger(v) && (this.local || p === L.by || !this.on(L.by))) { this.S.law = { id: L.id, ph: "on", by: this.on(L.by) ? L.by : p, q: L.c[v], n: 0, t: 0 }; return true; }
+    const L = this.S.law, [k, v] = Array.isArray(x) ? x : []; if (!L || this.S.rcp || !this.on(p)) return false;
+    if (k === "set" && L.ph === "pick" && L.c[v] && Number.isInteger(v) && (this.local || p === L.by || !this.on(L.by))) { this.S.law = { id: L.id, ph: "on", by: this.on(L.by) ? L.by : p, q: L.c[v], n: 0, got: {} }; return true; }
     if (k === "off" && boss) { this.S.law = null; return true; }
-    if (k === "got" && L.ph === "on" && this.on(v) && (this.local || v !== p) && this.idle && this.now() - L.t > 6000) { L.t = this.now(); L.n++; this.drink([v], 1, "壞了規矩"); return true; }
+    if (k === "got" && L.ph === "on" && this.on(v) && (this.local || v !== p) && this.idle && this.now() - (L.got?.[v] || 0) > 6000) { (L.got ||= {})[v] = this.now(); L.n++; this.drink([v], 1, "壞了規矩"); return true; }
     return false;
   }
   end(patch = {}) { this.tally(); this.go({ ph: "end", due: 0, ...patch }); if (this.S.cup?.ph === "play") this.score(); this.lawn(this.S.g); }
@@ -170,7 +170,7 @@ export class Table {
   floor() { const d = GAMES[this.S.game]; return d.keep || Math.min(2, d.min); } // 少於這個人數就玩不下去
   heir() { return this.S.players.find(q => q.on && !q.off && !q.bot && q.id !== this.S.host); }
   // 斷線先記時間，寬限內回來就當沒事
-  lost(id) { const p = this.P(id); if (p?.on) p.off = this.now(); }
+  lost(id) { const p = this.P(id); if (p?.on && !p.off) p.off = this.now(); }
   // left 是自己離席或被請走，不是斷線
   drop(id, remove, left) {
     const p = this.P(id); if (!p) return;
@@ -191,13 +191,13 @@ export class Table {
   }
 
   // ---- 流程 ----
-  clear() { this.S.g = this.S.game = this.S.lob = this.S.sip = this.S.only = null; this.ink = []; }
+  clear() { this.S.lq = []; this.S.g = this.S.game = this.S.lob = this.S.sip = this.S.only = null; this.ink = []; }
   // 人不夠了：合菜停在這道菜的說明頁等人回來，單點就回菜單
   pause() { const k = this.S.game; this.clear(); if (this.S.cup) return this.match(this.S.cup.mode); if (this.S.plan) this.S.lob = k; }
   can(k) { const d = has(k) && GAMES[k]; return !!d && this.ids.length >= d.min && !(this.local && d.phones) && !(this.S.mode === "solo" && NOBOT.includes(k)); }
   begin(k, prev) {
     this.S.game = k; this.S.lob = null; this.S.wish = {}; this.ink = [];
-    this.S.g = { ph: "", v: {}, due: 0 }; this.S.lq = [];
+    this.S.g = { ph: "", v: {}, due: 0 }; this.S.lq = []; this.S.hit = [];
     const o = GAMES[k].start(this, prev || {});
     this.S.g = { v: {}, due: 0, ...o };
     this.go({});

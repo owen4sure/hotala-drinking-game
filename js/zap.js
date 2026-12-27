@@ -5,9 +5,10 @@ import { TAU, clamp, sprite, put, txt, BODY } from "./fx.js";
 import { buzz, sfx } from "./audio.js";
 
 const INK = "#2a1610", FLY = .2, STAY = 1.25;
-export const canZap = c => !c.local && ZAP.includes(c.S.game) && prey(c.g, c.me).some(i => c.P(i)?.on);
+const here = (c, i) => c.P(i)?.on && !c.P(i).off;
+export const canZap = c => !c.local && ZAP.includes(c.S.game) && prey(c.g, c.me).some(i => here(c, i));
 export function Zap({ c, pos }) {
-  const g = c.g, [, up] = useState(0), L = prey(g, c.me).filter(i => c.P(i)?.on), fmt = GAMES[c.S.game].fmt || (n => n + " " + GAMES[c.S.game].unit); useEffect(() => { const h = setInterval(() => up(n => n + 1), 250); return () => clearInterval(h); }, []);
+  const g = c.g, [, up] = useState(0), L = prey(g, c.me).filter(i => here(c, i)), fmt = GAMES[c.S.game].fmt || (n => n + " " + GAMES[c.S.game].unit); useEffect(() => { const h = setInterval(() => up(n => n + 1), 250); return () => clearInterval(h); }, []);
   const now = c.sess.now(), wait = Math.ceil(((g.zc?.[c.me] || 0) + ZAP_CD - now) / 1000), mine = (g.zk || []).filter(z => z[0] === c.me).at(-1), z = g.zl;
   return html`<div class="zap"><p>${mine ? html`<b>你害到${c.raw(mine[1])}了！</b>` : wait > 0 ? z?.[1] === c.me ? html`<b>丟中${c.raw(z[2])}！</b>再 ${wait} 秒可以丟` : `再 ${wait} 秒可以丟` : "他們還在玩，丟抹布鬧他"}</p><div>${L.map(i => { const safe = now - (g.zv?.[i]?.[1] || 0) < ZAP_SAFE; return html`<button key=${i} disabled=${wait > 0 || safe} onClick=${() => { sfx("whoosh"); buzz(20); c.act("zap", i); }}><img src=${c.pic(c.P(i)?.av)} alt=""/><span>${c.raw(i)}<small>${pos[i] ? fmt(pos[i].d[0]) : "還在玩"}</small></span></button>`; })}</div></div>`;
 }
