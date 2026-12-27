@@ -1,5 +1,5 @@
 // 端酒不灑、老闆點菜。規則和電腦玩家共用 shared/mini.js。
-import { newTray, trayTick, newOrder, pickDish, orderStep, DISH, ORDER_LIMIT, TRAY_LIMIT } from "../shared/mini.js";
+import { newTray, trayTick, trayScore, newOrder, pickDish, orderStep, DISH, ORDER_LIMIT, TRAY_LIMIT } from "../shared/mini.js";
 import { GAMES } from "../shared/games.js";
 import { TAU, clamp, lerp, rng, sprite, put, rr, ell, lg, rg, txt, label, BODY, bottleS } from "./fx.js";
 import { buzz, sfx } from "./audio.js";
@@ -203,31 +203,33 @@ const arrow = () => sprite("miniArrow", 86, 70, x => {
 
 export function tray(e) {
   const w = newTray(e.g.seed), hand = controls(e), fx = e.fx, hud = scores(e, GAMES.tray);
-  let acc = 0, t = 0, hit = 0, fall = 0, sloshX = 0, sloshY = 0;
+  let acc = 0, t = 0, hit = 0, sent = 0, pop = 0, say = "", sayT = 0; const slosh = [];
   return { end: hand.end, step(x, dt, W, H) {
     const wide = W >= H * 1.35, k = Math.min(W / (wide ? 760 : 420), H / (wide ? 404 : 690), 1.85);
     const cx = W / 2, cy = H * (wide ? .5 : .49), side = cx - 202 * k;
     const hint = hand.read(w.tick / 100 + (e.raw ?? dt));
-    t += dt; hit = Math.max(0, hit - dt);
+    t += dt; hit = Math.max(0, hit - dt); pop = Math.max(0, pop - dt); sayT = Math.max(0, sayT - dt);
     if (e.live() && !w.done) {
       acc += e.raw ?? dt;
       // 撞擊時畫面停一拍，累積的時間在恢復時補算。
       if (fx.stop > 0) return;
       while (acc >= .01 && !w.done) {
         acc -= .01;
-        const until = w.next - w.tick;
+        const until = w.next - w.tick, lost = w.lost, n = w.c.length;
         trayTick(w, hand.x, hand.y);
         if (until === 61) { sfx("count"); buzz(16); }
-        if (until === 1 || w.done) {
-          hit = .32; fx.stop = .045; fx.shake(w.done ? 16 : 9);
-          sfx(w.tick === TRAY_LIMIT * 100 ? "win" : w.done ? "crash" : "cup"); buzz(w.done ? [65, 30, 85] : 34);
-          fx.burst(w.x * 143, w.y * 130 - 28, w.done ? 44 : 16, { c: [WHITE, WHITE, "#ffd43c"], v: 235, up: 64, s: 5, g: 420, l: .65 });
+        if (until === 1) { hit = .32; fx.stop = .045; fx.shake(9); sfx("cup"); buzz(34); }
+        else if (w.hit > .28 && t - sent > .09) { sent = t; sfx("clink", Math.min(1, w.hit)); buzz(8); }
+        if (w.c.length > n && n) { sfx("ding"); pop = .4; say = `第 ${w.c.length} 杯來了`; sayT = 1.3; }
+        if (w.lost > lost) {
+          for (const c of w.c) if (c.end === w.tick) fx.burst(c.x * 143, c.y * 130 - 10, w.n ? 26 : 44, { c: [WHITE, WHITE, "#ffd43c"], v: 235, up: 64, s: 5, g: 420, l: .65 });
+          fx.shake(w.n ? 10 : 16); sfx("crash"); buzz(w.n ? [40, 20, 40] : [65, 30, 85]); say = w.n ? `掉了，剩 ${w.n} 杯` : ""; sayT = 1.3;
         }
+        if (w.done && w.n) { sfx("win"); buzz([30, 30, 60]); }
       }
     }
-    if (w.done) fall += dt;
-    const spill = w.done && w.tick < TRAY_LIMIT * 100, edge = Math.hypot(w.x, w.y), warn = w.next - w.tick <= 60 && !w.done;
-    const o = fx.off(), q = hit * 3 * Math.cos(hit * 30), drop = spill ? Math.min(1, fall * 2.6) : 0;
+    const on = w.c.filter(c => c.on), spill = w.done && !w.n, edge = Math.max(0, ...on.map(c => Math.hypot(c.x, c.y))), warn = w.next - w.tick <= 60 && !w.done;
+    const o = fx.off(), q = hit * 3 * Math.cos(hit * 30);
     counter(x, W, H);
     const strip = wide ? 375 * k : W * .66;
     box(x, cx, cy, strip, H * 2, 0, "#ae1f14", 6);
@@ -236,25 +238,29 @@ export function tray(e) {
     x.save(); x.scale(1, .91); put(x, platter(), 0, 0);
     if (edge > .65) { ell(x, 0, 0, 157, 157); stroke(x, 19, "rgba(216,30,6," + Math.min(.85, (edge - .65) * 2.4) + ")"); }
     x.restore();
-    const X = w.x * (143 + drop * 78), Y = w.y * (130 + drop * 65) + drop * drop * 90;
-    oval(x, X + 4, Y + 6, 38, 25, "#47180854");
-    oval(x, X, Y, 30, 19, "#41160790");
-    sloshX = lerp(sloshX, clamp(-w.vx * 3, -6, 6), 1 - Math.exp(-dt * 15));
-    sloshY = lerp(sloshY, clamp(-w.vy * 3, -5, 5), 1 - Math.exp(-dt * 15));
-    x.save(); x.translate(X, Y); x.rotate(w.ax * .14 + drop * 1.8); x.scale(1 + q * .1, 1 - q * .12);
-    put(x, mug(), 0, -21); put(x, suds(), sloshX + Math.sin(t * 5), -35 + sloshY + Math.sin(t * 7), 1, .09 * Math.sin(t * 6) + sloshX * .05);
-    x.restore();
+    // 遠的先畫，近的蓋在上面。剛端上來的杯子從上面落下，掉出去的翻倒滑走
+    for (const c of [...w.c].sort((a, b) => a.y - b.y)) {
+      const drop = c.on ? 0 : Math.min(1, (w.tick - c.end) / 38 + (w.done ? (c.fall = (c.fall || 0) + dt) * 2.6 : 0)); if (drop >= 1) continue;
+      const land = Math.max(0, 1 - (w.tick - c.at) / 26), sl = slosh[c.i] ||= [0, 0], X = c.x * (143 + drop * 78), Y = c.y * (130 + drop * 65) + drop * drop * 90, a0 = x.globalAlpha;
+      x.globalAlpha = a0 * (1 - land * .7) * (drop > .7 ? (1 - drop) / .3 : 1);
+      oval(x, X + 4, Y + 6, 38, 25, "#47180854"); oval(x, X, Y, 30, 19, "#41160790");
+      sl[0] = lerp(sl[0], clamp(-c.vx * 3, -6, 6), 1 - Math.exp(-dt * 15)); sl[1] = lerp(sl[1], clamp(-c.vy * 3, -5, 5), 1 - Math.exp(-dt * 15));
+      x.save(); x.translate(X, Y - land * land * 90); x.rotate(w.ax * .14 + drop * 1.8 * (c.x < 0 ? -1 : 1)); x.scale(1 + q * .1, 1 - q * .12);
+      put(x, mug(), 0, -21); put(x, suds(), sl[0] + Math.sin(t * 5 + c.i), -35 + sl[1] + Math.sin(t * 7 + c.i * 2), 1, .09 * Math.sin(t * 6 + c.i) + sl[0] * .05);
+      x.restore(); x.globalAlpha = a0;
+    }
     if (warn) {
       const d = 104 + Math.sin(t * 24) * 8;
       put(x, arrow(), w.dx * d, w.dy * d * .91, 1, Math.atan2(w.dy * .91, w.dx));
     }
     fx.draw(x); x.restore();
-    const score = Math.floor(w.tick / 10), a = wide ? side / 2 : cx, b = wide ? W - side / 2 : cx;
+    const score = trayScore(w), a = wide ? side / 2 : cx, b = wide ? W - side / 2 : cx;
     const u = wide ? Math.min(1.5, side / 175) : Math.min(1.4, W / 365, H / 700);
     const sy = wide ? H * .29 : H * .117, iy = wide ? H * .41 : Math.min(H * .78, H - 66 - 97 * u);
     sign(x, a, sy, 156 * u, 68 * u);
-    label(x, GAMES.tray.fmt(score), a, sy, Math.round(38 * u), GOLD, outline);
-    const msg = warn ? w.msg : edge > .65 ? "快拉回來" : "穩住喔";
+    label(x, score + " 元", a, sy, Math.round((38 + pop * 20) * u), GOLD, outline);
+    label(x, `剩 ${Math.max(0, Math.ceil(TRAY_LIMIT - w.tick / 100))} 秒`, a, sy + 46 * u, Math.round(18 * u), PAPER, hintStyle);
+    const msg = sayT > 0 && say ? say : warn ? w.msg : edge > .65 ? "快拉回來" : w.n > 1 ? `每秒賺 ${w.n} 元` : "穩住喔";
     label(x, msg, b, iy, Math.round(29 * u), warn ? GOLD : PAPER, outline);
     // 水平珠跟著實際輸入跑，手指離開後會回正。
     const by = iy + 52 * u;
@@ -262,7 +268,7 @@ export function tray(e) {
     line(x, b - 20 * u, by, b + 20 * u, by, 1.5, "#ffdfac88"); line(x, b, by - 20 * u, b, by + 20 * u, 1.5, "#ffdfac88");
     oval(x, b + w.ax * 19 * u, by + w.ay * 19 * u, 7 * u, 7 * u, GOLD, 2, WHITE);
     label(x, hint, b, by + 45 * u, Math.round((wide ? 16 : 18) * u), PAPER, hintStyle);
-    hud(x, dt, W, H, score, w.done, spill ? "灑出來啦" : "穩到打烊", wide ? side : 0);
+    hud(x, dt, W, H, score, w.done, spill ? "全部灑光" : "端到打烊", wide ? side : 0);
   } };
 }
 

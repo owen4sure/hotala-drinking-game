@@ -1,52 +1,71 @@
 // 每局只有題目共用亂數。手抖、記錯菜和畫面特效都不能消耗這串數字。
 const random = s => () => ((s = Math.imul(1664525, s) + 1013904223 | 0) >>> 0) / 4294967296;
-export const TRAY_LIMIT = 93, ORDER_LIMIT = 180;
+export const TRAY_LIMIT = 60, ORDER_LIMIT = 180;
 
 // 距離以托盤可滑半徑為單位，每步 10 毫秒。撞擊時間也是整數步。
+export const CUPS = [0, 800, 1700, 2700, 3800], CR = .235; // 第幾步加一杯、杯子半徑
 function bump(w) {
   const a = w.r() * Math.PI * 2;
   w.next += 300 + Math.floor(w.r() * 201);
   w.dx = Math.cos(a); w.dy = Math.sin(a);
-  w.push = (1.45 + w.next * .00039) * (.85 + .3 * w.r());
+  w.push = (1.05 + w.next * .00027) * (.85 + .3 * w.r());
   w.msg = w.r() < .5 ? "有人經過" : "小心被撞";
 }
 export function newTray(seed) {
-  const w = { r: random(seed), tick: 0, next: 0, x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, done: false };
-  bump(w); return w;
+  const w = { r: random(seed), tick: 0, next: 0, ax: 0, ay: 0, done: false, sum: 0, c: [], lost: 0 };
+  // 每杯裝的量不一樣，滑起來快慢差一點。先抽好，之後不會動到撞擊的亂數
+  w.wt = CUPS.map(() => .88 + w.r() * .24); bump(w); return w;
+}
+// 新的一杯放在離大家最遠、又靠近中間的空位
+function serve(w) {
+  let b = [0, 0], m = -9; const on = w.c.filter(c => c.on);
+  for (let i = 0; i < 25; i++) { const a = i * 2.4, r = i ? .12 + i * .024 : 0, x = Math.cos(a) * r, y = Math.sin(a) * r, d = Math.min(CR * 2.3, ...on.map(c => Math.hypot(c.x - x, c.y - y))) - r * .3; if (d > m) { m = d; b = [x, y]; } }
+  w.c.push({ i: w.c.length, x: b[0], y: b[1], vx: 0, vy: 0, on: true, at: w.tick, wt: w.wt[w.c.length] });
 }
 export function trayTick(w, x, y) {
   if (w.done) return;
+  if (w.tick === CUPS[w.c.length]) serve(w);
   const t = ++w.tick / 100, k = .2 / Math.max(1, Math.sqrt(x * x + y * y));
   // 約 45 毫秒的低通濾波，拖曳和方向鍵也走同一條路。
   w.ax = w.ax * .8 + x * k; w.ay = w.ay * .8 + y * k;
+  const on = w.c.filter(c => c.on);
   if (w.tick === w.next) {
-    w.vx += w.dx * w.push; w.vy += w.dy * w.push; bump(w);
+    for (const c of on) { c.vx += w.dx * w.push * c.wt; c.vy += w.dy * w.push * c.wt; } bump(w);
   }
-  const drag = 1 - .022 / (1 + .06 * t), force = .062 + t * .0006;
-  w.vx = w.vx * drag + w.ax * force; w.vy = w.vy * drag + w.ay * force;
-  w.x += w.vx * .01; w.y += w.vy * .01;
-  w.done = w.x * w.x + w.y * w.y >= 1 || w.tick >= TRAY_LIMIT * 100;
+  const drag = 1 - .024 / (1 + .03 * t), force = .06 + t * .0004;
+  for (const c of on) { c.vx = c.vx * drag + w.ax * force * c.wt; c.vy = c.vy * drag + w.ay * force * c.wt; c.x += c.vx * .01; c.y += c.vy * .01; }
+  // 杯子互相碰，碰到就分開、交換一部分速度
+  w.hit = 0;
+  for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) {
+    const a = on[i], b = on[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || .001, o = CR * 2 - d; if (o <= 0) continue;
+    const nx = dx / d, ny = dy / d, v = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny; a.x -= nx * o / 2; a.y -= ny * o / 2; b.x += nx * o / 2; b.y += ny * o / 2;
+    if (v < 0) { const q = v * .72; a.vx += nx * q; a.vy += ny * q; b.vx -= nx * q; b.vy -= ny * q; if (-v > w.hit) w.hit = -v; }
+  }
+  let n = 0; for (const c of on) { if (c.x * c.x + c.y * c.y >= 1) { c.on = false; c.end = w.tick; w.lost++; } else n++; }
+  w.sum += n; w.n = n; w.done = !n || w.tick >= TRAY_LIMIT * 100;
 }
+export const trayScore = w => Math.floor(w.sum / 100);
 
-// 看見杯子的位置、速度後才反應。每 60 毫秒修正一次手勢。
+// 看見杯子的位置、速度後才反應，先顧最靠邊的那杯。每 60 毫秒修正一次手勢。
 export function balance(seed, hand, delay = 180, noise = .18, gain = 1) {
   const w = newTray(seed), r = random(hand), lag = Math.round(delay / 10);
   const input = new Float64Array((lag + 1) * 2);
   let x = 0, y = 0;
   while (!w.done) {
     if (w.tick % 6 === 0) {
-      x = -(w.x * 1.65 + w.vx * .57) * gain + (r() * 2 - 1) * noise;
-      y = -(w.y * 1.65 + w.vy * .57) * gain + (r() * 2 - 1) * noise;
+      let X = 0, Y = 0, S = 0; for (const c of w.c) if (c.on) { const px = c.x + c.vx * .35, py = c.y + c.vy * .35, q = .05 + (px * px + py * py) ** 2; X += px * q; Y += py * q; S += q; }
+      x = -(X / (S || 1) * 1.65) * gain + (r() * 2 - 1) * noise;
+      y = -(Y / (S || 1) * 1.65) * gain + (r() * 2 - 1) * noise;
     }
     const i = w.tick * 2 % input.length, j = (i + 2) % input.length;
     input[i] = x; input[i + 1] = y;
     trayTick(w, input[j], input[j + 1]);
   }
-  return Math.floor(w.tick / 10);
+  return { n: trayScore(w), t: w.tick / 100, lost: w.lost };
 }
 export function trayBot(T, g) {
-  const r = random(T.rnd(1e9)), n = balance(g.seed, T.rnd(1e9), 130 + r() * 110, .1 + r() * .2, .74 + r() * .48);
-  return ["score", n, n * 100];
+  const r = random(T.rnd(1e9)), b = balance(g.seed, T.rnd(1e9), 130 + r() * 110, .1 + r() * .2, .74 + r() * .48);
+  return ["score", b.n, b.t * 1000];
 }
 
 // 菜色編號固定，slot[菜色] 是它現在的位置。取消只刪那一次報菜。

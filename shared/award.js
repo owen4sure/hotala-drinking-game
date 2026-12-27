@@ -104,7 +104,7 @@ const LIST = {
   stack: [[r => top(r, "n"), "疊籠師傅", (x, r) => lead(x, r, "層")], [r => low(r, "n"), "地基不穩", x => `${x.n || 0} 層就垮了`]],
   bang: [[r => top(r, "n"), "熱炒店鼓手", (x, r) => lead(x, r, "分")], [r => low(r, "n"), "拍子走路回家", x => `只敲到 ${x.n || 0} 分`]],
   react: [[r => top(r, "bad", 2), "手比腦快", x => `拍錯 ${x.bad} 次`], [r => low(r, "ms"), "神之手", x => `平均 ${Math.round(x.ms / 5)} 毫秒`], [r => top(r, "n"), "眼明手快", x => `拿了 ${x.n} 分`], [r => top(r, "ms"), "慢條斯理", x => `平均 ${Math.round(x.ms / 5)} 毫秒`]],
-  tray: [[r => top(r, "n"), "鐵手神功", x => `穩穩端了 ${GAMES.tray.fmt(x.n)}`], [r => low(r, "n"), "手在抖", x => `只撐了 ${GAMES.tray.fmt(x.n)}`]],
+  tray: [[r => top(r, "n"), "鐵手神功", x => `賺了 ${GAMES.tray.fmt(x.n)}小費`], [r => low(r, "n"), "手在抖", x => `只賺 ${GAMES.tray.fmt(x.n)}`]],
   order: [[r => top(r, "n"), "人體點菜機", x => `點對 ${GAMES.order.fmt(x.n)}`], [r => low(r, "n"), "忘了點什麼", x => `只點對 ${GAMES.order.fmt(x.n)}`]],
   slide: [
     [r => top(r, "ko"), "清桌王", x => `撞掉別人 ${x.ko} 杯`],

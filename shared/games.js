@@ -18,7 +18,7 @@ import { MAPS as COURTS } from "./dodge.js";
 import { goalOf } from "./gun.js";
 import * as SH from "./shout.js";
 import * as RX from "./react.js";
-import { trayBot, orderBot, TRAY_LIMIT, ORDER_LIMIT } from "./mini.js";
+import { trayBot, orderBot, CUPS, TRAY_LIMIT, ORDER_LIMIT } from "./mini.js";
 
 export const CATS = [
   { id: "vs", n: "大亂鬥", d: "全桌在同一個場子裡對打" },
@@ -283,10 +283,9 @@ export const GAMES = {
     how: ["歌從桌長的手機或大螢幕放，音量開大。東西滑過來碰到圈圈的那一刻，敲那一格。", "敲得剛好三分，差一點一分。連敲十下開始加倍，最多四倍，漏掉或敲歪就重算。", "最後一小節隨便敲，越快越多分。分數最低的人喝。"],
   }, BANG_CAP),
   tray: arcade("tray", {
-    n: "端酒不灑", d: "手機當托盤，別讓啤酒滑出去。", mins: 1, limit: TRAY_LIMIT * 1000 + 2000, unit: "秒", why: "撐最短",
-    fmt: n => (n / 10).toFixed(Number.isInteger(n) ? 1 : 2) + " 秒", bot: trayBot,
-    how: ["開始前拿穩手機，輕輕傾斜把杯子移回中間。沒感應就用手拖，電腦也能按方向鍵。", "箭頭指哪，杯子就會往哪滑。旁邊的人可以鬧你，但不能碰手機。", `杯子滑出去就結束，最多撐 ${TRAY_LIMIT} 秒。撐最短的人喝。`],
-  }, TRAY_LIMIT * 10),
+    n: "端酒不灑", d: "手機當托盤，酒越端越多杯，掉一杯少賺一杯。", mins: 1, limit: TRAY_LIMIT * 1000 + 2000, unit: "元", why: "小費最少", fmt: n => n + " 元",
+    how: ["開始前拿穩手機，輕輕傾斜把杯子移回中間。沒感應就用手拖，電腦也能按方向鍵。", "每一杯每秒賺一塊小費。越晚越多杯，最多五杯，還會互相碰。", `箭頭指哪，杯子就往哪滑，滑出去就少一杯。端 ${TRAY_LIMIT} 秒，小費最少的喝。`], bot: trayBot,
+  }, TRAY_LIMIT * CUPS.length),
   order: arcade("order", {
     n: "老闆點菜", d: "記住老闆報的菜，換你照順序點。", mins: 2, limit: ORDER_LIMIT * 1000 + 2000, unit: "道", why: "點對最少",
     fmt: n => n + " 道", bot: orderBot,

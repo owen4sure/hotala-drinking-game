@@ -33,7 +33,7 @@ function live(T, k) {
   else if (GAMES[k].live === "shout") { const w = SH.newShout(g.A ? [g.A, g.B] : [g.order], g.pan, g.hard); while (!SH.done(w)) { for (const i in w.p) SH.bot(w, i); SH.step(w, 1 / 30); SH.snap(w); } GAMES[k].over(T, g, SH.result(w)); }
   else GAMES[k].over(T, g, { pos: T.rnd(200) - 100, taps: {} });
 }
-for (const [k, n, score] of [["tray", 234, "23.4 秒"], ["order", 12, "12 道"]]) {
+for (const [k, n, score] of [["tray", 134, "134 元"], ["order", 12, "12 道"]]) {
   const T = table(3, "local"); T.act("p0", "lob", k); T.act("p0", "start");
   const g = T.S.g;
   T.act("p0", "score", n, g.r); T.act("p0", "score", 0, g.r);
