@@ -13,11 +13,11 @@ export function deal(T, ids, pool, n) { const use = pool.map(() => 0), out = {},
 export function judge(v, fast, champ) { const n = [0, 1].map(k => Object.values(v).filter(x => x === k).length), all = n[0] + n[1]; return { n, w: !all ? champ : n[0] !== n[1] ? +(n[1] > n[0]) : v[fast[0]], tie: all > 0 && n[0] === n[1] ? 1 : 0, pct: n.map(x => all ? Math.round(x / all * 100) : 0) }; }
 export const sign = {
   n: "掛招牌", f: "party", min: 3, keep: 3, phones: 1, mins: 7, clip: 1, cv: 1, d: "你畫圖、他取名、我來拼。打散重組成招牌，看哪一塊最好笑。",
-  how: ["先畫一個圖案，再寫幾個店名，越怪越好。", "全部打散重發。你拿到別人的圖和別人的字，挑一組拼成招牌掛上去。", "招牌兩兩對決，全桌投票，贏的留在台上繼續被挑戰。", "最沒人要的那塊，掛的人喝一口。最後站在台上的，畫圖、寫字、掛牌的三個人都算贏。"],
+  how: ["先畫一個圖案，再寫幾個店名，越怪越好。", "全部打散重發。你拿到別人的圖和別人的字，挑一組拼成招牌掛上去。", "招牌兩兩對決，全桌投票，贏的留在台上繼續被挑戰。", "最沒人要的那塊，掛的人喝一口。贏最多場的是招牌王，畫圖、寫字、掛牌的三個人都算贏。"],
   start(T) { const ids = T.shuf(T.ids); return { ph: "draw", ids, K: {}, W: {}, idea: Object.fromEntries(ids.map(i => [i, [0, 1, 2, 3].map(() => T.draw("idea", IDEAS))])), ...clock(T, 90) }; },
   veil: g => g.ph === "vote", need: (T, g) => g.ph === "show" ? null : g.ph === "vote" ? T.ids.filter(i => !g.s.includes(i)) : g.ids.filter(i => T.on(i)),
   hide(g, id) {
-    const { K, W, D, X, O, M } = g; for (const k of ["K", "W", "D", "X", "O", "M", "tm", "q", "best"]) delete g[k];
+    const { K, W, D, X, O, M } = g; for (const k of ["K", "W", "D", "X", "O", "M", "tm", "q", "best", "wn"]) delete g[k];
     g.idea = g.ph === "draw" ? g.idea?.[id] : null;
     if (g.ph === "draw" && K[id]) g.my = K[id];
     if (g.ph === "make" && M[id]) g.my = { d: D[M[id][0]][1], t: X[M[id][1]][1], k: M[id][2] };
@@ -44,19 +44,19 @@ export const sign = {
       while (X.length < Math.max(TXT + NAMES, n + 2)) { const t = T.draw("shop", SHOPS); if (!X.some(q => q[1] === t)) X.push([null, t]); }
       const a = deal(T, g.ids, D, PIC), b = deal(T, g.ids, X, TXT); return T.go({ ph: "make", v: {}, K: null, W: null, D, X, O: Object.fromEntries(g.ids.map(i => [i, { d: a[i], t: b[i] }])), M: {}, ...clock(T, 50) });
     }
-    if (g.ph === "make") { for (const i of g.ids) if (!g.M[i]) g.M[i] = [g.O[i].d[0], g.O[i].t[0], T.rnd(BOARDS)]; const q = T.shuf(g.ids); return this.duel(T, { ...g, best: Object.fromEntries(g.ids.map(i => [i, 0])), run: 0, no: 0 }, [q[0], q[1]], 0, q.slice(2)); }
+    if (g.ph === "make") { for (const i of g.ids) if (!g.M[i]) g.M[i] = [g.O[i].d[0], g.O[i].t[0], T.rnd(BOARDS)]; const q = T.shuf(g.ids); return this.duel(T, { ...g, best: Object.fromEntries(g.ids.map(i => [i, 0])), run: 0, no: 0, wn: {} }, [q[0], q[1]], 0, q.slice(2)); }
     const aud = T.local ? -1 : T.crowd?.(2) ?? -1; if (aud >= 0) { g.v.fans = aud; g.tm.fans = T.crowdAt?.() ?? T.now(); }
     const f = Object.keys(g.v).sort((a, b) => (g.tm[a] ?? 0) - (g.tm[b] ?? 0)), r = judge(g.v, f, g.top); g.s.forEach((p, k) => { g.best[p] = Math.max(g.best[p], r.pct[k]); });
-    T.go({ ph: "show", ...r, sv: g.v, v: {}, endAt: 0, run: r.w === g.top ? g.run + 1 : 1, due: T.now() + SHOWN(f.length) });
+    const wn = { ...g.wn }; wn[g.s[r.w]] = (wn[g.s[r.w]] || 0) + 1; T.go({ ph: "show", ...r, wn, sv: g.v, v: {}, endAt: 0, run: r.w === g.top ? g.run + 1 : 1, due: T.now() + SHOWN(f.length) });
   },
-  duel(T, g, s, top, q) { T.go({ ph: "vote", s, top, q, best: g.best, run: g.run, no: g.no + 1, all: g.ids.length - 1, O: null, v: {}, tm: {}, sv: null, ...clock(T, 25) }); if (!this.need(T, T.S.g).length) T.S.g.due = T.now() + 2500; },
+  duel(T, g, s, top, q) { T.go({ ph: "vote", s, top, q, best: g.best, wn: g.wn || {}, run: g.run, no: g.no + 1, all: g.ids.length - 1, O: null, v: {}, tm: {}, sv: null, ...clock(T, 25) }); if (!this.need(T, T.S.g).length) T.S.g.due = T.now() + 2500; },
   tick(T, g) {
     if (g.ph !== "show") return this.open(T, g);
     if (g.q.length) { const s = [...g.s]; s[1 - g.w] = g.q[0]; return this.duel(T, g, s, g.w, g.q.slice(1)); }
-    const c = g.s[g.w], ids = g.ids.filter(i => T.P(i)), b = ids.map(i => g.best[i]), lo = Math.min(...b), low = ids.filter(i => i !== c && g.best[i] === lo), lose = lo === Math.max(...b) ? [] : low, m = g.M[c], win = [...new Set([c, g.D[m[0]][0], g.X[m[1]][0]])].filter(i => i && T.P(i));
+    const last = g.s[g.w], wn = g.wn || {}, /* 冠軍看贏幾場，再看最高得票；都一樣才算最後站著的。最後才上場的人不會撿便宜 */ c = [...g.ids].sort((a, b) => (wn[b] || 0) - (wn[a] || 0) || g.best[b] - g.best[a] || (b === last) - (a === last))[0], ids = g.ids.filter(i => T.P(i)), b = ids.map(i => g.best[i]), lo = Math.min(...b), low = ids.filter(i => i !== c && g.best[i] === lo), lose = lo === Math.max(...b) ? [] : low, m = g.M[c], win = [...new Set([c, g.D[m[0]][0], g.X[m[1]][0]])].filter(i => i && T.P(i));
     if (lose.length) T.drink(lose, 1, "招牌沒人要"); T.win(win);
     const L = g.ids.map(i => { const q = g.M[i]; return { id: i, d: i === c ? g.D[q[0]][1] : null, t: g.X[q[1]][1], k: q[2], by: [i, g.D[q[0]][0], g.X[q[1]][0]], n: g.best[i] }; }).sort((x, y) => (y.id === c) - (x.id === c) || y.n - x.n);
-    T.end({ lose, champ: c, L, K: null, W: null, D: null, X: null, O: null, M: null, s: null, q: null, tm: null });
+    T.end({ lose, champ: c, won: wn[c] || 0, L, K: null, W: null, D: null, X: null, O: null, M: null, s: null, q: null, tm: null });
   },
   gone(T, g, id) { delete g.v[id]; if (g.ph === "vote" && !this.need(T, g).length) g.due = T.now() + 900; },
   bk: (g, id) => g.ph === "write" ? g.W?.[id]?.length || 0 : 0,

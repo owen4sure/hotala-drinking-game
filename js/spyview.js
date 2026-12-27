@@ -22,11 +22,11 @@ function Mine({ c }) {
   return html`<div class="undh"><h2>換你了，說一句</h2><${Clk} n=${n}/></div><p>${g.word === "你是白板" ? "你沒有詞，聽別人怎麼說，跟著掰。" : "描述你的詞，不能用到詞裡的字。"}</p><${Card} c=${c} s=1/>${g.say.length > 0 && html`<p class="undl">前面說過：${g.say.map(x => x[1]).slice(-8).join("、")}</p>`}<input class="in mt" maxlength="12" placeholder="關鍵字，給大家看（可以不填）" aria-label="關鍵字" value=${t} onInput=${e => set(e.target.value)}/>${bad && html`<p class="undx" role="alert">用到詞裡的字了，換個說法</p>`}<button class="b mt" disabled=${!!bad} onClick=${go}>說完了，換下一個</button>`;
 }
 function Talk({ c }) {
-  const { g, me } = c, al = g.od.filter(i => !g.out.includes(i)), n = useLeft(c), inn = al.includes(me);
+  const { g, me } = c, al = g.ids.filter(i => !g.out.includes(i)), few = g.od.length < al.length, n = useLeft(c), inn = al.includes(me);
   if (!g.t) return html`<h2>吵一吵，誰怪怪的？</h2><${Board} c=${c} ids=${al}/>${!c.sess.screen && html`<button class="b mt" onClick=${() => c.act("tovote")}>吵完了，投票</button>`}`;
   if (c.local) return html`<h2>${c.nm(g.t)}，說一句</h2><p>不能說出詞裡的字，也不能重複別人的話。</p><${Board} c=${c} ids=${al}/><button class="b mt" onClick=${() => { sfx("ok"); c.act("said", ""); }}>說完了，換下一個</button>`;
   if (g.t === me) return html`<${Mine} key=${g.r} c=${c}/>`;
-  return html`<div class="undh"><h2>${c.nm(g.t)} 正在說</h2><${Clk} n=${n}/></div><${Board} c=${c} ids=${al}/>${inn && html`<${Card} c=${c} s=1/>`}${c.boss && html`<button class="b pap sm mt" onClick=${() => c.act("said", "")}>他說完了，換下一個</button>`}`;
+  return html`<div class="undh"><h2>${c.nm(g.t)} 正在說</h2><${Clk} n=${n}/></div>${few && html`<p>這輪只有最可疑的三個人要說</p>`}<${Board} c=${c} ids=${al}/>${inn && html`<${Card} c=${c} s=1/>`}${c.boss && html`<button class="b pap sm mt" onClick=${() => c.act("said", "")}>他說完了，換下一個</button>`}`;
 }
 function Guess({ c }) {
   const { g, me } = c, [t, set] = useDraft(c), go = () => { if (t.trim()) { sfx("ok"); c.act("word", t); } }, n = useLeft(c, go), mine = me === g.t || c.local;
@@ -38,6 +38,6 @@ export function spy(c) {
   if (g.ph === "talk") return P(html`<${Talk} c=${c}/>`);
   if (g.ph === "guess") return P(html`<${Guess} key=${g.r} c=${c}/>`);
   if (g.ph === "vote") return P(html`<h2>${c.local ? c.nm(me) + "，" : ""}誰是臥底？</h2>${al.includes(me) ? html`<${Board} c=${c} ids=${al.filter(i => i !== me)} sel=${g.v[me]} on=${i => c.act("vote", i)}/>` : html`${inn && html`<p>你出局了，看他們怎麼吵。</p>`}<${Board} c=${c} ids=${al}/>`}<${Wait} c=${c}/>`);
-  if (g.ph === "out") return P(html`${g.last ? html`<div class=${"undr" + (g.lastSpy ? " y" : "")} key=${g.r}><${Img} c=${c} i=${g.last}/><b>${c.nm(g.last)}</b><strong>${g.lastSpy ? "是臥底" : "是好人"}</strong></div><p>${g.gs ? `他猜「${g.gs}」，猜錯了。` : ""}${g.lastSpy ? "還有一個躲著，繼續抓。" : "冤枉人了，臥底還在桌上。"}</p>` : html`<h2>平手，沒有人出局</h2>`}<${Votes} c=${c} vt=${g.vt} hot=${g.last}/><button class="b mt" onClick=${() => c.act("more")}>再說一輪</button>`);
+  if (g.ph === "out") return P(html`${g.last ? html`<div class=${"undr" + (g.lastSpy ? " y" : "")} key=${g.r}><${Img} c=${c} i=${g.last}/><b>${c.nm(g.last)}</b><strong>${g.lastSpy ? "是臥底" : "是好人"}</strong></div><p>${g.gs ? `他猜「${g.gs}」，猜錯了。` : ""}${g.lastSpy ? "還有一個躲著，繼續抓。" : "冤枉人了，臥底還在桌上。"}</p>` : html`<h2>平手，沒有人出局</h2>`}<${Votes} c=${c} vt=${g.vt} hot=${g.last}/><button class="b mt" onClick=${() => c.act("more")}>${al.length > 5 ? "最可疑的三個人再說一輪" : "再說一輪"}</button>`);
   return P(html`<${Res} c=${c} h=${g.hit ? `${c.nm(g.last)}猜中，翻盤了` : g.win === "civ" ? "抓到臥底了" : "臥底贏了"} p=${`${g.gs && !g.hit ? `最後猜「${g.gs}」，沒猜中。` : ""}${c.names(g.lose)}喝一口。`}/><div class="undw"><div><em>大家的詞</em><b>${g.w[0]}</b></div><div class="n"><em>${c.names(g.spy)}</em><b>${g.md ? "白板" : g.w[1]}</b></div></div>${g.say.length > 0 && html`<${Board} c=${c} ids=${g.ids.filter(i => g.say.some(x => x[0] === i))}/>`}<${Votes} c=${c} vt=${g.vt} hot=${g.last}/><${Next} c=${c}/>`);
 }

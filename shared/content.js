@@ -786,5 +786,5 @@ export const LAW = ["不能說「喝」", "不能說「我」", "不能說「好
   "回答問題要先說「報告」", "每句話最後要加「的啦」", "叫別人都要加「老師」", "想說話要先舉手", "不能問問題", "不能回答問題，要用問題回答", "不能罵髒話", "有人說「乾杯」，大家都要跟著喊", "有人打噴嚏，最後說「保重」的喝", "講電話要開擴音", "不能提到工作或學校", "不能說別人的壞話", "聽到「老闆」要說「來了」", "不能自己倒，要請別人倒"];
 
 // 跟同事長輩一起玩：感情、身體、薪水主管這類題目先不抽
-const AWK = /前任|前男友|前女友|前夫|前妻|曖昧|暗戀|告白|接吻|親吻|初吻|親過|親嘴|親一[下口]|上床|一夜情|劈腿|出軌|偷情|小三|脫掉|脫衣|裸|內褲|內衣|胸部|性感|摩鐵|調情|誘惑|約會|交往|分手|被甩|交友軟體|喜歡過|心動|薪水|主管|離職|同事|婆媳|懷孕/, AWKIN = new Set("never likely minor know letter ask dare quip safe gossip bomb wave spy draw deep0 deep1 deep2 deep3 cipher shop idea twist".split(" ")), awkC = {};
+const AWK = /前任|前男友|前女友|前夫|前妻|曖昧|暗戀|告白|接吻|親吻|初吻|親過|親嘴|親一[下口]|上床|一夜情|劈腿|出軌|偷情|小三|脫掉|脫衣|裸|內褲|內衣|胸部|性感|摩鐵|調情|誘惑|約會|交往|分手|被甩|交友軟體|喜歡過|心動|薪水|主管|離職|同事|婆媳|懷孕|單身|有伴|另一半|伴侶|戀愛|戀情|失戀|單戀|喜歡的人|愛過一個|對愛情|去追過|追求者|情人|相親|聯誼|求婚|離婚|電?結婚後|閃電結婚|突然結婚|不結婚|幾歲結婚|包最少|男朋友|男友|女友|挑對象|介紹對象|介紹的對象|換對象|搭訕|吃醋|年終|加薪|升官|存款|面試|辭職|屁股|變胖|體重|瘦了|瘦不|抱在一起|婚後/, AWKIN = new Set("never likely minor know letter ask dare quip safe gossip bomb wave spy draw deep0 deep1 deep2 deep3 cipher shop idea twist".split(" ")), awkC = {};
 export const awk = kind => awkC[kind] ||= new Set(AWKIN.has(kind) ? BANK[kind].flatMap((x, i) => AWK.test(JSON.stringify(x)) ? [i] : []) : []);

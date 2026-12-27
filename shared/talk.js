@@ -4,12 +4,12 @@ export const FOLLOW = ["那時候你幾歲？", "後來呢？", "當下你心裡
 
 export const know = {
   n: "知己", f: "talk", min: 2, mins: 3, d: "主角選真心話，其他人猜。很有把握就拍胸脯。",
-  how: ["每一題有一個主角，他照實選，其他人猜他會選哪一個。", "猜錯的喝。全部猜錯，換主角喝，誰叫你藏這麼深。", "很有把握就先拍胸脯再選。猜對了，主角陪喝一口。", "拍了胸脯還猜錯，只有你喝兩口，其他人都不用喝，主角也不用。"],
+  how: ["每一題有一個主角，他照實選，其他人猜他會選哪一個。", "猜錯的喝。全部猜錯，換主角喝，誰叫你藏這麼深。只有兩個人玩時，猜錯就是猜的人喝。", "很有把握就先拍胸脯再選。猜對了，主角陪喝一口。", "拍了胸脯還猜錯，只有你喝兩口，其他人都不用喝，主角也不用。"],
   start(T, prev) { return { ph: "pick", q: T.draw("know", C.KNOW), t: prev.t ? T.next(prev.t) : T.any, bd: {} }; }, need: T => T.ids,
   act(T, g, p, a, x) { if (a !== "vote") return; const [i, b] = Array.isArray(x) ? x : [+x, 0]; if (![0, 1, 2, 3].includes(i)) return; g.v[p] = i; (g.bd ||= {})[p] = b && p !== g.t ? 1 : 0; },
   open(T, g) {
     if (!(g.t in g.v)) return; const o = Object.keys(g.v).filter(i => i !== g.t), bad = o.filter(i => g.v[i] !== g.v[g.t]), good = o.filter(i => !bad.includes(i)), bd = g.bd || {}, fall = bad.filter(i => bd[i]), sure = good.filter(i => bd[i]); o.forEach(i => T.knew(i, g.t, good.includes(i)));
-    const deep = o.length > 0 && !good.length, lose = fall.length ? fall : deep ? [g.t] : sure.length ? [...bad, g.t] : bad, n = fall.length ? 2 : 1;
+    const deep = o.length > 1 && !good.length, lose = fall.length ? fall : deep ? [g.t] : sure.length ? [...bad, g.t] : bad, n = fall.length ? 2 : 1;
     if (lose.length) T.drink(lose, n, fall.length ? "拍胸脯還猜錯" : deep ? "藏太深" : sure.length ? "主角陪喝" : "不夠懂他"); T.win(good); T.end({ lose, n, fall, sure, bad });
   },
   gone(T, g, id) { delete g.v[id]; if (g.bd) delete g.bd[id]; if (id === g.t) T.begin("know", g); }, bot: (T, g, id) => id in g.v ? null : ["vote", [T.rnd(4), T.rnd(6) ? 0 : 1]],

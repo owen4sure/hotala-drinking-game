@@ -28,6 +28,7 @@ export const teamName = (S, i) => S.cup?.name[i] || TEAMS[i];
 export function sides(S) { const L = [[], []], on = S.players.filter(p => p.on).map(p => p.id), at = S.side || {}; on.forEach(i => (at[i] === 0 || at[i] === 1) && L[at[i]].push(i)); on.forEach(i => at[i] !== 0 && at[i] !== 1 && L[L[1].length < L[0].length ? 1 : 0].push(i)); return L; }
 export const teamMode = (S, k) => (has(k) && GAMES[k].tm?.[S.opt[k] || 0]) || 0;
 export const NOBOT = ["spy", "draw", "deep", "chain", "cipher", "stroke", "sneak", "brow", "soup"]; // 一定要跟真人玩
+export const sideMin = k => ["cipher", "shout", "brow"].includes(k) ? 2 : 1; // 一隊至少要幾個人才玩得起來
 export const teamMin = k => k === "cipher" || k === "shout" || k === "brow" ? 4 : ["tank", "dodge", "splash", "race2", "floor"].includes(k) || GAMES[k].live === "tug" ? 2 : 3;
 
 // 團隊對抗賽。單挑一分、團體戰兩分，先到目標分數的隊伍贏
@@ -239,7 +240,7 @@ export class Table {
       case "lob": if (boss && this.can(x)) { this.clear(); S.plan = null; S.rcp = null; S.cup = null; S.lob = x; if (GAMES[x].fill && S.opt[x] === undefined && S.mode === "room" && this.ids.length < 4) S.opt[x] = 3; return true; } return false;
       case "opt": if (boss && S.lob && Number.isInteger(x) && GAMES[S.lob]?.o?.[x]) { S.opt[S.lob] = x; return true; } return false;
       case "side": { if (S.cup ? S.cup.ph !== "set" : !S.lob || teamMode(S, S.lob) !== "pick") return false; const [i, s] = Array.isArray(x) ? x : [p, x]; if (s !== 0 && s !== 1 || !this.on(i) || i !== p && !boss) return false; const L = sides(S); S.side = {}; L.forEach((l, n) => l.forEach(q => S.side[q] = n)); S.side[i] = s; return true; }
-      case "start": if (!boss || !S.lob) return false; if (S.lob === "water") this.step(); else if (teamMode(S, S.lob) === "pick" && this.ids.length >= teamMin(S.lob) && sides(S).some(l => !l.length)) return false; else if (this.can(S.lob)) this.begin(S.lob); else return false; return true;
+      case "start": if (!boss || !S.lob) return false; if (S.lob === "water") this.step(); else if (teamMode(S, S.lob) === "pick" && this.ids.length >= teamMin(S.lob) && sides(S).some(l => l.length < sideMin(S.lob))) return false; else if (this.can(S.lob)) this.begin(S.lob); else return false; return true;
       case "cup": return this.cup(p, x, boss);
       case "menu": if (!boss) return false; if (S.cup) { if (S.game) this.pause(); else return false; return true; } this.clear(); S.plan = null; S.rcp = null; return true;
       case "plan": if (!boss || !Number.isInteger(x) || !PLANS[x]) return false; S.rcp = null; S.cup = null; S.plan = { x, i: -1, done: 0, p: PLANS[x].p }; this.step(); return true;

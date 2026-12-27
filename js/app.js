@@ -2,7 +2,7 @@ import { LawBar, LawSheet } from "./law.js";
 import { html, render, useState, useEffect, useLayoutEffect, useRef, useReducer } from "../vendor/preact.js";
 import qrcode from "../vendor/qrcode.js";
 import { GAMES, CATS, has } from "../shared/games.js";
-import { PLANS, VESSELS, DRINKS, MAX, uid, clean, sides, teamMode, teamMin, teamName, CUP, cupPool, NOBOT } from "../shared/engine.js";
+import { PLANS, VESSELS, DRINKS, MAX, uid, clean, sides, teamMode, teamMin, sideMin, teamName, CUP, cupPool, NOBOT } from "../shared/engine.js";
 import { Stage, portraits, HOME } from "./stage.js";
 import { PARTS, cast, randLook, lookOf } from "../shared/look.js";
 import { api, store, me, saveMe, Room, Here } from "./net.js";
@@ -106,11 +106,11 @@ function Lobby({ c }) {
   <${Jump}/>${CATS.map(q => html`<div class="sec" id=${"cat-" + q.id}><h2>${q.n}</h2><p>${q.d}</p></div><div class="wall">${Object.keys(GAMES).filter(k => catOf(k) === q.id).map(k => { const d = GAMES[k], no = why(k); return html`<button key=${k} class=${`dish f-${q.id}${no ? " no" : ""}${S.wish[c.me] === k && !c.boss ? " want" : ""}`} style=${`--r:${dishW[k]}deg`} aria-label=${`${d.n}，${d.d}`} onClick=${() => { sfx("card"); if (no || !c.boss) return sheet("how", { k, pick: 1 }); c.act("lob", k); }}><${Mark} k=${k}/><b class=${[...d.n].length > 4 ? "l" : ""}>${d.n}</b><small>${d.mins} 分鐘</small>${w[k] && html`<i>${w[k]}</i>`}</button>`; })}</div>`)}</div></section>`;
 }
 // 分隊。點隊伍自己加入；桌長點名字可以幫別人換隊
-const lone = (c, k) => teamMode(c.S, k) === "pick" && c.ids.length >= teamMin(k) && sides(c.S).some(l => !l.length);
+const lone = (c, k) => teamMode(c.S, k) === "pick" && c.ids.length >= teamMin(k) && sides(c.S).some(l => l.length < sideMin(k));
 function Teams({ c, k }) {
   const m = teamMode(c.S, k); if (!m) return null; if (c.ids.length < teamMin(k)) return html`<p class="c mt">${teamMin(k) > 3 ? "四" : "三"}個人以上才會分隊，現在先${GAMES[k].o[0]}。</p>`;
   if (m === "rand") return html`<p class="c mt">開打時隨機分成藍隊和紅隊，每局重新打散。輸的整隊喝。</p>`;
-  return html`<${Cols} c=${c}/><p class="c mt">${lone(c, k) ? "兩隊都要有人才能開始。" : ["tank", "dodge", "splash", "race2", "floor"].includes(k) ? "人少的那隊會補電腦，輸的整隊喝。" : k === "brow" ? "兩隊輪流猜，次數一樣多。輸的整隊喝。" : "人數不一樣沒關係，會用平均來比。輸的整隊喝。"}</p>`;
+  return html`<${Cols} c=${c}/><p class="c mt">${lone(c, k) ? sideMin(k) > 1 ? "這款每隊至少要兩個人。" : "兩隊都要有人才能開始。" : ["tank", "dodge", "splash", "race2", "floor"].includes(k) ? "人少的那隊會補電腦，輸的整隊喝。" : k === "brow" ? "兩隊輪流猜，次數一樣多。輸的整隊喝。" : "人數不一樣沒關係，會用平均來比。輸的整隊喝。"}</p>`;
 }
 // 兩隊名單。桌長點別人可以換隊，自己點「加入」
 function Cols({ c, name }) {

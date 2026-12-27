@@ -6,7 +6,7 @@ const seen = {}; for (let z = 0; z < 600; z++) {
   const T = mk(6), g = () => T.S.g, t = g().t, [a, b, c, d, e] = T.ids.filter(i => i !== t); A(T, a, "stand", "y"); A(T, e, "stand", "y"); A(T, b, "stand", "n"); A(T, c, "stand", "n"); A(T, t, "stand", "n"); ok(!(t in g().v), "射的人不能選邊"); eq(T.viewFor(a).g.v[b], 1, "開牌前看不到別人選哪邊"); eq(T.viewFor(a).g.v[a], "y", "看得到自己選的");
   A(T, a, "shoot", 3); ok(!g().bet, "別人不能射"); A(T, t, "shoot", 9); ok(!g().bet, "亂押"); A(T, t, "shoot", 3); A(T, t, "shoot", 1); eq(g().bet, 3, "押了不能改"); eq(g().ph, "bet", "等還沒選的"); if (z % 2) A(T, d, "stand", "y"); else go(T, 10500); ok(g().ph === "flip" && g().c !== null, "開牌"); go(T, 2600);
   const o = g().out, y = z % 2 ? [a, d, e] : [a, e]; seen[o] = (seen[o] || 0) + 1;
-  if (o === "in") { eq([g().ph, g().ok], ["give", T.ids.filter(i => i === b || i === c)], "只能挑不信的"); A(T, t, "give", a); eq(g().ph, "give", "不能點挺他的"); A(T, b, "give", c); eq(g().ph, "give", "別人不能點"); A(T, t, "give", c); eq([g().ph, g().lose, T.S.sip.n], ["end", [c], 3], "指定"); }
+  if (o === "in") { eq([g().ph, g().ok], ["give", T.ids.filter(i => i === b || i === c || !(z % 2) && i === d)], "只能挑不信的，沒選的也算"); A(T, t, "give", a); eq(g().ph, "give", "不能點挺他的"); A(T, b, "give", c); eq(g().ph, "give", "別人不能點"); A(T, t, "give", c); eq([g().ph, g().lose, T.S.sip.n], ["end", [c], 3], "指定"); }
   else { eq([...g().lose].sort(), [t, ...y].sort(), "挺他的陪喝"); eq(T.S.sip.n, o === "post" ? 4 : 3, "幾口"); }
 }
 ok(seen.in > 100 && seen.miss > 50 && seen.post > 20, "三種結果都有 " + JSON.stringify(seen));
