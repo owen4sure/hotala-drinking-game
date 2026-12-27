@@ -16,6 +16,7 @@ import { Breath } from "./art.js";
 import { fib, chain, cipher, stroke } from "./word.js";
 import { spy } from "./spyview.js";
 import { react } from "./reactview.js";
+import { bomb } from "./bombview.js";
 import { far } from "./far.js";
 import { sneak } from "./sneakview.js";
 import { Haunt } from "./hauntview.js";
@@ -97,7 +98,7 @@ export function useOpen(c, n) {
 }
 const Line = ({ c }) => { const g = c.g, m = Math.max(60, ...g.tab.map(r => Math.min(400, r[2]))), at = x => 50 + Math.max(-1, Math.min(1, (x - g.goal) / m)) * 43; return html`<div class="tln" aria-hidden="true"><b></b><small>太快</small><small>太慢</small>${[...g.tab].reverse().map(([i, x], k) => html`<img key=${i} class=${g.lose.includes(i) ? "hi" : ""} src=${c.pic(c.P(i)?.av)} alt="" style=${`left:${at(x)}%;--h:${k % 3 * 15}px;animation-delay:${k * .09}s`}/>`)}</div>`; };
 export const VIEW = {
-  fib, chain, cipher, stroke, far, sneak, spy, react,
+  fib, chain, cipher, stroke, far, sneak, spy, react, bomb,
   liar(c) {
     const { g, me } = c, b = g.bid, mine = g.t === me, max = g.ids.length * 5, [n, setN] = useState(1), [f, setF] = useState(2);
     useEffect(() => { if (!mine || g.ph === "end") return; let N = b ? b[0] : Math.max(1, g.ids.length - 1), F = b ? b[1] : 2; if (b && !bidOk(g, N, F)) { F = F === 6 ? 1 : F === 1 ? 2 : F + 1; if (!bidOk(g, N, F)) { N++; F = b[1] === 1 ? 2 : b[1]; } } setN(Math.min(max, N)); setF(F); }, [g.r, mine]);
@@ -137,10 +138,6 @@ export const VIEW = {
     return html`<${Gap}/><${Q} k=${g.q} t=${g.kind === "ask" ? "真心話" : "大冒險"} col=${g.kind === "ask" ? RED : "#1f8a5b"}>${g.q}<//><${Pan} c>${g.ph === "end" ? html`<${Res} c=${c} n=${g.n || 2} h=${g.ok ? `${c.nm(g.t)}過關！` : null} p=${g.ok ? "" : g.n === 1 ? "過半的人覺得太敷衍。" : "放棄挑戰，喝兩口。"}/><${Camps} c=${c} S=${g.side} T=${["過關", "太敷衍"]} w=${g.ok ? "y" : "n"}/><${Next} c=${c} t="再轉一次"/>`
       : g.ph === "judge" ? c.local || me !== g.t && !c.sess.screen ? html`<h2>${c.local ? "大家說，算不算過關？" : `${c.nm(g.t)}做得怎麼樣？`}</h2><div class="pk two mt">${[["y", "過關"], ["n", "太敷衍"]].map(([k, t]) => html`<button class=${"o big " + k} aria-pressed=${g.v[me] === k} style=${g.v[me] && g.v[me] !== k ? "opacity:.4" : ""} onClick=${() => { sfx("tap"); buzz(10); c.act("rate", k); }}>${t}</button>`)}</div>${!c.local && html`<${Dots}>還有 ${left} 秒，過半敷衍就要喝<//>`}` : html`<h2>${me === g.t && !c.sess.screen ? "評審在打分數" : `${c.nm(g.t)}等評審打分數`}</h2><${Dots}>${(g.need || []).filter(i => i in g.v).length} / ${(g.need || []).length} 人評好了<//>`
       : me === g.t ? html`<div class="row"><button class="b pap" onClick=${() => c.act("drink")}>我喝兩口</button><button class="b grn" onClick=${() => { sfx("ok"); c.act("done"); }}>做完了</button></div>${!g.sw && html`<button class="b pap sm mt" onClick=${() => { sfx("card"); c.act("swap"); }}>這題不行，換一題（只能換一次）</button>`}` : html`<${Dots}>看 ${c.nm(g.t)} 表演，等一下換你評分<//>`}<//>`;
-  },
-  bomb(c) {
-    const { g, me } = c, run = g.ph === "run", my = me === g.t || c.local; useEffect(() => { if (run) startTick(c.S.opt.bomb === 1 ? 2 : 1); return stopTick; }, [run]); useEffect(() => { if (run && g.t === me) buzz(40); }, [g.t]);
-    return html`<${Gap}/><${Pan} c><p>主題</p><h2 style="font-size:39px">${g.q}</h2>${g.ph === "set" ? html`<p>從 ${c.nm(g.t)} 開始</p><button class="b red mt" onClick=${() => { sfx("spicy"); c.act("light"); }}>點燃引信</button>` : run ? my ? c.S.opt.bomb === 2 && c.ids.length > 2 ? html`<p class="mt">說完，丟給誰？</p><${People} c=${c} ids=${c.ids.filter(i => i !== g.t)} on=${i => c.act("pass", i)}/>` : html`<p>${c.local ? `炸彈在 ${c.nm(g.t)} 手上` : "炸彈在你手上！"}</p><button class="b red mt" style="min-height:92px;font-size:27px" onClick=${() => c.act("pass")}>說完了，丟出去</button>` : html`<${Dots}>在 ${c.nm(g.t)} 手上，先想好你的詞<//>` : html`<div class="mt"><${Res} c=${c} p="炸彈在他手上爆了。"/></div><${Next} c=${c} t="下一顆炸彈"/>`}<//>`;
   },
   mine(c) {
     const { g, me } = c, my = me === g.t;

@@ -71,7 +71,7 @@ export function cue(S) {
     far: () => g.ph === "guess" ? g.q : g.ph === "bet" && "數字都出來了，押你覺得最準的那一個。",
     haunt: () => g.ph === "ask" && (!g.hx || g.hx === "swap") && g.q,
     bottle: () => g.ph === "choose" ? `${N(g.t)}，就是你。真心話，還是大冒險？` : g.ph === "card" ? g.q : g.ph === "judge" && `大家評評看，${N(g.t)}過關嗎？`,
-    bomb: () => g.ph === "set" && `主題是，${g.q}。從${N(g.t)}開始。`,
+    bomb: () => g.ph === "set" ? `主題是，${g.q}。從${N(g.t)}開始。` : g.ph === "run" && (g.back ? `不算！退回去給${N(g.t)}。` : g.tw && g.tn === g.n && (g.tw.k === "swap" ? `換主題！${g.q}。` : g.tw.k === "rev" ? "反方向！" : `現在開始，${g.tw.t}。`)),
     wave: () => g.ph === "guess" && g.clue && `${N(g.t)}的提示是，${g.clue}。`,
     react: () => g.ph === "rule" && (g.i ? "" : "五回合，規則一直換。") + (g.i === 4 ? "最後一回合，分數加倍。" : "") + RULES[g.k].t + "。",
     spy: () => g.ph === "talk" ? g.t ? (g.i ? `換${N(g.t)}。` : `從${N(g.t)}開始，一個人說一句。`) : "都講完了，吵一吵，誰怪怪的？" : g.ph === "vote" ? "投票，誰是臥底？" : g.ph === "guess" ? `${N(g.t)}是白板！給你最後一次機會，大家的詞是什麼？` : g.ph === "out" && (g.last ? `${N(g.last)}出局。${g.lastSpy ? "抓到一個，還有一個。" : "不是臥底，冤枉了。"}` : "平手，沒有人出局。"),

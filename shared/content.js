@@ -730,6 +730,8 @@ export const KING={
 5:["上家","坐在你前面的人喝一口。"],6:["下家","坐在你後面的人喝一口。"],7:["舉手","大家馬上舉手，最慢的人喝一口。"],8:["酒伴","選一個酒伴。下一張 8 出現前，你喝他也要喝。"],
 9:["押韻","你說一個詞，輪流接同韻的詞，接不出來的人喝一口。"],10:["接龍","你訂一個主題輪流說，重複或說不出來的人喝一口。"],11:["立規矩","訂一條新規矩，違反的人喝一口，到下一張 J 為止。"],
 12:["提問女王","下一張 Q 出現前，回答你問題的人都要喝一口。"],13:["國王","指定一個人做一件小事：唱一句歌、模仿某人，或說一句真心話。"]};
+// 定時炸彈途中亂入的規矩，要當場做得到，也不能太花時間
+export const TWIST=["用唱的說","小聲到像在說秘密","用吼的說","捏著鼻子說","閉著眼睛說","邊拍手邊說","用主播的口氣說","用告白的口氣說","說的時候看著左邊的人","要一次說兩個","要說四個字以上","只能說兩個字的","說完要自己鼓掌","用很累的聲音說","用小朋友的聲音說","比個愛心再說","說完要喊一聲「老闆」","說之前先嘆一口氣","舉起酒杯再說","用機器人的聲音說","笑著說","站起來說","說的時候不能露出牙齒","用生氣的口氣說","說完要說「謝謝大家」","說得像在介紹商品","手放在頭上說","說的時候不能眨眼","用球賽轉播的口氣說","慢動作說"];
 export const FAKE=["等一下","還沒","乾…","干！","快了","碰！","先不要","早！","來！","韓！"];
 export const LV=[["第一杯","暖場"],["第二杯","交心"],["第三杯","真話"],["最後一杯","打烊後"]];
 export const PUNISH=["一口","兩口","三口","四口","五口","六口"];
@@ -763,7 +765,7 @@ export const WAVE = [...WAVE0, ...W.WAVE];
 export const BOMB = [...BOMB0, ...W.BOMB];
 export const DRAW = [...DRAW0, ...W.DRAW];
 // 抽題代號對應的題庫
-export const BANK = { never: NEVER, likely: LIKELY, minor: MINOR, know: KNOW, letter: LETTER, ask: ASK, dare: DARE, quip: QUIP, safe: SAFE, gossip: GOSSIP, soup: SOUP, shop: SHOPS, idea: IDEAS, ...Object.fromEntries(BROW.map((c, i) => ["brow" + i, c[1]])), spy: PAIRS, wave: WAVE, bomb: BOMB, draw: DRAW, fib: FIB, quiz: QUIZ, far: NUMS, stroke: PAINTS, cipher: CODE, deep0: DEEP[0], deep1: DEEP[1], deep2: DEEP[2], deep3: DEEP[3] };
+export const BANK = { twist: TWIST, never: NEVER, likely: LIKELY, minor: MINOR, know: KNOW, letter: LETTER, ask: ASK, dare: DARE, quip: QUIP, safe: SAFE, gossip: GOSSIP, soup: SOUP, shop: SHOPS, idea: IDEAS, ...Object.fromEntries(BROW.map((c, i) => ["brow" + i, c[1]])), spy: PAIRS, wave: WAVE, bomb: BOMB, draw: DRAW, fib: FIB, quiz: QUIZ, far: NUMS, stroke: PAINTS, cipher: CODE, deep0: DEEP[0], deep1: DEEP[1], deep2: DEEP[2], deep3: DEEP[3] };
 // 玩家打的字：控制字元拿掉、頭尾空白拿掉、太長就截斷
 export const text = (x, n) => String(x ?? "").replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, " ").trim().slice(0, n);
 // 玩過的題目記成一串 0 和 1，每題一個位元，再轉成文字存放

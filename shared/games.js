@@ -563,11 +563,24 @@ export const GAMES = {
     bot: (T, g, id) => g.ph === "judge" ? id === g.t || id in g.v ? null : ["rate", T.rnd(4) ? "y" : "n", 1200 + T.rnd(2600)] : g.ph === "ready" && id === g.from ? ["spin"] : id !== g.t ? null : g.ph === "choose" ? ["kind", T.pick(["ask", "dare"]), 1800] : g.ph === "card" ? [T.pick(["done", "done", "drink"]), null, 5200] : null,
   },
   bomb: {
-    n: "定時炸彈", f: "party", min: 2, mins: 2, d: "照主題說一個詞就傳出去，在誰手上爆誰喝。",
-    how: ["點燃後，拿著炸彈的人說一個符合主題的詞，不能重複。", "說完馬上傳給下一位。沒有人知道什麼時候會爆。", "爆炸時拿著的人喝。"],
-    o: ["正常引信", "短引信", "想丟給誰就給誰"], oh: ["", "九到二十三秒就會爆，手腳要快。", "不用照座位傳，點誰就丟給誰。"],
-    start(T, prev) { return { ph: "set", q: T.draw("bomb", C.BOMB), t: T.on(prev.t) ? prev.t : T.any, n: 0 }; },
-    act(T, g, p, a, x) { if (a === "light" && g.ph === "set") T.go({ ph: "run", at: T.now(), due: T.now() + (T.opt === 1 ? 9000 + T.rnd(14000) : 18000 + T.rnd(32000)) }); if (a === "pass" && g.ph === "run" && p === g.t) { const due = g.due; T.go({ t: T.opt === 2 && x !== p && T.on(x) ? x : T.next(p), n: g.n + 1 }); g.due = due; } },
+    n: "定時炸彈", f: "party", min: 2, mins: 2, clip: 1, d: "照主題說一個詞就傳出去，在誰手上爆誰喝。",
+    how: ["點燃後，拿著炸彈的人說一個符合主題的詞，不能重複，說完馬上傳給下一位。", "傳到一半會亂入新規矩：用唱的、反方向、換主題，手機會唸出來。", "覺得他亂講就按「不算」，超過一半的人按，炸彈退回去給他。", "沒有人知道什麼時候會爆。爆炸時拿著的人喝。"],
+    o: ["正常引信", "短引信", "自己挑人丟"], oh: ["", "九到二十三秒就會爆，手腳要快。", "不用照座位傳，點誰就丟給誰。"],
+    start(T, prev) { return { ph: "set", q: T.draw("bomb", C.BOMB), t: T.on(prev.t) ? prev.t : T.any, n: 0, dir: 1, tw: null, tn: 0, last: null, lt: 0, nv: [] }; },
+    quorum: T => Math.floor((T.ids.length - 1) / 2) + 1,
+    act(T, g, p, a, x) {
+      if (a === "light" && g.ph === "set") T.go({ ph: "run", at: T.now(), nx: 2 + T.rnd(2), due: T.now() + (T.opt === 1 ? 9000 + T.rnd(14000) : 18000 + T.rnd(32000)) });
+      if (a === "pass" && g.ph === "run" && (p === g.t || T.local)) {
+        const from = g.t, n = g.n + 1, o = { n, last: from, lt: T.now(), nv: [], back: 0 }; let dir = g.dir || 1;
+        // 規矩撐三個人就換掉；隔兩到四個人亂入一次
+        if (g.tw && g.tw.k !== "say" || g.tw && n - g.tn >= 3) o.tw = null;
+        if (n >= (g.nx || 3)) { const k = T.rnd(10), two = T.ids.length > 2 && T.opt !== 2; o.nx = n + 3 + T.rnd(3); o.tn = n; if (k < 2 && two) { dir = -dir; o.tw = { k: "rev", t: "反方向！" }; } else if (k < 4) { o.q = T.draw("bomb", C.BOMB); o.tw = { k: "swap", t: "換主題！" }; } else o.tw = { k: "say", t: T.draw("twist", C.TWIST) }; }
+        T.go({ ...o, dir, t: T.opt === 2 && x !== from && T.on(x) ? x : T.next(from, undefined, dir) });
+      }
+      // 大家喊不算：退回給剛剛傳的人
+      if (a === "no" && g.ph === "run" && !T.local && T.ids.length > 2 && g.last && T.on(g.last) && p !== g.last && !g.nv.includes(p) && T.now() - g.lt < 6500) { g.nv = [...g.nv, p]; if (g.nv.length >= this.quorum(T)) T.go({ t: g.last, back: 1, last: null, nv: [] }); }
+    },
+    hide(g, id, T) { delete g.nx; g.nv ||= []; g.nq = this.quorum(T); },
     tick(T, g) { T.drink([g.t], 1, "炸彈爆了"); T.end({ lose: [g.t] }); },
     bot: (T, g, id) => g.ph === "run" && id === g.t ? ["pass", T.pick(T.ids.filter(i => i !== id)), 1500 + T.rnd(2600)] : null,
   },

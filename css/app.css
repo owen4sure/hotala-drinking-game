@@ -475,3 +475,6 @@ body:has(.sip.dim) .pan h2,body:has(.sip.dim) .pan h2+p{visibility:hidden}
 @media(orientation:portrait){.rx.rule .rxc.s{height:clamp(120px,20vh,190px)}.rx.rule .rxc.s b{font-size:clamp(40px,15vw,68px)}.rx.rule .rxc.s b.n3{font-size:clamp(34px,12vw,54px)}}
 @media(orientation:landscape) and (max-height:480px){.rx.res .rxh b{font-size:21px}.rx.res .rxh small{font-size:13px}}
 .tvp .rx.rule .rxh b{font-size:46px}.tvp .rx.rule .rxc.s{height:170px}
+.bmq{font-size:39px!important}.bmq.new{animation:undp .35s both}.bmt{display:inline-block;margin:8px auto 0!important;padding:7px 17px 9px;border-radius:12px;background:var(--red);color:#fff6e0!important;font:400 25px/1.2 var(--sign)!important;animation:undp .4s both}.bmt.rev{background:#1f6fc4}.bmt.swap{background:#1d8a57}.bmy{font-weight:900!important;color:var(--ink)!important;margin-top:9px}.bmb{min-height:92px!important;font-size:27px!important}.bmn{min-height:48px;margin-top:10px;display:grid;place-items:center}.bmn .b{margin:0}
+.tvp .bmt{font-size:36px!important}.tvp .bmq{font-size:52px!important}
+@media(orientation:landscape) and (max-height:480px){.bmb{min-height:64px!important}.bmq{font-size:30px!important}.bmt{font-size:21px!important;padding:4px 13px 6px;margin-top:4px!important}.bmn{min-height:42px;margin-top:6px}}
