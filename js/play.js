@@ -20,6 +20,7 @@ import { useLeft } from "./word.js";
 import { Quip, best } from "./quipview.js";
 import { Gossip } from "./gossipview.js";
 import { Soup } from "./soupview.js";
+import { SignGame, SignEnd } from "./signview.js";
 import { BrowGame, Log } from "./browview.js";
 import { order } from "../shared/quip.js";
 // 動作遊戲的程式很大，首頁先出來，再在背景載。瀏覽器會記住失敗的下載，重抓沒用就得重整：
@@ -187,6 +188,7 @@ export const VIEW = {
   },
   gossip: c => html`<${Gossip} c=${c}/>`,
   soup: c => html`<${Soup} c=${c}/>`,
+  sign: c => c.g.ph === "end" ? html`<${SignEnd} c=${c}/>` : html`<${SignGame} c=${c}/>`,
   letter(c) {
     const { g, me } = c;
     if (g.ph === "write") return html`<${Gap}/><${Q} k=${g.q}>${g.q}<//><${Pan} c>${me in g.v && !c.local ? html`<h2>信寄出了</h2><${Wait} c=${c} min="2"/>` : html`<${Text} c=${c} max="60" rows="3" ph="寫一句就好，60 字以內" btn="封起來"/>`}<//>`;

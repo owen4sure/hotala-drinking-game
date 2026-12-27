@@ -6,6 +6,7 @@ import { haunt } from "./haunt.js";
 import { quip } from "./quip.js";
 import { gossip } from "./gossip.js";
 import { soup } from "./soup.js";
+import { sign, sketch, INK_MAX } from "./sign.js";
 import { brow } from "./brow.js";
 import { LIMIT as BANG_LIMIT, CAP as BANG_CAP } from "./bang.js";
 import { cast } from "./look.js";
@@ -38,9 +39,7 @@ const nude = s => String(s).toLowerCase().replace(/[\s，。！？、.!?「」�
 export const alike = (a, b) => { a = nude(a); b = nude(b); return a === b || a.length > 1 && b.length > 1 && (b.includes(a) && a.length / b.length >= .6 || a.includes(b)); };
 // 暗號不能用桌上還沒點掉的詞，也不能只改一點點
 export const hitWord = (g, w) => { const z = nude(w); return g.words.find((x, i) => !(i in g.op) && (z.includes(nude(x)) || nude(x).includes(z))); };
-// 手機送來的畫：[[顏色, 粗細, x, y, x, y…], …]，座標 0 到 1000
-export const INK_MAX = 2600;
-const sketch = x => { if (!Array.isArray(x) || !x.length || x.length > 300) return null; let n = 0; const o = []; for (const s of x) { if (!Array.isArray(s) || s.length < 4 || s.length % 2 || (n += s.length) > INK_MAX) return null; const v = s.map(z => Math.round(+z)); if (!v.every(Number.isFinite)) return null; o.push([Math.max(0, Math.min(6, v[0])), Math.max(1, Math.min(40, v[1])), ...v.slice(2).map(z => Math.max(0, Math.min(1000, z)))]); } return o; };
+export { INK_MAX };
 // 手機在 endAt 自動交卷，伺服器多等兩秒半
 const clock = (T, s) => ({ endAt: T.now() + s * 1000, due: T.now() + s * 1000 + 2500 });
 
@@ -628,7 +627,7 @@ export const GAMES = {
     gone() {},
     bot: (T, g, id) => id in g.v || !g.ids.includes(id) ? null : g.ph === "write" ? ["text", g.opt[id][0]] : g.ph === "draw" ? ["ink", [[0, 9, 200, 200, 800, 800], [1, 9, 800, 200, 200, 800]], 3000] : g.ph === "guess" ? ["text", T.pick(C.WHO) + T.pick(C.DO), 3000] : g.ph === "vote" ? ["vote", T.pick(g.ids.filter(i => i !== id))] : null,
   },
-  quip, brow, soup, gossip,
+  quip, sign, brow, soup, gossip,
 
   // ───── 聊真心 ─────
   deep: {

@@ -41,7 +41,7 @@ let lastSip, sipQ = [], sipTs = []; const sipOff = () => { sipTs.forEach(clearTi
 const catOf = k => GAMES[k].live || k === "slide" ? "vs" : GAMES[k].f;
 // 動作遊戲的說明先放一小段真的畫面，載不到就不顯示
 const Clip = ({ k }) => GAMES[k].f === "arcade" || GAMES[k].clip ? html`<picture class="clip" key=${k}><source media="(prefers-reduced-motion: reduce)" srcset=${`assets/pv/${k}-s.webp`}/><img src=${`assets/pv/${k}.webp`} width="448" height="252" alt="" decoding="async" onError=${e => e.target.parentNode.remove()}/></picture>` : null;
-const RUSH = k => GAMES[k].f === "arcade" || ["draw", "bomb", "chain", "cipher", "stroke", "sneak", "haunt", "quip", "brow"].includes(k);
+const RUSH = k => GAMES[k].f === "arcade" || ["draw", "bomb", "chain", "cipher", "stroke", "sneak", "haunt", "quip", "sign", "brow"].includes(k);
 // 自己還沒喝完就先排隊，不會被下一個人的蓋掉
 function nextSip() { const s = App.sess; if (!s || !sipQ.length) return; const c = App.sip; if (c && (s.mode === "local" || c.who.includes(s.me))) return; App.sip = sipQ.shift(); upd(); }
 function onState(s) {
@@ -76,7 +76,7 @@ const lucky = c => { const L = Object.keys(GAMES).filter(k => k !== c.S.lob && !
 // 欠的酒，想到再還
 const Owe = ({ c }) => { const n = c.sess.mode !== "local" && c.P(c.me)?.owe; return n > 0 && html`<div class="owe"><p>你還欠 <b>${SIPS(n)}</b></p><button class="b red sm" onClick=${() => { sfx("gulp"); c.act("pay"); toast(n > 1 ? `還了一口，剩 ${SIPS(n - 1)}` : "還清了，好漢"); }}>還一口</button></div>`; };
 // 照人數推薦三款，還沒玩過的排前面
-const PICKS = [["gun", "brow", "haunt", "shout", "sumo", "bang", "splash", "liar", "know"], ["haunt", "brow", "gossip", "shout", "splash", "stroke", "brawl", "fib", "race2", "far"], ["haunt", "soup", "brow", "gossip", "shout", "sneak", "dodge", "quip", "splash", "draw", "far"]];
+const PICKS = [["gun", "brow", "haunt", "shout", "sumo", "bang", "splash", "liar", "know"], ["haunt", "sign", "brow", "gossip", "shout", "splash", "stroke", "brawl", "fib", "race2", "far"], ["haunt", "sign", "soup", "brow", "gossip", "shout", "sneak", "dodge", "quip", "splash", "draw", "far"]];
 const picks = c => { const n = c.ids.length, L = PICKS[n < 3 ? 0 : n < 6 ? 1 : 2].filter(k => !whyNot(c, k)), q = k => c.S.cnt[k] || 0; return L.map((k, i) => [k, q(k) * 10 + i]).sort((a, b) => a[1] - b[1]).slice(0, 3).map(x => x[0]); };
 // 分類的捷徑，黏在菜單最上面，滑到哪一類就亮哪一個
 function Jump() {
