@@ -68,9 +68,9 @@ export class Here extends Bus {
   plan() { clearTimeout(this.tm); if (this.dead) return; const d = this.T.dueAt(); if (d < Infinity) this.tm = setTimeout(() => { if (this.T.pump()) this.changed(); else this.plan(); }, Math.max(0, d - Date.now())); }
   act(a, x) { if (this.T.act(this.me, a, x ?? null, this.T.S.g?.r)) { store.set("draft", null); this.changed(); } }
   live(m) { this.L?.msg?.(this.me, m); }
-  send(m) { if (m.t === "e") this.emit("e", { p: this.me, e: m.e }); if (m.t === "pos" && this.mode === "solo") this.ghosts(); }
+  send(m) { if (m.t === "e") this.emit("e", { p: this.me, e: m.e }); if (m.t === "pos" && this.mode === "solo") { const g = this.T.S.g; if (g?.seed && g.ids) (this.T.hint ||= {})[this.me] = [g.seed, m.d[0]]; this.ghosts(); } }
   // 練習模式：電腦的即時進度，照它最後的分數往前推
-  ghosts() { const S = this.T.S, g = S.g; if (g?.ph !== "play") return; const s = (Date.now() - g.since) / 1000; for (const p of S.players) { const w = p.bot && this.T.bw?.[p.id];
+  ghosts() { const S = this.T.S, g = S.g; if (g?.ph !== "play") return; const s = (Date.now() - g.since) / 1000; if (S.game === "catch" && s > 5 && Math.random() < .05) { const b = S.players.filter(p => p.bot && !(p.id in g.v)); if (b.length && this.T.act(b[Math.floor(Math.random() * b.length)].id, "hot", null, g.r)) this.changed(); } for (const p of S.players) { const w = p.bot && this.T.bw?.[p.id];
     if (p.bot && (S.game === "tray" || S.game === "order") && p.id in g.v) { this.emit("pos", { p: p.id, d: [g.v[p.id], 0, 1] }); continue; }
     if (!w?.a || w.a[0] !== "score") continue; const n = w.a[1], k = Math.min(1, s * 1000 / w.a[2]), run = S.game === "run", px = run ? Math.min(n * 50, 300 / .021 * (Math.exp(.021 * s) - 1)) : 0, end = k >= 1;
     if (S.game === "order" && w.a[3]) { this.emit("pos", { p: p.id, d: [w.a[3].filter(t => t <= s * 1000).length, 0, +end] }); continue; }

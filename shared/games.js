@@ -68,13 +68,20 @@ function zap(T, g, p, x) {
   // 電腦被丟到，三次有一次會手滑，成績就停在這裡
   const w = T.P(x).bot && T.bw?.[x]; if (w?.a?.[0] === "score" && T.rnd(3) === 0) { const s = t - g.since, a = w.a; a[1] = a[3] ? a[3].filter(q => q <= s).length : Math.floor(a[1] * Math.min(1, s / (a[2] || 1))); a[2] = s; w.at = t + 700; }
 }
+// 接毛豆：連接十個，一把辣椒自動送給別人裡面分數最高的。剛收過的兩秒內換下一個
+function hot(T, g, p) {
+  const t = T.now(); if (T.local || T.S.game !== "catch" || g.ph !== "play" || !g.ids.includes(p) || p in g.v || t - (g.hc?.[p] || 0) < 2500) return;
+  const sc = i => { const w = T.P(i).bot && T.bw?.[i]?.a, h = T.hint?.[i]; return w?.[0] === "score" ? w[1] * Math.min(1, (t - g.since) / (w[2] || 1)) : h && h[0] === g.seed ? h[1] : 0; };
+  const L = T.shuf(g.ids.filter(i => i !== p && T.on(i) && !(i in g.v) && !(g.A && g.A.includes(i) === g.A.includes(p)) && t - (g.hv?.[i] || 0) > 2000)).sort((a, b) => sc(b) - sc(a)), x = L[0]; if (!x) return;
+  (g.hc ||= {})[p] = t; (g.hv ||= {})[x] = t; g.hl = [(g.hl?.[0] || 0) + 1, p, x]; const w = T.P(x).bot && T.bw?.[x]?.a; if (w?.[0] === "score" && T.rnd(5) < 3) w[1] = Math.max(0, w[1] - 3);
+}
 // 比分數的動作遊戲共用同一套流程：倒數、開打、收分數、最低分喝
 const arcade = (key, d, cap, bot) => ({
   f: "arcade", min: 2, score: key, tm: [0, "rand", "pick"], o: ["各打各的", "隨機分隊", "自己選隊"], ...d,
   start(T) { return { ph: T.local ? "play" : "count", ids: T.ids, seed: T.rnd(1e9), due: T.local ? 0 : T.now() + 3400, ...T.split() }; },
   need(T, g) { return g.ph === "play" ? g.ids.filter(i => T.on(i)) : null; },
   tick(T, g) { if (g.ph === "count") T.go({ ph: "play", due: T.now() + d.limit }); else { /* 手機睡著沒交分的，用最後看到的分數 */ g.ids.filter(i => T.on(i)).forEach(i => { const h = T.hint?.[i]; g.v[i] ??= h && h[0] === g.seed ? Math.max(0, Math.min(cap, Math.floor(h[1]) || 0)) : 0; }); } },
-  act(T, g, p, a, x) { if (a === "zap") return zap(T, g, p, x); if (a === "score" && g.ph === "play" && g.ids.includes(p) && !(p in g.v)) { g.v[p] = Math.max(0, Math.min(cap, Math.floor(+x) || 0)); const z = g.zv?.[p]; if (z && T.now() - z[1] < 4500) (g.zk ||= []).push([z[0], p]); } },
+  act(T, g, p, a, x) { if (a === "zap") return zap(T, g, p, x); if (a === "hot") return hot(T, g, p); if (a === "score" && g.ph === "play" && g.ids.includes(p) && !(p in g.v)) { g.v[p] = Math.max(0, Math.min(cap, Math.floor(+x) || 0)); const z = g.zv?.[p]; if (z && T.now() - z[1] < 4500) (g.zk ||= []).push([z[0], p]); } },
   open(T, g) { const e = Object.entries(g.v), lo = Math.min(...e.map(x => x[1])), hi = Math.max(...e.map(x => x[1])); e.forEach(([i, s]) => T.best(i, key, s)); if (g.A) return beat(T, g, avg(g, i => g.v[i]), "整隊" + d.why, { top: e.sort((a, b) => b[1] - a[1]) }); const lose = lo === hi ? [] : e.filter(x => x[1] === lo).map(x => x[0]); if (lose.length) { T.drink(lose, 1, d.why); T.win(e.filter(x => x[1] === hi).map(x => x[0])); } T.end({ lose, top: e.sort((a, b) => b[1] - a[1]) }); },
   gone() {}, bk: (g, id) => (g.zc?.[id] || 0) + ":" + (id in g.v ? prey(g, id).length : ""), bot: (T, g, id) => { if (g.ph !== "play") return null; if (id in g.v) { const L = ZAP.includes(key) ? prey(g, id) : []; return L.length ? ["zap", T.pick(L), 5200 + T.rnd(5000)] : null; } if (d.bot) return id && (!g.ids.includes(id) || id in g.v) ? null : d.bot(T, g); const s = bot(T); return ["score", s, key === "run" ? Math.log(1 + s * 50 * .021 / 300) / .021 * 1000 : key === "stack" ? 1500 + s * 1100 : d.limit - 11500]; },
 });
@@ -284,7 +291,7 @@ export const GAMES = {
   }, 200, T => 10 + T.rnd(22)),
   catch: arcade("catch", {
     n: "接毛豆", d: "拖著盤子接菜，辣椒別接。", mins: 1, limit: 42000, unit: "分", why: "接最少",
-    how: ["左右拖動盤子，接住從天上掉下來的毛豆，一個一分。", "連續接到會加倍。鹹酥蝦五分，接到辣椒扣三分，連擊歸零。", "三十秒後，分數最低的人喝。"],
+    how: ["左右拖動盤子，接住從天上掉下來的毛豆，一個一分。", "連續接到會加倍。鹹酥蝦五分，接到辣椒扣三分，連擊歸零。", "連續接到十個，一把辣椒會自動飛去對手裡分數最高的人那邊。", "三十秒後，分數最低的人喝。"], lc: "一支手機輪流接，不會送辣椒。",
   }, 600, T => 20 + T.rnd(50)),
   stack: arcade("stack", {
     n: "疊蒸籠", d: "蒸籠左右晃，點一下放，歪了就變小。", mins: 1, limit: 95000, unit: "層", why: "疊最矮",
@@ -388,17 +395,28 @@ export const GAMES = {
   },
   bowl: {
     n: "十八啦", f: "wit", min: 2, mins: 2, d: "四顆骰子一個碗，不服可以再擲，越不服越危險。", openV: 1,
-    how: ["一次擲四顆，要有兩顆一樣，另外兩顆加起來就是點數。沒有對子會自動重擲。", "四顆全同是「一色」最大，雙六是「十八啦」，剩一和二只有三點就是 BG。", "擲完可以認了，也可以不服再擲，最多兩次，新的點數一定要收。", "點數最小的喝一口，擲過幾次不服就多喝幾口，擲出 BG 再多一口。"],
+    how: ["一次擲四顆，要有兩顆一樣，另外兩顆加起來就是點數。沒有對子會自動重擲。", "四顆全同是「一色」最大，雙六是「十八啦」，剩一和二只有三點就是 BG。", "擲完可以認了，也可以不服再擲，最多兩次，新的點數一定要收。", "點數最小的喝一口，擲過幾次不服就多喝幾口，擲出 BG 再多一口。", "最後只有一個人最小，他可以認，也可以拿自己的碗去撞別人的碗，兩個人都重擲。小的喝兩口，另一個免喝。"],
     // c＝每個人現在碗裡的骰子、k＝不服了幾次、v＝已經認了
-    start(T) { return { ph: "roll", ids: T.ids, last: null, c: {}, k: {} }; }, need: (T, g) => g.ids.filter(i => T.on(i)),
-    act(T, g, p, a) {
-      if (!g.ids.includes(p) || p in g.v) return; g.c ??= {}; g.k ??= {}; const had = g.c[p];
+    start(T) { return { ph: "roll", ids: T.ids, last: null, c: {}, k: {} }; }, need: (T, g) => g.ph === "roll" ? g.ids.filter(i => T.on(i)) : null,
+    act(T, g, p, a, x) {
+      if (a === "boot" && g.ph === "boot" && p === g.t) { if (x === 0) return this.fin(T, g); if (x === p || !g.ids.includes(x) || !T.on(x) || !g.c[x]) return; const one = () => { let d; do d = roll(T, 4); while (!sibala(d)); return d; }; /* 自己先擲，再換對方 */ return T.go({ ph: "boom", c: { ...g.c, [p]: one() }, last: p, step: (g.step || 0) + 1, bt: [p, x], nx: one(), endAt: 0, due: T.now() + 3000 }); }
+      if (g.ph !== "roll" || !g.ids.includes(p) || p in g.v) return; g.c ??= {}; g.k ??= {}; const had = g.c[p];
       if (a === "keep" && had) { g.v[p] = had; return; }
       if (a !== "roll" || had && (g.k[p] || 0) >= 2) return; if (had) g.k = { ...g.k, [p]: (g.k[p] || 0) + 1 };
       let d; do d = roll(T, 4); while (!sibala(d)); g.c = { ...g.c, [p]: d }; g.last = p; g.step = (g.step || 0) + 1; if (g.k[p] >= 2) g.v[p] = d;
     },
-    open(T, g) { const c = { ...g.c, ...g.v }, k = Object.keys(c), s = i => sibala(c[i])[0], m = Math.min(...k.map(s)), x = Math.max(...k.map(s)), lose = m === x ? [] : k.filter(i => s(i) === m), ns = Object.fromEntries(lose.map(i => [i, 1 + (m === 3 ? 1 : 0) + (g.k?.[i] || 0)])), n = Math.max(0, ...Object.values(ns)); if (lose.length) { T.pour(ns, m === 3 ? "擲出 BG" : lose.some(i => g.k?.[i]) ? "不服還是最小" : "點數最小"); T.win(k.filter(i => s(i) === x)); } T.end({ lose, n, ns, v: c }); },
-    gone() {}, bot: (T, g, id) => id in g.v ? null : !g.c?.[id] ? ["roll", null, 900 + T.rnd(1800)] : sibala(g.c[id])[0] <= 6 - 2 * (g.k[id] || 0) ? ["roll", null, 2200 + T.rnd(1500)] : ["keep", null, 1500 + T.rnd(1200)],
+    // 只有一個人最小：給他一次踢碗的機會
+    open(T, g) { if (g.ph !== "roll") return; const c = { ...g.c, ...g.v }, k = Object.keys(c), s = i => sibala(c[i])[0], m = Math.min(...k.map(s)), L = k.filter(i => s(i) === m); if (L.length === 1 && k.length > 1 && T.on(L[0]) && k.some(i => i !== L[0] && T.on(i))) return T.go({ ph: "boot", c, t: L[0], v: {}, endAt: T.local ? 0 : T.now() + 15000, due: T.local ? 0 : T.now() + 15700 }); g.c = c; this.fin(T, g); },
+    hide(g) { delete g.nx; },
+    fin(T, g) {
+      const c = g.c, k = Object.keys(c).filter(i => T.P(i)), s = i => sibala(c[i])[0], x = Math.max(...k.map(s)), bt = g.bt?.filter(i => T.P(i)); let lose, ns, why;
+      if (bt?.length === 2) { const [a, b] = bt, tie = s(a) === s(b); lose = tie ? bt : [s(a) < s(b) ? a : b]; ns = Object.fromEntries(lose.map(i => [i, tie ? 1 : 2])); why = tie ? "兩個碗一起破" : lose[0] === a ? "撞碗撞輸了" : "碗被撞翻了"; }
+      else { const m = Math.min(...k.map(s)); lose = m === x ? [] : k.filter(i => s(i) === m); ns = Object.fromEntries(lose.map(i => [i, 1 + (m === 3 ? 1 : 0) + (g.k?.[i] || 0)])); why = m === 3 ? "擲出 BG" : lose.some(i => g.k?.[i]) ? "不服還是最小" : "點數最小"; }
+      const n = Math.max(0, ...Object.values(ns)); if (lose.length) { T.pour(ns, why); T.win(k.filter(i => s(i) === x && !lose.includes(i))); } T.end({ lose, n, ns, v: c, nx: null });
+    },
+    tick(T, g) { if (g.ph === "boom" && g.nx) return T.go({ ph: "boom", c: { ...g.c, [g.bt[1]]: g.nx }, last: g.bt[1], step: g.step + 1, nx: null, due: T.now() + 3000 }); if (g.ph !== "roll") this.fin(T, g); },
+    gone(T, g, id) { if (g.ph === "boot" && id === g.t) this.fin(T, g); },
+    bot: (T, g, id) => g.ph === "boot" ? id !== g.t ? null : ["boot", T.rnd(10) < 7 ? T.pick(g.ids.filter(i => i !== id && T.on(i) && g.c[i])) || 0 : 0, 2600] : g.ph !== "roll" || id in g.v ? null : !g.c?.[id] ? ["roll", null, 900 + T.rnd(1800)] : sibala(g.c[id])[0] <= 6 - 2 * (g.k[id] || 0) ? ["roll", null, 2200 + T.rnd(1500)] : ["keep", null, 1500 + T.rnd(1200)],
   },
   gate: {
     n: "射龍門", f: "wit", min: 2, mins: 3, d: "兩張牌當門柱，賭第三張射不射得進。其他人押他進不進。",
