@@ -228,6 +228,8 @@ export class Table {
       case "fresh": if (!boss) return false; this.clear(); S.rcp = null; S.plan = null; S.cup = null; S.cups = []; S.cnt = {}; S.nid = null; S.at = this.now(); S.last = {}; S.players.forEach(q => Object.assign(q, { owe: 0, du: null, sips: 0, hits: 0, wins: 0, rounds: 0, k: {}, b: {}, sv: null })); return true;
       // 這口先欠著，之後想到再還。同一口只能欠一次
       case "owe": { const q = this.P(p); if (!q.du || q.du[0] !== x) return false; q.owe = (q.owe || 0) + q.du[1]; q.du = null; return true; }
+      // 今晚不喝酒：照玩，輪到就喝飲料，全桌都看得到
+      case "dry": { const q = this.P(p); q.dry = !q.dry; return true; }
       case "pay": { const q = this.P(p); if (!(q.owe > 0)) return false; q.owe--; return true; }
       case "kick": if (!boss || x === p || !this.P(x)) return false; this.drop(x, true, true); return true;
       case "host": if (!boss || S.mode !== "room" || !this.on(x) || this.P(x).bot) return false; S.host = S.owner = x; return true;
