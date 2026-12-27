@@ -45,7 +45,7 @@ export function step(w, dt, R = Math.random) {
     if (K.n < FIRE.length && w.t >= FIRE[K.n]) { K.n++; K.fire = { l: FLEN, n: 0, need: PER * Math.max(1, L.length), by: {} }; w.ev.push(["fire", k]); return; }
     for (const id of L) { const p = w.p[id]; if (!p.o) { if ((p.wait -= dt) <= 0) give(w, id, R); continue; }
       if (!w.p[p.o.q].on) { p.o = null; p.wait = .3; continue; }
-      if ((p.o.l -= dt) <= 0) { w.p[p.o.q].late++; K.miss++; add(w, k, 58 / n); w.ev.push(["late", id, p.o.q, p.o.n]); p.o = null; p.wait = .8; } }
+      if ((p.o.l -= dt) <= 0) { p.late++; if (p.o.q !== id) w.p[p.o.q].late++; /* 沒喊的和沒按的都有責任 */ K.miss++; add(w, k, 58 / n); w.ev.push(["late", id, p.o.q, p.o.n]); p.o = null; p.wait = .8; } }
     if (K.heat >= 100 && !w.coop) { K.boom++; K.heat = 45; K.sc = Math.max(0, K.sc - L.length); w.ev.push(["boom", k]); }
   });
   const gone = w.coop ? -1 : w.kit.findIndex((K, k) => !crew(w, k).length); if (gone >= 0) { w.win = 1 - gone; w.ev.push(["win", w.win]); return; }

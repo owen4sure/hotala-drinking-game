@@ -116,12 +116,12 @@ assert(CUP.duel.includes("slide") && !CUP.team.includes("slide"));
 }
 let games = 0, ms = 0, shots = 0, wins = 0, losses = 0, ko = 0, fall = 0;
 for (let n = 2; n <= 12; n++) {
-  const per = n <= 4 ? 3 : n <= 7 ? 2 : 1;
+  const per = n <= 4 ? 3 : 2;
   for (let j = 0; j < 40; j++) {
-    const T = table(n, "room", true), g = T.S.g, start = now;
+    const T = table(n, "room", true), g = T.S.g, start = now, sum = {};
     assert.deepEqual([...g.order].sort(), T.ids.sort());
     for (let i = 0; i < n * per; i++) {
-      const id = g.order[i % n], pre = structuredClone(g.cups);
+      const id = (g.seq || g.order)[i % n], pre = structuredClone(g.cups);
       assert.equal(g.ph, "aim");
       assert.equal(g.t, id);
       assert(T.dueAt() < g.due, "電腦沒有出手");
@@ -134,7 +134,8 @@ for (let n = 2; n <= 12; n++) {
       assert.deepEqual(replay.cups, g.next);
       assert(Math.abs(g.due - now - replay.steps * 1000 / 120 - 900) < 1.01);
       pump(T);
-      assert.deepEqual(g.cups, replay.cups);
+      const end = (i + 1) % n === 0 || n > 7 && (i + 1) % n === n + 1 >> 1; if (end) for (const id of g.order) { const p = replay.cups.filter(c => c.id === id).map(c => points(c.y)), q = sum[id] ||= [0, 0]; q[0] += p.reduce((a, b) => a + b, 0); q[1] = Math.max(q[1], ...p); }
+      assert.deepEqual(g.cups, end && i + 1 < n * per ? [] : replay.cups);
       shots++;
     }
     assert.equal(g.ph, "end");
@@ -142,10 +143,8 @@ for (let n = 2; n <= 12; n++) {
     const high = g.tab[0].n, low = g.tab.at(-1).n;
     assert.deepEqual(g.lose.slice().sort(), high === low ? [] : g.tab.filter(r => r.n === low).map(r => r.id).sort());
     for (const [i, r] of g.tab.entries()) {
-      const mine = g.cups.filter(c => c.id === r.id);
-      assert.equal(mine.length + r.fall, per);
-      assert.equal(r.n, mine.reduce((s, c) => s + points(c.y), 0));
-      assert.equal(r.best, Math.max(0, ...mine.map(c => points(c.y))));
+      assert.equal(r.n, sum[r.id][0]);
+      assert.equal(r.best, sum[r.id][1]);
       assert(!i || r.n <= g.tab[i - 1].n);
       assert.equal(T.P(r.id).sips, +g.lose.includes(r.id));
       ko += r.ko; fall += r.fall;

@@ -88,6 +88,7 @@ export class Table {
   best(id, key, v, low) { const p = this.P(id); if (!p) return; const o = p.b[key]; if (o === undefined || (low ? v < o : v > o)) p.b[key] = v; }
   // 慢慢來：作答的時間多一半。比快、比分數、即時對戰的不變
   slowly(o) {
+    if (o.raw) { const { raw, ...p } = o; return p; } // 接著剩下的時間走，已經加過了
     const d = GAMES[this.S.game], now = this.now(); if (!this.S.slow || !d || d.live || d.score || ["brow", "react", "timer", "bomb"].includes(this.S.game) || !(o.endAt > now + 4000)) return o;
     const x = Math.round((o.endAt - now) / 2); return { ...o, endAt: o.endAt + x, ...(o.due >= o.endAt && { due: o.due + x }), ...(o.len && { len: o.len * 1.5 }) };
   }

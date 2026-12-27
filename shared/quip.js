@@ -2,10 +2,10 @@
 import { QUIP, SAFE, text } from "./content.js";
 // 開票：第一張票多久後翻、每張隔多久、翻完多久公布
 export const LEN = 20, T0 = 700, STEP = 260, REVEAL = n => T0 + n * STEP + 420, SHOWN = n => REVEAL(n) + 4300;
-// 誰跟誰對決：五個人以下每人答兩題、圍成一圈；六個人以上每人一題，單數的最後三個人同一題
+// 誰跟誰對決：五個人以下每人答兩題、圍成一圈；六個人以上每人一題，單數就有一個人多答一題，分數算平均
 export function pairs(o) {
   if (o.length <= 5) return o.map((p, i) => [p, o[(i + 1) % o.length]]);
-  const L = []; for (let i = 0; i + 1 < o.length; i += 2) L.push([o[i], o[i + 1]]); if (o.length % 2) L.at(-1).push(o.at(-1)); return L;
+  const L = []; for (let i = 0; i + 1 < o.length; i += 2) L.push([o[i], o[i + 1]]); if (o.length % 2) L.push([o.at(-1), o[0]]); return L;
 }
 // 一題的得分：得票率就是分數，兩票以上全拿再加五十，老闆代答的砍半。平手就看誰先被投：最快讓人笑出來的贏，加二十
 export function score(d) {
@@ -17,9 +17,9 @@ export function order(v, n) { const L = Array.from({ length: n }, (_, k) => Obje
 const left = (g, id) => g.D.map((d, i) => i).filter(i => { const k = g.D[i].p.indexOf(id); return k >= 0 && !g.D[i].a[k]; });
 export const quip = {
   n: "神回覆", f: "party", min: 3, mins: 4, clip: 1, cv: 1, d: "兩個人答同一題，一對一比好笑，全桌投票。",
-  how: ["每個人把題目的空格填完，越好笑越好。想不出來，可以請老闆幫你答，但是分數砍半。", "同一題的兩個答案攤開對決，其他人投給好笑的那個。先不說是誰寫的。", "得票越多分數越高，全部的票都拿到再加五十分。平手的話，先被投的那句加二十。", "全部比完，總分最低的喝一口。"],
+  how: ["每個人把題目的空格填完，越好笑越好。想不出來，可以請老闆幫你答，但是分數砍半。", "同一題的兩個答案攤開對決，其他人投給好笑的那個。先不說是誰寫的。", "得票越多分數越高，全部的票都拿到再加五十分。平手的話，先被投的那句加二十。", "全部比完，總分最低的喝一口。七、九、十一個人玩時，會有一個人多答一題，他的分數算平均。"],
   start(T) {
-    const ids = [...T.ids], one = T.local, D = pairs(T.shuf(ids)).map(p => ({ q: T.draw("quip", QUIP), p: T.shuf(p), a: p.map(() => ""), s: p.map(() => 0), v: {} })), s = ids.length <= 5 ? 100 : 65;
+    const ids = [...T.ids], one = T.local, D = pairs(T.shuf(ids)).map(p => ({ q: T.draw("quip", QUIP), p: T.shuf(p), a: p.map(() => ""), s: p.map(() => 0), v: {} })), s = ids.length <= 5 ? 100 : ids.length % 2 ? 80 : 65;
     return { ph: "write", ids, D, i: 0, pt: Object.fromEntries(ids.map(i => [i, 0])), ...(one ? {} : { endAt: T.now() + s * 1000, len: s, due: T.now() + s * 1000 + 900 }) };
   },
   veil: g => g.ph === "vote", need: (T, g) => !g.D ? null : g.ph === "write" ? g.ids.filter(i => T.on(i)) : g.ph === "vote" && !T.local ? T.ids.filter(i => !g.D[g.i].p.includes(i)) : null,
@@ -50,6 +50,7 @@ export const quip = {
   ask(T, g, i) { const s = 25; T.go({ ph: "vote", i, v: {}, endAt: T.local ? 0 : T.now() + s * 1000, len: s, due: T.local ? 0 : T.now() + s * 1000 + 700 }); if (!T.local && !this.need(T, T.S.g).length) T.S.g.due = T.now() + 2500; },
   tick(T, g) { if (g.ph !== "show") return this.open(T, g); if (g.i + 1 < g.D.length) return this.ask(T, g, g.i + 1); this.fin(T, g); },
   fin(T, g) {
+    const ct = {}; g.D.forEach(d => d.p.forEach(i => ct[i] = (ct[i] || 0) + 1)); if (g.ids.length > 5) for (const i in g.pt) if (ct[i] > 1) g.pt[i] = Math.round(g.pt[i] / ct[i]);
     const ids = g.ids.filter(i => T.P(i)), v = ids.map(i => g.pt[i]), lo = Math.min(...v), hi = Math.max(...v), lose = lo === hi ? [] : ids.filter(i => g.pt[i] === lo);
     if (lose.length) T.drink(lose, 1, "最冷的一句"); ids.forEach(i => T.best(i, "quip", g.pt[i])); T.end({ lose, D: g.D, tab: ids.map(id => ({ id, n: g.pt[id], full: g.D.filter(d => d.full && d.p[d.win] === id).length })).sort((a, b) => b.n - a.n) });
   },

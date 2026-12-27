@@ -39,7 +39,7 @@ export const wave = {
   },
   tick(T, g) { this.open(T, g); },
   gone(T, g, id) { delete g.v[id]; if (id === g.t) return T.begin("wave", g); if (g.no) { delete g.no[id]; const L = Object.values(g.no); if (!L.length) return T.begin("wave", g); /* 平均變了，左右重猜 */ const av = Math.round(L.reduce((a, b) => a + b, 0) / L.length); if (av !== g.av) T.go({ ph: "side", av, v: {}, endAt: T.now() + 25000, due: T.now() + 25700 }); } },
-  bot: (T, g, id) => g.ph === "clue" && id === g.t ? ["clue", T.pick(HINT[g.tg < 18 ? 0 : g.tg < 34 ? 1 : g.tg < 46 ? 2 : g.tg < 55 ? 3 : g.tg < 67 ? 4 : g.tg < 83 ? 5 : 6]).replace("{l}", () => g.q[0]).replace("{r}", () => g.q[1]), 2600] : g.ph === "guess" && id !== g.t && !(id in g.v) ? ["guess", Math.max(0, Math.min(100, g.tg - 28 + T.rnd(56)))] : g.ph === "side" && id in g.no && !(id in g.v) ? ["lr", T.rnd(2), 2000 + T.rnd(4000)] : null,
+  bot: (T, g, id) => g.ph === "clue" && id === g.t ? ["clue", T.pick(HINT[(z => z < 18 ? 0 : z < 34 ? 1 : z < 46 ? 2 : z < 55 ? 3 : z < 67 ? 4 : z < 83 ? 5 : 6)(g.tg - 9 + T.rnd(19))]).replace("{l}", () => g.q[0]).replace("{r}", () => g.q[1]), 2600] : g.ph === "guess" && id !== g.t && !(id in g.v) ? ["guess", Math.max(0, Math.min(100, g.tg - 24 + T.rnd(25) + T.rnd(25)))] : g.ph === "side" && id in g.no && !(id in g.v) ? ["lr", T.rnd(2), 2000 + T.rnd(4000)] : null,
 };
 
 export const deep = {

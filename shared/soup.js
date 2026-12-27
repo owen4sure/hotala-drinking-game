@@ -29,7 +29,7 @@ export const soup = {
       if (a === "hint" && me && g.n < 3) { T.drink(T.ids.filter(i => i !== g.t), 1, "換一個提示"); return T.go({ n: g.n + 1 }); }
       if (a === "solve" && T.local && x !== g.t && T.on(x)) return this.fin(T, g, x);
       if (a === "give" && me) return this.fin(T, g, null);
-      if (a === "know" && !T.local && p !== g.t) return T.go({ ph: "guess", by: p, rem: Math.max(20, Math.ceil((g.endAt - T.now()) / 1000)), ...this.clock(T, GUESS) });
+      if (a === "know" && !T.local && p !== g.t) return T.go({ ph: "guess", by: p, rem: Math.max(8, Math.ceil((g.endAt - T.now()) / 1000)), ...this.clock(T, GUESS) });
       return;
     }
     if (g.ph === "guess" && me) {
@@ -47,7 +47,7 @@ export const soup = {
     T.go({ w: w && this.turn(T, g, w) });
   },
   // 猜完回去問，時間從停下來的地方接著走
-  back(T, g, res) { if (res) g.L.push({ p: g.by, a: res }); T.go({ ph: "ask", by: null, ...this.clock(T, g.rem) }); },
+  back(T, g, res) { if (res) g.L.push({ p: g.by, a: res }); T.go({ ph: "ask", by: null, ...this.clock(T, g.rem), raw: 1 }); },
   fin(T, g, ok) {
     const lose = T.ids.filter(i => i !== g.t && i !== ok && !g.st.includes(i)); if (ok) T.win([ok]); else T.win([g.t]);
     if (lose.length) T.drink(lose, 1, ok ? "湯被喝光了" : "沒人猜到"); T.end({ lose, ok, by: null, w: null });

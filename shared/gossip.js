@@ -5,12 +5,12 @@ export const PICK = 40, THINK = 15, FLIP = 2600, READ = 8500, ASH = 5000;
 export const odds = (boo, all) => 30 + Math.round(40 * Math.min(1, boo / Math.max(1, all)));
 export const gossip = {
   n: "說誰壞話", f: "talk", min: 3, mins: 4, clip: 1, d: "偷偷答一題，點一個在場的人。被點到的想看題目，就得喝。",
-  how: ["每個人拿到不一樣的秘密題目，偷偷點一個在場的人。", "一個一個公布誰點了誰，題目先蓋著。", "被點的人喝一口，題目就掀給全桌看。也可以裝沒事賭一把：沒掀開就永遠是秘密，掀開喝兩口。", "其他人可以起鬨，起鬨的人越多，越容易被掀開。但是沒掀開的話，起鬨的人每個喝一口。"], lc: "一支手機不能起鬨，被掀開的機率固定一半。",
+  how: ["每個人拿到不一樣的秘密題目，偷偷點一個在場的人。", "一個一個公布誰點了誰，題目先蓋著。", "被點的人喝一口，題目就掀給全桌看。也可以裝沒事賭一把：沒掀開就永遠是秘密，掀開喝兩口。", "其他人可以起鬨，起鬨的人越多，越容易被掀開。但是沒掀開的話，起鬨的人每個喝一口。", "一局裡，被點的人最多喝三口，起鬨的人最多喝兩口。"], lc: "一支手機不能起鬨，被掀開的機率固定一半。",
   start(T) { const ids = [...T.ids]; return { ph: "pick", ids, Q: Object.fromEntries(ids.map(i => [i, T.draw("gossip", GOSSIP)])), to: {}, L: [], i: 0, ...(T.local ? {} : { endAt: T.now() + PICK * 1000, len: PICK, due: T.now() + PICK * 1000 + 700 }) }; },
   need: (T, g) => g.ph === "pick" ? g.ids.filter(i => T.on(i)) : null,
   hide(g, id) {
     if (g.ph === "pick") { g.q = g.Q[id]; g.pick = g.to[id]; } else g.L = g.L.map((e, k) => k < g.i || k === g.i && g.ph === "show" ? e.r === "buy" || e.r === "bust" || e.p === id ? e : { ...e, q: undefined } : k === g.i ? { p: e.p, x: e.x } : 0);
-    delete g.Q; delete g.to;
+    delete g.Q; delete g.to; delete g.sp;
   },
   act(T, g, p, a, x) {
     if (a === "pick" && g.ph === "pick" && g.ids.includes(p) && x !== p && g.ids.includes(x) && T.on(x)) { g.to[p] = x; g.v[p] = 1; return; }
@@ -18,11 +18,13 @@ export const gossip = {
     if (g.ph === "name") {
       const me = T.local || p === e.x;
       if (a === "boo" && !T.local && p !== e.x) { g.v[p] = 1; return; }
-      if (a === "buy" && me) { e.r = "buy"; T.drink([e.x], 1, "想看題目"); return this.show(T, g); }
+      if (a === "buy" && me) { e.r = "buy"; e.n = this.sip(T, g, [e.x], 1, "想看題目", 3, "x")[e.x] || 0; return this.show(T, g); }
       if (a === "bet" && me) return this.flip(T, g);
     }
     if (a === "more" && g.ph === "show" && T.now() - g.since > 1500) this.next(T, g);
   },
+  // 一局裡每個人最多喝幾口。被點的三口，起鬨的兩口，喝滿就只看戲
+  sip(T, g, ids, n, why, cap, k) { const S = g.sp ||= {}, ns = {}; for (const i of ids) { const key = k + i, m = Math.min(n, cap - (S[key] || 0)); if (m > 0) { ns[i] = m; S[key] = (S[key] || 0) + m; } } if (Object.keys(ns).length) T.pour(ns, why); return ns; },
   pct: (T, g) => T.local ? 50 : odds(Object.keys(g.v).length, T.ids.length - 1),
   // 大家都點好了：洗牌，一個一個來。沒點的人這一輪就算了
   open(T, g) { if (g.ph !== "pick") return; const L = T.shuf(Object.keys(g.to)).map(p => ({ p, x: g.to[p], q: g.Q[p] })); g.L = L; g.i = -1; this.next(T, g); },
@@ -36,7 +38,7 @@ export const gossip = {
   show(T, g) { T.go({ ph: "show", v: {}, endAt: 0, due: T.local ? 0 : T.now() + (g.L[g.i].r === "safe" ? ASH : READ) }); },
   tick(T, g) {
     if (g.ph === "pick") return this.open(T, g); if (g.ph === "name") return this.flip(T, g);
-    if (g.ph === "flip") { const e = g.L[g.i]; e.r = T.rnd(100) < g.pc ? "bust" : "safe"; if (e.r === "bust") T.drink([e.x], 2, "被掀開了"); else { T.win([e.x]); const L = (g.bo || []).filter(i => T.on(i)); if (L.length) T.drink(L, 1, "起鬨失敗"); } return this.show(T, g); }
+    if (g.ph === "flip") { const e = g.L[g.i]; e.r = T.rnd(100) < g.pc ? "bust" : "safe"; if (e.r === "bust") e.n = this.sip(T, g, [e.x], 2, "被掀開了", 3, "x")[e.x] || 0; else { T.win([e.x]); const L = (g.bo || []).filter(i => T.on(i)); e.bz = Object.keys(this.sip(T, g, L, 1, "起鬨失敗", 2, "b")); } return this.show(T, g); }
     this.next(T, g);
   },
   fin(T, g) {

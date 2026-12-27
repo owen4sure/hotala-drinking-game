@@ -395,7 +395,7 @@ export function slide(e) {
       turn = `第 ${round} 輪／${g.per}`;
       title = aim ? mine && !e.c.local ? "換你滑了" : "換 " + e.c.raw(id) + " 滑" : e.c.raw(id) + " 出手了";
       for (let i = 0; i < roster.length; i++) {
-        const p = roster[i], left = g.per - round + (i > g.k % roster.length || aim && id === p.id ? 1 : 0);
+        const p = roster[i], left = g.per - round + ((g.seq || g.order).indexOf(p.id) > g.k % roster.length || aim && id === p.id ? 1 : 0);
         p.leftText = "剩" + left + "杯";
       }
       if (aim && mine) { buzz(22); sfx("ding"); }
@@ -418,6 +418,7 @@ export function slide(e) {
       hint = b.fall <= age * 120 ? "摔破啦！" : o.done ? points(b.y) ? "這杯拿 " + points(b.y) + " 分" : "差一點，這杯沒分" : "看它停在哪！";
     }
     for (const p of roster) p.total = 0;
+    for (const q of roster) q.total += g.bank?.[q.id]?.[0] || 0;
     for (const q of o.bodies) if (age * 120 < q.fall) q.p.total += points(q.y);
     for (const p of roster) if (p.n !== p.total) { p.n = p.total; p.at = timer; }
     const off = fx.off();

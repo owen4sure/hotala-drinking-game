@@ -339,13 +339,13 @@ export const GAMES = {
   },
   shout: versus({
     n: "喊菜", d: "單子在你手上，東西在別人檯子上。大聲喊！", mins: 2, live: "shout",
-    how: ["你手上會有一張單，像「辣度調到 3」。那個開關多半在別人手機上，喊出來叫他按。", "同時聽別人在喊什麼，有喊到你檯子上的就趕快動手。", "單子拖太久客人會發火，火氣滿了廚房就炸，全桌喝。撐到打烊，只有最會擺爛的人喝。"],
+    how: ["你手上會有一張單，像「辣度調到 3」。那個開關多半在別人手機上，喊出來叫他按。", "同時聽別人在喊什麼，有喊到你檯子上的就趕快動手。", "單子拖太久客人會發火，火氣滿了廚房就炸，全桌喝。撐到打烊，拖最多單的人喝。單子逾時，拿單的和顧檯子的都算一次。"],
     tm: [0, 0, "rand", "pick"], o: ["一般", "尖峰時段", "隨機分隊", "自己選隊"], oh: ["", "客人比較沒耐心，每張單的時間少三成。"],
     start(T) { let s = T.split(); if (s && !T.S.cup && [s.A, s.B].some(l => l.length < 2)) { const o = T.shuf(T.ids), h = o.length >> 1; s = { A: o.slice(0, h), B: o.slice(h) }; } const order = s ? [...s.A, ...s.B] : [...T.ids]; return { ph: "count", seed: T.rnd(1e9), ...s, order, hard: T.opt === 1 ? 1 : 0, pan: SH.panels(order, a => T.shuf(a)), due: T.now() + 3400 }; },
     over(T, g, r) {
       const has = i => T.P(i), late = i => r.tab[i]?.[1] || 0; let lose = [], bad = [], winner = null, hi = 0;
       if (g.A) { winner = r.win === 2 ? null : r.win; lose = winner === null ? [] : (winner ? g.A : g.B).filter(has); T.drink(lose, 1, "出菜比較慢"); if (winner !== null) T.win(winner ? g.B : g.A); }
-      else { const m = Math.max(0, ...g.order.map(late)); bad = m ? g.order.filter(i => has(i) && late(i) === m) : []; if (r.win < 0) { lose = g.order.filter(has); T.drink(lose, 1, "廚房炸了"); } else { lose = bad; T.drink(lose, 1, "檯子最常晾著"); T.win(g.order.filter(i => !bad.includes(i))); } const H = T.S.hi ??= {}, k = "shout" + (g.hard ? 1 : 0) + "_" + g.order.length; hi = H[k] || 0; if (r.win > 0 && r.sc[0] > hi) H[k] = r.sc[0]; }
+      else { const m = Math.max(0, ...g.order.map(late)); bad = m ? g.order.filter(i => has(i) && late(i) === m) : []; if (r.win < 0) { lose = g.order.filter(has); T.drink(lose, 1, "廚房炸了"); } else { lose = bad; T.drink(lose, 1, "拖最多單"); T.win(g.order.filter(i => !bad.includes(i))); } const H = T.S.hi ??= {}, k = "shout" + (g.hard ? 1 : 0) + "_" + g.order.length; hi = H[k] || 0; if (r.win > 0 && r.sc[0] > hi) H[k] = r.sc[0]; }
       T.end({ lose, bad, winner, win: r.win, sc: r.sc, miss: r.miss, hi, tab: r.tab, pan: undefined });
     },
   }),
@@ -606,16 +606,16 @@ export const GAMES = {
   bomb: {
     lc: "一支手機沒有「不算」的按鈕。大家覺得他亂講，就叫他重說一個再傳。", n: "定時炸彈", f: "party", min: 2, mins: 2, clip: 1, d: "照主題說一個詞就傳出去，在誰手上爆誰喝。",
     how: ["點燃後，拿著炸彈的人說一個符合主題的詞，不能重複，說完馬上傳給下一位。", "傳到一半會亂入新規矩：用唱的、反方向、換主題，手機會唸出來。", "覺得他亂講就按「不算」，超過一半的人按，炸彈退回去給他。", "沒有人知道什麼時候會爆。爆炸時拿著的人喝。"],
-    o: ["正常引信", "短引信", "自己挑人丟"], oh: ["", "九到二十三秒就會爆，手腳要快。", "不用照座位傳，點誰就丟給誰。"],
+    o: ["正常引信", "短引信", "自己挑人丟"], oh: ["", "九到二十三秒就會爆，手腳要快。七個人以上會再長一點。", "不用照座位傳，點誰就丟給誰。"],
     start(T, prev) { return { ph: "set", q: T.draw("bomb", C.BOMB), t: T.on(prev.t) ? prev.t : T.any, n: 0, dir: 1, tw: null, tn: 0, last: null, lt: 0, nv: [] }; },
     quorum: T => Math.floor((T.ids.length - 1) / 2) + 1,
     act(T, g, p, a, x) {
-      if (a === "light" && g.ph === "set") T.go({ ph: "run", at: T.now(), nx: 2 + T.rnd(2), due: T.now() + (T.opt === 1 ? 9000 + T.rnd(14000) : 18000 + T.rnd(32000)) });
+      if (a === "light" && g.ph === "set") T.go({ ph: "run", at: T.now(), nx: 2 + T.rnd(2), due: T.now() + (T.opt === 1 ? 9000 + T.rnd(14000) : 18000 + T.rnd(32000)) + Math.max(0, T.ids.length - 6) * (T.opt === 1 ? 2500 : 4000) });
       if (a === "pass" && g.ph === "run" && (p === g.t || T.local)) {
         const from = g.t, n = g.n + 1, o = { n, last: from, lt: T.now(), nv: [], back: 0 }; let dir = g.dir || 1;
         // 規矩撐三個人就換掉；隔兩到四個人亂入一次
         if (g.tw && g.tw.k !== "say" || g.tw && n - g.tn >= 3) o.tw = null;
-        if (n >= (g.nx || 3)) { const k = T.rnd(10), two = T.ids.length > 2 && T.opt !== 2; o.nx = n + 3 + T.rnd(3); o.tn = n; if (k < 2 && two) { dir = -dir; o.tw = { k: "rev", t: "反方向！" }; } else if (k < 4) { o.q = T.draw("bomb", C.BOMB); o.tw = { k: "swap", t: "換主題！" }; } else o.tw = { k: "say", t: T.draw("twist", C.TWIST) }; }
+        if (n >= (g.nx || 3)) { const k = T.rnd(10), two = T.ids.length > 2 && T.opt !== 2; o.nx = n + 3 + T.rnd(3); o.tn = n; if (k < 2 && two && n >= T.ids.length - 1) { dir = -dir; o.tw = { k: "rev", t: "反方向！" }; } else if (k < 4) { o.q = T.draw("bomb", C.BOMB); o.tw = { k: "swap", t: "換主題！" }; } else o.tw = { k: "say", t: T.draw("twist", C.TWIST) }; }
         T.go({ ...o, dir, t: T.opt === 2 && x !== from && T.ids.includes(x) ? x : T.next(from, undefined, dir) });
       }
       // 大家喊不算：退回給剛剛傳的人
@@ -804,15 +804,15 @@ export const GAMES = {
   // ───── 聊真心 ─────
   letter: {
     n: "匿名信", f: "talk", min: 3, mins: 8, d: "每人寫一封不具名的信，一封一封猜是誰寫的。",
-    how: ["每個人對同一題寫一句話，不要露餡。", "信會打散，一封一封拆開，全部人投票猜作者。", "猜錯的喝。大家都猜中，作者自己喝。", "最後兩封一起拆：剩下兩個作者，哪封是誰的？配錯的喝；沒有人配錯，兩個作者一起喝。"],
+    how: ["每個人對同一題寫一句話，不要露餡。", "信會打散，一封一封拆開，全部人投票猜作者。", "猜錯的喝，每個人最多喝三口。大家都猜中，作者自己喝。", "最後兩封一起拆：剩下兩個作者，哪封是誰的？配錯的喝；沒有人配錯，兩個作者一起喝。"],
     start(T) { return { ph: "write", q: T.draw("letter", C.LETTER), box: [], i: 0 }; }, need: (T, g) => g.ph === "write" || g.ph === "read" ? T.ids : g.ph === "pair" ? T.ids.filter(i => !g.duo.includes(i)) : null,
     hide(g, id) { const sh = g.ph === "show", pr = g.ph === "pair"; g.who = g.box.slice(g.i).map(b => b[0]).sort(); g.mine = g.box[g.i]?.[0] === id; g.box = g.box.map((b, j) => [sh && j === g.i ? b[0] : "", j <= g.i || pr ? b[1] : ""]); if (sh) g.v = g.sv; },
     act(T, g, p, a, x) { if (a === "text" && g.ph === "write" && text(x, 60)) g.v[p] = text(x, 60); if (a === "vote" && g.ph === "read" && g.box.some(b => b[0] === x)) g.v[p] = x; if (a === "vote" && g.ph === "pair" && !g.duo.includes(p) && (x === 0 || x === 1)) g.v[p] = x; if (a === "more" && g.ph === "show") this.unseal(T, g, g.box, g.i + 1); },
     // 剩最後兩封，又有別人能猜，就一起拆。不然最後一封用刪的就知道
     unseal(T, g, box, i) { const duo = box.slice(i).map(b => b[0]).sort(); if (box.length - i === 2 && T.ids.some(p => !duo.includes(p))) return T.go({ ph: "pair", box, i, duo, v: {}, lose: [] }); T.go({ ph: "read", box, i, v: {} }); },
     open(T, g) { if (g.ph === "write") { if (Object.keys(g.v).length < 2) return; return this.unseal(T, g, T.shuf(Object.entries(g.v)), 0); }
-      if (g.ph === "pair") { const y = g.box[g.i][0] === g.duo[0] ? 0 : 1, o = Object.keys(g.v), bad = o.filter(i => g.v[i] !== y), lose = !o.length ? [] : bad.length ? bad : g.duo.filter(i => T.P(i)); o.forEach(i => g.duo.forEach(d => T.knew(i, d, g.v[i] === y))); if (lose.length) T.drink(lose, 1, bad.length ? "配錯信" : "被認出來了"); T.win(o.filter(i => g.v[i] === y)); return T.end({ lose, pr: 1, bad }); } const w = g.box[g.i][0], o = Object.keys(g.v).filter(i => i !== w), bad = o.filter(i => g.v[i] !== w); o.forEach(i => T.knew(i, w, g.v[i] === w)); const lose = o.length && !bad.length ? [w] : bad; T.drink(lose, 1, lose[0] === w ? "被認出來了" : "猜錯作者"); T.win(o.filter(i => g.v[i] === w)); const last = g.i >= g.box.length - 1; if (last) T.end({ lose }); else T.go({ ph: "show", lose, sv: g.v }); },
-    gone(T, g, id) { if (g.ph !== "write") delete g.v[id]; if (g.ph === "pair" && !this.need(T, g).length) T.end({ lose: [], pr: 1, bad: [] }); }, bot: (T, g, id) => g.ph === "pair" ? g.duo.includes(id) || id in g.v ? null : ["vote", T.rnd(2), 2500 + T.rnd(3000)] : id in g.v ? null : g.ph === "write" ? ["text", T.pick(["我其實很怕打雷", "偷偷把鬧鐘關掉又睡著", "希望你們少遲到一點", "上次的帳其實我忘了付", "我有寫日記的習慣"])] : g.ph === "read" ? ["vote", T.pick(g.box.slice(g.i))[0]] : null,
+      if (g.ph === "pair") { const y = g.box[g.i][0] === g.duo[0] ? 0 : 1, o = Object.keys(g.v), bad = o.filter(i => g.v[i] !== y), lose = !o.length ? [] : bad.length ? bad : g.duo.filter(i => T.P(i)); o.forEach(i => g.duo.forEach(d => T.knew(i, d, g.v[i] === y))); if (lose.length) T.drink(lose, 1, bad.length ? "配錯信" : "被認出來了"); T.win(o.filter(i => g.v[i] === y)); return T.end({ lose, pr: 1, bad }); } const w = g.box[g.i][0], o = Object.keys(g.v).filter(i => i !== w), bad = o.filter(i => g.v[i] !== w); o.forEach(i => T.knew(i, w, g.v[i] === w)); const hot = o.length && !bad.length, cap = i => (g.sp?.[i] || 0) < 3, lose = (hot ? [w] : bad).filter(cap), full = bad.filter(i => !cap(i)); /* 信多的時候，每人最多喝三口 */ T.drink(lose, 1, hot ? "被認出來了" : "猜錯作者"); g.sp = { ...g.sp }; lose.forEach(i => g.sp[i] = (g.sp[i] || 0) + 1); T.win(o.filter(i => g.v[i] === w)); const last = g.i >= g.box.length - 1; if (last) T.end({ lose, full }); else T.go({ ph: "show", lose, full, sv: g.v }); },
+    gone(T, g, id) { if (g.ph !== "write") delete g.v[id]; if (g.ph === "pair" && !this.need(T, g).length) T.end({ lose: [], pr: 1, bad: [] }); }, bot: (T, g, id) => g.ph === "pair" ? g.duo.includes(id) || id in g.v ? null : ["vote", T.rnd(2), 2500 + T.rnd(3000)] : id in g.v ? null : g.ph === "write" ? ["text", T.pick(["我其實很怕打雷", "偷偷把鬧鐘關掉又睡著", "希望你們少遲到一點", "上次的帳其實我忘了付", "我有寫日記的習慣"])] : g.ph === "read" ? ["vote", T.pick(g.box.slice(g.i).filter(b => b[0] !== id))?.[0]] : null,
   },
   likely, never, minor, know, wave, deep,
 };
