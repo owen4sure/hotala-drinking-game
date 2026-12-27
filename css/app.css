@@ -446,3 +446,5 @@ body:has(.sip.dim) .pan h2,body:has(.sip.dim) .pan h2+p{visibility:hidden}
 .log .k em{font-style:normal;font-weight:900;color:#c4231b;margin-left:7px}
 @media(orientation:landscape) and (max-height:480px){.ink2{gap:8px}.ipal,.ipal button{height:32px}.itb,.isz button{height:40px}.itl{gap:5px}.isz button{width:31px}}
 @media(max-width:374px){.itb{font-size:11px}}
+.oh{scroll-margin-bottom:92px;margin-top:9px;padding:9px 13px;border-radius:12px;background:var(--paper2);font-weight:700;font-size:15px;line-height:1.5;animation:up .25s both}
+.dkn{pointer-events:none;bottom:calc(50% - var(--s,300px)/2 + 12px);padding:5px 13px 6px;border-radius:9px;background:rgba(36,16,9,.8);color:#fff6de;font-size:15px}

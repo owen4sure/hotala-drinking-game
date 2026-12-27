@@ -303,7 +303,7 @@ export const GAMES = {
   shout: versus({
     n: "喊菜", d: "單子在你手上，東西在別人檯子上。大聲喊！", mins: 2, live: "shout",
     how: ["你手上會有一張單，像「辣度調到 3」。那個開關多半在別人手機上，喊出來叫他按。", "同時聽別人在喊什麼，有喊到你檯子上的就趕快動手。", "單子拖太久客人會發火，火氣滿了廚房就炸，全桌喝。撐到打烊，只有最會擺爛的人喝。"],
-    tm: [0, 0, "rand", "pick"], o: ["一般", "尖峰時段", "隨機分隊", "自己選隊"],
+    tm: [0, 0, "rand", "pick"], o: ["一般", "尖峰時段", "隨機分隊", "自己選隊"], oh: ["", "客人比較沒耐心，每張單的時間少三成。"],
     start(T) { let s = T.split(); if (s && !T.S.cup && [s.A, s.B].some(l => l.length < 2)) { const o = T.shuf(T.ids), h = o.length >> 1; s = { A: o.slice(0, h), B: o.slice(h) }; } const order = s ? [...s.A, ...s.B] : [...T.ids]; return { ph: "count", seed: T.rnd(1e9), ...s, order, hard: T.opt === 1 ? 1 : 0, pan: SH.panels(order, a => T.shuf(a)), due: T.now() + 3400 }; },
     over(T, g, r) {
       const has = i => T.P(i), late = i => r.tab[i]?.[1] || 0; let lose = [], bad = [], winner = null, hi = 0;
@@ -333,7 +333,7 @@ export const GAMES = {
   liar: {
     n: "吹牛骰", f: "wit", min: 2, mins: 4, d: "每人一個骰盅，喊大、抓包，酒桌的看家本領。",
     how: ["每人五顆骰子，只看得到自己的。輪流喊「全場有幾個幾」。", "要喊得比上一個大：數量變多，或數量一樣、點數更大。一點最大。", "覺得他吹牛就按「抓」。真的有那麼多，抓的人喝；沒有，喊的人喝。"],
-    o: ["一點萬用", "一點不萬用"],
+    o: ["一點萬用", "一點不萬用"], oh: ["骰到一點，可以當成任何點數來算。", "一點就只是一點，喊的時候要保守一點。"],
     start(T, prev) { const ids = T.ids; return { ph: "bid", ids, d: Object.fromEntries(ids.map(i => [i, roll(T, 5)])), t: ids.includes(prev.loser) ? prev.loser : T.any, bid: null, log: [], wild: T.opt === 0, k: T.rnd(1e9) }; },
     hide(g, id) { g.d = g.d[id] ? { [id]: g.d[id] } : {}; },
     act(T, g, p, a, x) {
@@ -390,7 +390,7 @@ export const GAMES = {
   spy: {
     n: "誰是臥底", f: "wit", min: 3, keep: 3, mins: 8, d: "大家的詞一樣，只有臥底不同，他自己也不知道。",
     how: ["每人看自己的詞，不能說出來。", "輪流用一句話描述。太明顯會幫到臥底，太模糊會被懷疑。", "投票淘汰一個人。抓光臥底，臥底喝；臥底撐到最後，其他人喝。"],
-    o: ["詞很像", "臥底是白板"],
+    o: ["詞很像", "臥底是白板"], oh: ["臥底拿到的詞跟大家很像，連他自己都不知道自己是臥底。", "臥底拿到的是白板，要聽別人怎麼講，假裝自己也有詞。"],
     start(T) { const ids = T.ids, w = T.shuf(T.draw("spy", C.PAIRS)), spy = T.shuf(ids).slice(0, ids.length >= 7 ? 2 : 1); return { ph: "word", w: [w[0], T.opt === 1 ? "你是白板" : w[1]], ids, out: [], spy, first: T.pick(ids), last: null, k: T.rnd(1e9) }; },
     hide(g, id) { if (g.ids.includes(id)) g.word = g.spy.includes(id) ? g.w[1] : g.w[0]; delete g.w; g.lastSpy = g.last ? g.spy.includes(g.last) : null; delete g.spy; },
     alive: (T, g) => g.ids.filter(i => !g.out.includes(i) && T.P(i)),
@@ -538,7 +538,7 @@ export const GAMES = {
   bomb: {
     n: "定時炸彈", f: "party", min: 2, mins: 2, d: "照主題說一個詞就傳出去，在誰手上爆誰喝。",
     how: ["點燃後，拿著炸彈的人說一個符合主題的詞，不能重複。", "說完馬上傳給下一位。沒有人知道什麼時候會爆。", "爆炸時拿著的人喝。"],
-    o: ["正常引信", "短引信", "想丟給誰就給誰"],
+    o: ["正常引信", "短引信", "想丟給誰就給誰"], oh: ["", "九到二十三秒就會爆，手腳要快。", "不用照座位傳，點誰就丟給誰。"],
     start(T, prev) { return { ph: "set", q: T.draw("bomb", C.BOMB), t: T.on(prev.t) ? prev.t : T.any, n: 0 }; },
     act(T, g, p, a, x) { if (a === "light" && g.ph === "set") T.go({ ph: "run", at: T.now(), due: T.now() + (T.opt === 1 ? 9000 + T.rnd(14000) : 18000 + T.rnd(32000)) }); if (a === "pass" && g.ph === "run" && p === g.t) { const due = g.due; T.go({ t: T.opt === 2 && x !== p && T.on(x) ? x : T.next(p), n: g.n + 1 }); g.due = due; } },
     tick(T, g) { T.drink([g.t], 1, "炸彈爆了"); T.end({ lose: [g.t] }); },
@@ -583,9 +583,9 @@ export const GAMES = {
     hide(g) { delete g.rk; }, gone() {}, bot: (T, g, id) => g.ph === "bet" && !(id in g.v) ? ["bet", T.rnd(5)] : null,
   },
   draw: {
-    n: "酒後畫家", f: "party", min: 3, phones: 1, mins: 3, clip: 1, d: "一個人畫，大家搶著猜，畫面即時同步。", openV: 1,
+    n: "酒後畫家", f: "party", min: 3, phones: 1, mins: 3, clip: 1, o: ["一般", "畫家矇眼", "一筆畫完"], oh: ["", "畫家放開手指，線就從自己手機上不見，別人都看得到。不能偷看大螢幕。", "手指放開就不能再畫。不滿意可以清空重來，時間照走。"], d: "一個人畫，大家搶著猜，畫面即時同步。", openV: 1,
     how: ["輪到的人從三個詞裡挑一個，用手指畫出來，不能寫字。", "其他人直接打字猜，猜幾次都行，越快越好。時間過一半會開始露字。", "時間到還沒猜中的人喝。沒有半個人猜中，畫家喝兩口。"],
-    start(T, prev) { return { ph: "choose", t: prev.t ? T.next(prev.t) : T.any, w2: [0, 0, 0].map(() => T.draw("draw", C.DRAW)), word: null, log: [], due: T.now() + 12000 }; },
+    start(T, prev) { return { ph: "choose", md: T.opt, t: prev.t ? T.next(prev.t) : T.any, w2: [0, 0, 0].map(() => T.draw("draw", C.DRAW)), word: null, log: [], due: T.now() + 12000 }; },
     // 只有自己看得到「很接近」；露出來的字放在 tip，沒露的是空的
     hide(g, id) { if (id !== g.t) { if (g.word) { const w = [...g.word]; g.len = w.length; g.tip = w.map((c, i) => g.ph === "end" || g.op?.includes(i) ? c : ""); } delete g.word; delete g.w2; } delete g.op; g.log = g.log.map(([p, s, k]) => k && p === id ? [p, s, 1] : [p, s]); },
     need: (T, g) => g.ph === "draw" ? T.ids.filter(i => i !== g.t) : null,
@@ -603,15 +603,17 @@ export const GAMES = {
     bot: (T, g, id) => g.ph === "choose" && id === g.t ? ["word", 0, 1500] : g.ph === "draw" && id !== g.t && !(id in g.v) ? ["say", T.rnd(3) ? T.pick(C.DRAW) : g.word, 9000 + T.rnd(16000)] : null,
   },
   chain: {
-    n: "以訛傳訛", f: "party", min: 3, keep: 3, phones: 1, mins: 8, d: "寫一句，傳給下一個人畫，再傳給下一個人猜，看最後歪成什麼。",
+    n: "以訛傳訛", f: "party", min: 3, keep: 3, phones: 1, mins: 8, o: ["一般", "矇眼", "二十秒", "仿畫"], oh: ["", "畫的時候，放開手指線就不見了，翻本子才看得到自己畫了什麼。", "寫、畫、猜都只有二十秒。", "第一個人看字畫，後面的人看六秒就要憑印象再畫一張，最後一個人猜原本那句話。要四個人以上，不然就照一般的玩。"], d: "寫一句，傳給下一個人畫，再傳給下一個人猜，看最後歪成什麼。",
     how: ["每個人先挑一句怪話，也可以自己寫。", "本子往下傳：看到字就畫，看到畫就猜，只看得到前一個人的。", "最後一本一本翻開，投票選出把它帶歪的人，他喝。"],
-    start(T) { const ids = T.shuf(T.ids), n = ids.length < 5 ? 3 : 5; return { ph: "write", ids, n, i: 0, books: ids.map(() => []), opt: Object.fromEntries(ids.map(i => [i, [0, 1, 2].map(() => T.pick(C.WHO) + T.pick(C.DO))])), ...clock(T, 45) }; },
+    // md：1 矇眼、2 快手、3 仿畫（中間每個人都是看圖再畫，最後一個人才猜）
+    secs: (g, ph) => g.md === 2 ? 20 : ph !== "draw" ? 45 : g.md === 3 && g.i > 0 ? 66 : 80,
+    start(T) { const ids = T.shuf(T.ids), md = T.opt === 3 && ids.length < 4 ? 0 : T.opt, n = md === 3 ? Math.min(ids.length, 6) : ids.length < 5 ? 3 : 5; return { ph: "write", ids, n, md, i: 0, books: ids.map(() => []), opt: Object.fromEntries(ids.map(i => [i, [0, 1, 2].map(() => T.pick(C.WHO) + T.pick(C.DO))])), ...clock(T, md === 2 ? 20 : 45) }; },
     need: (T, g) => g.ph === "show" ? null : g.ids.filter(i => T.on(i)),
     at: (g, p) => { const k = g.ids.indexOf(p); return k < 0 ? null : (k - g.i + g.n * g.ids.length) % g.ids.length; },
     sum: g => g.books.map(b => [b[0]?.[1], b.at(-1)?.[1], b.map(x => x[0])]),
     hide(g, id) {
       const k = this.at(g, id); g.opt = g.ph === "write" ? g.opt[id] : null;
-      if (k !== null && (g.ph === "draw" || g.ph === "guess")) g.see = g.books[k].at(-1);
+      if (k !== null && (g.ph === "draw" || g.ph === "guess")) { const b = g.books[k]; g.see = b.at(-1); /* 仿畫：前面的人沒畫，就給他看原本那句話 */ if (g.md === 3 && g.ph === "draw" && !g.see[1].length) g.see = b[0]; }
       if (g.ph === "show") g.cur = g.books[g.b].slice(0, g.k + 1); if (g.ph === "vote") g.sum = this.sum(g); delete g.books;
     },
     act(T, g, p, a, x) {
@@ -623,8 +625,8 @@ export const GAMES = {
     },
     open(T, g) {
       if (g.ph === "vote") { const c = tally(g.v), lose = c.top.length >= g.ids.length ? [] : c.top.filter(i => T.P(i)); T.drink(lose, 1, "把話傳歪了"); return T.end({ lose, c: c.c, sum: this.sum(g), books: null, opt: null }); }
-      g.ids.forEach(p => { const b = g.books[this.at(g, p)]; b.push([p, g.v[p] ?? (g.ph === "write" ? g.opt[p][0] : g.ph === "draw" ? [] : "（完全看不懂）")]); });
-      if (g.i + 1 < g.n) return T.go({ ph: g.ph === "draw" ? "guess" : "draw", i: g.i + 1, v: {}, ...clock(T, g.ph === "draw" ? 45 : 80) });
+      g.ids.forEach(p => { const b = g.books[this.at(g, p)]; b.push([p, g.v[p] ?? (g.ph === "write" ? g.opt[p][0] : g.ph !== "draw" ? "（完全看不懂）" : Array.isArray(b.at(-1)[1]) ? b.at(-1)[1] : [])]); });
+      if (g.i + 1 < g.n) { const ph = g.md === 3 ? g.i + 2 < g.n ? "draw" : "guess" : g.ph === "draw" ? "guess" : "draw"; return T.go({ ph, i: g.i + 1, v: {}, ...clock(T, this.secs(g, ph)) }); }
       T.go({ ph: "show", b: 0, k: 0, v: {}, endAt: 0, due: T.now() + 4000 });
     },
     tick(T, g) {

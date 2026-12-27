@@ -50,7 +50,7 @@ const WHY = { goat: "被背鍋的騙了", caught: "偷喝被抓到", escape: "�
 export const sneak = {
   n: "誰偷喝", f: "wit", min: 3, keep: 3, phones: 1, mins: 5, d: "店長的珍藏被偷喝了。晚上每個人偷偷動手腳，天亮靠嘴巴把賊找出來。",
   how: ["每人拿一張身分牌，桌上還有三張沒人拿。照手機上寫的，偷偷做一件事。", "天亮以後開始吵。可以講真話也可以唬爛，牌可能已經被換過，你自己都不知道。", "投一次票。投到偷喝的，他喝兩口；沒投到，其他人喝。", "小心背鍋的，他就是想被你們投出去。"],
-  o: ["有背鍋的", "沒有背鍋的"],
+  o: ["有背鍋的", "沒有背鍋的"], oh: ["多一個背鍋的，他想被大家投出去，投中他就他一個人贏。", "少一個搗蛋的，第一次玩比較好懂。"],
   start(T) { const ids = T.ids, deck = deckOf(ids.length, T.opt !== 1), L = T.shuf([...deck]); return { ph: "night", ids, deck, card0: Object.fromEntries(ids.map((i, k) => [i, L[k]])), mid0: L.slice(ids.length), claim: {}, ...clock(T, NIGHT) }; },
   need: (T, g) => g.ids.filter(i => T.on(i)),
   hide(g, id) {

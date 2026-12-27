@@ -30,16 +30,17 @@ export function paint(x, z, L, { from = 0, to = L.length, n, pal = INKS, cut } =
 // 照下筆的順序重播：t 從 0 到 1
 export const replay = (x, z, L, t) => { let left = L.reduce((n, s) => n + s.length + (s[1] ? 0 : 40), 0) * t, i = 0; for (; i < L.length; i++) { const len = L[i].length + (L[i][1] ? 0 : 40); if (left < len) break; left -= len; } if (i < L.length && L[i][1] && left >= 4) paint(x, z, L, { to: i + 1, n: Math.max(4, left & ~1) }); else paint(x, z, L, { to: i }); };
 
+// md：1 矇眼（放開手線就不見）、2 一筆畫完。這兩種都沒有倒色和橡皮擦
 // ── 工具列 ── 12 色一排，下面是粗細、倒色、橡皮擦、退一筆、清空
 const SIZE = [5, 11, 24], ERASE = [14, 26, 44];
 export function usePen() { const [p, set] = useState({ h: 0, k: 1, m: "pen" }), r = useRef(p); r.current = p; return { p, set, head: () => { const q = r.current; return q.m === "fill" ? [q.h, 0] : q.m === "rub" ? [RUB, ERASE[q.k]] : [q.h, SIZE[q.k]]; } }; }
 const I = { fill: `<path d="M10 3 20 13l-7.500 7.500a2 2 0 0 1-2.800 0L4 14.800a2 2 0 0 1 0-2.800L12 4M5 13h14"/><path class="f" d="M21 15s2.200 3 2.200 4.500a2.200 2.200 0 0 1-4.400 0C18.800 18 21 15 21 15z"/>`, rub: `<path d="M9 20 3.500 14.500a2 2 0 0 1 0-2.800l8-8a2 2 0 0 1 2.800 0l6 6a2 2 0 0 1 0 2.800L13 20zM8 8.500l8 8M7 20h14"/>`, back: `<path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3"/>`, wipe: `<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>` };
 const Tl = ({ i, t, on, off, go }) => html`<button class="itb" aria-pressed=${on} disabled=${off} onClick=${go}><svg viewBox="0 0 26 24" aria-hidden="true" dangerouslySetInnerHTML=${{ __html: I[i] }}/><span>${t}</span></button>`;
-export function Tools({ pen: { p, set }, n, back }) {
+export function Tools({ pen: { p, set }, n, back, md = 0 }) {
   const go = m => () => { sfx("tick"); set(o => ({ ...o, m: o.m === m ? "pen" : m })); }, wipe = useRef(0), [sure, setSure] = useState(false);
   // 清空要點兩下，免得手滑整張不見
   const clr = () => { if (sure) { clearTimeout(wipe.current); setSure(false); back(true); } else { sfx("tap"); setSure(true); wipe.current = setTimeout(() => setSure(false), 2200); } };
   return html`<div class="ink2"><div class="ipal" role="group" aria-label="顏色">${ROW.map(i => html`<button key=${i} aria-label=${NAME[i]} aria-pressed=${p.h === i && p.m !== "rub"} style=${`--q:${INKS[i]}`} onClick=${() => { sfx("tick"); set(o => ({ ...o, h: i, m: o.m === "rub" ? "pen" : o.m })); }}/>`)}</div>
     <div class="itl"><div class="isz" role="group" aria-label="粗細">${SIZE.map((_, k) => html`<button key=${k} aria-label=${["細", "中", "粗"][k]} aria-pressed=${p.k === k && p.m !== "fill"} onClick=${() => { sfx("tick"); set(o => ({ ...o, k, m: o.m === "fill" ? "pen" : o.m })); }}><i style=${`width:${[6, 11, 19][k]}px;height:${[6, 11, 19][k]}px;background:${p.m === "rub" ? "#c9b48e" : INKS[p.h]}`}/></button>`)}</div>
-    <${Tl} i="fill" t="倒色" on=${p.m === "fill"} go=${go("fill")}/><${Tl} i="rub" t="擦掉" on=${p.m === "rub"} go=${go("rub")}/><${Tl} i="back" t="退一筆" off=${!n} go=${() => back()}/><${Tl} i="wipe" t=${sure ? "確定？" : "清空"} on=${sure} off=${!n} go=${clr}/></div></div>`;
+    ${!md && html`<${Tl} i="fill" t="倒色" on=${p.m === "fill"} go=${go("fill")}/><${Tl} i="rub" t="擦掉" on=${p.m === "rub"} go=${go("rub")}/>`}<${Tl} i="back" t="退一筆" off=${!n} go=${() => back()}/><${Tl} i="wipe" t=${sure ? "確定？" : "清空"} on=${sure} off=${!n} go=${clr}/></div></div>`;
 }
