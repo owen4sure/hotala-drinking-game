@@ -45,6 +45,8 @@ export function near(s, w) {
   const f = z => [...z.toLowerCase().replace(/[\s，。！？、.!?]/g, "")], a = f(s), b = f(w); if (!a.length) return -1; const A = a.join(""), B = b.join(""); if (A === B || A.includes(B) && b.length > 1 && a.length <= b.length + 2) return 2;
   const d = Array(b.length + 1).fill(0); for (const c of a) { let p = 0; for (let j = 1; j <= b.length; j++) { const o = d[j]; d[j] = c === b[j - 1] ? p + 1 : Math.max(d[j], d[j - 1]); p = o; } } return a.length <= b.length + 3 && d[b.length] / b.length >= .5 ? 1 : 0;
 }
+// 描述的時候不能用到詞裡的字
+export const leak = (w, s) => w !== "你是白板" && [...nude(w)].some(c => nude(s).includes(c));
 // 手機在 endAt 自動交卷，伺服器多等兩秒半
 const clock = (T, s) => ({ endAt: T.now() + s * 1000, due: T.now() + s * 1000 + 2500 });
 
@@ -389,17 +391,30 @@ export const GAMES = {
   },
   spy: {
     n: "誰是臥底", f: "wit", min: 3, keep: 3, mins: 8, d: "大家的詞一樣，只有臥底不同，他自己也不知道。",
-    how: ["每人看自己的詞，不能說出來。", "輪流用一句話描述。太明顯會幫到臥底，太模糊會被懷疑。", "投票淘汰一個人。抓光臥底，臥底喝；臥底撐到最後，其他人喝。"],
-    o: ["詞很像", "臥底是白板"], oh: ["臥底拿到的詞跟大家很像，連他自己都不知道自己是臥底。", "臥底拿到的是白板，要聽別人怎麼講，假裝自己也有詞。"],
-    start(T) { const ids = T.ids, w = T.shuf(T.draw("spy", C.PAIRS)), spy = T.shuf(ids).slice(0, ids.length >= 7 ? 2 : 1); return { ph: "word", w: [w[0], T.opt === 1 ? "你是白板" : w[1]], ids, out: [], spy, first: T.pick(ids), last: null, k: T.rnd(1e9) }; },
-    hide(g, id) { if (g.ids.includes(id)) g.word = g.spy.includes(id) ? g.w[1] : g.w[0]; delete g.w; g.lastSpy = g.last ? g.spy.includes(g.last) : null; delete g.spy; },
+    how: ["每人看自己的詞，不能說出來。", "照順序一人說一句，也可以把關鍵字打上去給大家看。太明顯會幫到臥底，太模糊會被懷疑。", "吵完投票淘汰一個人。抓光臥底，臥底喝；臥底撐到最後，其他人喝。"],
+    o: ["詞很像", "臥底是白板"], oh: ["臥底拿到的詞跟大家很像，連他自己都不知道自己是臥底。", "臥底拿到白板，要假裝有詞。被抓到還能猜一次大家的詞，猜中就翻盤。"],
+    start(T) { const ids = T.shuf(T.ids), w = T.shuf(T.draw("spy", C.PAIRS)), spy = T.shuf(ids).slice(0, ids.length >= 7 ? 2 : 1), md = T.opt === 1 ? 1 : 0; if (md && spy.includes(ids[0]) && T.rnd(4)) ids.push(ids.shift()); /* 白板第一個講最難裝，少排第一 */ return { ph: "word", md, w: [w[0], md ? "你是白板" : w[1]], ids, od: ids, i: 0, n: 1, out: [], spy, say: [], t: null, last: null }; },
+    hide(g, id) { if (g.ids.includes(id)) g.word = g.spy.includes(id) ? g.w[1] : g.w[0]; delete g.w; g.lastSpy = g.last ? g.spy.includes(g.last) : null; g.ns = g.spy.length; delete g.spy; g.od ||= g.ids; g.say ||= []; }, // 更新前開到一半的局沒有這兩樣
     alive: (T, g) => g.ids.filter(i => !g.out.includes(i) && T.P(i)),
     need(T, g) { return g.ph === "vote" ? this.alive(T, g).filter(i => T.on(i)) : g.ph === "word" ? g.ids.filter(i => T.on(i)) : null; },
-    kick(T, g, i) { g.out.push(i); const a = this.alive(T, g), s = a.filter(x => g.spy.includes(x)).length, end = !s ? "civ" : s >= a.length - s ? "spy" : null; if (end) { const lose = g.ids.filter(x => g.spy.includes(x) === (end === "civ")); T.drink(lose, 1, end === "civ" ? "臥底被抓" : "被臥底騙了"); T.win(g.ids.filter(x => !lose.includes(x))); if (end === "spy") g.spy.forEach(x => { const p = T.P(x); if (p) p.b.spy = (p.b.spy || 0) + 1; }); T.end({ last: i, win: end, lose }); } else T.go({ ph: "out", last: i, v: {} }); },
-    open(T, g) { if (g.ph === "word") return T.go({ ph: "talk", v: {} }); const t = tally(g.v); if (t.top.length > 1) T.go({ ph: "out", last: null, v: {} }); else this.kick(T, g, t.top[0]); },
-    gone(T, g, id, nx, left) { if (left && g.ids.includes(id) && !g.out.includes(id)) this.kick(T, g, id); const h = T.S.g; if (h.ph !== "end" && this.alive(T, h).filter(i => T.on(i)).length < 3 && this.alive(T, h).some(i => !T.on(i))) T.begin("spy"); }, // 只是斷線不算出局，回來可以接著玩
-    act(T, g, p, a, x) { if (a === "seen" && g.ph === "word" && g.ids.includes(p)) g.v[p] = 1; if (a === "tovote" && g.ph === "talk") T.go({ ph: "vote", v: {} }); if (a === "vote" && g.ph === "vote") { const al = this.alive(T, g); if (al.includes(p) && al.includes(x) && x !== p) g.v[p] = x; } if (a === "more" && g.ph === "out") T.go({ ph: "talk", v: {}, first: T.pick(this.alive(T, g).filter(i => T.on(i))) || g.first }); },
-    bot(T, g, id) { if (g.ph === "word" && !(id in g.v)) return ["seen"]; if (g.ph === "vote" && !(id in g.v)) { const a = this.alive(T, g).filter(i => i !== id); return this.alive(T, g).includes(id) ? ["vote", T.pick(a)] : null; } return null; },
+    // 輪流說。i 到底就是自由吵架，t 沒有人
+    turn(T, g, i) { g.od ||= g.ids; g.say ||= []; g.n ||= 1; while (i < g.od.length && (!T.on(g.od[i]) || g.out.includes(g.od[i]))) i++; const on = i < g.od.length; T.go({ ph: "talk", i, t: on ? g.od[i] : null, v: {}, endAt: 0, due: 0, ...on && !T.local && clock(T, 60) }); },
+    kick(T, g, i, vt, left) { g.out.push(i); if (g.md && !left && g.spy.includes(i)) return T.go({ ph: "guess", t: i, last: i, vt, v: {}, ...clock(T, 40) }); this.settle(T, g, i, vt); },
+    settle(T, g, i, vt) { const a = this.alive(T, g), s = a.filter(x => g.spy.includes(x)).length, end = !s ? "civ" : s >= a.length - s ? "spy" : null; if (end) this.fin(T, g, end, { last: i, vt }); else T.go({ ph: "out", last: i, vt, t: null, v: {}, endAt: 0, due: 0 }); },
+    fin(T, g, win, more) { const lose = g.ids.filter(x => g.spy.includes(x) === (win === "civ")); T.drink(lose, 1, win === "civ" ? "臥底被抓" : more.gs ? "被白板猜中" : "被臥底騙了"); T.win(g.ids.filter(x => !lose.includes(x))); if (win === "spy") g.spy.forEach(x => { const p = T.P(x); if (p) p.b.spy = (p.b.spy || 0) + 1; }); T.end({ win, lose, t: null, endAt: 0, ...more }); },
+    tick(T, g) { if (g.ph === "talk" && g.t) this.turn(T, g, g.i + 1); else if (g.ph === "guess") this.settle(T, g, g.last, g.vt); else g.due = 0; },
+    open(T, g) { if (g.ph === "word") return this.turn(T, g, 0); const t = tally(g.v), vt = { ...g.v }; if (t.top.length > 1) T.go({ ph: "out", last: null, vt, v: {} }); else this.kick(T, g, t.top[0], vt); },
+    gone(T, g, id, nx, left) { if (left && g.ids.includes(id) && !g.out.includes(id)) this.kick(T, g, id, null, 1); else if (left && g.ph === "guess" && g.t === id) this.settle(T, g, id, g.vt); else if (g.ph === "talk" && g.t === id) this.turn(T, g, g.i + 1); const h = T.S.g; if (h.ph !== "end" && this.alive(T, h).filter(i => T.on(i)).length < 3 && this.alive(T, h).some(i => !T.on(i))) T.begin("spy"); }, // 只是斷線不算出局，回來可以接著玩
+    act(T, g, p, a, x) {
+      const boss = p === T.S.host || T.local;
+      if (a === "seen" && g.ph === "word" && g.ids.includes(p)) g.v[p] = 1;
+      if (a === "said" && g.ph === "talk" && g.t && (p === g.t || boss)) { const s = p === g.t && typeof x === "string" ? [...x.trim()].slice(0, 12).join("") : "", w = g.w[g.spy.includes(p) ? 1 : 0]; if (s && !leak(w, s)) g.say = [...g.say, [p, s, g.n]]; this.turn(T, g, g.i + 1); }
+      if (a === "tovote" && g.ph === "talk" && (!g.t || boss)) T.go({ ph: "vote", t: null, v: {}, endAt: 0, due: 0 });
+      if (a === "vote" && g.ph === "vote") { const al = this.alive(T, g); if (al.includes(p) && al.includes(x) && x !== p) g.v[p] = x; }
+      if (a === "word" && g.ph === "guess" && (p === g.t || T.local) && typeof x === "string" && x.trim()) { const gs = [...x.trim()].slice(0, 12).join(""); g.gs = gs; if (near(gs, g.w[0]) === 2) this.fin(T, g, "spy", { gs, hit: 1, last: g.last, vt: g.vt }); else this.settle(T, g, g.last, g.vt); }
+      if (a === "more" && g.ph === "out") { const al = T.shuf(this.alive(T, g)); g.gs = undefined; g.od = al; g.n++; this.turn(T, g, 0); }
+    },
+    bot(T, g, id) { if (g.ph === "word" && !(id in g.v)) return ["seen"]; if (g.ph === "talk" && g.t === id) return ["said", "", 1500]; if (g.ph === "vote" && !(id in g.v)) { const a = this.alive(T, g).filter(i => i !== id); return this.alive(T, g).includes(id) ? ["vote", T.pick(a)] : null; } return null; },
   },
   sneak,
   haunt,

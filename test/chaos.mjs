@@ -13,7 +13,7 @@ for(const k in GAMES)for(let it=0;it<ITER;it++){
   const cup=it%3===0; const n0=GAMES[k].min+rnd(pick([1,3,12-GAMES[k].min+1])); for(let i=0;i<n0;i++)T.addPlayer("p"+nx++,"n",[0,0]);
   const boss=()=>T.S.host; const inv=w=>{const S=T.S,g=S.g;const on=T.ids; if(on.length&&!T.on(S.host))note("host offline while others on|"+w,k); for(const p of S.players)if(p.sips<0||p.wins<0||!Number.isInteger(p.sips))note("neg|"+w,k); const z=bad(S);if(z)note("nan "+z.replace(/p\d+/g,"P")+"|"+k,w);
     for(const p of on){try{JSON.stringify(T.viewFor(p));}catch(e){note("view throw "+k+" "+e.message,w);}}
-    if(g&&g.ph!=="end"&&g.t&&!T.on(g.t)&&on.length&&!(T.S.game==="brow"&&g.due))note("turn offline "+k+" ph="+g.ph,w); if(g&&g.ph!=="end"&&g.t&&g.ids&&!g.ids.includes(g.t))note("turn not in ids "+k,w)};
+    if(g&&g.ph!=="end"&&g.t&&!T.on(g.t)&&on.length&&!((T.S.game==="brow"||T.S.game==="spy"&&g.ph==="guess")&&g.due))note("turn offline "+k+" ph="+g.ph,w); if(g&&g.ph!=="end"&&g.t&&g.ids&&!g.ids.includes(g.t))note("turn not in ids "+k,w)};
   const Tr=(w,f)=>{trace.push(w);if(trace.length>12)trace.shift();try{f();}catch(e){note("THROW "+k+" ["+w.split(" ")[0]+"] "+e.message+" @"+(e.stack.split("\n")[1]||"").trim().slice(-60),trace.join(" > "));}inv(w);};
   Tr("lob",()=>{T.act(boss(),"lob",k);if(GAMES[k].o)T.act(boss(),"opt",rnd(GAMES[k].o.length));if(rnd(2))T.act(boss(),"side",[pick(T.ids),rnd(2)]);T.act(boss(),"start");if(cup){T.act(boss(),"cup",["new"]);T.act(boss(),"cup",["ready"]);T.act(boss(),"cup",["mode",pick(["duel","team"])]);T.act(boss(),"cup",["game",k]);T.act(boss(),"cup",["go"]);}changed();});
   const coop=()=>{const g=T.S.g;if(!g)return; 

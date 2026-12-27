@@ -7,7 +7,7 @@ import { useLeft, Clk } from "./word.js";
 
 const sum = d => REVEAL(Object.keys(d.v).length);
 // 空格後面的標點跟著空格走，不會自己跑到下一行開頭
-const Fill = ({ q }) => { const [l, r = ""] = q.split(/＿+/), z = r.match(/^[。，、？！；：」』》）]+/)?.[0] || ""; return html`${Zh(l)}<span style="white-space:nowrap"><i class="qbl" aria-label="空格"></i>${z}</span>${Zh(r.slice(z.length))}`; };
+const Fill = ({ q }) => { const [l0, r = ""] = q.split(/＿+/), o = l0.match(/[「『（《]+$/)?.[0] || "", l = l0.slice(0, l0.length - o.length), z = r.match(/^[。，、？！；：」』》）]+/)?.[0] || ""; return html`${Zh(l)}<span style="white-space:nowrap">${o}<i class="qbl" aria-label="空格"></i>${z}</span>${Zh(r.slice(z.length))}`; };
 const Faces = ({ c, ids, m = 8 }) => html`${ids.slice(0, m).map(p => html`<img key=${p} src=${c.pic(c.P(p)?.av)} alt=${c.raw(p)}/>`)}${ids.length > m && html`<small>+${ids.length - m}</small>`}`;
 
 function Write({ c }) {

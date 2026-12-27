@@ -14,6 +14,7 @@ import { titles } from "../shared/award.js";
 import { draft, draftKey, saveDraft } from "./net.js";
 import { Snatch, Breath } from "./art.js";
 import { fib, chain, cipher, stroke } from "./word.js";
+import { spy } from "./spyview.js";
 import { far } from "./far.js";
 import { sneak } from "./sneakview.js";
 import { Haunt } from "./hauntview.js";
@@ -95,7 +96,7 @@ export function useOpen(c, n) {
 }
 const Line = ({ c }) => { const g = c.g, m = Math.max(60, ...g.tab.map(r => Math.min(400, r[2]))), at = x => 50 + Math.max(-1, Math.min(1, (x - g.goal) / m)) * 43; return html`<div class="tln" aria-hidden="true"><b></b><small>太快</small><small>太慢</small>${[...g.tab].reverse().map(([i, x], k) => html`<img key=${i} class=${g.lose.includes(i) ? "hi" : ""} src=${c.pic(c.P(i)?.av)} alt="" style=${`left:${at(x)}%;--h:${k % 3 * 15}px;animation-delay:${k * .09}s`}/>`)}</div>`; };
 export const VIEW = {
-  fib, chain, cipher, stroke, far, sneak,
+  fib, chain, cipher, stroke, far, sneak, spy,
   liar(c) {
     const { g, me } = c, b = g.bid, mine = g.t === me, max = g.ids.length * 5, [n, setN] = useState(1), [f, setF] = useState(2);
     useEffect(() => { if (!mine || g.ph === "end") return; let N = b ? b[0] : Math.max(1, g.ids.length - 1), F = b ? b[1] : 2; if (b && !bidOk(g, N, F)) { F = F === 6 ? 1 : F === 1 ? 2 : F + 1; if (!bidOk(g, N, F)) { N++; F = b[1] === 1 ? 2 : b[1]; } } setN(Math.min(max, N)); setF(F); }, [g.r, mine]);
@@ -119,15 +120,6 @@ export const VIEW = {
     return html`<${Gap}/><${Pan} c><h2>${a} 和 ${b} 中間</h2><p>13 種點數，有 ${w} 種射得進</p>${mine || c.local ? g.bet ? html`<${Dots}>你押${SIPS(g.bet)}，等大家選邊　${got} / ${N.length}<//>` : html`<div class="row mt">${[1, 2, 3].map(n => html`<button class="b" onClick=${() => { sfx("whoosh"); c.act("shoot", n); }}>押${SIPS(n)}</button>`)}</div><button class="b pap sm mt" onClick=${() => c.act("fold")}>不敢射，喝一口</button>`
       : c.sess.screen ? html`<${Dots}>${g.bet ? `${c.nm(g.t)}押${SIPS(g.bet)}，還有 ${left} 秒選邊` : `${c.nm(g.t)}正在考慮，其他人選邊　${got} / ${N.length}`}<//>`
       : html`<div class="pk two mt"><button class="o big y" aria-pressed=${v === "y"} style=${v === "n" ? "opacity:.4" : ""} onClick=${() => { sfx("tap"); buzz(10); c.act("stand", "y"); }}>挺他<em>沒進陪他喝</em></button><button class="o big n" aria-pressed=${v === "n"} style=${v === "y" ? "opacity:.4" : ""} onClick=${() => { sfx("tap"); buzz(10); c.act("stand", "n"); }}>不信<em>進了可能被點名</em></button></div><${Dots}>${g.bet ? `${c.nm(g.t)}押${SIPS(g.bet)}，${v ? "馬上開牌" : `還有 ${left} 秒選邊`}` : `${c.nm(g.t)}正在考慮`}<//>`}<//>`;
-  },
-  spy(c) {
-    const { g, me } = c, [on, set] = useState(false), al = g.ids.filter(i => !g.out.includes(i)), inn = g.ids.includes(me); useEffect(() => set(false), [g.r, me]);
-    const card = inn && html`<button class=${"idc" + (on ? " on" : "")} onClick=${() => { sfx("card"); set(!on); }} aria-label=${on ? "蓋起來" : "看我的詞"}><span><i>${on ? "" : html`你的詞<small style="font:700 15px var(--body);margin-top:6px">點一下翻開</small>`}</i><i>${on ? g.word : ""}</i></span></button>`, list = html`<div class="pk mt">${g.ids.map(i => html`<div class="o" style=${g.out.includes(i) ? "opacity:.4;text-decoration:line-through" : ""}>${c.nm(i)}</div>`)}</div>`;
-    if (g.ph === "word") return html`<${Gap}/><${Pan} c><h2>記住你的詞</h2><p>你不會知道自己是不是臥底。</p><div class="mt">${card}</div>${me in g.v || !inn ? html`<${Wait} c=${c}/>` : inn && html`<button class="b mt" onClick=${() => { set(false); c.act("seen"); }}>記住了</button>`}<//>`;
-    if (g.ph === "talk") return html`<${Gap}/><${Pan} c><h2>從 ${c.nm(g.first)} 開始，每人一句</h2><p>描述你的詞，不能說出詞裡的字，也不能重複別人的話。</p>${!c.local && html`<div class="mt">${card}</div>`}<button class="b mt" onClick=${() => c.act("tovote")}>講完一輪，投票</button><//>`;
-    if (g.ph === "vote") return html`<${Gap}/><${Pan} c><h2>${c.local ? c.nm(me) + "，" : ""}誰是臥底？</h2>${al.includes(me) ? html`<${People} c=${c} ids=${al.filter(i => i !== me)} sel=${g.v[me]} on=${i => c.act("vote", i)}/>` : html`<p>你出局了，看他們怎麼吵。</p>`}<${Wait} c=${c}/><//>`;
-    if (g.ph === "out") return html`<${Gap}/><${Pan} c><h2>${g.last ? `${c.nm(g.last)} ${g.lastSpy ? "是臥底，還有一個" : "不是臥底"}` : "平手，沒有人出局"}</h2>${list}<button class="b mt" onClick=${() => c.act("more")}>再描述一輪</button><//>`;
-    return html`<${Gap}/><${Pan} c><${Res} c=${c} h=${g.win === "civ" ? "抓到臥底了" : "臥底贏了"} p=${`臥底是 ${c.names(g.spy)}，${c.names(g.lose)} 喝一口`}/><div class="row mt"><div class="o big"><em>大家的詞</em>${g.w[0]}</div><div class="o big n"><em>臥底的詞</em>${g.w[1]}</div></div><${Next} c=${c}/><//>`;
   },
   wave(c) {
     const { g, me } = c, [v, set] = useState(50); useEffect(() => set(50), [g.r, me]); const ends = html`<div style="display:flex;justify-content:space-between;font-weight:900;font-size:17px;margin-top:6px"><span>${g.q[0]}</span><span>${g.q[1]}</span></div>`;

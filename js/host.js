@@ -72,7 +72,7 @@ export function cue(S) {
     bottle: () => g.ph === "choose" ? `${N(g.t)}，就是你。真心話，還是大冒險？` : g.ph === "card" ? g.q : g.ph === "judge" && `大家評評看，${N(g.t)}過關嗎？`,
     bomb: () => g.ph === "set" && `主題是，${g.q}。從${N(g.t)}開始。`,
     wave: () => g.ph === "guess" && g.clue && `${N(g.t)}的提示是，${g.clue}。`,
-    spy: () => g.ph === "talk" ? `從${N(g.first)}開始，每個人說一句。` : g.ph === "vote" ? "講完了，誰是臥底？" : g.ph === "out" && (g.last ? `${N(g.last)}出局。${g.lastSpy ? "抓到一個，還有一個。" : "不是臥底，冤枉了。"}` : "平手，沒有人出局。"),
+    spy: () => g.ph === "talk" ? g.t ? (g.i ? `換${N(g.t)}。` : `從${N(g.t)}開始，一個人說一句。`) : "都講完了，吵一吵，誰怪怪的？" : g.ph === "vote" ? "投票，誰是臥底？" : g.ph === "guess" ? `${N(g.t)}是白板！給你最後一次機會，大家的詞是什麼？` : g.ph === "out" && (g.last ? `${N(g.last)}出局。${g.lastSpy ? "抓到一個，還有一個。" : "不是臥底，冤枉了。"}` : "平手，沒有人出局。"),
     sneak: () => g.ph === "night" ? "天黑請閉眼。" : g.ph === "talk" && "天亮了，有人偷喝。",
     draw: () => g.ph === "draw" && `${N(g.t)}開始畫，大家快猜。`,
     stroke: () => g.ph === "vote" && "畫完了，誰是冒牌畫家？",
