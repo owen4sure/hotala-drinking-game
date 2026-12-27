@@ -3,8 +3,13 @@ import { NOTE } from "../shared/bang.js";
 let ac, out, muted = false; try { muted = localStorage.getItem("ht.mute") === "1"; } catch {}
 export const isMuted = () => muted;
 export function setMuted(v) { muted = v; try { localStorage.setItem("ht.mute", v ? "1" : "0"); } catch {} if (v) stopTick(); }
-export function unlock() { if (ac) { if (ac.state !== "running") ac.resume(); return; } try { ac = new (window.AudioContext || window.webkitAudioContext)(); const c = ac.createDynamicsCompressor(); c.threshold.value = -16; c.ratio.value = 5; const m = ac.createDynamicsCompressor(); m.threshold.value = -5; m.knee.value = 2; m.ratio.value = 20; m.attack.value = .001; m.release.value = .08; out = ac.createGain(); out.gain.value = .85; out.connect(c).connect(m).connect(ac.destination); } catch {} }
+// 接完電話或從別的 App 回來，iPhone 會把聲音停掉，有時叫也叫不醒：先叫醒，半秒後還是不動就整個重開
+let wk; const rebuild = () => { try { ac.close(); } catch {} ac = out = mg = mb = dl = null; nt = 0; unlock(); };
+export function unlock(e) { if (ac) { if (ac.state !== "running") { try { ac.resume()?.catch?.(() => {}); } catch {} if (e) { if (wk && Date.now() - wk > 600) { wk = 0; rebuild(); } else wk ||= Date.now(); } } else wk = 0; return; } try { ac = new (window.AudioContext || window.webkitAudioContext)(); const c = ac.createDynamicsCompressor(); c.threshold.value = -16; c.ratio.value = 5; const m = ac.createDynamicsCompressor(); m.threshold.value = -5; m.knee.value = 2; m.ratio.value = 20; m.attack.value = .001; m.release.value = .08; out = ac.createGain(); out.gain.value = .85; out.connect(c).connect(m).connect(ac.destination); } catch {} }
 ["pointerdown", "touchend", "click", "keydown"].forEach(e => addEventListener(e, unlock, { passive: true }));
+["visibilitychange", "pageshow", "focus"].forEach(e => addEventListener(e, () => { if (ac && !document.hidden) unlock(); }));
+// iPhone 側邊的靜音鍵會把網頁聲音關掉。敲碗沒有歌玩不下去，只有那時候改成播歌模式；平常不動，才不會打斷你在放的音樂
+const loud = v => { try { if (navigator.audioSession) navigator.audioSession.type = v ? "playback" : "auto"; } catch {} };
 const R = Math.random; let lv = 1;
 // 收尾固定降 38 分貝再歸零。直接收到零的話，音量越大掉得越快，短的聲音會聽不到
 const fade = (g, v, t) => { g.gain.exponentialRampToValueAtTime(v * .0125, t); g.gain.linearRampToValueAtTime(0, t + .015); };
@@ -65,8 +70,8 @@ function band(s, k, w) { const bar = (k >> 4) % 16, rest = k >= 256 && (k >> 7) 
   const sq = s.ty === "square"; voice(hz(n), S * Math.max(1.5, len * .8), (sq ? .2 : .32) * up, w, sq ? "square" : "sawtooth", 2600 * up, mg); voice(hz(n), S * 1.2, .13, w, "triangle", 4000, dl, 0); if (sec) voice(hz(n + 12), S * 1.2, .09 * up, w, "triangle", 6000, mg, 0); }
 // 敲碗用的整首歌：clock() 回傳歌播到第幾秒。喇叭會慢半拍，照瀏覽器說的延遲提早送出去
 export function jam(s, bars, clock) {
-  let k = 0, off = false, id; const S = 15 / s.b, f = () => { if (off) return; id = setTimeout(f, 60); if (!ac || ac.state !== "running" || document.hidden || muted || !mus) return; try { if (!mg) { mg = ac.createGain(); mg.connect(bus()); } mg.gain.setTargetAtTime(.34, ac.currentTime, .05); const now = clock() + (ac.outputLatency || ac.baseLatency || 0); while (k < bars * 16 + 1 && k * S < now + .26) { const w = k * S - now; if (w > -.01) { if (k < bars * 16) band(s, k, Math.max(0, w)); else { tone(hz(s.ch[0][0]), .9, .5, Math.max(0, w), "triangle", undefined, mg); noise(.5, .5, 5200, Math.max(0, w), "highpass", 1, undefined, mg); } } k++; } } catch {} }; f();
-  return () => { off = true; clearTimeout(id); try { mg?.gain.setTargetAtTime(0, ac.currentTime, .1); } catch {} };
+  let k = 0, off = false, id, ld = false; const S = 15 / s.b, f = () => { if (off) return; id = setTimeout(f, 60); const L = !muted && mus; if (L !== ld) loud(ld = L); if (!ac || ac.state !== "running" || document.hidden || muted || !mus) return; try { if (!mg) { mg = ac.createGain(); mg.connect(bus()); } mg.gain.setTargetAtTime(.34, ac.currentTime, .05); const now = clock() + (ac.outputLatency || ac.baseLatency || 0); while (k < bars * 16 + 1 && k * S < now + .26) { const w = k * S - now; if (w > -.01) { if (k < bars * 16) band(s, k, Math.max(0, w)); else { tone(hz(s.ch[0][0]), .9, .5, Math.max(0, w), "triangle", undefined, mg); noise(.5, .5, 5200, Math.max(0, w), "highpass", 1, undefined, mg); } } k++; } } catch {} }; f();
+  return () => { off = true; clearTimeout(id); if (ld) loud(false); try { mg?.gain.setTargetAtTime(0, ac.currentTime, .1); } catch {} };
 }
 export const heat = v => { hot = v ? 1.14 : 1; };
 // 主持人講話時配樂退後一點
