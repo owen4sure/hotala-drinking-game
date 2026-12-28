@@ -193,7 +193,6 @@ const OnTo = ({ c, t }) => {
   const side = crowdy(c) && c.S.law && c.S.law.ph !== "pick" && html`<${LawBar} c=${c}/>`;
   // 按完仍保留同一塊位置，連點不會碰到換別款
   return html`${g.story && html`<p class="nightLine">${g.story}</p>`}${vote && html`<div class="rdy mt" role="status">${L.map(p => html`<i key=${p.id} class=${ok[p.id] ? "y" : ""}><img src=${c.pic(p.av)} alt=""/><b>${c.nm(p.id)}</b></i>`)}</div>`}
-    ${force && !waiting && html`<button class="b pap sm mt" onClick=${() => { if (!early(c)) c.sheet("early", g.r); }}>不等全桌，先開下一局</button>`}
     <div class=${"readyDock" + (side ? " with" : "")}>
       ${!c.S.cup && c.S.law?.ph === "pick" && html`<${LawBar} c=${c}/>`}
       ${force && waiting ? html`<button class="b" onClick=${() => { if (early(c)) return; sfx("ok"); c.sheet("early", g.r); }}>還差 ${miss.length} 人，先開下一局</button>` : waiting ? html`<div class="wait"><i><u/></i>${!miss.length ? "人數不夠，等斷線的人回來" : "還差"}${!miss.length ? "" : miss.length > 3 ? ` ${miss.length} 個人` : c.names(miss.map(p => p.id))}</div>` : html`<button class="b" disabled=${pause > 0} onClick=${() => { if (early(c)) return; sfx("ok"); c.act("next"); }}>${vote ? "準備，" : ""}${t}</button>`}
