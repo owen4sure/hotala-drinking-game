@@ -256,7 +256,47 @@ export class Stage {
 
 // 把人拍成大頭照，名單、頒獎台、挑外觀都用同一個模型。kind：head 大頭照、cup 杯子、tub 人坐在杯子裡、body 全身
 // 不能跑 3D 的瀏覽器用的平面頭像
-const flat = av => { const [, , h, hc, sk, w] = lookOf(av), H = PARTS[1].c[hc], S = PARTS[2].c[sk], W = ["#f4ead8", "#d5261c", "#2a5aa0", "#eab42c", "#23283c", "#1d4a66", "#1f7a4d", "#8e2420", "#e79aa6", "#241b19"][w]; return "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M14 100c0-22 14-30 36-30s36 8 36 30z" fill="${W}"/><path d="M41 60h18v16c-5 5-13 5-18 0z" fill="${S}"/>${h === 6 ? "" : `<path d="M22 46c-3-24 10-36 28-36s31 12 28 36l-5 9H27z" fill="${H}"/>`}<path d="M27 40c0-14 9-20 23-20s23 6 23 20c0 18-10 29-23 29S27 58 27 40z" fill="${S}"/>${h === 6 ? "" : `<path d="M25 42c1-17 9-25 25-25s24 8 25 25c-6-9-14-13-25-13s-19 4-25 13z" fill="${H}"/>`}<circle cx="41" cy="45" r="3.2" fill="#231310"/><circle cx="59" cy="45" r="3.2" fill="#231310"/><path d="M42 56q8 6 16 0" fill="none" stroke="#7a2c22" stroke-width="2.6" stroke-linecap="round"/></svg>`); };
+const flat = av => {
+  const [, , h, hc, sk, w, face, gear] = lookOf(av), key = [h,hc,sk,w,face,gear].join();
+  const cache = flat.cache || (flat.cache = new Map());
+  if (cache.has(key)) return cache.get(key);
+  const H = PARTS[1].c[hc], S = PARTS[2].c[sk], W = ["#f4ead8", "#d5261c", "#2a5aa0", "#eab42c", "#23283c", "#1d4a66", "#1f7a4d", "#8e2420", "#e79aa6", "#241b19"][w];
+  const path = (d, fill) => d ? `<path d="${d}" fill="${fill}"/>` : "";
+  // 依 PARTS 順序，後髮在肩膀後面，瀏海在臉前面。
+  const back = [
+    "", "M20 61Q14 10 50 10T80 61Q50 72 20 61", "M18 88L21 37Q22 10 50 10T79 37L82 88Z",
+    "M60 20Q94 5 89 42Q86 60 96 72Q65 69 67 37Z", "M36 16a14 14 0 1 0 28 0a14 14 0 1 0-28 0",
+    "M23 60Q4 58 10 40Q1 25 19 21Q20 4 37 9Q49-5 63 9Q80 4 81 21Q99 25 90 40Q96 58 77 60Z",
+    "", "", "M33 27Q4 8 8 46L4 68Q24 63 25 41L75 41Q76 63 96 68L92 46Q96 8 67 27Z",
+    "", "", "M20 33Q21 9 50 9T80 33Q95 44 84 55Q101 74 74 84H26Q-1 74 16 55Q5 44 20 33"
+  ][h];
+  const front = h === 6 ? "" : h === 7 ? "M25 39V19Q25 11 33 11H67Q75 11 75 19V39L69 28H31Z" :
+    h === 9 ? "M24 43Q15 13 47 10Q68 10 75 4Q85 22 69 29Q32 26 24 43" :
+    h === 10 ? "M19 37Q20 9 50 9T81 37Z" :
+    "M23 45Q20 10 50 10T77 45" + (h === 1 ? "L67 33H33Z" : h === 2 || h === 11 ? "Q59 39 50 23Q41 39 23 45" : "Q66 25 55 26L40 34L43 27Q31 30 23 45");
+  const eyes = ["M40 45h.1M60 45h.1", "M35 46q5-8 10 0M55 46q5-8 10 0", "M40 45h.1M55 45l9-3", "M35 42l10 3M55 45l10-3", "M36 42l8 3-8 3M64 42l-8 3 8 3", "M35 44q5 5 10 0M55 44q5 5 10 0"][face];
+  const extra = [
+    "", '<path d="M32 45a8 8 0 1 0 16 0a8 8 0 1 0-16 0M48 45h4a8 8 0 1 0 16 0a8 8 0 1 0-16 0" fill="none" stroke="#39261d" stroke-width="3"/>',
+    path("M28 39H72L69 50Q55 56 52 44H48Q45 56 31 50Z","#191919"),
+    path("M21 30Q24 5 50 5T79 30Z","#d5261c") + path("M22 27H79L92 34H47Z","#8e2420"),
+    path("M12 37L23 26L30 6H70L77 26L88 37Z","#edb12a"),
+    '<path d="M18 49Q14 9 50 9T82 49" fill="none" stroke="#243760" stroke-width="6"/>' + path("M14 36h14v22H14ZM72 36h14v22H72Z","#2a5aa0"),
+    path("M22 22Q50 17 78 22L94 13L87 30L98 40L77 32Q50 27 22 32Z","#d5261c"),
+    path("M50 53Q43 48 36 57Q44 59 50 55Q56 59 64 57Q57 48 50 53","#39261d"),
+    path("M23 28L19 3L42 16ZM77 28L81 3L58 16Z","#39261d"),
+    path("M64 17Q65 0 76 12Q91 7 86 21Q96 33 79 32Q68 44 65 29Q48 24 64 17","#d5261c") + '<circle cx="73" cy="23" r="5" fill="#ffcf33"/>'
+  ][gear];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+    ${path(back,H)}${path("M14 100Q14 70 50 70T86 100Z",W)}${path("M41 60h18v16q-9 8-18 0Z",S)}
+    ${path("M27 40Q27 18 50 18T73 40Q73 69 50 69T27 40",S)}${path(front,H)}
+    ${face === 5 ? path("M30 49h12v5H30ZM58 49h12v5H58Z","#ed8468") : ""}
+    <g stroke-linecap="round" fill="none"><path d="${eyes}" stroke="#231310" stroke-width="${face === 0 ? 6 : 3.5}"/>
+    <path d="${face === 3 ? "M44 57l12-2" : face === 4 ? "M41 55q9 14 18 0Z" : "M42 57q8 6 16 0"}" stroke="#7a2c22" stroke-width="2.6"/></g>${extra}</svg>`;
+  const src = "data:image/svg+xml," + encodeURIComponent(svg);
+  if (cache.size >= 64) cache.delete(cache.keys().next().value);
+  cache.set(key, src);
+  return src;
+};
 // 手上的菜不依賴 WebGL，四種盤色和肉紋各自固定。
 const plates = [];
 function flatDish(k) {

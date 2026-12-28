@@ -152,3 +152,11 @@ console.log("重算",Object.keys(answers).length,"題");
     console.log("題號保密", k); T.act(T.S.host || "a", "menu");
   }
 }
+
+// 問年份一律寫「西元幾年」，畫面才知道不要加逗號（不然會變成 1,982 年）
+{
+  const { NUM } = await import("../shared/bank-num.js").then(m => ({ NUM: Object.values(m).find(v => v?.length > 50) }));
+  const L = (Array.isArray(NUM) ? NUM : String(NUM).split("\n")).map(r => Array.isArray(r) ? r : String(r).split("|"));
+  let n = 0; for (const [q, a, u] of L) if (u === "年" && +a > 1000) { n++; if (!q.includes("西元幾年")) throw Error("年份題要寫西元幾年：" + q); }
+  if (n < 40) throw Error("沒有讀到年份題 " + n); console.log("年份題寫法 ok", n);
+}

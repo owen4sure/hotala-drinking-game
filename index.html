@@ -31,7 +31,7 @@
     // 等這一頁的結構好了再轉，太早轉會把這頁打斷，留在 LINE 裡的人只看到空白
     document.addEventListener("readystatechange", function f() {
       var b = document.getElementById("boot"); if (!b || document.readyState === "loading") return; document.removeEventListener("readystatechange", f);
-      b.innerHTML = "已經用手機的瀏覽器打開了<br><button style=\"margin-top:14px;padding:14px 22px;border:0;border-radius:14px;background:#ffcf33;color:#2a0d05;font:inherit\">沒有跳出來？在這裡玩</button>"; b.style.zIndex = 9;
+      b.innerHTML = "正在嘗試用手機瀏覽器開啟<br><button style=\"margin-top:14px;padding:14px 22px;border:0;border-radius:14px;background:#ffcf33;color:#2a0d05;font:inherit\">沒跳轉？留在這裡玩</button>"; b.style.zIndex = 9;
       b.lastChild.onclick = function () { b.textContent = "擺桌子中"; try { sessionStorage.setItem("ht.stay", "1"); } catch (e) { window.htOut = null; return go(); } location.reload(); };
       u.searchParams.set(p, "1"); setTimeout(function () { location.replace(u.href); }, 60);
     });

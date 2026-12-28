@@ -474,7 +474,7 @@ function matchView(e) {
   }
   function badge(x, p) {
     const mine = p.id === me, a = X(p), b = Y(p), z = p.hp ? 1 : .82;
-    const width = [...p.cap].length * 23 + 26, sz = Math.min(mine ? Math.max(1.15,14/(23*v.z)) : v.W < 720 && v.small ? 1.23 : 1.13, 132 / width);
+    const width = [...p.cap].length * 23 + 26, sz = Math.min(mine ? Math.max(1.15,16/(23*v.z)) : v.W < 720 && v.small ? 1.23 : 1.13, 132 / width);
     const cx = clamp(a, -v.cx / v.z + width * sz / 2 + 6, v.cx / v.z - width * sz / 2 - 6);
     const top = (v.small ? 62 : 73) - v.cy;
     const base = b - 86 * z, limit = top / v.z;
@@ -488,7 +488,11 @@ function matchView(e) {
     }
     y = Math.min((v.H - v.cy - 12) / v.z, y);
     p.nx = cx; p.ny = y; p.nw = width * sz; p.named = true;
-    label(x, p.cap, cx, y + sz, 23, mine || p.cap === "接空" ? GOLD : PAPER, { w: 900, f: BODY, o: "rgba(28,10,4,.9)", lw: 5 }, sz);
+    if (mine) {
+      rr(x, cx - width*sz/2, y-16*sz, width*sz, 32*sz, 10*sz);
+      x.fillStyle = GOLD; x.fill();
+    }
+    label(x, p.cap, cx, y + sz, 23, mine ? "#2a1610" : p.cap === "接空" ? GOLD : PAPER, { w: 900, f: BODY, o: mine ? GOLD : "rgba(28,10,4,.9)", lw: 5 }, sz);
     if (mine) { const j = y > b ? -1 : 1; x.beginPath(); x.moveTo(a - 8, y + 15 * j); x.lineTo(a + 8, y + 15 * j); x.lineTo(a, y + 24 * j); x.closePath(); fill(x, GOLD, 2); }
   }
   function ball(x, s) {

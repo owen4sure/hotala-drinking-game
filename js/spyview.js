@@ -34,7 +34,8 @@ function Guess({ c }) {
 }
 export function spy(c) {
   c.g.say ||= []; const { g, me } = c, al = g.ids.filter(i => !g.out.includes(i)), inn = g.ids.includes(me), P = x => html`<div data-stage class="gap"></div><div class="pan c spyDesk" data-phase=${g.ph}>${x}</div>`;
-  if (g.ph === "word") return P(html`<h2>記住你的詞</h2><p>${g.md ? `有 ${g.ns} 個人拿到白板，別讓人知道你拿到什麼。` : "你不會知道自己是不是臥底。"}</p>${inn && html`<div class="mt"><${Card} c=${c}/></div>`}${me in g.v || !inn ? html`<${Wait} c=${c}/>` : html`<button class="b mt" onClick=${() => c.act("seen")}>記住了</button>`}`);
+  if (g.ph === "word" && !inn) return P(html`<h2>大家正在看詞</h2><p>${c.sess.screen ? "等大家看完就開始輪流描述。" : "這局已發完詞，先聽大家描述。結束後按準備，下一局一起猜。"}</p><${Wait} c=${c}/>`);
+  if (g.ph === "word") return P(html`<h2>記住你的詞</h2><p>${g.md ? `有 ${g.ns} 個人拿到白板，別讓人知道你拿到什麼。` : "你不會知道自己是不是臥底。"}</p><div class="mt"><${Card} c=${c}/></div>${me in g.v ? html`<${Wait} c=${c}/>` : html`<button class="b mt" onClick=${() => c.act("seen")}>記住了</button>`}`);
   if (g.ph === "talk") return P(html`<${Talk} c=${c}/>`);
   if (g.ph === "guess") return P(html`<${Guess} key=${g.r} c=${c}/>`);
   if (g.ph === "vote") return P(html`<h2>${c.local ? c.nm(me) + "，" : ""}誰是臥底？</h2>${al.includes(me) ? html`<${Board} c=${c} ids=${al.filter(i => i !== me)} sel=${g.v[me]} on=${i => c.act("vote", i)}/>` : html`${inn && html`<p>你出局了，看他們怎麼吵。</p>`}<${Board} c=${c} ids=${al}/>`}<${Wait} c=${c}/>`);

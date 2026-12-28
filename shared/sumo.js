@@ -14,14 +14,15 @@ const even = w => { const t = {}; for (const b of Object.values(w.b)) { const q 
 export const done = w => w.left <= 0 && (w.left <= -OVER || !even(w));
 export const size = b => b.big > 0 ? BIG : R;
 export function newRing(list, seed = Math.random, tb = 0) {
-  const w = { tb, left: MATCH, n: list.length, b: {}, ev: [], item: null, next: 5, rnd: seed };
+  const cd = new Set(list.map(p => p.tm)).size < list.length ? 1.25 : CD;
+  const w = { cd, tb, left: MATCH, n: list.length, b: {}, ev: [], item: null, next: 5, rnd: seed };
   list.forEach((p, i) => { const a = i / list.length * Math.PI * 2 + Math.PI / 2, r = tableR(list.length, 99) * .72; w.b[p.id] = { id: p.id, tm: p.tm, x: Math.cos(a) * r, y: Math.sin(a) * r, vx: 0, vy: 0, down: 0, safe: SAFE, big: 0, cd: 0, pt: 0, ko: 0, out: 0, self: 0, bigs: 0, hits: 0, by: null, byT: 0, n: 0, th: .5 + seed() * .9 }; });
   return w;
 }
 // 往某個方向衝。p 是力道 0 到 1
 export function dash(w, id, a, p, n = 0) {
   const b = w.b[id]; if (!b || !Number.isFinite(a)) return false; if (n) b.n = n | 0; if (b.down > 0 || b.cd > .09) return false;
-  p = Math.max(0, Math.min(1, +p || 0)); const v = push(kind(w), p); b.vx = b.vx * .25 + Math.cos(a) * v; b.vy = b.vy * .25 + Math.sin(a) * v; b.cd = CD; b.safe = 0; w.ev.push(["go", id, +a.toFixed(2), +p.toFixed(2)]); return true;
+  p = Math.max(0, Math.min(1, +p || 0)); const v = push(kind(w), p); b.vx = b.vx * .25 + Math.cos(a) * v; b.vy = b.vy * .25 + Math.sin(a) * v; b.cd = w.cd || CD; b.safe = 0; w.ev.push(["go", id, +a.toFixed(2), +p.toFixed(2)]); return true;
 }
 // 走一小格。live 為 false 時是手機在預測：會滑、會撞，但不判定掉下桌和計分
 export function step(w, dt, live = true) {
@@ -46,9 +47,9 @@ export function step(w, dt, live = true) {
 }
 const q1 = v => Math.round(v * 10) / 10;
 // 一列：id, x, y, vx, vy, 掉下去剩幾秒, 無敵, 加大, 得分, 撞下幾個, 處理到第幾次衝, 冷卻, 隊伍
-export function snap(w) { const e = w.ev; w.ev = []; return { tb: w.tb, l: +w.left.toFixed(3), n: w.n, i: w.item, b: Object.values(w.b).map(b => [b.id, q1(b.x), q1(b.y), q1(b.vx), q1(b.vy), +Math.max(0, b.down).toFixed(2), +b.safe.toFixed(2), +b.big.toFixed(1), b.pt, b.ko, b.n, +b.cd.toFixed(3), b.tm]), e }; }
+export function snap(w) { const e = w.ev; w.ev = []; return { cd: w.cd, tb: w.tb, l: +w.left.toFixed(3), n: w.n, i: w.item, b: Object.values(w.b).map(b => [b.id, q1(b.x), q1(b.y), q1(b.vx), q1(b.vy), +Math.max(0, b.down).toFixed(2), +b.safe.toFixed(2), +b.big.toFixed(1), b.pt, b.ko, b.n, +b.cd.toFixed(3), b.tm]), e }; }
 // 手機把快照變回可以往前跑的世界
-export const load = m => ({ tb: m.tb, left: m.l, n: m.n, item: m.i, ev: [], rnd: Math.random, b: Object.fromEntries(m.b.map(q => [q[0], { id: q[0], x: q[1], y: q[2], vx: q[3], vy: q[4], down: q[5], safe: q[6], big: q[7], pt: q[8], ko: q[9], n: q[10], cd: q[11], tm: q[12], by: null, byT: 0 }])) });
+export const load = m => ({ cd: m.cd || CD, tb: m.tb, left: m.l, n: m.n, item: m.i, ev: [], rnd: Math.random, b: Object.fromEntries(m.b.map(q => [q[0], { id: q[0], x: q[1], y: q[2], vx: q[3], vy: q[4], down: q[5], safe: q[6], big: q[7], pt: q[8], ko: q[9], n: q[10], cd: q[11], tm: q[12], by: null, byT: 0 }])) });
 export const result = w => Object.values(w.b).map(b => ({ id: b.id, pt: b.pt, ko: b.ko, out: b.out, tm: b.tm, self: b.self, bigs: b.bigs, hits: b.hits })).sort((a, b) => b.pt - a.pt);
 // 電腦：太靠邊就先回來，不然找一個在外側的人撞過去
 export function bot(w, id, dt) {

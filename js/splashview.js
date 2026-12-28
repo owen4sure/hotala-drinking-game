@@ -87,7 +87,7 @@ export class SplashSync {
     for (let i = 0; i < b.b.length; i++) {
       const q = b.b[i], id = q[0], p = this.players[id], mine = id === this.me;
       const pos = mine ? [this.P.x, this.P.y] : this.crowd.at(id, a.b[i], q, k, dt);
-      const impact = batch?.e.find(e => e[1] === id && ["hit", "out", "slow", "save"].includes(e[0]) && !(mine && e[0] === "hit"));
+      const impact = batch?.e.find(e => e[1] === id && ["hit", "out", "slow", "save"].includes(e[0]));
       const contact = batch?.e.find(e => e.length === 7 && e[4] === id);
       if ((impact || contact) && batch.at - tm < 75) {
         const f = clamp(1 - (batch.at - tm) / 75, 0, 1);

@@ -1062,7 +1062,6 @@ h2.mix{font-size:25px;line-height:1.35}.ltr{display:grid;grid-template-columns:1
 @media(max-height:440px){.tmb.dn .brt{display:none}.tmb.dn{padding:4px;gap:2px}.tmb.dn .wait{font-size:14px}}
 /* 平面桌邊與頒獎台 */
 .no3d #app[data-dish]:not([data-dish=""]) :is(.gap[data-stage],.tvp>.gap):empty::before{background-image:var(--hanging,var(--supper))}
-.no3d .pod{background:var(--hanging) no-repeat 0 0/23% auto}
 /* 平面賽蝦 */
 .prawnPool{position:relative;display:grid;grid-template-rows:repeat(5,1fr);width:96%;max-width:460px;height:100%;max-height:315px;overflow:hidden;border:3px solid #ffc95d;border-radius:17px;background:#155669;box-shadow:0 5px 0 #652517}
 .prawnPool:before{content:"";position:absolute;top:0;bottom:0;right:13px;width:12px;background:repeating-conic-gradient(#ffeac4 0 25%,#512719 0 50%) 0 0/12px 12px}
@@ -1101,3 +1100,68 @@ h2.mix{font-size:25px;line-height:1.35}.ltr{display:grid;grid-template-columns:1
 .prawnPool.arrived .atLine b{color:#762013;background:#ffcf52}
 /* 國王牌抓人：取消鈕跟問句同一列，十個人也不用捲 */
 .kgh{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 0 8px}.kgh .kgq{margin:0;flex:1;text-align:left}.kgh .b{flex:none;width:auto;min-width:84px;margin:0}
+
+/* 入座與選款 */
+.sheet>.join{margin-top:12px}
+.sheet .code{background:#fffaf0;color:var(--ink);border:1px solid #ac8964}
+.codeHelp{font-size:15px;color:#ffcf33;font-weight:700}
+.sheet .codeHelp{color:var(--red)}
+.selectable{user-select:text;-webkit-user-select:text}
+.scanTable .qr{width:min(60vw,35vh,240px);margin:6px auto;padding:12px;border-radius:12px}
+.scanTable strong{font:400 40px/1.15 var(--sign);letter-spacing:.1em;color:var(--red)}
+.scanTable p{font-size:15px}
+.sheet>.sheetAction{position:sticky;bottom:0;z-index:3;box-shadow:inset 0 -5px 0 var(--e),0 20px 0 8px var(--paper)}
+.findBar{position:sticky;top:-4px;z-index:6;padding:8px 0;background:#3b1f14}
+.findLine,.recentGames{display:flex;align-items:center;gap:6px}
+.findLine input,.findLine button,.recentGames button{min-height:44px;border-radius:10px;font:700 16px var(--body)}
+.findLine input{min-width:0;flex:1;background:#fff8e9;color:var(--ink);padding:0 10px;border:0}
+.findLine input::placeholder{color:#775642;letter-spacing:0}
+.findLine button,.recentGames button{color:var(--cream);border:1px solid #ac7047;background:#592916;white-space:nowrap;padding:0 10px}
+.findLine button[aria-expanded=true]{background:#fff2ce;color:var(--ink)}
+.findBar .finder{position:static;padding:6px 0 0}
+.recentGames{overflow-x:auto;margin-top:8px;color:#ffcf33;white-space:nowrap}
+.recentGames button{font-size:15px}
+.lob .scr{scroll-padding-block:126px 12px}
+.lob .hst .lk{white-space:nowrap}
+.lob .sets[hidden]{display:none}
+#app .pan .tms button,#app .sheet .sgl button{min-height:44px}
+#app .pan .tms button{scroll-margin-bottom:8px}
+.sheet .hd{gap:6px}
+@media(orientation:landscape) and (max-height:480px){
+ .scanTable{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:10px}
+ .scanTable .qr{width:min(54vh,214px);margin:0 auto}
+ .sheet .scanTable .b{margin-top:8px}
+ .lob .inv{padding-block:5px}
+ .lob .hst{padding-block:1px}
+ .lob .hst span{font-size:13px}
+ .lob .rnd{min-height:46px}
+ .findBar{padding-block:5px}
+ .sheet>.sheetAction{bottom:-8px}
+ .sheet>.hd{margin-bottom:6px}
+}
+.rc .billHead h2{font-size:clamp(25px,7.4vw,32px)}
+.rc .billHead b{border:0;padding:0;font-size:14px}
+.saveBill{min-height:44px;border-radius:10px;background:#f7e6c7;padding:0 8px;color:#842411;font:700 15px var(--body)}
+.sheet .join>.b{width:auto;flex:none}
+.sheet>.sheetAction:disabled{background:#e6d8bc;color:#67553a;opacity:1;filter:none}
+.lob .dish.no{opacity:.78}
+@media(orientation:landscape) and (max-height:480px){
+ .sheet>.sheetAction{min-height:46px;font-size:19px}
+ .sheet[aria-label="今晚有誰"] .col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .sheet[aria-label="今晚有誰"] .join{min-width:0}
+ .sheet[aria-label="今晚有誰"] input{min-width:0}
+}
+.startChoices{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:6px}
+.startChoices .b{flex:1;min-width:0;padding-inline:6px}
+.startChoices .lk{color:#95291a;white-space:nowrap;padding-inline:8px}
+@media(orientation:landscape) and (max-height:480px){
+ .scanTable .startChoices .b{font-size:16px;margin-top:0}
+}
+@media(orientation:portrait) and (max-height:610px){
+ .scanTable .qr{width:min(54vw,30vh);margin-block:2px}
+ .scanTable strong{font-size:36px}
+ .scanTable .b.mt{margin-top:6px}
+}
+.sheet .code::placeholder{color:#81644d;opacity:1}
+/* 差很多：數字再大也不擠出格子 */
+.frow.two .o p{min-width:0}.frow.two .o p b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.frow.two .o p i{flex:none}

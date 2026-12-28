@@ -1,5 +1,5 @@
 // 即時對戰的同步。不碰畫面，所以 test/net.mjs 可以在虛擬網路上驗證。
-import { walk } from "../shared/arena.js";
+import { walk, FIGHTERS } from "../shared/arena.js";
 import * as SUMO from "../shared/sumo.js";
 import * as PIT from "../shared/snake.js";
 
@@ -33,7 +33,7 @@ export class Walker {
     const b = this.b; let out = null; mx = Math.round(mx * 50) / 50; my = Math.round(my * 50) / 50;
     // 起步、停下、大轉彎馬上算數；小幅微調才合併，免得一直送
     const len = Math.hypot(mx, my), was = Math.hypot(b.mx, b.my), sharp = !len !== !was || mx * b.mx + my * b.my < .6 * len * was;
-    if ((mx !== b.mx || my !== b.my) && now - this.at > (sharp ? 7 : 30) || now - this.at > 400) { b.mx = mx; b.my = my; this.at = now; out = { k: "i", x: mx, y: my, n: ++this.n }; this.sent.set(this.n, now - dt * 1000); if (this.sent.size > 80) this.sent.delete(this.sent.keys().next().value); }
+    if ((mx !== b.mx || my !== b.my) && (sharp || now - this.at > 30) || now - this.at > 400) { b.mx = mx; b.my = my; this.at = now; out = { k: "i", x: mx, y: my, n: ++this.n }; this.sent.set(this.n, now - dt * 1000); if (this.sent.size > 80) this.sent.delete(this.sent.keys().next().value); }
     for (let r = dt; r > 1e-4; r -= 1 / 30) move(b, Math.min(r, 1 / 30));
     this.h.push([now, b.x, b.y]); if (this.h.length > 200) this.h.shift(); const k = Math.exp(-dt * 9); this.ex *= k; this.ey *= k; return out;
   }
@@ -112,12 +112,24 @@ export class Shots {
   end(i, x, y) { const s = this.find(q => q.i === i); if (!s) return; /* 自己畫面上擦到牆角先爆了，伺服器其實飛過去才爆：在真正的地方再炸一次，不然對手像隔空扣血 */ if (s.dead && s.blast && Math.hypot(s.x - x, s.y - y) > 40) { s.x = x; s.y = y; this.again.push(s); } s.end = [x, y]; }
   // 伺服器說打中了。畫面上還沒碰到就先記著
   hit(id, dmg, si, at, data) { const s = si ? this.find(q => q.i === si) : null, h = { id, dmg, si, at, data, land: 0, wait: 0, s: s && !s.seen.includes(id) && !(s.dead && (s.T || s.blast)) ? s : null };
-    if (h.s?.dead) { s.dead = 0; s.age = 0; s.end = null; this.old = this.old.filter(q => q !== s); this.L.push(s); h.back = 1; }
+    if (h.s?.dead) { s.dead = 0; s.age = 0; s.end = null; this.old = this.old.filter(q => q !== s); this.L.push(s); }
     this.hits.push(h); if (h.s) (h.s.go ??= []).push(h); return h; }
+  // 爆炸落點和中招位置取同一包。預測落空時留一格重播實際接觸。
+  confirm(v, m) {
+    const h = this.hit(v[1], v[2], v[5], m.at, v);
+    const boom = v[5] && m.e.find(e => e[0] === "boom" && e[3] === v[5]);
+    if (boom) {
+      const q = m.b.find(b => b[0] === h.id), r = boom[4] || FIGHTERS.bottle.rad;
+      if (q && Math.hypot(q[1]-boom[1], q[2]-boom[2]) <= r + this.R)
+        h.area = { x: boom[1], y: boom[2], r, px: q[1], py: q[2] };
+    }
+    return h;
+  }
   // 血條要跟畫面一致：還沒碰到的先不扣，已經碰到但播放還沒跟上的先扣
   hp(id, t) { let v = 0; for (const h of this.hits) if (h.id === id) { if (!h.land && h.at <= t) v += h.dmg; else if (h.land && h.at > t) v -= h.dmg; } return v; }
   // pos(id) 是畫面上那個人的位置（倒了就給 null），foe(o, id) 是不是敵人。回傳 [種類, 子彈, 對象或打中資料, x, y]
   step(rt, tm, ahead, ids, pos, foe) {
+    this.contact = null;
     const ev = this.again.splice(0).map(s => ["gone", s, null, s.x, s.y]), me = pos(this.me);
     for (let i = this.L.length - 1; i >= 0; i--) {
       const s = this.L[i]; let gone = false, dt = rt;
@@ -129,8 +141,8 @@ export class Shots {
       if (s.T) { // 拋物線：落地那一刻，圈圈裡的人才會被炸到
         if (s.t2 >= s.T) { gone = true; ev.push(["boom", s, null, s.x, s.y]); for (const id of ids) { const p = foe(s.o, id) && pos(id); if (p && Math.hypot(p[0] - s.x, p[1] - s.y) < s.rad + this.R * .6) { s.seen.push(id); ev.push(["touch", s, id, p[0], p[1]]); } } }
       } else if (!s.blast && s.go?.some(h => !h.land)) { // 已經確定打中：往那個人身上飛
-        const h = s.go.find(h => !h.land), p = pos(h.id); h.wait += rt; const reach = this.R + s.rad * .7; if (h.back && p && Math.hypot(p[0] - s.x, p[1] - s.y) > reach + 120) { this.L.splice(i, 1); s.dead = 1; this.old.push(s); this.land(h, ev, null); continue; } h.back = 0;
-        if (p) { const dx = p[0] - s.x, dy = p[1] - s.y, d = Math.hypot(dx, dy), v = Math.max(Math.hypot(s.vx, s.vy), 500) * (h.wait > .12 ? 2.2 : 1) * dt; if (h.off === undefined) { const l = Math.hypot(s.vx, s.vy) || 1; h.off = Math.max(0, Math.abs(dx * s.vy - dy * s.vx) / l - reach); this.bend.push(h.off); } if (d > reach) { const k = Math.min(v, d - reach) / (d || 1); s.x += dx * k; s.y += dy * k; if (d > 60) s.a = Math.atan2(dy, dx); } if (d - v <= reach + 1) { s.seen.push(h.id); this.land(h, ev, s); if (!s.thru) gone = true; } } else { this.land(h, ev, s); if (!s.thru) gone = true; }
+        const h = s.go.find(h => !h.land), p = pos(h.id); h.wait += rt; const reach = this.R + s.rad * .7;
+        if (p) { const dx = p[0] - s.x, dy = p[1] - s.y, d = Math.hypot(dx, dy), v = Math.max(Math.hypot(s.vx, s.vy), 500) * (h.wait > .12 ? 2.2 : 1) * dt; if (h.off === undefined) { const l = Math.hypot(s.vx, s.vy) || 1; h.off = Math.max(0, Math.abs(dx * s.vy - dy * s.vx) / l - reach); if (this.bend.length >= 256) this.bend.shift(); this.bend.push(h.off); } if (d > reach) { const k = Math.min(v, d - reach) / (d || 1); s.x += dx * k; s.y += dy * k; if (d > 60) s.a = Math.atan2(dy, dx); } if (d - v <= reach) { s.seen.push(h.id); this.land(h, ev, s); if (!s.thru) gone = true; } } else { this.land(h, ev, s); if (!s.thru) gone = true; }
       } else {
         for (let r = Math.min(dt, 4); r > 1e-4 && !gone; r -= .016) {
           gone = this.fly(s, Math.min(r, .016)); if (!gone) for (const id of ids) { if (s.seen.includes(id) || !foe(s.o, id, s)) continue; const p = pos(id); if (!p || Math.hypot(p[0] - s.x, p[1] - s.y) >= this.R + s.rad * .8) continue; s.seen.push(id); ev.push(["touch", s, id, s.x, s.y]); if (!s.thru) { gone = true; break; } }
@@ -144,8 +156,15 @@ export class Shots {
     this.hits = this.hits.filter(h => !(h.land && h.at <= tm)); return ev;
   }
   // 正要被最後一槍打到的人：資料說倒了，但子彈還沒飛到，先讓他站著
-  dying(id) { return this.hits.some(h => h.id === id && h.s && !h.land); }
-  land(h, ev, s) { h.land = 1; ev.push(["land", s, h, 0, 0]); }
+  dying(id) { return this.contact?.has(id) || this.hits.some(h => h.id === id && !h.land); }
+  land(h, ev, s) {
+    if (h.area && !this.find(q => q.i === h.si)?.seen.includes(h.id)) {
+      h.replay = h.area;
+      if (!this.contact) this.contact = new Set();
+      this.contact.add(h.id);
+    }
+    h.land = 1; ev.push(["land", s, h, 0, 0]);
+  }
 }
 
 // 酒蟲：手機自己走、自己看有沒有撞到，再告訴伺服器。看到什麼就是什麼

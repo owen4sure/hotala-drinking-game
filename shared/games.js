@@ -202,7 +202,7 @@ export const GAMES = {
   }),
   tank: versus({
     n: "酒桶坦克", d: "左手開車，右手拖著瞄、放開射，小心彈回來打到自己。", mins: 2, live: "tank",
-    how: ["左手拖著開車，右手拖著瞄，放開就射。點一下自動瞄，場上最多三顆。", "木箱打得破，道具開過去就撿。外圈起火快往裡跑。爆車三秒後點一下場地，能丟毛豆搗亂。", "撐到最後得一分，先拿三分就贏。分數最低的人喝，分隊就整隊喝。"],
+    how: ["左手拖著開車，右手拖著瞄，放開就射。點一下自動瞄，場上最多三顆。", "木箱打得破，道具開過去就撿。外圈起火快往裡跑。爆車三秒後點一下場地，能丟毛豆搗亂。", "撐到最後得一分，分隊先拿四分，個人和盃賽先拿三分。分數最低的人喝，分隊就整隊喝。"],
     tm: [0, "rand", "pick"], o: SOLO4, fill: 1,
     start(T, prev = {}) { return { ph: "count", map: prev.map === undefined ? T.rnd(3) : (prev.map + 1) % 3, seed: T.rnd(1e9), due: T.now() + 3400, ...tankSeats(T) }; },
     seats: tankSeats,
@@ -237,7 +237,7 @@ export const GAMES = {
   }),
   sumo: versus({
     n: "碰杯相撲", d: "拉一下就衝出去，把別人的杯子撞下桌。", mins: 1, live: "sumo",
-    how: ["手指往想去的方向拉，放開就衝。拉越遠衝越快。", "撞別人下桌得兩分，自己掉下去扣一分，馬上會回來。每場換一種桌子，小心洞和轉盤。", "六十秒後，分數最低的人喝。最後二十秒桌子會變小，同分就驟死。"],
+    how: ["手指往想去的方向拉，放開就衝。拉越遠衝越快。分隊時黃圈補滿就能再衝。", "撞別人下桌得兩分，自己掉下去扣一分，馬上會回來。每場換一種桌子，小心洞和轉盤。", "六十秒後，分數最低的人喝。最後二十秒桌子會變小，同分就驟死。"],
     tm: [0, "rand", "pick"], o: SOLO4, fill: 1,
     start(T, prev) { const t = T.split(); return fill(T, { ph: "count", tb: prev.tb === undefined ? T.rnd(TABLES.length) : (prev.tb + 1) % TABLES.length, order: T.shuf(T.ids), seed: T.rnd(1e9), due: T.now() + 3400, ...t }); },
     over(T, g, r) {

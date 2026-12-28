@@ -27,7 +27,7 @@ export function gun(e) {
     let last = null; for (const v of m.e) {
       if (v[0] === "s") { if (v[2] === me) for (let n = 0; n < 9; n++) shots.link(v[1] + n, v[7], n); else { G.volley(v[3], v[4], v[5], v[6]).forEach((s, n) => shots.add(Object.assign(s, { i: v[1] + n, o: v[2] }), m.at)); late.push([m.at, ["snd", v[2], v[3], v[6]]]); } }
       else if (v[0] === "n") { if (v[2] === me) shots.link(v[1], -v[7], 0); else { shots.add({ i: v[1], o: v[2], k: "nade", x0: v[3], y0: v[4], x: v[5], y: v[6], T: G.NADE.T, rad: G.NADE.rad }, m.at); late.push([m.at, ["snd", v[2], 9]]); } }
-      else if (v[0] === "x") shots.end(v[1], v[2], v[3]); else if (v[0] === "hit") last = shots.hit(v[1], v[2], v[5], m.at, v); else if (v[0] === "ko" && last?.id === v[1]) last.ko = v; else if (v[0] === "boom") { if (!shots.find(s => s.i === v[3])) late.push([m.at, ["blow", v[1], v[2], v[4]]]); } else if (v[1] === me || v[0] === "win" || v[0] === "time") event(v); else late.push([m.at, v]);
+      else if (v[0] === "x") shots.end(v[1], v[2], v[3]); else if (v[0] === "hit") last = shots.confirm(v, m); else if (v[0] === "ko" && last?.id === v[1]) last.ko = v; else if (v[0] === "boom") { if (!shots.find(s => s.i === v[3])) late.push([m.at, ["blow", v[1], v[2], v[4]]]); } else if (v[1] === me || v[0] === "win" || v[0] === "time") event(v); else late.push([m.at, v]);
     }
   };
   const boomFx = (X, Y, r = 110) => { fx.ring(X, Y, r * 1.08, "#fff6dc", .34, 15); fx.ring(X, Y, r * .7, "#ff9a3c", .28, 20); fx.burst(X, Y, 20, { c: ["#fff6dc", "#f5b83a", "#ff7a4a"], v: r * 3, l: .45, s: 11 }); fx.burst(X, Y, 8, { k: "smoke", c: "#e9d9c0", v: 120, s: 26, l: .7 }); fx.burst(X, Y, 10, { k: "tri", c: ["#d5261c", "#ffcf33"], v: r * 3.2, l: .55, s: 9 }); const d = P ? Math.hypot(P.x - X, P.y - Y) : 600; if (d < 900) sfx("smash"); if (d < 420) fx.shake(d < 160 ? 12 : 6); };
@@ -94,12 +94,19 @@ export function gun(e) {
       if (S) for (const b of S.b.b) {
         const a = S.a.b.find(q => q[0] === b[0]) || b, me1 = b[0] === me && P; const [X, Y] = me1 ? [P.x, P.y] : crowd.at(b[0], a, b, S.k, rt), an = me1 ? face : lerpA(a[3], b[3], Math.min(1, S.k)), q = move[b[0]] ||= { x: X, y: Y, m: 0, vx: 0, vy: 0, a: an, ph: Math.random() * 8, hp: b[4] };
         if (Math.hypot(X - q.x, Y - q.y) > 150) q.vx = q.vy = 0; else { const k = 1 - .00002 ** rt; q.vx = lerp(q.vx, (X - q.x) / Math.max(rt, .004), k); q.vy = lerp(q.vy, (Y - q.y) / Math.max(rt, .004), k); } q.m = lerp(q.m, clamp(Math.hypot(q.vx, q.vy) / A.SPEED, 0, 1.2), 1 - .0001 ** rt); q.ph += rt * (q.m > .12 ? 11 * Math.max(.45, q.m) : 4); q.x = X; q.y = Y; q.a = an;
-        const hv = clamp((me1 ? my[4] : b[4]) + shots.hp(b[0], me1 ? Infinity : tm0), 0, G.HP); q.hv = hv; q.hp = hv > q.hp ? hv : lerp(q.hp, hv, 1 - .004 ** rt);
+        const hv = clamp((me1 ? my[4] : b[4]) + shots.hp(b[0], me1 ? Infinity : S.b.at), 0, G.HP); q.hv = hv; q.hp = hv > q.hp ? hv : lerp(q.hp, hv, 1 - .004 ** rt);
       }
       if (S) for (const [k, s, h, X, Y] of shots.step(rt, tm0, sv, S.b.b.map(b => b[0]), id => { const b = S.b.b.find(q => q[0] === id); return !b || (id === me ? down > 0 : b[6] > 0) && !shots.dying(id) ? null : at(id); }, (o, id) => { const a = body(o), b = body(id); return o !== id && a && b && a[10] !== b[10]; })) {
-        if (k === "boom") boomFx(X, Y, s.rad); if (k === "gone") { if (s.blast) boomFx(X, Y, s.blast); else fx.burst(X, Y, s.g === 4 ? 4 : 5, { c: s.g === 4 ? ["#fff", "#fff3c4"] : ["#ffe9a0", "#fff"], v: 130, l: .22, s: 5 }); } if (k === "land") { if (window.HL && s) { const [a, b] = at(h.id); HL.push([Math.hypot(a - s.x, b - s.y) - A.R - (s.blast || s.rad), s.g, s.T ? "nade" : s.k, !!s.mine, !!s.dead, h.id === me ? "me" : "o", Math.round(s.d || 0)]); } event(h.data); if (h.ko) event(h.ko); }
+        if (k === "boom") { fx.contact(X, Y, s.rad); boomFx(X, Y, s.rad); } if (k === "gone") { if (s.blast) boomFx(X, Y, s.blast); else fx.burst(X, Y, s.g === 4 ? 4 : 5, { c: s.g === 4 ? ["#fff", "#fff3c4"] : ["#ffe9a0", "#fff"], v: 130, l: .22, s: 5 }); } if (k === "land") {
+          if (s && !s.T && !s.blast) fx.contact(s.x, s.y, s.rad);
+          if (h.replay) {
+            const { x, y, r, px, py } = h.replay, q = move[h.id];
+            if (q) { q.x = px; q.y = py; }
+            fx.contact(x, y, r);
+          }
+          if (window.HL && s) { const [a, b] = at(h.id); HL.push([Math.hypot(a - s.x, b - s.y) - A.R - (s.blast || s.rad), s.g, s.T ? "nade" : s.k, !!s.mine, !!s.dead, h.id === me ? "me" : "o", Math.round(s.d || 0)]); } event(h.data); if (h.ko) event(h.ko); }
       }
-      const fell = down > 0 && !shots.hits.some(h => h.id === me && !h.land);
+      const fell = down > 0 && !shots.dying(me);
       // 開火：按著就連發。沒拖就自動瞄，拖了就照手指的方向
       const trigger = aim || tap; tap = null; // 幀間短按只補一次
       let man = null; if (trigger && P) {
@@ -126,9 +133,9 @@ export function gun(e) {
         ents.push({ y: Y, d: () => {
           ell(x, X, Y + 12, 33, 22); x.fillStyle = "rgba(20,5,0,.4)"; x.fill(); ell(x, X, Y, A.R, A.R); x.strokeStyle = c; x.lineWidth = 6; x.stroke(); if (mine1) { ell(x, X, Y, A.R + 6, A.R + 6); x.strokeStyle = "#ffcf33"; x.lineWidth = 3; x.stroke(); }
           const hk = hurtT[b[0]] > 0, an = q.a, w = q.m > .12, fl = Math.cos(an) < 0 ? -1 : 1, rc = rec[b[0]] || 0; x.save(); x.globalAlpha = b[7] ? .55 + Math.sin(T * 20) * .2 : 1; x.translate(X - Math.cos(an) * rc * 5 + (hk ? Math.sin(T * 90) * 3 : 0), Y - Math.sin(an) * rc * 5 - (w ? Math.abs(Math.sin(q.ph)) * q.m * 5 : 0) - 3); if (hk) x.scale(1.1, .92); const actor = e.who(b[0], "run"), gun = () => { x.save(); x.translate(0, -6); x.rotate(an); x.scale(1, fl); put(x, Q.gunS(G.GUNS[b[14]].k), 36 - rc * 7, 4, .96); x.restore(); }, up = Math.sin(an) < -.25; if (up) gun(); actor ? actor.draw(x, 0, 22, 124, { a: an, ph: q.ph, m: w }) : put(x, poseS(b[9], 0, 0), 0, 0); if (!up) gun(); if (hk) { x.globalAlpha = .5; ell(x, 0, -14, 25, 32); x.fillStyle = "#fff"; x.fill(); } x.restore(); x.globalAlpha = 1;
-          const bw = 72, Y1 = Y - 88, hp = (b[4] > 0 ? Math.max(1, q.hv) : 0) / G.HP, gh = q.hp / G.HP; x.fillStyle = "rgba(28,10,4,.88)"; rr(x, X - bw / 2 - 3, Y1 - 3, bw + 6, 14, 6); x.fill(); if (gh > hp) { x.fillStyle = "#fff3dc"; rr(x, X - bw / 2, Y1, bw * gh, 8, 4); x.fill(); } if (hp > 0) { x.fillStyle = mine1 || mate ? "#5ed06a" : "#ff5b41"; rr(x, X - bw / 2, Y1, Math.max(6, bw * hp), 8, 4); x.fill(); }
+          const bw = mine1 ? 94 : 72, Y1 = Y - 88, hp = q.hv / G.HP, gh = q.hp / G.HP; x.fillStyle = "rgba(28,10,4,.88)"; rr(x, X - bw / 2 - 3, Y1 - 3, bw + 6, 14, 6); x.fill(); if (gh > hp) { x.fillStyle = "#fff3dc"; rr(x, X - bw / 2, Y1, bw * gh, 8, 4); x.fill(); } if (hp > 0) { x.fillStyle = mine1 || mate ? "#5ed06a" : "#ff5b41"; rr(x, X - bw / 2, Y1, Math.max(6, bw * hp), 8, 4); x.fill(); }
           if (mine1) { const g = G.GUNS[b[14]], n = Math.max(0, ammo()), rl = b[17]; x.fillStyle = "rgba(28,10,4,.7)"; rr(x, X - bw / 2, Y1 + 13, bw, 5, 2.500); x.fill(); x.fillStyle = n < 1 && dry < .3 ? "#ff5b41" : rl > 0 && n < 1 ? "#fff3dc" : "#ffcf33"; const k = rl > 0 && n < 1 ? rl : n / g.am; if (k > 0) { rr(x, X - bw / 2, Y1 + 13, bw * Math.min(1, k), 5, 2.500); x.fill(); } }
-          if (e.sess.screen) put(x, nameS(tvName(raw(b[0])), nt ? LIT[b[10]] : "#fff3dc", TVN), X, Y1 - 16, tvZ(z)); else put(x, nameS(mine1 ? "你" : tvName(raw(b[0])), mine1 ? "#ffcf33" : nt ? LIT[b[10]] : "#fff3dc", mine1 ? 26 : 19), X, Y1 - 16); if (bomb?.[3] === b[0]) { put(x, Q.bombS(0), X, Y1 - 60 + Math.sin(T * 6) * 3, .9); if (bomb[7] > 0) ring(x, X, Y1 - 60, 48, bomb[7], "#ffcf33", ""); }
+          if (e.sess.screen) put(x, nameS(tvName(raw(b[0])), nt ? LIT[b[10]] : "#fff3dc", TVN), X, Y1 - 16, tvZ(z)); else put(x, nameS(mine1 ? "你" : tvName(raw(b[0])), mine1 ? "#ffcf33" : nt ? LIT[b[10]] : "#fff3dc", mine1 ? 31 : 19), X, Y1 - 16); if (bomb?.[3] === b[0]) { put(x, Q.bombS(0), X, Y1 - 60 + Math.sin(T * 6) * 3, .9); if (bomb[7] > 0) ring(x, X, Y1 - 60, 48, bomb[7], "#ffcf33", ""); }
         } });
       }
       for (const s of shots.L) if (s.mine || s.lag !== undefined) ents.push(draw1(x, s));

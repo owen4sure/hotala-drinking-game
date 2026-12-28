@@ -43,8 +43,8 @@ function maze(w) {
   }
   w.layout = g.join("");
 }
-export function newTank(list, { team = false, map = 0, rnd = Math.random } = {}) {
-  const w = { rnd, team, map, t: 0, left: 150, rd: 0, end: 0, seq: 1, b: {}, ev: [], sc: Array(team ? 2 : list.length).fill(0),
+export function newTank(list, { team = false, map = 0, goal = team ? 4 : 3, rnd = Math.random } = {}) {
+  const w = { rnd, team, goal, map, t: 0, left: 150, rd: 0, end: 0, seq: 1, b: {}, ev: [], sc: Array(team ? 2 : list.length).fill(0),
     grid: new Uint8Array(size), queue: new Int16Array(size), next: new Int16Array(size), shots: [], items: [], mines: [], beans: [] };
   list.forEach(({ id, tm }, i) => w.b[id] = { id, tm: team ? tm : i, k: 0, d: 0, bank: 0, self: 0, it: 0, push: 0, boxes: 0, out: 0, aw: 0 });
   w.all = Object.values(w.b); round(w); return w;
@@ -259,7 +259,7 @@ export function step(w, dt) {
   }
   if (last !== -2 || w.time >= w.limit) {
     w.shots.length = 0; w.win = last >= 0 ? last : -1; w.pause = 1.65;
-    if (w.win >= 0 && ++w.sc[last] === 3) w.end = .001;
+    if (w.win >= 0 && ++w.sc[last] === w.goal) w.end = .001;
   }
 }
 export const done = w => w.end >= 1.65;
@@ -268,7 +268,7 @@ export const result = w => w.all.map(({ id, tm, k, d, bank, self, it, push, boxe
 const r = n => Math.round(n * 100) / 100;
 export function snap(w) {
   const e = w.ev; w.ev = [];
-  return { e, rd: w.rd, map: w.map, grid: w.layout, sc: w.sc.slice(), win: w.win, pause: r(w.pause), end: !!w.end, l: r(w.left), time: r(w.time), limit: w.limit, fire: r(w.fire),
+  return { e, goal: w.goal, rd: w.rd, map: w.map, grid: w.layout, sc: w.sc.slice(), win: w.win, pause: r(w.pause), end: !!w.end, l: r(w.left), time: r(w.time), limit: w.limit, fire: r(w.fire),
     b: w.all.map(b => [b.id, r(b.x), r(b.y), r(b.a), r(b.dir), b.am, b.down, b.shield, b.k, b.power, b.tm, b.n, r(b.nt), r(b.bean), b.out, b.lt]),
     items: w.items.map(c => [c.x, c.y, c.k, r(c.born)]), mines: w.mines.map(m => [r(m.x), r(m.y), m.by, r(m.t)]),
     shots: w.shots.map(s => [s.i, s.o, r(s.x), r(s.y), r(s.vx), r(s.vy), s.hops, +s.pierce, r(s.d)]) };

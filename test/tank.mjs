@@ -232,8 +232,9 @@ function balance(repeats) {
           }
         }
         assert(G.done(w)); const result = G.result(w), hi = result[0].n;
-        assert(hi === 3 || w.left === 0); if (!w.left) capped++;
-        if (hi === 3) {
+        const goal = team ? 4 : 3;
+        assert(hi === goal || w.left === 0); if (!w.left) capped++;
+        if (hi === goal) {
           if (team) wins[result[0].tm]++;
           else { solo[result[0].tm]++; for (let j = 0; j < list.length; j++) expected[j] += 1 / list.length; }
         }

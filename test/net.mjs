@@ -59,7 +59,7 @@ export function chase({ one, jit, secs = 50, seed = 5, map = 0, G = TG }) {
 // 打擊判定：兩支手機互相射擊，看每次扣血時，畫面上子彈是不是真的碰到人；還有看起來碰到了，伺服器卻說沒中的有多少
 export function duel({ one, jit, secs = 90, seed = 5, f = "shrimp", rew = 1, spike = 0, gun }) {
   const gg = gun !== undefined, nade = gun === 9, X = gg ? GN : A, R = rng(seed), ids = ["a", "b"], w = gg ? GN.newGun(ids.map((id, i) => ({ id, f, tm: i })), { md: 0, n: 0, map: 1, rnd: R }) : A.newWorld(ids.map(id => ({ id, f })), 0, 0), SK = 55555, q = []; w.left = 1e4; w.caps = [];
-  const O = { hits: 0, far: 0, old: 0, bend: [], touch: 0, miss: 0, tv: 0, mv: 0, jump: 0, N: 0, freeze: 0 };
+  const times = [], O = { hits: 0, far: 0, old: 0, bend: [], touch: 0, miss: 0, tv: 0, mv: 0, jump: 0, N: 0, freeze: 0 };
   const C = ids.map((me, i) => ({ me, foe: ids[1 - i], up: 0, dn: 0, play: new Playout(), buf: [], P: null, my: null, crowd: new Crowd(), pos: {}, S: new Shots(me, gg ? GN.fly : A.flyShot, A.R), tag: 0, mv: [0, 0], turn: 0, cool: 1 + i * .3, touched: [], confirmed: new Set(), stall: 0 }));
   const delay = () => one - Math.log(1 - R()) * jit, F = gg ? nade ? { range: GN.NADE.range, rad: GN.NADE.rad, spd: 500 } : GN.GUNS[gun] : A.FIGHTERS[f];
   if (gg) w.goal = 1e9;
@@ -70,7 +70,7 @@ export function duel({ one, jit, secs = 90, seed = 5, f = "shrimp", rew = 1, spi
       if (v[0] === "n") { if (v[2] === c.me) c.S.link(v[1], v[7], 0); else c.S.add({ i: v[1], o: v[2], k: "nade", x0: v[3], y0: v[4], x: v[5], y: v[6], T: GN.NADE.T, rad: F.rad }, m.at); }
       if (v[0] === "s") { if (v[2] === c.me) c.S.link(v[1], v[9], v[10]); else c.S.add(v[3] === "l" ? { i: v[1], o: v[2], k: "l", x0: v[4], y0: v[5], x: v[6], y: v[7], T: v[8], rad: F.rad } : { i: v[1], o: v[2], k: v[3], x: v[4], y: v[5], vx: Math.cos(v[6]) * F.spd, vy: Math.sin(v[6]) * F.spd, d: 0, range: F.range, rad: F.rad }, m.at); }
       if (v[0] === "x") c.S.end(v[1], v[2], v[3]);
-      if (v[0] === "hit") { const s = c.S.find(r => r.i === v[5]), p = c.pos[v[1]]; if (s && p && !(s.T ? s.dead : s.seen.includes(v[1])) && (s.T ? 1 : Math.hypot(p[0] - s.x, p[1] - s.y) > A.R + F.rad + 12)) O.old++; c.confirmed.add(v[5] + v[1]); c.S.hit(v[1], v[2], v[5], m.at); }
+      if (v[0] === "hit") { const s = c.S.find(r => r.i === v[5]), p = c.pos[v[1]]; if (s && p && !(s.T ? s.dead : s.seen.includes(v[1])) && (s.T ? 1 : Math.hypot(p[0] - s.x, p[1] - s.y) > A.R + F.rad + 12)) O.old++; c.confirmed.add(v[5] + v[1]); c.S.confirm(v, m); }
     }
   };
   for (let t = 0, ts = 0, tc = 0; t < secs * 1000; t++) {
@@ -85,14 +85,23 @@ export function duel({ one, jit, secs = 90, seed = 5, f = "shrimp", rew = 1, spi
         c.pos[c.me] = up || c.S.dying(c.me) ? [c.P.x, c.P.y] : null; c.last ||= {}; for (const i of ids) if (c.pos[i]) c.last[i] = c.pos[i]; const e = c.pos[c.foe];
         if (up && e && (c.cool -= dt) <= 0 && c.my[5] > 0 && c.P.b.cd <= 0) { c.cool = .55; const m = c.crowd.m[c.foe], [an, di] = gg ? GN.autoAim({ x: c.P.x, y: c.P.y }, [{ x: e[0], y: e[1], vx: m.vx, vy: m.vy }], F) : A.autoAim({ f, x: c.P.x, y: c.P.y }, [{ x: e[0], y: e[1], vx: m.vx, vy: m.vy }]); if (di < F.range * 1.05) { const tag = ++c.tag, l = c.play.ahead(t) - tm; c.P.b.cd = gg ? GN.CD : A.CD; if (gg) { const L = rew * A.lagOf(l), a1 = Math.round(an * 1e3) / 1e3; if (nade) { c.S.mine(GN.lob(c.P.x, c.P.y, a1, di), tag, 0); send(() => GN.toss(w, c.me, a1, di, tag, L)); } else { GN.volley(gun, c.P.x, c.P.y, a1).forEach((s, n) => c.S.mine(s, tag, n)); send(() => GN.fire(w, c.me, a1, tag, L)); } c.cool = nade ? 1.2 : Math.max(.17, F.cd + .03); } else A.volley(f, c.P.x, c.P.y, an, di).forEach((s, n) => c.S.mine(s, tag, n)); if (!gg) send(() => A.fire(w, c.me, an, di, tag, false, rew * A.lagOf(l))); } }
         for (const [k, s, h] of c.S.step(dt, tm, c.play.ahead(t), ids, id => c.pos[id], (o, id) => o !== id)) {
-          if (k === "touch") { const r = c.buf[c.buf.length - 1].b.find(r => r[0] === h); if (!r[7] && !(r[6] > 0)) c.touched.push([t, s, h]); }
-          if (k === "land") { O.hits++; const p = c.pos[h.id] || c.last[h.id]; /* 人剛倒也要算 */ if (s && p && Math.hypot(p[0] - s.x, p[1] - s.y) > A.R + (s.blast || s.rad) + 4) O.far++; /* 沖天炮看爆炸圈，不是看彈頭 */ if (!s && h.si && c.S.find(r => r.i === h.si)?.blast) { const z = c.S.find(r => r.i === h.si); if (p && Math.hypot(p[0] - z.x, p[1] - z.y) > z.blast + A.R + 6) O.far++; } else if (!s && h.si) { const z = c.S.find(r => r.i === h.si); if (!z || !(z.T ? p && Math.hypot(p[0] - z.x, p[1] - z.y) < z.rad + A.R + 6 || !p : z.seen.includes(h.id))) O.far++; } }
+          if (k === "touch") { (s.times ||= {})[h] = t; const r = c.buf[c.buf.length - 1].b.find(r => r[0] === h); if (!r[7] && !(r[6] > 0)) c.touched.push([t, s, h]); }
+          if (k === "land") {
+            O.hits++;
+            const z = s || c.S.find(r => r.i === h.si), p = c.pos[h.id] || c.last[h.id], area = h.replay;
+            const touch = z?.times?.[h.id];
+            // 已碰過的記原時間。預測落空時，另驗重播那一格的爆炸圈。
+            if (area) {
+              if (Math.hypot(area.x-area.px, area.y-area.py) > area.r + A.R) O.far++;
+            } else if (touch === undefined && (!z || !p || Math.hypot(p[0]-z.x, p[1]-z.y) > A.R + (z.blast || z.rad))) O.far++;
+            times.push(t - (touch ?? t));
+          }
         }
         c.touched = c.touched.filter(([T, s, h]) => { if (t - T < 700) return true; if (c.buf[c.buf.length - 1].b.find(r => r[0] === h)[6] > 0) return false; /* 同一輪前幾顆就把人打倒了 */ const v = h === c.me; O[v ? "tv" : "touch"]++; if (!c.confirmed.has(s.i + h)) O[v ? "mv" : "miss"]++; return false; });
       }
     }
   }
-  for (const c of C) O.bend.push(...c.S.bend); O.bend.sort((a, b) => a - b); const N = O.bend; return { hits: O.hits, old: O.old / O.hits, far: O.far / O.hits, miss: O.miss / Math.max(1, O.touch), missV: O.mv / Math.max(1, O.tv), bend: Math.round(N[N.length * .9 | 0] || 0), max: Math.round(N[N.length - 1] || 0), jump: O.jump / O.N };
+  for (const c of C) O.bend.push(...c.S.bend); O.bend.sort((a, b) => a - b); const N = O.bend; return { times, hits: O.hits, old: O.old / O.hits, far: O.far / O.hits, miss: O.miss / Math.max(1, O.touch), missV: O.mv / Math.max(1, O.tv), bend: Math.round(N[N.length * .9 | 0] || 0), max: Math.round(N[N.length - 1] || 0), jump: O.jump / O.N };
 }
 // 鬼抓人：鞭炮換手那一刻，兩支手機各自看到兩個人離多遠（扣掉身體，負的就是疊在一起）
 // 沿兩人連線量腳圈間距，水平直徑 74，垂直直徑 60。

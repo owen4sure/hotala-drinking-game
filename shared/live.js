@@ -36,7 +36,7 @@ export class Live {
     if (this.kind === "sumo") { this.w = U.newRing([...ids, ...cpu].map((id, i) => ({ id, tm: g.A ? sideOf(g, id) : i })), Math.random, g.tb || 0); this.due = 0; }
     if (this.kind === "tag") this.w = TG.newTag([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: sideOf(g, id) })), !!g.A, g.map || 0);
     if (this.kind === "seat") this.w = ST.newSeat([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: sideOf(g, id) })), !!g.A, g.map || 0);
-    if (this.kind === "tank") this.w = TK.newTank([...ids, ...cpu].map(id => ({ id, tm: g.tms?.[id] })), { team: !!g.A, map: g.map });
+    if (this.kind === "tank") this.w = TK.newTank([...ids, ...cpu].map(id => ({ id, tm: g.tms?.[id] })), { team: !!g.A, map: g.map, goal: S.cup ? 3 : undefined });
     if (this.kind === "splash") this.w = SP.fromGame(g);
     if (this.kind === "race2") this.w = RC.fromGame(g);
     if (this.kind === "floor") this.w = FL.fromGame(g);
@@ -129,8 +129,21 @@ export class Live {
   // 玩家送來的即時訊息
   msg(id, raw) {
     if (BEAT.has(this.kind) && Date.now() - this.last > 60) this.loop(); const w = this.w; if (!w || this.pre || !raw || typeof raw !== "object") return;
-    // 只收正常大小的數字，奇怪的值一律當作沒送
-    const m = { k: raw.k, u: !!raw.u }; for (const k in LIM) { const v = raw[k]; if (typeof v === "number" && Number.isFinite(v)) m[k] = k === "a" ? Math.atan2(Math.sin(v), Math.cos(v)) : Math.max(-LIM[k], Math.min(LIM[k], v)); }
+    // 即時操作只接受本局在場者。錯誤欄位不能變成自動瞄準或滿力出手。
+    const roster = w.b || w.s || w.p;
+    if (roster && (!Object.prototype.hasOwnProperty.call(roster, id) || roster[id].cpu || this.cpu?.includes(id))) return;
+    if (typeof raw.k !== "string" || Array.isArray(raw)) return;
+    if (raw.u != null && typeof raw.u !== "boolean" && raw.u !== 0 && raw.u !== 1) return;
+    const m = { k: raw.k, u: !!raw.u };
+    for (const k in LIM) {
+      const v = raw[k];
+      if (v === undefined) continue;
+      // 延遲和流水號算不出來，不能害玩家按了沒反應；方向力道錯了才整則不收
+      const aux = k === "l" || k === "s";
+      if (!Number.isFinite(v)) { if (aux) continue; return; }
+      if (!aux && k !== "a" && Math.abs(v) > Math.max(1e4, LIM[k])) return;
+      m[k] = k === "a" ? Math.atan2(Math.sin(v), Math.cos(v)) : Math.max(-LIM[k], Math.min(LIM[k], v));
+    }
     if (m.k === "halt") { const b = this.kind !== "sumo" && w.b && Object.hasOwn(w.b, id) && w.b[id]; if (b && "mx" in b) b.mx = b.my = 0; return; }
     if (this.kind === "brawl" && m.k === "s") A.skill(w, id, m.a, m.d); if (this.kind === "brawl") { if (m.k === "i") A.setInput(w, id, m.x, m.y, m.n | 0); if (m.k === "f") A.fire(w, id, typeof m.a === "number" ? m.a : null, m.d, m.s, !!m.u, A.lagOf(m.l)); }
     if (this.kind === "tag") { if (m.k === "i") A.setInput(w, id, m.x, m.y, m.n | 0); if (m.k === "d") TG.dash(w, id, typeof m.a === "number" ? m.a : NaN); }

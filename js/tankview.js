@@ -125,7 +125,7 @@ export class TankClient {
     for (const v of S.step(dt, t, ahead, this.ids, id => this.pos[id], (o, id, s) => o === id ? !!s?.hops : this.rows[o][10] !== this.rows[id][10])) {
       const [kind, shot, h] = v;
       // 彈珠已在畫面上碰過車，就在原接觸點爆開，不追著車補飛。
-      if (kind === "touch") shot.contact = { id: h, pos: this.pos[h].slice() };
+      if (kind === "touch") shot.contact = { id: h, pos: this.pos[h].slice(), time: now };
       if (kind === "land") {
         const e = h.data, id = h.id;
         if (globalThis.HL && h.si) { const s = shot || S.find(z => z.i === h.si), p = this.pos[id]; HL.push(s && p ? +(Math.hypot(s.x - p[0], s.y - p[1]) - G.R - G.RAD).toFixed(1) : 999); }
@@ -533,9 +533,16 @@ export function tank(e) {
       const size = own ? 15 : crowded ? 11 : 12, k = z/v.z;
       const dy = Math.max(62, 36 + (size/2+4)*k);
       const tag = freeTag(names, G.W, G.W, p[0], p[1], ([...name].length*size/2+4)*k, (size/2+4)*k, [-dy,dy,-dy-38,dy+38]);
-      if (!tag) continue;
-      x.globalAlpha = crowded && !own ? .8 : 1;
-      words(x, name, v.left+tag.x*v.z, v.top+tag.y*v.z, size, own ? GOLD : CREAM, z);
+      if (!tag && !own) continue;
+      if (own) {
+        const a = v.left + (tag ? tag.x : clamp(p[0], 16*k, G.W-16*k))*v.z;
+        const b = v.top + (tag ? tag.y : p[1] + (p[1] < G.W/2 ? 52 : -52))*v.z;
+        artBox(x, a-13*z, b-10*z, 26*z, 20*z, 7*z, GOLD);
+        label(x, name, a, b, 15, INK, { f: BODY, w: 900 }, z);
+        continue;
+      }
+      x.globalAlpha = crowded ? .8 : 1;
+      words(x, name, v.left+tag.x*v.z, v.top+tag.y*v.z, size, CREAM, z);
       x.globalAlpha = 1;
     }
   }
@@ -559,8 +566,9 @@ export function tank(e) {
       artBox(x, -57, -26, 114, 50, 11, shade(c, -.48), 2);
       artBox(x, -54, -23, 108, 29, 8, c);
       words(x, !e.g.A && id === me ? "你" : title(i), 0, -8, 17);
-      for (let j = 0; j < 3; j++) {
-        const a = (j - 1) * 24;
+      const goal = m.goal || 3;
+      for (let j = 0; j < goal; j++) {
+        const a = (j - (goal - 1) / 2) * 24;
         artOval(x, a, 15, 7, 7, "#240c09", 1, "#ffe9af99"); if (j < points[i]) put(x, capS(), a, 14, .62);
       }
       x.restore();
@@ -570,7 +578,7 @@ export function tank(e) {
     const timer = (X, Y) => {
       words(x, "第 " + rd + " 回合", X, Y - 26 * z, 15, GOLD, z);
       words(x, remain + " 秒", X, Y + 2 * z, 28, remain < 5 ? "#ff8057" : CREAM, z);
-      words(x, m.fire ? "快往裡跑" : "先拿三分", X, Y + 31 * z, 14, m.fire ? "#ffab4e" : CREAM, z);
+      words(x, m.fire ? "快往裡跑" : m.goal === 4 ? "先拿四分" : "先拿三分", X, Y + 31 * z, 14, m.fire ? "#ffab4e" : CREAM, z);
     };
     if (wide) { timer(L, 105 * z); score(first, L, 187 * z); score(second, R, 187 * z); }
     else { score(first, mid - 119 * z, top * .64); score(second, mid + 119 * z, top * .64); timer(mid, top * .64); }
