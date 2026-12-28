@@ -2,10 +2,9 @@
 import { html, useState, useEffect } from "../vendor/preact.js";
 import * as C from "../shared/content.js";
 import { Gap, Pan, Q, Wait, Next, Res, Dial, Text, Board } from "./play.js";
-import { useLeft, Clk } from "./word.js";
+import { Clock } from "./word.js";
 import { sfx, buzz } from "./audio.js";
 
-const Clock = ({ c }) => { const n = useLeft(c); return c.g.endAt > 0 && html`<${Clk} n=${n}/>`; };
 
 export function know(c) {
   const { g, me } = c, [q, ...o] = g.q, end = g.ph === "end", my = me === g.t, [bold, set] = useState(0), bd = g.bd || {}, B = Object.keys(bd).filter(i => bd[i]); useEffect(() => set(0), [g.q[0], g.t, me]);
@@ -19,7 +18,7 @@ export function wave(c) {
   if (g.ph === "clue") return html`<${Gap}/><${Pan} c>${my ? html`<h2>想一個落在紅色位置的東西</h2><div class="mt"><${Dial} tg=${g.tg}/></div>${ends}<${Text} c=${c} a="clue" max="24" multi=${false} no=${t => C.hasNum(t) ? "不能說數字，換個東西形容" : ""} ph="你的提示，不能說數字" btn="送出提示"/>${!g.sw && html`<button class="lk" onClick=${() => { sfx("card"); c.act("swap"); }}>想不出來，換一題（只有一次）</button>`}` : html`<h2>${c.nm(g.t)} 正在想提示</h2><div class="mt"><${Dial}/></div>${ends}`}<//>`;
   if (g.ph === "guess") return html`<${Gap}/><${Pan} c><p>${c.nm(g.t)} 的提示是</p><h2>${g.clue || "（用說的）"}</h2><div class="mt">${my ? html`<${Dial} tg=${g.tg}/>` : html`<${Dial} val=${me in g.v ? g.v[me] : v}/>`}</div>${ends}${my ? html`<p class="mt">別露出表情</p>` : !(me in g.v) && !c.sess.screen && html`<input class="rng" type="range" aria-label="轉動指針" min="0" max="100" value=${v} style=${`--p:${v}%`} onInput=${e => { set(+e.target.value); if (e.target.value % 5 === 0) sfx("tick"); }}/><button class="b" onClick=${() => { sfx("ok"); c.act("guess", v); }}>就猜這裡</button>`}${(my || me in g.v || c.sess.screen) && html`<${Wait} c=${c}/>`}<//>`;
   if (g.ph === "side") { const can = !c.sess.screen && me in g.no, sel = g.v[me];
-    return html`<${Gap}/><${Pan} c><div class="vth"><h2>紅心在平均的哪一邊</h2><${Clock} c=${c}/></div><p>提示是「${g.clue || "用說的"}」。猜對邊就保命。</p><div class="mt"><${Dial} val=${g.av} tg=${my ? g.tg : undefined} pins=${Object.entries(g.no).map(([i, x]) => [x, c.raw(i)])}/></div>${ends}${can ? html`<div class="pk two mt">${["左邊", "右邊"].map((t, i) => html`<button class=${"o big " + (i ? "y" : "n")} aria-pressed=${sel === i} style=${sel !== undefined && sel !== i ? "opacity:.4" : ""} onClick=${() => { sfx("tap"); buzz(12); c.act("lr", i); }}>${t}<em>更${g.q[i]}</em></button>`)}</div>` : my ? html`<p class="mt">你知道答案，不要笑出來</p>` : ""}<${Wait} c=${c}/><//>`; }
+    return html`<${Gap}/><${Pan} c><div class="vth"><h2>紅心在平均的哪一邊</h2><${Clock} c=${c}/></div><p>提示是「${g.clue || "用說的"}」。猜對邊就保命。</p><div class="mt"><${Dial} val=${g.av} tg=${my ? g.tg : undefined} pins=${Object.entries(g.no).map(([i, x]) => [x, c.raw(i)])}/></div>${ends}${can ? html`<div class="pk two mt">${["左邊", "右邊"].map((t, i) => html`<button class=${"o big " + (i ? "y" : "n")} aria-pressed=${sel === i} onClick=${() => { sfx("tap"); buzz(12); c.act("lr", i); }}>${t}<em>更${g.q[i]}</em></button>`)}</div>` : my ? html`<p class="mt">你知道答案，不要笑出來</p>` : ""}<${Wait} c=${c}/><//>`; }
   const e = Object.entries(g.v).sort((a, b) => Math.abs(a[1] - g.tg) - Math.abs(b[1] - g.tg)), safe = g.safe || [];
   return html`<${Gap}/><${Pan} c><${Res} c=${c} h=${g.lose.length ? null : "心有靈犀，沒人喝"} p=${g.lose[0] === g.t ? "每個人都差很多，是提示的問題。" : `提示是「${g.clue || "用說的"}」`}/><div class="mt"><${Dial} tg=${g.tg} pins=${e.map(([i, x]) => [x, c.raw(i)])}/></div>${ends}<${Board} c=${c} rows=${e.map(([i, x]) => [i, `${safe.includes(i) ? "猜對邊，保命　" : ""}差 ${Math.abs(x - g.tg)}`])}/><${Next} c=${c} t="換下一位出題"/><//>`;
 }

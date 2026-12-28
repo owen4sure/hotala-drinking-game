@@ -23,8 +23,8 @@ const ids = ["a","b","c","d","e","f"], c = { ids, me:"a", nm:i=>i, names:L=>L.jo
 const str = v => Array.isArray(v) ? v.map(str).join("") : v?.props ? str(v.props.children) : typeof v === "string" || typeof v === "number" ? String(v) : "";
 c.g.lose = ids;
 const title = Res({ c,n:3 });
-assert.equal(str(title.props.children[0]), "6 人各喝三口");
-assert.ok(str(title).includes(c.names(ids)));
+assert.equal(str(title.props.children[0]), "全桌各喝三口"); // 全桌都喝就不再把名字列一遍
+assert.ok(!str(title).includes(c.names(ids)));
 c.g.ns = {a:1,b:1,c:2,d:2,e:2,f:2};
 assert.ok(str(Res({c})).includes("c、d、e、f喝兩口，a、b喝一口"));
 

@@ -2,11 +2,11 @@
 import { html, useState, useEffect } from "../vendor/preact.js";
 import { MEAT, ANY } from "../shared/sheep.js";
 import { Gap, Pan, Next, Dots, Res } from "./play.js";
-import { useLeft, Clk } from "./word.js";
+import { Clock } from "./word.js";
 import { sfx, buzz } from "./audio.js";
 
 export const pick = { on: null }; // 直接點桌上的茶杯也可以
-const NUM = ["", "一", "兩", "三"], Clock = ({ c }) => { const n = useLeft(c); return c.g.endAt > 0 && html`<${Clk} n=${n}/>`; };
+const NUM = ["", "一", "兩", "三"];
 const Hand = ({ c, g, on, sel }) => html`<div class=${"ramh n" + g.mine.length}>${g.mine.map((k, i) => { const ok = k === g.d || k === ANY; return html`<button key=${i + "." + k} class=${"ramd" + (ok ? " ok" : "")} aria-pressed=${sel.includes(i)} disabled=${!on} onClick=${() => on(i)}><img src=${c.pic.dish(k)} alt=""/><b>${MEAT[k]}</b></button>`; })}</div>`;
 // 每個人手上剩幾盤、罰過幾次
 const Row = ({ c, g }) => html`<ul class="ramr">${g.ids.map(i => html`<li key=${i} class=${(i === g.t ? "on" : "") + (g.v[i] === 1 ? " no" : g.v[i] === 0 ? " ye" : "")}><img src=${c.pic(c.P(i)?.av)} alt=${c.raw(i)}/><b>${g.hc?.[i] ?? 0}</b>${i in g.v && html`<em>${g.v[i] ? "有鬼" : "我信"}</em>`}</li>`)}</ul>`;

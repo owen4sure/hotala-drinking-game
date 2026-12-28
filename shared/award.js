@@ -124,3 +124,15 @@ const LIST = {
   ],
 };
 export function titles(kind, rows) { const o = {}; if (rows.length < 2) return o; for (const [f, t, d] of LIST[kind] || []) { const x = f(rows); if (x && !o[x.id]) o[x.id] = [t, d(x, rows)]; } return o; }
+
+// 只比較按分數排名的個人賽，名單已由高到低排好。
+export function finishLine(kind, rows, me, names) {
+  const d = GAMES[kind];
+  if (rows.length < 2 || !d?.score && !["slide", "tank", "splash"].includes(kind)) return null;
+  const best = rows[0].n, leaders = rows.filter(r => r.n === best).map(r => r.id);
+  if (leaders.length === rows.length) return null;
+  const mine = rows.find(r => r.id === me), tie = rows.some((r, i) => i > 0 && i <= 3 && r.n === rows[i - 1].n);
+  const first = (leaders.length > 3 ? leaders.length + " 人" : names(leaders)) + (leaders.length > 1 ? "並列第一" : "第一名");
+  const gap = mine && mine.n < best ? "，你差 " + (best - mine.n) + " " + (d.unit || "分") + "就追平" : "";
+  return { tie, text: first + gap };
+}

@@ -17,7 +17,7 @@ const LOOK = [
   { n: "紅底黃字", bg: ["#ba2119", "#a8120f"], ink: "#ffde4d", edge: "#5c0906", bar: "#ffd23a" },
   { n: "白底藍字", bg: ["#ffffff", "#f1ead6"], ink: "#1b4da6", edge: "#ffffff", bar: "#d5261c" },
   { n: "綠底白字", bg: ["#147347", "#0c5a37"], ink: "#fffdf0", edge: "#07301d", bar: "#ffd23a" },
-  { n: "霓虹燈", bg: ["#231a45", "#100b22"], ink: "#ff7fb8", edge: "#3a0f2c", bar: "#4fe3f0", neon: 1 },
+  { n: "烏金匾", bg: ["#43231d", "#23100b"], ink: "#ffe08a", edge: "#582117", bar: "#efb547" },
   { n: "老木匾", bg: ["#90562c", "#7a4522"], ink: "#fff0c8", edge: "#3a1c0c", bar: "#3a1c0c", wood: 1 },
 ];
 export const BOARD_NAMES = LOOK.map(b => b.n);
@@ -52,15 +52,14 @@ export function drawSign(x, s, on = 1) {
   // 燈箱
   x.save(); rr(x, 44, 43, 712, 414, 14); x.fillStyle = lg(x, 0, 43, 0, 457, ...b.bg); x.fill(); x.clip();
   if (b.wood) { const r = rng(7); for (let i = 0; i < 5; i++) { const Y = 43 + i * 83; x.fillStyle = `rgba(40,16,4,${.06 + r() * .1})`; x.fillRect(44, Y, 712, 83); x.fillStyle = "rgba(30,12,2,.55)"; x.fillRect(44, Y - 2, 712, 4); x.strokeStyle = "rgba(50,20,6,.28)"; x.lineWidth = 2.5; for (let j = 0; j < 4; j++) { const y = Y + 12 + r() * 60; x.beginPath(); x.moveTo(44, y); x.bezierCurveTo(260, y - 12 + r() * 24, 520, y - 12 + r() * 24, 756, y - 6 + r() * 12); x.stroke(); } } }
-  else { x.fillStyle = rg(x, 400, 230, 20, 430, b.neon ? "rgba(120,90,220,.35)" : "rgba(255,255,255,.42)", "rgba(255,255,255,0)"); x.fillRect(44, 43, 712, 414); }
+  else { x.fillStyle = rg(x, 400, 230, 20, 430, s.k === 4 ? "rgba(207,76,16,.35)" : "rgba(255,255,255,.42)", "rgba(255,255,255,0)"); x.fillRect(44, 43, 712, 414); }
   x.restore();
-  if (b.neon) { x.save(); x.shadowColor = b.bar; x.shadowBlur = 22; rr(x, 62, 61, 676, 378, 16); x.lineWidth = 7; x.strokeStyle = b.bar; x.stroke(); x.lineWidth = 2.5; x.strokeStyle = "#e9feff"; x.stroke(); x.restore(); }
-  else { rr(x, 60, 59, 680, 382, 10); x.lineWidth = b.wood ? 9 : 7; x.strokeStyle = b.bar; x.stroke(); if (s.k === 2) { rr(x, 74, 73, 652, 354, 6); x.lineWidth = 4; x.strokeStyle = b.ink; x.stroke(); } }
+  rr(x, 60, 59, 680, 382, 10); x.lineWidth = b.wood ? 9 : 7; x.strokeStyle = b.bar; x.stroke(); if (s.k === 2) { rr(x, 74, 73, 652, 354, 6); x.lineWidth = 4; x.strokeStyle = b.ink; x.stroke(); }
   // 圖和字
   const pw = 318, px = left ? 84 : 716 - pw, tx = left ? 84 + pw + 14 : 84, tw = 716 - 84 - pw - 14;
   x.drawImage(s.pic ||= sticker(s.d || []), px, 250 - pw / 2, pw, pw);
   const { z, R } = rows(x, s.t, tw, 344); x.font = `400 ${z}px ${SIGN}`; x.textAlign = "center"; x.textBaseline = "middle"; x.lineJoin = "round";
-  R.forEach((t, i) => { const X = tx + tw / 2, Y = 252 + (i - (R.length - 1) / 2) * z * 1.14; if (b.neon) { x.save(); x.shadowColor = "#ff3f9a"; x.shadowBlur = 26; x.lineWidth = z * .075; x.strokeStyle = b.ink; x.strokeText(t, X, Y); x.restore(); x.lineWidth = z * .03; x.strokeStyle = b.ink; x.strokeText(t, X, Y); x.fillStyle = "#fff0f7"; } else { x.lineWidth = z * .15; x.strokeStyle = b.edge; x.strokeText(t, X, Y + z * .03); x.fillStyle = b.ink; } x.fillText(t, X, Y); });
+  R.forEach((t, i) => { const X = tx + tw / 2, Y = 252 + (i - (R.length - 1) / 2) * z * 1.14; x.lineWidth = z * .15; x.strokeStyle = b.edge; x.strokeText(t, X, Y + z * .03); x.fillStyle = b.ink; x.fillText(t, X, Y); });
   if (!on) { rr(x, 6, 6, 788, 488, 30); x.fillStyle = "rgba(10,6,14,.62)"; x.fill(); }
 }
 const ALT = s => `招牌：${s.t}`;

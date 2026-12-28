@@ -14,6 +14,7 @@ export function useLeft(c, zero) {
   useEffect(() => { if (!end) return; let done = false; const f = () => { const v = Math.max(0, Math.ceil((end - c.sess.now()) / 1000)); set(o => { if (v !== o && v < 6 && v > 0) sfx("tick"); return v; }); if (!v && !done) { done = true; z.current?.(); } }, h = setInterval(f, 200); f(); return () => clearInterval(h); }, [end]);
   return n;
 }
+export const Clock = ({ c }) => { const n = useLeft(c); return c.g.endAt > 0 && html`<${Clk} n=${n}/>`; };
 export const Clk = ({ n }) => html`<b class=${"clk" + (n < 11 ? " hot" : "")} role="timer" aria-label=${`剩 ${n} 秒`}>${n}</b>`;
 
 // ── 唬爛大王 ──
@@ -55,7 +56,7 @@ export function Sketch({ c, see, p = "把這句話畫出來", btn = "畫好了�
 const PEEK = 6000;
 function Copy({ c, d }) {
   const left = () => Math.ceil((PEEK - (c.sess.now() - c.g.since)) / 1000), [n, set] = useState(left); useEffect(() => { const h = setInterval(() => set(o => { const v = left(); if (v !== o && v > 0) sfx("tick"); if (v <= 0) { clearInterval(h); if (o > 0) sfx("card"); } return v; }), 150); return () => clearInterval(h); }, []);
-  return n > 0 ? html`<div class="two2"><div class="ch1"><p>記住這張圖</p><h2>等一下你要憑印象畫</h2><b class="clk hot">${n}</b></div><${Pic} d=${d}/><div class="tray c"><p style="color:var(--ink);font-weight:700">看清楚，${n} 秒後就蓋起來</p></div></div>` : html`<${Sketch} c=${c} p="憑印象再畫一張" see="剛剛那張圖"/>`;
+  return n > 0 ? html`<div class="two2"><div class="ch1"><p>記住這張圖</p><h2>等一下你要憑印象畫</h2><${Clk} n=${n}/></div><${Pic} d=${d}/><div class="tray c"><p style="color:var(--ink);font-weight:700">看清楚，${n} 秒後就蓋起來</p></div></div>` : html`<${Sketch} c=${c} p="憑印象再畫一張" see="剛剛那張圖"/>`;
 }
 function Guess({ c, d }) { const [t, set] = useDraft(c), sent = useRef(false), go = () => { if (sent.current || !t.trim()) return; sent.current = true; sfx("ok"); c.act("text", t); }, n = useLeft(c, go); return html`<div class="two2"><div class="ch1"><p>這張在畫什麼？</p><h2>用一句話寫下來</h2><${Clk} n=${n}/></div><${Pic} d=${d} play/><div class="tray"><div class="join"><input class="in" maxlength="24" placeholder="例：阿嬤騎著豬去上班" aria-label="你覺得這張在畫什麼" value=${t} onInput=${e => set(e.target.value)} onKeyDown=${e => e.key === "Enter" && !e.isComposing && go()}/><button class="b" style="flex-basis:104px" disabled=${!t.trim()} onClick=${go}>傳下去</button></div></div></div>`; }
 function Start({ c }) { const n = useLeft(c); return html`<${Gap}/><${Pan} c><${Clk} n=${n}/><h2>挑一句怪話</h2><p>下一個人要把它畫出來。</p><div class="pk w mt">${c.g.opt?.map(o => html`<button class="o" key=${o} onClick=${() => { sfx("ok"); c.act("text", o); }}>${o}</button>`)}</div><${Text} c=${c} max="24" multi=${false} ph="或自己寫一句" btn="用我寫的"/><//>`; }

@@ -218,11 +218,6 @@ main.home::before{position:fixed;inset:0;background:linear-gradient(90deg,transp
 @media (max-width:350px),(orientation:landscape) and (max-width:640px){.frow.two div.o .fp{display:none}.frow.two .o b{font-size:16px}.frow.two .o{padding:4px 9px}}
 @media (orientation:landscape) and (max-width:640px){.fnum em{display:none}.fpad .b{padding:0 11px}.fnum b{font-size:19px}.fkeys button{height:38px}.fpad{gap:5px}}
 @media (orientation:landscape) and (min-width:1100px) and (min-height:640px){.frow{gap:5px}.frow .o{padding:2px 12px;min-height:50px}.frow .o b{font-size:23px;line-height:1.1}.frow .o small{font-size:16px;line-height:1.2}.frow p i{font-size:15px}.frow .fp img{width:42px;height:42px}.frow.two .o{min-height:44px;padding:1px 9px}.frow.two .o b{font-size:20px}.frow.two .o small{font-size:15px}.fans b{font-size:46px;line-height:1.05}.fans small{line-height:1.2}.frow.mt{margin-top:7px}.crew>*,.sm1 .crew>*{font-size:18px;min-height:38px}.crew i,.sm1 .crew i{width:17px;height:17px}.crew em{font-size:15px}.crew,.sm1 .crew{grid-template-columns:repeat(auto-fit,minmax(118px,1fr))}}
-/* 菜單：推薦和分類捷徑 */
-.recs{display:grid;gap:8px}.rec{display:flex;align-items:center;gap:13px;min-height:68px;padding:9px 14px 10px;text-align:left;border-radius:14px;background:var(--dp);color:var(--dt);box-shadow:0 4px 7px rgba(15,4,0,.42);transition:transform .12s}.rec:active{transform:scale(.98)}.rec .mk{flex:none;width:42px;height:42px;margin:0}.rec span{min-width:0}.rec b{display:block;font:400 23px/1.1 var(--sign)}.rec small{display:block;margin-top:3px;font:700 14px/1.35 var(--body);text-wrap:pretty}
-.jump{position:sticky;top:-4px;z-index:3;display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:18px -14px 0;padding:8px 14px;background:#3b1f14}.jump button{min-height:40px;border-radius:11px;background:#522f20;color:var(--cream);font:700 15px/1 var(--body);white-space:nowrap}.jump button[aria-pressed=true]{background:var(--yel);color:var(--ink)}.jump+.sec{margin-top:10px}
-@media (max-width:350px){.jump button{font-size:13px}}
-@media (orientation:landscape) and (max-height:500px){.recs{grid-template-columns:1fr}.rec{min-height:54px;padding:6px 12px}.rec .mk{width:34px;height:34px}.jump button{min-height:36px}}
 @media (orientation:landscape) and (min-height:501px){.lob{height:calc(100% - 92px)}}
 .stk .hnt{margin:0 0 8px}.crew .eye{min-height:34px;box-shadow:none;background:var(--paper2)}.crew .eye[aria-pressed=true]{background:#fffdf6;box-shadow:inset 0 0 0 2px var(--ink)}.sm1 .crew .eye{min-height:34px}.crew .eye.fk,.crew .eye.fk[aria-pressed=true]{background:var(--red)}.crew .eye.now{box-shadow:0 0 0 3px var(--yel);background:#fffdf6}
 .stk .vt{position:sticky;bottom:6px;z-index:2;flex:none}@media (max-height:600px){.stk>.pan .hnt{display:none}.stk .crew button.o{min-height:37px}.stk .vt{min-height:44px;margin-top:8px}}
@@ -920,10 +915,6 @@ h2.mix{font-size:25px;line-height:1.35}.ltr{display:grid;grid-template-columns:1
 @media(orientation:landscape) and (max-height:480px),(min-width:900px){
  .no3d #app :is(.gap[data-stage],.tvp>.gap):empty::before{position:fixed;inset:5vh 57vw 5vh 1vw}
 }
-.raceLanes{width:92%;max-width:380px;max-height:100%;overflow:auto;background:#48190f;border-radius:18px;padding:8px 16px;color:var(--cream)}
-.raceLanes>div{display:flex;align-items:center;gap:14px;font-weight:700;line-height:1.7}
-.raceLanes span{flex:1;background:#f1dcaf;border-radius:6px;overflow:hidden}
-.raceLanes i{display:block;height:12px;transform-origin:left}
 .no3d .felt.king .feltCard{animation-delay:0s}
 .no3d .logo h1{text-align:center;padding-inline:0}
 .no3d .logo p{background:none}
@@ -1165,3 +1156,13 @@ h2.mix{font-size:25px;line-height:1.35}.ltr{display:grid;grid-template-columns:1
 .sheet .code::placeholder{color:#81644d;opacity:1}
 /* 差很多：數字再大也不擠出格子 */
 .frow.two .o p{min-width:0}.frow.two .o p b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.frow.two .o p i{flex:none}
+/* 選票和賽後名次 */
+.pk button.big[aria-pressed=true]{background:var(--yel);color:var(--ink);box-shadow:inset 0 -4px var(--yel2)}
+.pan>.finishLine{color:var(--red2);font-weight:900;text-align:center;margin-top:4px}
+@media(orientation:portrait){.pan>.pod{height:clamp(105px,17vh,146px)}.pan:has(>.aw){max-height:86%}}
+.sb>.t0,.cst>.t0,.li u.t0{background:#185f99}
+.sb>.t1,.cst>.t1,.li u.t1{background:#b0261e}
+@media(orientation:landscape) and (max-height:560px){
+ .pan:has(>.readyDock)>.pod{width:100%;height:96px}
+ .pan:has(>.readyDock)>.pod+.aw{margin:2px 0;max-height:none}
+}
