@@ -1871,3 +1871,198 @@ body{font-size:1rem}
  #app[data-dish=cipher][data-phase=end] .readyDock{padding-top:12px}
  #app[data-dish=cipher][data-phase=end] .roundLog{margin:0}
 }
+/* 逐本翻閱 */
+.bookNav{display:flex;align-items:center;justify-content:center;gap:18px;color:var(--mute)}
+.bookNav button,.talkClose{min-height:44px;padding:0 12px;color:var(--red);font-weight:800}
+.bookNav button:active,.talkClose:active{background:var(--paper2)}
+#app .books .sum{margin:0}
+#app .books .sum .sv{margin-top:8px}
+#app .lastCup,.lastHint{border-radius:16px;background:#922217;color:var(--cream);padding:18px 16px;text-align:center;overflow-wrap:anywhere}
+#app .lastCup h2,.lastHint h2{font:30px/1.3 var(--sign);margin:6px 0 12px;color:var(--yel)}
+#app .lastCup p,#app .lastHint p{color:var(--cream);font-size:19px;line-height:1.5;font-weight:800}
+#app .lastCup b,.lastHint small,.lastCup small{color:var(--yel);font-size:15px}
+.lastCup div{margin-top:9px}
+.lastCup footer{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;border-top:1px solid #cd7846;margin-top:14px;padding-top:10px;font-size:14px}
+#app .talkEnd{max-height:96%}
+.lastHint{margin:auto 0;overflow:auto}
+#app .sup.end .spq>*{animation:none}
+#app .sup.end .spw,#app .sup.end .spn{display:none}
+#app .sup.end .pan{max-height:54%}
+@media(orientation:landscape){#app .sup.end .pan{max-height:100%}}
+#app .lastCup footer strong{width:100%;color:var(--yel)}
+#app .bookNav label{position:relative;display:grid;place-items:center;min-height:44px;min-width:74px;color:var(--ink);background:var(--paper2);border-radius:10px}
+.bookNav label b:after{content:"";display:inline-block;border:5px solid transparent;border-top-color:currentColor;margin:0 0 -3px 6px}
+.bookNav select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px}
+.bookNav label:focus-within{outline:2px solid var(--ink)}
+#app .books .sum li[hidden]{display:none}
+#app .books .bookNav+.sum{grid-template-columns:1fr}
+#app .mailTime{font:700 14px/1.5 var(--body);color:#95291a;white-space:nowrap}
+#app .mailStep{flex-wrap:wrap}
+@media(max-height:660px){
+ #app .lastCup{padding:12px}
+ #app .lastCup h2{margin:2px 0 6px;font-size:26px}
+ #app .lastCup p{font-size:17px;line-height:1.4;margin:0}
+ #app .lastCup div{font-size:15px;line-height:1.4;margin-top:5px}
+ #app .lastCup footer{margin-top:8px;padding-top:6px;gap:3px 8px}
+}
+@media(orientation:landscape) and (max-height:480px){
+ #app .rc .lineup{grid-template-columns:repeat(6,1fr)}
+ #app .rc .lineup img{max-width:39px}
+}
+#app .turnPoint{background:#f8e7c2;color:#812616;margin:8px auto;padding:8px 10px;border-radius:10px;font-weight:700}
+#app .rc .lineup{display:grid;grid-template-columns:repeat(4,1fr);justify-items:center}
+#app .rc .lineup img{width:100%;max-width:62px}
+#app .rc .tallyRow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px}
+#app .rc .tallyRow span{white-space:normal;max-width:9em;text-align:right}
+#app .rc .wh{white-space:normal;overflow-wrap:anywhere}
+#app .rc .billHead{gap:4px}
+@media(max-width:410px){
+ #app .rc .tallyRow{grid-template-columns:1fr}
+ #app .rc .tallyRow span{max-width:none;text-align:left;padding-left:40px}
+ #app .rc .saveBill{font-size:15px;padding:6px 9px}
+}
+#app .rc{animation-duration:.22s}
+#app .books .bookNav+.sum li{padding-block:7px}
+/* 轉播的桌面和戰況各用一欄 */
+@media(min-width:900px){
+ #app .tvp{--board:min(740px,65vw / var(--z));width:var(--board);padding:16px 0;justify-content:center;gap:10px}
+ #app .tvp[data-round=end]{--board:min(820px,68vw / var(--z))}
+ #app .tvp>.gap{flex:0 0 0;min-height:0}
+ .no3d #app .tvp>.gap:empty::before,#app .tvp .feltArt{position:absolute;inset:auto;right:calc(100% + 18px);width:calc(100vw / var(--z) - var(--board) - 64px);height:calc(62vh / var(--z));top:calc(50vh / var(--z) - 31vh / var(--z))}
+ #app .tvp>.gap{position:static!important;container-type:normal!important;isolation:auto!important}
+ #app .tvp .feltCall{position:absolute;bottom:20%;left:auto;right:105%;translate:none}
+ #app .tvp .pan{max-height:none;border-radius:22px;padding:12px 18px;font-size:24px}
+ #app .tvp :is(p,li,em,small,.o,.wait,.dots,.q small,.tip,.o b,.li span,.li b,.vs2 b,.seg button,.undi b,.ramr b,.sum span,.shw b,.rxl span,.cpn b,.clm b){font-size:24px!important;line-height:1.25}
+ #app .tvp h2{font-size:36px;line-height:1.22}
+ #app .tvp .tvt,#app .tvp .bar h1{font:400 54px/1.15 var(--sign);color:var(--cream)}
+ #app .tvp .tvt span{color:var(--yel);margin-left:28px;font-size:34px}
+ #app .tvp .q{font-size:36px;line-height:1.3;padding:6px 12px}
+ #app .tvp .li{margin-top:10px;gap:2px 16px}
+ #app .tvp .li li{min-height:42px;padding:4px;line-height:1.13}
+ #app .tvp .li.aw li small{display:none}
+ #app .tvp .li.aw em{white-space:normal;max-width:60%;text-align:right}
+ #app .tvp .pod{max-height:104px;object-fit:contain}
+ #app .tvp .publicReady{color:var(--red);margin-top:10px!important}
+ #app .tvp .broadcastIntro{padding:38px;text-align:left}
+ #app .tvp .broadcastIntro h2{font-size:42px;margin:22px 0}
+ #app .tvp .broadcastIntro p:first-child{color:var(--red);font-weight:800}
+ #app .tvp .broadcastIntro .wait{margin-top:28px}
+ #app .tvp .vs2{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #app .tvp .vs2>div{display:grid;grid-template-columns:58px 1fr;align-items:center}
+ #app .tvp .vs2 img{grid-row:1/3}
+ #app .tvp .vs2 strong{font-size:32px;line-height:1.2}
+ #app .tvj.s{flex-direction:row;gap:12px}
+ #app .tvj small,.tvon #app .toast{font-size:24px}
+ #app .tvj.s small{max-width:none}
+ #app .tvj.s strong{font-size:34px}
+}
+#app .handOver{padding:22px 18px calc(20px + var(--sb))}
+.handOver img{width:104px;height:104px}
+#app .handOver h2{font:400 clamp(34px,10vw,48px)/1.2 var(--sign);color:var(--red);margin:6px auto 12px}
+#app .handOver h2+p{font-size:20px;color:var(--ink);font-weight:800}
+#app .handOver .b{min-height:58px}
+.fanon .broadcastIntro p{margin:10px 0}
+.fanon .broadcastIntro p:first-child{color:var(--red)}
+.fanon .vs2{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.fanon .vs2 strong{font-size:22px}
+.fanon .vs2 img{width:40px;height:40px}
+@media(orientation:landscape) and (max-height:480px){
+ .fanon .vs2{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+ .fanon .vs2>div{padding:4px}
+ .fanon .vs2 img{display:none}
+ .fanon .vs2 strong{font-size:18px}
+ #app .handOver{padding:8px 14px}
+ #app .handOver img{height:54px;width:54px}
+ #app .handOver h2{margin:0;font-size:32px}
+}
+@media(min-width:900px){
+ #app .tvp :is(.pan,.two2,.cph,.sup,.gos,.felt) :is(span,b,i,summary,button,.clk,.mnl,.df,.guessed,.hd2,.mailStep,.kgd,.mds,.tln,.tke,.waveScale,.gsc>*,.tkf,.prawnLane>*,.feltGlasses>*){font-size:24px!important}
+ #app .tvp .pan :is(h2 b,.say b,.fans b){font-size:inherit!important}
+ #app .tvp .pan .vs2 strong{font-size:30px!important}
+ #app .tvp :is(.bll,.roundLog,.tableRecap,.gmd [aria-pressed=false],.clm~.rdk,.clm~p,.qtops li:nth-child(n+2)){display:none}
+ #app .tvp .gmd{display:block}
+ #app .tvp .gmd button{display:flex;align-items:center;gap:20px;width:100%;min-height:52px}
+ #app .tvp .gmd b{white-space:nowrap}
+ #app .tvp .li.aw li{padding:2px 4px}
+ #app .tvp .vs2>div{padding:6px}
+ #app .tvp .pan .mt{margin-top:8px!important}
+ #app .tvp .bll+.li,#app .tvp .li.gosl{grid-template-columns:1fr 1fr}
+ #app .tvp .li.gosl img{display:none}
+ #app .tvp .li.gosl li{padding-block:3px}
+ #app .tvp .li.gosl span{line-height:1.12}
+ #app .tvp .shw{grid-template-columns:repeat(5,minmax(0,1fr))}
+ #app .tvp .clm{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+ #app .tvp .clm li{padding:4px}
+ #app .tvp .cph{flex:0 1 auto;min-height:0}
+ #app .tvp .cb{grid-template-columns:repeat(5,1fr);gap:4px}
+ #app .tvp .cb button{min-height:0;height:50px}
+ #app .tvp .cb button small{display:none}
+ #app .tvp .frow .o{min-height:0;padding:4px}
+ #app .tvp .frow .o p{margin:0}
+ #app .tvp .fbr li{padding:3px}
+ #app .tvp .books{max-height:none;gap:4px}
+ #app .tvp .two2.stk .pad{min-height:150px}
+ #app .tvp .two2 .pad{max-height:42vh}
+ #app .tvp .tke{max-height:155px}
+ #app .tva :is(.hbar,.hbar *,.qtop,.qtop b,.qft p,.qfo,.qrd li,.qrd span,.bhd,.bhd b,.blr b,.blr small,.bcn span,.bw1 .wait,.hpn p,.rbt button,.rbt small){font-size:24px!important}
+ #app .tva .qrd li{width:132px}
+ #app .tva .qrd .ok{opacity:1}
+
+ html.tvon #app .tvp :is(.fighterPick h2,.fighterPick .fgs .o span,.spu h2,.mailStep,.rxl b,.rxa span,.clu,.twr strong,.sde strong,.tkf b,.clk){font-size:24px!important}
+ html.tvon #app .tva :is(.hop span,.hop b,.rtl b,.rtl span,.btp){font-size:26px!important}
+ #app .tvp .tln{height:76px;margin-block:6px}
+ #app .tvp .dl{width:36%!important;margin:auto}
+ #app .tvp .fans{display:flex;justify-content:center;gap:18px;align-items:center}
+ #app .tvp .pan .fans b{font-size:34px!important}
+ #app .tvp .frow .o p,#app .tvp .frow .o small{line-height:1.05}
+ #app .tvp .frow .o{padding-block:2px}
+ #app .tvp .review .sum{margin:2px 0;gap:2px 12px;grid-template-columns:1fr 1fr}
+ #app .tvp .review .sum li{padding:3px;line-height:1.1}
+ #app .tvp .review .sum li :is(p,b,span){line-height:1.1}
+}
+.tvon #app .ct span,.fanon #app .ct span{top:0;translate:none;transform:none}
+.tvon #app .ct span{font-size:80px;line-height:1.2;padding:0 24px;background:#841910;color:var(--yel);border-radius:18px}
+@media(min-width:900px){
+ html.tvon #app .tva :is(.rtl small,.hop .missNames){font-size:26px!important}
+ html.tvon #app .tva .arc .ct{inset:16px auto auto 16px;width:auto;height:auto;background:none;box-shadow:none}
+ html.tvon #app .tva .arc .ct span{width:auto;height:auto;line-height:1.2;top:0;translate:none}
+
+ #app .tva .hau.big:not(.rad){grid-template-rows:52% minmax(0,1fr)}
+ #app .tvp .two2:not(.one){position:static;flex:0 1 auto}
+ #app .tvp .two2:not(.one)>.pad{position:absolute;right:100%;width:calc(100vw / var(--z) - var(--board) - 60px);height:450px;max-height:none;top:112px}
+ #app[data-dish=wave] .tvp[data-round=end] .dl{width:27%!important}
+}
+/* 桌邊戰況 */
+.pan .tableCall { margin:8px 0; padding:7px 10px; border-radius:8px; background:#ffedbf; color:#812416; font-size:16px; font-weight:700; text-align:center; overflow-wrap:anywhere }
+.gateRanks,.kingOdds,.kingOdds span,.quickCat { display:flex; align-items:center; justify-content:center; gap:3px }
+.gateRanks { margin:6px 0 }
+.gateRanks b,.kingOdds b { background:#ecdfcc; color:#6b5042; border-radius:4px; font:700 15px/27px system-ui; text-align:center }
+.gateRanks b { flex:1; max-width:32px }
+.gateRanks .goalRank { background:#146548; color:#fffbe9 }
+.gateRanks .post,.kingOdds .up { background:#ab2717; color:#fffbe9 }
+.pan .kingOdds { font-size:14px; margin-top:8px; gap:8px }
+.kingOdds b { width:19px }
+.quickCat { margin-top:8px; gap:8px }
+.quickCat button,.drinkChoice { min-height:44px; color:#ffefcf; background:#ffffff0e; border:1px solid #ffdc984d; border-radius:9px; padding:0 4px; font-size:15px; font-weight:700 }
+.quickCat button { flex:1 }
+.menuNote .drinkChoice { margin-left:10px; padding:0 10px; color:#ffd36e }
+.drinkChoice[aria-pressed=true] { background:#18583f; color:#fff }
+/* 橫向投票面板已改滿版，題目跟著排在上方 */
+@media (orientation:landscape) and (max-height:500px) and (min-width:680px) {
+ #app:is([data-dish=likely],[data-dish=never]):not(.intro)>.q { position:relative; bottom:auto; left:auto; width:auto }
+}
+@media (orientation:landscape) and (max-height:500px) and (min-width:680px) {
+ #app[data-dish=never] .vtg + .lk + .mt { margin-top:0 }
+ #app[data-dish=never] .vtg + .lk + .mt .wait { min-height:28px }
+}
+
+/* 大螢幕攤牌：兩排，角色圖在左、名字身分在右，名字不截斷 */
+#app .tvp .shw{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px 8px;margin-top:10px;align-items:start}
+#app .tvp .shw li{width:auto;text-align:center}
+#app .tvp .shw li>div{width:64px;height:64px;margin-bottom:3px}
+#app .tvp .shw li :is(b,small){display:block;max-width:none;overflow:visible;text-overflow:clip;white-space:normal;line-height:1.12}
+#app .tvp .shw li small.fr:empty{display:none}
+#app .tvp .shw~.mds{margin-top:4px}
+#app .tvp:has(.shw) .turnPoint{margin:4px 0}
+#app .tvp .shw li>div>:not(em){width:64px;height:64px;max-width:none}
+#app .tvp .shw li>div>em{left:calc(100% - 6px);right:auto;top:0;white-space:nowrap}

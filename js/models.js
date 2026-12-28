@@ -11,27 +11,101 @@ export const tex = (w, h, f, o = {}) => { const t = new T.CanvasTexture(cv(w, h,
 export const seeded = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 // 高度圖轉法線圖，讓桌巾皺褶和磨石子有真的凹凸
 export function normalFrom(w, h, draw, k = 2, rep) {
-  const src = cv(w, h, draw).getContext("2d").getImageData(0, 0, w, h).data, H = (x, y) => src[((y + h) % h * w + (x + w) % w) * 4] / 255;
-  return tex(w, h, x => { const im = x.createImageData(w, h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { let a = (H(i - 1, j) - H(i + 1, j)) * k, b = (H(i, j - 1) - H(i, j + 1)) * k; const l = 1 / Math.hypot(a, b, 1), q = (j * w + i) * 4; im.data[q] = (a * l * .5 + .5) * 255; im.data[q + 1] = (-b * l * .5 + .5) * 255; im.data[q + 2] = (l * .5 + .5) * 255; im.data[q + 3] = 255; } x.putImageData(im, 0, 0); }, { data: 1, rep });
+  const x = cv(w, h, () => {}).getContext("2d");
+  const rows = normals(w, h, draw, k, x);
+  rows(0, h);
+  const t = new T.CanvasTexture(x.canvas);
+  t.anisotropy = 8;
+  if (rep) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rep, rep); }
+  return t;
+}
+function normals(w, h, draw, k, x, source = cv(w, h, () => {})) {
+  const ctx = source.getContext("2d");
+  if (draw) draw(ctx, w, h);
+  const src = ctx.getImageData(0, 0, w, h).data;
+  const im = x.createImageData(w, h);
+  return (start, end) => {
+    for (let j = start; j < end; j++) for (let i = 0; i < w; i++) {
+      const q = (j * w + i) * 4;
+      const a = (src[i ? q - 4 : q + 4 * (w - 1)] - src[i + 1 < w ? q + 4 : q - 4 * (w - 1)]) * k / 255;
+      const b = (src[j ? q - w * 4 : q + 4 * w * (h - 1)] - src[j + 1 < h ? q + w * 4 : q - 4 * w * (h - 1)]) * k / 255;
+      const l = 127.5 / Math.sqrt(a * a + b * b + 1);
+      im.data[q] = a * l + 127.5;
+      im.data[q + 1] = 127.5 - b * l;
+      im.data[q + 2] = l + 127.5;
+      im.data[q + 3] = 255;
+    }
+    if (end === h) x.putImageData(im, 0, 0);
+  };
+}
+export const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+async function clothNormal(draw) {
+  const x = cv(1024, 1024, () => {}).getContext("2d");
+  const source = cv(1024, 1024, () => {});
+  await draw(source.getContext("2d"), 1024, 1024);
+  await nextFrame();
+  const rows = normals(1024, 1024, null, 5, x, source);
+  for (let j = 0; j < 1024; j += 128) {
+    await nextFrame();
+    rows(j, j + 128);
+  }
+  const t = new T.CanvasTexture(x.canvas);
+  t.anisotropy = 8;
+  return t;
 }
 const lathe = (pts, seg = 48) => new T.LatheGeometry(pts.map(p => new T.Vector2(p[0], p[1])), seg);
 const std = o => new T.MeshStandardMaterial(o), phy = o => new T.MeshPhysicalMaterial(o);
 export const mesh = (g, m, o = {}) => { const x = new T.Mesh(g, m); x.castShadow = o.cast !== false; x.receiveShadow = o.recv !== false; if (o.p) x.position.set(...o.p); if (o.r) x.rotation.set(...o.r); return x; };
 
+const linked = new WeakSet();
+// 等著色程式編好。不支援平行編譯的瀏覽器一等就會停住，所以一格只等一支
+export async function programs(r) {
+  if (r.extensions.has("KHR_parallel_shader_compile")) { while (r.info.programs.some(p => !p.isReady())) await nextFrame(); return; }
+  for (const p of [...r.info.programs]) { if (linked.has(p) || !p.program) continue; linked.add(p); await nextFrame(); if (p.program) p.getUniforms(); }
+}
+export async function gpuDone(renderer) {
+  const gl = renderer.getContext(), fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  gl.flush();
+  if (fence) {
+    while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) await nextFrame();
+    gl.deleteSync(fence);
+  }
+}
+
 // ── 燈光環境：兩支日光燈管加紅燈籠，反射在不鏽鋼和玻璃上 ──
-export function makeEnv(renderer) {
+export async function makeEnv(renderer) {
   const s = new T.Scene(), box = (w, h, d, x, y, z, c, i) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(i), side: T.DoubleSide })); m.position.set(x, y, z); s.add(m); };
   box(40, 24, 40, 0, 0, 0, "#3a2620", .5);
   box(1.3, .3, 15, -4.5, 10, -2, "#fff1da", 15); box(1.3, .3, 15, 4.5, 10, -2, "#fff1da", 15); box(9, 3.4, .2, 0, 6, -18, "#ffd9a0", 5);
   box(2.4, 2.8, 2.4, -14, 5, -9, "#ff3a1c", 9); box(2.4, 2.8, 2.4, 14, 5, -9, "#ff3a1c", 9); box(12, 5, .2, 0, 3, 18, "#7fb8d8", 1.4); box(40, .2, 40, 0, -11, 0, "#5a1a12", .8);
-  const g = new T.PMREMGenerator(renderer), r = g.fromScene(s, .025); g.dispose(); return r.texture;
+  // 先沿用同一組立方體鏡頭和渲染目標，收齊各道濾鏡再實畫。
+  const pass = Object.create(renderer), jobs = new Map(), g = new T.PMREMGenerator(pass);
+  pass.render = (obj, camera) => {
+    const key = obj.material || obj;
+    if (!jobs.has(key)) jobs.set(key, renderer.compileAsync(obj, camera));
+  };
+  let probe;
+  try {
+    probe = g.fromScene(s, .025);
+    await Promise.all(jobs.values());
+    await programs(renderer);
+    delete pass.render;
+    const result = g.fromScene(s, .025);
+    await gpuDone(renderer);
+    return result;
+  } finally {
+    probe?.dispose();
+    g.dispose();
+    s.children.forEach(o => { o.geometry.dispose(); o.material.dispose(); });
+  }
 }
 
 // ── 桌子 ──
-export function makeTable() {
+export async function makeTable() {
   const g = new T.Group(), rnd = seeded(7);
-  const crease = (x, w, h) => { x.fillStyle = "#808080"; x.fillRect(0, 0, w, h); for (let i = 0; i < 46; i++) { const a = rnd() * TAU, l = 160 + rnd() * 420, X = rnd() * w, Y = rnd() * h; const lg = x.createLinearGradient(X - Math.sin(a) * 26, Y + Math.cos(a) * 26, X + Math.sin(a) * 26, Y - Math.cos(a) * 26); lg.addColorStop(0, "rgba(255,255,255,0)"); lg.addColorStop(.5, `rgba(${rnd() < .5 ? "255,255,255" : "0,0,0"},${.04 + rnd() * .09})`); lg.addColorStop(1, "rgba(255,255,255,0)"); x.strokeStyle = lg; x.lineWidth = 18 + rnd() * 46; x.lineCap = "round"; x.filter = "blur(7px)"; x.beginPath(); x.moveTo(X, Y); x.quadraticCurveTo(X + Math.cos(a) * l / 2 + rnd() * 50, Y + Math.sin(a) * l / 2, X + Math.cos(a) * l, Y + Math.sin(a) * l); x.stroke(); } };
-  const nm = normalFrom(1024, 1024, crease, 5);
+  const crease = async (x, w, h) => { x.fillStyle = "#808080"; x.fillRect(0, 0, w, h); for (let i = 0; i < 46; i++) { if (i && i % 10 === 0) await nextFrame(); const a = rnd() * TAU, l = 160 + rnd() * 420, X = rnd() * w, Y = rnd() * h; const lg = x.createLinearGradient(X - Math.sin(a) * 26, Y + Math.cos(a) * 26, X + Math.sin(a) * 26, Y - Math.cos(a) * 26); lg.addColorStop(0, "rgba(255,255,255,0)"); lg.addColorStop(.5, `rgba(${rnd() < .5 ? "255,255,255" : "0,0,0"},${.04 + rnd() * .09})`); lg.addColorStop(1, "rgba(255,255,255,0)"); x.strokeStyle = lg; x.lineWidth = 18 + rnd() * 46; x.lineCap = "round"; x.filter = "blur(7px)"; x.beginPath(); x.moveTo(X, Y); x.quadraticCurveTo(X + Math.cos(a) * l / 2 + rnd() * 50, Y + Math.sin(a) * l / 2, X + Math.cos(a) * l, Y + Math.sin(a) * l); x.stroke(); } };
+  const nm = await clothNormal(crease);
+  await nextFrame();
   // 桌巾：紅底，邊緣一圈金色回紋
   const cloth = tex(1024, 1024, (x, w) => {
     const c = w / 2; x.fillStyle = "#c4201a"; x.fillRect(0, 0, w, w); const rg = x.createRadialGradient(c, c, 60, c, c, c); rg.addColorStop(0, "#c2211a"); rg.addColorStop(.7, "#ad1a15"); rg.addColorStop(1, "#8a100e"); x.fillStyle = rg; x.fillRect(0, 0, w, w);

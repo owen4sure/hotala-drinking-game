@@ -73,7 +73,7 @@ export function tug(e) {
     if (!win || wt < .4) { x.save(); x.translate(S, -47); x.rotate(show / 100 * .4 + jit * .02); x.beginPath(); x.moveTo(-7, -4); x.lineTo(0, 7); x.lineTo(7, -4); out(x, 5, "#d5261c"); put(x, bottleS(), 0, 30, .82); x.restore(); }
     lip(x); x.restore();
     // 名字
-    for (const s of [0, 1]) side[s].forEach((id, i) => { if (fall[id]) return; const X = cx + place(s, i) * Z; if (X < -20 || X > W + 20) return; const sz = (tv ? 17 : 13.5), n = [...e.c.raw(id)], limit = Math.max(2, Math.min(5, Math.floor((gap * Z * 2 - 4) / sz))), nn = n.length > limit ? n.slice(0, limit - 1).join("") + "…" : n.join(""); label(x, id === e.me ? "你" : nn, X, G + (20 + i % 2 * 17) * Math.max(1, Z * .9), sz, id === e.me ? GOLD : CREAM, { w: 900, f: BODY, o: "rgba(22,8,4,.85)", lw: 4 }); });
+    for (const s of [0, 1]) side[s].forEach((id, i) => { if (fall[id]) return; const X = cx + place(s, i) * Z; if (X < -20 || X > W + 20) return; const sz = e.tv ? 24 : tv ? 17 : 13.5, n = [...e.c.raw(id)], limit = Math.max(2, Math.min(5, Math.floor((gap * Z * 2 - 4) / sz))), nn = n.length > limit ? n.slice(0, limit - 1).join("") + "…" : n.join(""); label(x, id === e.me ? "你" : nn, X, G + (20 + i % 2 * 17) * Math.max(1, Z * .9), sz, id === e.me ? GOLD : CREAM, { w: 900, f: BODY, o: "rgba(22,8,4,.85)", lw: 4 }); });
     for (const s of [0, 1]) if (lit[s] > .25) label(x, "齊！", cx + (s ? 1 : -1) * W * .27, Math.max(low ? 96 : 120, G - 122 * Z) - (1 - lit[s]) * 26, Math.min(58, W * .13), TL[s], { o: INK, lw: 11 }, 1 + Math.max(0, lit[s] - .8) * 2);
     fx.draw(x); x.restore();
     // 上面：兩隊名字、拉到哪裡了

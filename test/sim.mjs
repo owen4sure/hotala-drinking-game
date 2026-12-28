@@ -56,6 +56,10 @@ for (const [k, n, score] of [["tray", 134, "134 元"], ["order", 12, "12 道"]])
   const U = table(5); U.act("p0", "lob", "liar"); U.act("p0", "start"); const h = U.S.g, y = U.ids[1]; h.t = y; h.bid = null; U.bw = {}; U.botAt(y); U.bw[y].a = ["catch", null, 1500]; U.bw[y].at = clock; U.pump(); clock += 9e3; U.pump();
   ok(U.S.g.bid || U.S.g.ph === "end", "電腦的動作被退回後沒有重新想");
 }
+{ // 誰是臥底：兩個活人斷線沒回來，再淘汰一個，剩兩個在場的不能一直平手
+  const T = table(5); T.act("p0", "lob", "spy"); T.act("p0", "start"); const g = T.S.g, [a, b, c, d, e] = g.ids; g.ph = "vote"; g.spy = [a]; g.v = {}; g.md = 0; T.P(d).on = T.P(e).on = false;
+  g.v = { [a]: c, [b]: c, [c]: a }; GAMES.spy.open(T, g); ok(T.S.g.ph === "end", "誰是臥底剩兩個人在場，分不出勝負");
+}
 const stat = {};
 for (const k in GAMES) for (const n of [2, 3, 5, 8, 12]) {
   if (n < GAMES[k].min) continue; for (let o = 0; o < (GAMES[k].o?.length || 1); o++) {

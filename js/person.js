@@ -179,6 +179,17 @@ const hipG = w => gc("hip" + w, () => tint(warp(new T.SphereGeometry(1, 28, 20),
 // ── 組起來 ── 原點在椅面，臉朝 +z。cup 給 0 就空手
 const HS = 1.2, HC = 1.2, HX = .46, HY = .42, S0 = [V3(-.93, 2.6, -.05), V3(.93, 2.6, -.05)], a1 = V3(), e1 = new T.Euler();
 export const SEAT = -2, SIT = 6.75, SOLE = HY - T2 - .42, TALL = T1 + T2 + .42 - HY; // 椅面高度、離桌心多遠、坐著時腳底、站著時腳底離椅面原點多遠
+// 先分批算好共用幾何，換座時不用保留半成品。
+export function* preparePerson(av, cup = true) {
+  const [, , h, hc, sk, w, , gr] = lookOf(av);
+  hipG(w); thighG(w); shinG(w, -1); shinG(w, 1);
+  yield;
+  torsoG(w); collarG(w); headG(sk);
+  yield;
+  hairG(h, hc, gr); gearG(gr);
+  yield;
+  upperG(w, sk); lowerG(w, sk, -1, cup ? 1 : 0); lowerG(w, sk, 1, 0);
+}
 export function makePerson(av, { cup = 1, stand = 0, seed = 0, mini = 0 } = {}) {
   const [v, d, h, hc, sk, w, f, gr] = lookOf(av), P = new T.Group(), U = new T.Group(), Hd = new T.Group(), legs = new T.Group(), hair = PARTS[1].c[hc], add = (p, g, m, o) => { if (!g) return null; const x = mesh(g, m, o); p.add(x); return x; }, flat = { cast: false, recv: true };
   P.add(U, legs); add(legs, hipG(w), CLOTH()); const leg = [-1, 1].map(s => { const t = new T.Group(), b = new T.Group(); t.position.set(s * HX, HY, 0); b.position.y = -T1; t.add(b); legs.add(t); add(t, thighG(w), CLOTH()); add(b, shinG(w, s), CLOTH()); return [t, b, s]; });

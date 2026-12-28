@@ -86,3 +86,14 @@ export function drawCardFace(x, c) {
   else { // 人頭牌：壓一個酒桌人物紋章
     x.strokeStyle = "#c79a3a"; x.lineWidth = 6; x.strokeRect(108, 104, w - 216, h - 208); x.fillStyle = red ? "#f7d9cf" : "#dfe3d6"; x.fillRect(111, 107, w - 222, h - 214); for (const f of [0, 1]) { x.save(); x.beginPath(); x.rect(111, f ? h / 2 : 107, w - 222, h / 2 - 107); x.clip(); if (f) { x.translate(w, h); x.rotate(Math.PI); } const cx = w / 2; x.fillStyle = col; x.beginPath(); x.moveTo(cx - 146, h / 2); x.quadraticCurveTo(cx - 118, 286, cx, 276); x.quadraticCurveTo(cx + 118, 286, cx + 146, h / 2); x.fill(); x.fillStyle = "#e8b23c"; x.beginPath(); x.moveTo(cx - 32, h / 2); x.lineTo(cx, 290); x.lineTo(cx + 32, h / 2); x.fill(); x.fillStyle = "#f3cda5"; x.beginPath(); x.ellipse(cx, 232, 52, 60, 0, 0, TAU); x.fill(); x.fillStyle = "#1b1512"; if (r === 11) { x.beginPath(); x.ellipse(cx, 206, 66, 58, 0, Math.PI, 0); x.lineTo(cx + 66, 290); x.lineTo(cx + 46, 290); x.quadraticCurveTo(cx + 54, 214, cx, 206); x.quadraticCurveTo(cx - 54, 214, cx - 46, 290); x.lineTo(cx - 66, 290); x.fill(); } else { x.beginPath(); x.ellipse(cx, 204, 56, 42, 0, Math.PI, 0); x.fill(); } if (r === 12) { x.beginPath(); x.ellipse(cx, 276, 42, 30, 0, 0, Math.PI); x.fill(); } x.beginPath(); x.arc(cx - 19, 232, 5, 0, TAU); x.arc(cx + 19, 232, 5, 0, TAU); x.fill(); x.strokeStyle = "#a5402a"; x.lineWidth = 4; x.beginPath(); x.arc(cx, 246, 14, .3, 2.84); x.stroke(); x.fillStyle = "#e8b23c"; x.strokeStyle = "#a87820"; x.lineWidth = 3; x.beginPath(); if (r === 10) { x.ellipse(cx, 176, 70, 20, 0, 0, TAU); } else { x.moveTo(cx - 60, 186); x.lineTo(cx - 70, 126); x.lineTo(cx - 32, 158); x.lineTo(cx, 116); x.lineTo(cx + 32, 158); x.lineTo(cx + 70, 126); x.lineTo(cx + 60, 186); x.closePath(); } x.fill(); x.stroke(); x.restore(); } x.fillStyle = col; suit(x, s, 146, 146, 24); suit(x, s, w - 146, h - 146, 24, 1); }
 }
+
+// 轉播沒有立體人物時，沿用玩家的平面頭像。
+export function flatActor(av, ratio = .6) {
+  const face = new Image();
+  face.src = flat(av);
+  return { warm: noop, draw(x, X, Y, h) {
+    if (!face.naturalWidth) return;
+    const size = h * ratio;
+    x.drawImage(face, X - size / 2, Y - size, size, size);
+  } };
+}

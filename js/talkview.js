@@ -10,8 +10,10 @@ export function know(c) {
   const { g, me } = c, [q, ...o] = g.q, end = g.ph === "end", my = me === g.t, [bold, set] = useState(0), bd = g.bd || {}, B = Object.keys(bd).filter(i => bd[i]); useEffect(() => set(0), [g.q[0], g.t, me]);
   const pick = i => { sfx("tap"); buzz(12); c.act("vote", [i, bold]); }, flip = () => { const b = bold ? 0 : 1; sfx(b ? "slam" : "tap"); buzz(b ? 30 : 8); set(b); if (me in g.v && !c.local) c.act("vote", [g.v[me], b]); };
   const say = end && (g.fall?.length ? `${c.names(g.fall)}拍胸脯還猜錯${(g.bad?.length || 0) > g.fall.length ? "，替其他猜錯的人擋了" : ""}。` : g.lose[0] === g.t && !g.sure?.length ? "沒有人猜對，說說你為什麼選這個。" : g.sure?.length ? `${c.names(g.sure)}拍胸脯猜對了，主角陪喝。` : g.lose.length ? "主角可以補充一下。" : "被看透了，一起碰個杯。");
+  const wrong = end && Number.isInteger(g.v[g.t]) ? o.map((_, i) => i === g.v[g.t] ? 0 : Object.values(g.v).filter(v => v === i).length) : [];
+  const most = Math.max(0, ...wrong);
   const role = my ? (c.local ? c.nm(me) : "你") + "是主角，選真心話" : (c.local ? c.nm(me) + "，" : "") + "猜" + c.nm(g.t) + "會選哪個";
-  return html`<${Gap}/><${Q} k=${q + g.t} t=${end ? "" : role}>${q.replace("{n}", my && !c.local ? "你" : c.raw(g.t))}<//><${Pan} c>${end ? html`<${Res} c=${c} n=${g.n || 1} p=${say} h=${g.lose.length ? null : "全部猜對"}/>` : !my && !c.sess.screen && html`<button class="tkb" aria-pressed=${!!bold} onClick=${flip}><b>${bold ? "拍胸脯了" : "拍胸脯加注"}</b><small>猜對主角陪喝，猜錯你喝兩口</small></button>`}<div class="pk w mt">${o.map((t, i) => end ? html`<div class=${"o " + (g.v[g.t] === i ? "y" : "")}>${t}<em style="width:auto">${Object.keys(g.v).filter(k => k !== g.t && g.v[k] === i).map(k => c.nm(k) + (bd[k] ? "（拍胸脯）" : "")).join("、")}</em></div>` : html`<button class="o" aria-pressed=${g.v[me] === i} onClick=${() => pick(i)}>${t}</button>`)}</div>${end ? html`<${Next} c=${c} t="換下一位主角"/>` : html`${B.length > 0 && !c.local && html`<p class="mt"><b>${c.names(B)}</b> 拍了胸脯</p>`}<${Wait} c=${c} open=${g.t in g.v}/>`}<//>`;
+  return html`<${Gap}/><${Q} k=${q + g.t} t=${end ? "" : role}>${q.replace("{n}", my && !c.local ? "你" : c.raw(g.t))}<//><${Pan} c>${end ? html`<${Res} c=${c} n=${g.n || 1} p=${say} h=${g.lose.length ? null : "全部猜對"}/>${most >= 2 && html`<p class="tableCall">${most} 人都猜「${o[wrong.indexOf(most)]}」，${c.nm(g.t)}卻選了「${o[g.v[g.t]]}」</p>`}` : !my && !c.sess.screen && html`<button class="tkb" aria-pressed=${!!bold} onClick=${flip}><b>${bold ? "拍胸脯了" : "拍胸脯加注"}</b><small>猜對主角陪喝，猜錯你喝兩口</small></button>`}<div class="pk w mt">${o.map((t, i) => end ? html`<div class=${"o " + (g.v[g.t] === i ? "y" : "")}>${t}<em style="width:auto">${Object.keys(g.v).filter(k => k !== g.t && g.v[k] === i).map(k => c.nm(k) + (bd[k] ? "（拍胸脯）" : "")).join("、")}</em></div>` : html`<button class="o" aria-pressed=${g.v[me] === i} onClick=${() => pick(i)}>${t}</button>`)}</div>${end ? html`<${Next} c=${c} t="換下一位主角"/>` : html`${B.length > 0 && !c.local && html`<p class="mt"><b>${c.names(B)}</b> 拍了胸脯</p>`}<${Wait} c=${c} open=${g.t in g.v}/>`}<//>`;
 }
 
 export function wave(c) {
@@ -32,6 +34,16 @@ export function wave(c) {
 
 export function deep(c) {
   const { g, me } = c, all = g.q.startsWith("【全場】"), M = Object.keys(g.m2 || {}).filter(i => c.P(i)), my = me === g.t, on = M.includes(me);
+  if (g.ph === "end" && g.recap) {
+    const { total, counts, best, last } = g.recap, lead = best || last[last.length - 1];
+    return html`<${Gap}/><${Pan} c kind="talkEnd"><section class="lastCup">
+      <small>今晚聊了 ${total} 題</small><h2>謝謝你，說給我們聽</h2>
+      <p>${lead.q}</p>
+      ${best && html`<b>這題有 ${best.n} 人說「我也是」</b>`}
+      ${last.filter(v => v.q !== lead.q).slice(-2).map(v => html`<div>${v.q}</div>`)}
+      <footer><strong>帶頭聊了幾次</strong>${Object.keys(counts).map(i => html`<span>${c.raw(i)} × ${counts[i]}</span>`)}</footer>
+    </section><${Next} c=${c} t="再聊一輪"/><//>`;
+  }
   const question = g.q.replace("【全場】", ""), [cup, mood] = C.LV[g.lv];
   return html`<section class=${"afterHours cup" + g.lv}>
     <div class="conversation" key=${g.q + g.t}>
@@ -41,5 +53,5 @@ export function deep(c) {
       ${g.fu && html`<div class="tkf" key=${g.fu[1]}><small>${c.local ? "可以接著問" : `${c.nm(g.fu[0])}想問`}</small><b>${g.fu[1]}</b></div>`}
     </div>
     <div class="pan c"><div class="tkx">${M.length > 0 && html`<div class="tkm" role="status">${M.map(i => html`<img key=${i} src=${c.pic(c.P(i)?.av)} alt=${c.raw(i)}/>`)}<span>${M.length > 1 ? `${M.length} 個人` : c.nm(M[0])}也是</span></div>`}</div>
-    <div class="tka mt">${!c.local && !my && html`<button class=${"b sm" + (on ? "" : " pap")} aria-pressed=${on} onClick=${() => { sfx("clink"); buzz(10); c.act("me2", on ? 0 : 1); }}>我也是</button>`}${(c.local || !my) && html`<button class="b pap sm" onClick=${() => { sfx("card"); c.act("ask"); }}>${g.fu ? "再追問" : "幫我追問"}</button>`}<button class="b pap sm" onClick=${() => { sfx("card"); c.act("swap"); }}>換一題</button>${c.ids.length > 1 && html`<button class="b pap sm" onClick=${() => { sfx("tap"); c.act("pass"); }}>換人答</button>`}</div><div class="seg mt">${C.LV.map(([n, d], i) => html`<button aria-pressed=${g.lv === i} disabled=${!c.boss || g.lv === i} onClick=${() => { sfx("tap"); c.act("lv", i); }}>${d}</button>`)}</div><div class="talkNext"><${Next} c=${c} t="聊完了，下一題"/></div></div></section>`;
+    <div class="tka mt">${!c.local && !my && html`<button class=${"b sm" + (on ? "" : " pap")} aria-pressed=${on} onClick=${() => { sfx("clink"); buzz(10); c.act("me2", on ? 0 : 1); }}>我也是</button>`}${(c.local || !my) && html`<button class="b pap sm" onClick=${() => { sfx("card"); c.act("ask"); }}>${g.fu ? "再追問" : "幫我追問"}</button>`}<button class="b pap sm" onClick=${() => { sfx("card"); c.act("swap"); }}>換一題</button>${c.ids.length > 1 && html`<button class="b pap sm" onClick=${() => { sfx("tap"); c.act("pass"); }}>換人答</button>`}</div><div class="seg mt">${C.LV.map(([n, d], i) => html`<button aria-pressed=${g.lv === i} disabled=${!c.boss || g.lv === i} onClick=${() => { sfx("tap"); c.act("lv", i); }}>${d}</button>`)}</div>${c.boss && !c.sess.screen && html`<button class="talkClose" onClick=${() => c.act("closeTalk")}>聊到這裡，看看今晚</button>`}<div class="talkNext"><${Next} c=${c} t="聊完了，下一題"/></div></div></section>`;
 }

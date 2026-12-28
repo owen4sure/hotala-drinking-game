@@ -486,7 +486,13 @@ export class Table {
       this.onto(); return true;
     }
     if (S.bench?.includes(p) && !(boss && (a === "next" && d.free || ["go", "open", "md", "mix", "more", "lv", "tovote", "said", "hurry"].includes(a)))) return false;
-    if (a === "next" && d.free) { this.onto(); return true; }
+    if (a === "next" && d.free) {
+      if (S.game === "deep" && S.plan && S.plan.done + 1 >= S.plan.p[S.plan.i][1]) {
+        if (!boss) return false;
+        d.act(this, g, p, "closeTalk");
+      } else this.onto();
+      return true;
+    }
     if (g.ph === "end") return false;
     // 時間已經到了，計時還沒跑：先結算，晚到的不算
     if (g.due && this.now() >= g.due || g.late && g.late[0] === r && this.now() >= g.late[1]) { this.pump(); return true; }
@@ -500,7 +506,8 @@ export class Table {
     // 有人剛斷線、剩下的人不夠開，就等他回來或等他逾時離桌
     return here.length > 0 && L.every(p => g.rdy[p.id]) && (here.length === on.length || here.length >= Math.max(2, GAMES[this.S.game].min)); }
   onto() {
-    const S = this.S, g = S.g, k = S.game, d = GAMES[k]; if (S.cup) return this.onward(); if (d.free) {
+    const S = this.S, g = S.g, k = S.game, d = GAMES[k]; if (S.cup) return this.onward(); if (d.free && g.ph !== "end") {
+      d.remember?.(g);
       this.tally();
       if (S.historyBook) { S.historyBook.run = {}; S.historyBook.prev = []; }
     }
@@ -516,7 +523,7 @@ export class Table {
   // 大家要一起交的，只差一兩個人就倒數，時間到直接開；輪到一個人的，太久沒動就幫他出手
   get turn() { const g = this.S.g; return g.t || (g.ph === "ready" ? g.from : null); }
   tardy() {
-    const g = this.S.g, d = GAMES[this.S.game]; if (!g || !d || this.S.mode !== "room" || g.ph === "end" || g.due || d.live) return null;
+    const g = this.S.g, d = GAMES[this.S.game]; if (!g || !d || this.S.mode !== "room" || g.ph === "end" || (g.due && this.S.game !== "letter") || d.live) return null;
     const n = d.need?.(this, g), slow = this.S.slow ? 1.5 : 1;
     if (n) {
       if (d.phones || n.length < 3) return null; const miss = n.filter(i => !(i in g.v)).length, pen = g.ph === "write";
@@ -584,6 +591,8 @@ export class Table {
         if (!d.openV) g.v = Object.fromEntries(Object.entries(g.v).map(([k, x]) => [k, k === id ? x : 1]));
         d.hide?.(g, id, this);
       }
+      if (S.game === "chain") delete g.books;
+      if (S.game === "letter" && g.late?.[0] === g.r && g.endAt) g.endAt = Math.min(g.endAt, g.late[1]);
       delete g.due; g.need = d.need && S.g.ph !== "end" ? (d.need(this, S.g) || []) : [];
       // 匿名對決：誰在投票也不能說，不然扣掉就知道作者是誰
       if (d.veil?.(S.g)) { const N = g.need, me = N.includes(id), o = N.filter(i => i !== id), k = Object.keys(S.g.v).filter(i => i !== id).length, all = Math.max(o.length, k, (S.g.vn || 0) - (me ? 1 : 0)); g.need = [...(me ? [id] : []), ...Array.from({ length: all }, (_, i) => "#" + i)]; g.v = { ...(id in S.g.v ? { [id]: S.g.v[id] } : {}), ...Object.fromEntries(Array.from({ length: k }, (_, i) => ["#" + i, 9])) }; }

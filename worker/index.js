@@ -238,6 +238,11 @@ export class Room extends DurableObject {
     // 手機只是睡著又醒來：連線還在，直接當他回來了
     if (m.t !== "bye" && (who.off || !who.on)) { if (!this.T.addPlayer(id)) { w.serializeAttachment({}); w.send('{"t":"full"}'); return w.close(4009, "full"); } this.changed(); }
     const S = this.T.S, g = S.g;
+    if (m.t === "book" && S.game === "chain") {
+      const book = GAMES.chain.book(g, m.r, m.i);
+      if (book) w.send(JSON.stringify(book));
+      return;
+    }
     if (m.t === "ping") this.quiet();
     if (m.t === "ping") return w.send(`{"t":"pong","c":${+m.c || 0},"now":${Date.now()}}`);
     if (m.t === "bye") { w.serializeAttachment({}); { const q = this.T.P(id); this.T.drop(id, !S.rcp && !q.rounds && !q.sips && !q.wins && !q.dry, true); }; return this.changed(); }

@@ -86,7 +86,7 @@ export function cue(S) {
     if (!last || pace(S,last) !== stage) return ["lob"+S.lob, intro+GAMES[S.lob].n+"。"+say(GAMES[S.lob].d)];
   }
   if (!g) return S.lob === "water" ? ["water", "中場休息。先喝一杯水，吃點東西，人齊了再繼續。"] : S.lob ? ["lob" + S.lob, () => pick("open", OPEN).replace("{g}", GAMES[S.lob].n) + say(GAMES[S.lob].d)] : null;
-  const at = (k === "soup" ? [k, g.ph, g.ti, g.n, g.by] : [k, g.r, g.ph, g.i, g.n]).join(), T = {
+  const at = (k === "soup" ? [k, g.ph, g.ti, g.n, g.by, g.lastCall] : [k, g.r, g.ph, g.i, g.n]).join(), T = {
     seat: () => g.ph === "count" && "音樂停了搶凳，出局還能嚇人！",
     snake: () => g.ph === "count" && "拖著吃酒滴，別撞蟲身和鍋邊！",
     rush: () => g.ph === "count" && "照口令做，失手後下一關多五分！",
@@ -105,7 +105,7 @@ export function cue(S) {
     letter: () => g.ph === "write" ? g.q : g.ph === "read" ? `第${num(g.i + 1).replace("兩", "二")}封信。上面寫著，${g.box[g.i]?.[1]}。是誰寫的？` : g.ph === "pair" ? `最後兩封一起拆。第一封，${g.box[g.i]?.[1]}。第二封，${g.box[g.i + 1]?.[1]}。哪封是誰的？` : g.ph === "show" && `答案是，${N(g.box[g.i]?.[0])}。`,
     gossip: () => { const e = g.L?.[g.i]; return g.ph === "pick" ? "每個人都有一題秘密題目，偷偷點一個人。" : g.ph === "name" ? `${N(e.p)}點了${N(e.x)}。${N(e.x)}，想知道題目嗎？` : g.ph === "show" && (e.r === "safe" ? "沒掀開，永遠是秘密。" : e.q); },
     sheep: () => g.ph === "flip" ? `${N(g.by)}要掀${N(g.last.p)}的蓋子！` : g.ph === "cup" ? `${g.lie ? "掛羊頭，被抓到了" : "貨真價實，冤枉人了"}。${N(g.t)}，挑一杯。` : g.ph === "play" && !g.last && `今天的招牌，${MEAT[g.d]}。從${N(g.t)}開始上菜。｜裡面是什麼都沒關係，嘴巴說是${MEAT[g.d]}就對了。`,
-    soup: () => g.ph === "ask" ? (g.n ? `第${num(g.n).replace("兩", "二")}個提示。${g.H[g.n - 1]}` : g.f + "｜一個一個問，湯主只能回答是，或不是。") : g.ph === "guess" ? `${N(g.by)}說知道了，請講。` : g.ph === "end" && !g.left && `湯底是，${g.bt}`,
+    soup: () => g.ph === "ask" ? g.lastCall ? `時間到，最後一猜。${g.H[g.n - 1] || g.f}` : (g.n ? `第${num(g.n).replace("兩", "二")}個提示。${g.H[g.n - 1]}` : g.f + "｜一個一個問，湯主只能回答是，或不是。") : g.ph === "guess" ? `${N(g.by)}說知道了，請講。` : g.ph === "end" && !g.left && `湯底是，${g.bt}`,
     deep: () => g.ph === "talk" && (/【全場】/.test(g.q) ? "" : `${N(g.t)}，`) + g.q,
     gate: () => g.ph === "flip" ? `${N(g.t)}押${num(g.bet)}口，開牌！` : g.ph === "give" && (g.lone ? `只有${N(g.lone)}押對！換${N(g.lone)}點名。` : `進了！${N(g.t)}，選一個人喝。`),
     brow: () => g.ph === "ready" ? `${N(g.t)}猜，${g.by?.length > 2 ? "全隊" : names((g.by || []).map(N))}演。${N(g.t)}先選一類。｜選完把手機貼在額頭上。` : g.ph === "recap" && `時間到，${N(g.t)}猜對${num(g.n)}個。`,

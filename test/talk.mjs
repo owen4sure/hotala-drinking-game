@@ -14,4 +14,15 @@ const W = (tg, L) => { const T = mk(L.length + 1, "wave"); A(T, "p0", "clue", "�
 { const T = mk(4, "wave", "local"); A(T, "p0", "clue", "提示"); all(T, "guess", [null, 1, 2, 3]); ok(T.S.g.ph === "end", "一支手機不多傳一圈"); } { const T = W(80, [70, 40, 50]); T.drop("p0"); ok(T.S.g.ph === "clue", "出題的走了換人"); }
 { const T = mk(4, "deep"); A(T, "p1", "me2", 1); A(T, "p1", "me2", 1); A(T, "p2", "me2", 1); A(T, "p2", "me2", 0); A(T, "p0", "me2", 1); ok(Object.keys(T.S.g.m2).join() === "p1", "我也是"); A(T, "p3", "ask"); const f = T.S.g.fu; ok(f[0] === "p3" && FOLLOW.includes(f[1]), "追問"); A(T, "p3", "ask"); ok(T.S.g.fu[1] !== f[1], "追問不重複"); A(T, "p1", "swap"); ok(!T.S.g.fu && !Object.keys(T.S.g.m2).length, "換題清空"); T.drop("p0"); ok(T.on(T.S.g.t), "答題的人走了"); ok(new Set(FOLLOW).size === FOLLOW.length, "追問有重複"); }
 for (const k of ["know", "wave"]) for (let z = 0; z < 300; z++) { const T = mk(2 + z % 10, k); let n = 0; while (T.S.g.ph !== "end" && n++ < 200) for (const p of [...T.ids]) { if (T.S.g.ph === "end") break; if (z % 7 === 0 && n === 2 && T.ids.length > 3 && p === "p1") { T.drop(p); continue; } const b = GAMES[k].bot(T, T.S.g, p); if (b) A(T, p, b[0], b[1]); } ok(T.S.g.ph === "end", k + " 走不完"); }
+{
+  const T = mk(10, "deep"), q = T.S.g.q;
+  A(T, "p1", "closeTalk"); ok(T.S.g.ph === "talk", "只有房主能收尾");
+  A(T, "p1", "me2", 1); A(T, "p0", "next"); A(T, "p1", "ask"); A(T, "p0", "closeTalk");
+  const g = T.viewFor("tv").g;
+  ok(g.ph === "end" && g.recap.total === 2 && g.recap.best.q === q.replace("【全場】", "") && g.recap.best.n === 1, "收尾只算聊過的題目");
+  ok(!g.fu && !Object.keys(g.m2).length && T.S.cnt.deep === 2, "不保留追問和同感名單");
+  A(T, "p0", "next"); ok(T.S.g.ph === "end", "還要等大家");
+  clock += 15001; A(T, "p0", "next", "all");
+  ok(T.S.g.ph === "talk" && !T.S.g.recap && T.S.cnt.deep === 2, "房主先開，新一輪不重算");
+}
 console.log(bad ? `聊天遊戲：${bad} 個問題` : "聊天遊戲 ok"); process.exit(bad ? 1 : 0);

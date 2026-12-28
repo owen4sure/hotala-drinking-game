@@ -20,11 +20,12 @@ export function Gossip({ c }) {
   useEffect(() => { if (boo && g.ph === "name") sfx("cap"); }, [boo]);
   if (g.ph === "pick") {
     if (tv || !g.ids.includes(me)) return html`<${Gap}/><${Pan} c><h2>${tv ? "每個人的題目都不一樣" : "這局已經開始"}</h2><p>${tv ? "看手機，偷偷點一個在場的人。" : "等一下可以跟著起鬨。"}</p><${Wait} c=${c} open=${!tv} min="2"/><//>`;
-    return html`<${Gap}/><${Q} k=${g.q} t=${c.local ? "只有你看得到，不要唸出來" : "只有你看得到"}>${g.q}<//><${Pan} c>${me in g.v && !c.local ? html`<h2>你點了 ${c.nm(g.pick)}</h2><p>想看題目得先喝。</p><${Wait} c=${c} min="2"/>` : html`<h2>你選誰？</h2><${People} c=${c} ids=${g.ids.filter(i => i !== me && c.ids.includes(i))} sel=${g.pick} on=${i => c.act("pick", i)}/>${!c.local && html`<${Dots}>還有 ${left} 秒<//>`}`}<//>`;
+    return html`<${Gap}/><${Q} k=${g.q} t=${c.local ? "只有你看得到，不要唸出來" : "只有你看得到"}>${g.q}<//><${Pan} c>${me in g.v && !c.local ? html`<h2>你點了 ${c.nm(g.pick)}</h2><p>${c.nm(g.pick)}會裝沒事，還是忍不住想看？</p><${Wait} c=${c} min="2"/>` : html`<h2>你選誰？</h2><${People} c=${c} ids=${g.ids.filter(i => i !== me && c.ids.includes(i))} sel=${g.pick} on=${i => c.act("pick", i)}/>${!c.local && html`<${Dots}>還有 ${left} 秒<//>`}`}<//>`;
   }
   if (g.ph === "end") {
+    const pair = g.L.find(a => g.L.some(b => a.p === b.x && b.p === a.x));
     const top = g.tab.filter(r => r.n === g.tab[0].n), lock = g.L.filter(x => x.r === "safe").length;
-    return html`<${Gap}/><${Pan} c><h2>${!g.tab.length ? "沒有人敢講" : g.tab[0].n < 2 ? g.tab.length >= g.ids.length ? "大家都被講了一次" : g.tab.length > 4 ? `${g.tab.length} 個人被講了一次` : `${c.names(top.map(r => r.id))}被講了一次` : `${c.names(top.map(r => r.id))}最常被講`}</h2>${g.tab.length > 0 && html`<p>${g.tab[0].n > 1 ? `被點了 ${g.tab[0].n} 次。` : ""}${lock ? `有 ${lock} 題永遠是秘密。` : "全部的題目都掀開了。"}</p>`}<ul class="li gosl">${g.L.map((x, i) => html`<li key=${i} class=${x.r}><img class="cup" src=${c.pic(c.P(x.x)?.av)} alt=""/><span><small>${c.nm(x.p)} 點了 <b>${c.nm(x.x)}</b></small>${x.r === "safe" ? "燒掉了" : Zh(x.q)}</span></li>`)}</ul><${Next} c=${c} t="再講一輪"/><//>`;
+    return html`<${Gap}/><${Pan} c><h2>${!g.tab.length ? "沒有人敢講" : g.tab[0].n < 2 ? g.tab.length >= g.ids.length ? "大家都被講了一次" : g.tab.length > 4 ? `${g.tab.length} 個人被講了一次` : `${c.names(top.map(r => r.id))}被講了一次` : `${c.names(top.map(r => r.id))}最常被講`}</h2>${pair && html`<p class="tableCall">${c.nm(pair.p)}和${c.nm(pair.x)}互點了，原來都在想對方！</p>`}${g.tab.length > 0 && html`<p>${g.tab[0].n > 1 ? `被點了 ${g.tab[0].n} 次。` : ""}${lock ? `有 ${lock} 題永遠是秘密。` : "全部的題目都掀開了。"}</p>`}<ul class="li gosl">${g.L.map((x, i) => html`<li key=${i} class=${x.r}><img class="cup" src=${c.pic(c.P(x.x)?.av)} alt=""/><span><small>${c.nm(x.p)} 點了 <b>${c.nm(x.x)}</b></small>${x.r === "safe" ? "燒掉了" : Zh(x.q)}</span></li>`)}</ul><${Next} c=${c} t="再講一輪"/><//>`;
   }
   if (!e) return html`<${Gap}/>`;
   const v = g.ph === "flip" ? g.pc : c.local ? 50 : odds(boo, c.ids.length - 1), st = g.ph === "name" ? "shut" : g.ph === "flip" ? "shake" : e.r === "safe" ? "ash" : "open", last = g.i >= g.L.length - 1;

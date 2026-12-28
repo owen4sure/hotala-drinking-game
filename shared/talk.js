@@ -49,8 +49,20 @@ export const deep = {
   how: ["抽到題目的人先回答，其他人只聽。有同感就按「我也是」。", "不知道怎麼接話，按「幫我追問」，會給一句可以問的話。", "不想答就換一題，不用說理由。", "四杯是四種深度，聊開了再往下一杯走。"],
   // 講過最少次的人先講，合菜分三段也不會一直輪到同一批
   who(T, prev) { const n = T.S.dt ??= {}, c = i => n[i] || 0, m = Math.min(...T.ids.map(c)), L = T.ids.filter(i => c(i) === m), x = prev.t && L.includes(T.next(prev.t)) ? T.next(prev.t) : T.pick(L); n[x] = c(x) + 1; return x; },
-  start(T, prev) { const lv = T.S.lv; return { ph: "talk", lv, t: this.who(T, prev), q: T.draw("deep" + lv, C.DEEP[lv]), m2: {}, fu: null }; },
+  remember(g) {
+    const recap = g.recap ||= { total: 0, counts: {}, last: [] };
+    recap.total++;
+    recap.counts[g.t] = (recap.counts[g.t] || 0) + 1;
+    const item = { q: g.q.replace("【全場】", ""), n: Object.keys(g.m2 || {}).length };
+    if (item.n > (recap.best?.n || 0)) recap.best = item;
+    recap.last = [...recap.last.slice(-2), item];
+  },
+  start(T, prev) { const lv = T.S.lv; return { ph: "talk", recap: prev.ph === "talk" ? prev.recap : null, lv, t: this.who(T, prev), q: T.draw("deep" + lv, C.DEEP[lv]), m2: {}, fu: null }; },
   act(T, g, p, a, x) {
+    if (a === "closeTalk" && (T.local || p === T.S.host)) {
+      this.remember(g);
+      return T.end({ lose: [], m2: {}, fu: null });
+    }
     const fresh = { m2: {}, fu: null };
     if (a === "swap") T.go({ q: T.draw("deep" + g.lv, C.DEEP[g.lv]), ...fresh });
     if (a === "pass") { const o = T.ids.filter(i => i !== g.t); if (o.length) { const t = T.pick(o); T.go({ t, fu: null, m2: Object.fromEntries(Object.entries(g.m2 || {}).filter(([i]) => i !== t)) }); } }

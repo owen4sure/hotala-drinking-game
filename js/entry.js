@@ -198,8 +198,8 @@ function start() {
     if (!mod) return;
     const next = new mod.Stage(get("stage"), get("tags"));
     if (!next.ok) return;
+    await next.ready;
     if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.stage = next;
-    document.documentElement.classList.remove("no3d");
     next.resize();
     return { next, mod };
   }).catch(() => null);

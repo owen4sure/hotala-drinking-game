@@ -24,6 +24,7 @@ export const soup = {
       return;
     }
     if (g.ph === "ask") {
+      if (g.lastCall && a !== "know" && a !== "give") return;
       if (a === "ans" && me && Number.isInteger(x) && ANS[x]) return this.answer(T, g, x);
       if (a === "pass" && me && g.w) return T.go({ w: this.turn(T, g, g.w) });
       if (a === "hint" && me && g.n < 3) { T.drink(T.ids.filter(i => i !== g.t), 1, "換一個提示"); return T.go({ n: g.n + 1 }); }
@@ -34,6 +35,7 @@ export const soup = {
     }
     if (g.ph === "guess" && me) {
       if (a === "right") return this.fin(T, g, g.by);
+      if (g.lastCall && (a === "near" || a === "wrong")) return this.fin(T, g, null);
       if (a === "near") return this.back(T, g, "near");
       if (a === "wrong") { T.drink([g.by], 1, "猜錯了"); return this.back(T, g, "wrong"); }
     }
@@ -47,12 +49,14 @@ export const soup = {
     T.go({ w: w && this.turn(T, g, w) });
   },
   // 猜完回去問，時間從停下來的地方接著走
-  back(T, g, res) { if (res) g.L.push({ p: g.by, a: res }); T.go({ ph: "ask", by: null, ...this.clock(T, g.rem), raw: 1 }); },
+  back(T, g, res) { if (g.lastCall) return this.fin(T, g, null); if (res) g.L.push({ p: g.by, a: res }); T.go({ ph: "ask", by: null, ...this.clock(T, g.rem), raw: 1 }); },
   fin(T, g, ok) {
     const lose = T.ids.filter(i => i !== g.t && i !== ok && !g.st.includes(i)); if (ok) T.win([ok]); else T.win([g.t]);
     if (lose.length) T.drink(lose, 1, ok ? "湯被喝光了" : "沒人猜到"); T.end({ lose, ok, by: null, w: null });
   },
-  tick(T, g) { if (g.ph === "read") this.open(T, g); else if (g.ph === "guess") this.back(T, g, null); else this.fin(T, g, null); },
+  tick(T, g) { if (g.ph === "read") this.open(T, g); else if (g.ph === "guess") this.back(T, g, null); else if (!g.lastCall) {
+      T.go({ lastCall: true, n: Math.min(g.n + 1, g.H.length), ...this.clock(T, 20) });
+    } else this.fin(T, g, null); },
   gone(T, g, id) {
     if (id === g.t) return T.end({ lose: [], ok: null, by: null, w: null, left: 1 });
     // 星星和答錯次數留著，斷線回來才不會多罰，也不能靠重連洗掉

@@ -468,14 +468,14 @@ export function race2(e) {
         const X=W/2+(b.x-cam.x)*z,Y=H*.52+(b.y-cam.y-80*(b.big?1.5:1))*z;
         if (own && b!==own && Math.abs(own.x-b.x)<110 && Math.abs(own.y-b.y)<105) continue;
         const mine=b===own;
-        if(!mine && (X<52||X>W-52||Y<92||Y>H-70||L.some(o=>o!==b&&Math.abs(o.x-b.x)<87&&Math.abs(o.y-b.y+67)<57)||names.some(n=>Math.abs(n[0]-X)<78&&Math.abs(n[1]-Y)<22)))continue;
+        if(!mine && (X<52||X>W-52||Y<92||Y>H-70||L.some(o=>o!==b&&Math.abs(o.x-b.x)<87&&Math.abs(o.y-b.y+67)<57)||names.some(n=>Math.abs(n[0]-X)<(e.tv?110:78)&&Math.abs(n[1]-Y)<(e.tv?32:22))))continue;
         names.push([X,Y]);
         if(mine){
           const y=clamp(Y, X<300||X>W-148?100:36, H-46);
           poly(x,[X-9,y+12,X+9,y+12,X,y+23],GOLD,3);
           box(x,X-20,y-13,40,27,10,GOLD,3);txt(x,"你",X,y+1,18,INK,{w:900,f:BODY});
         }
-        else word(x,[...e.c.raw(b.id)].slice(0,4).join(""),X,Y,15);
+        else word(x,[...e.c.raw(b.id)].slice(0,4).join(""),X,Y,e.tv?24:15);
       }
       const slim=W<500, X=W-(slim?61:88), Y=W<372?112:53, scale=slim ? .83 : 1.15;
       put(x,mini(m),X,Y,scale);
@@ -486,6 +486,8 @@ export function race2(e) {
       word(x,m.name+"  "+lap+"/2",slim?200:222,31,slim?16:19);
       word(x,(M.first?"剩 ":"")+Math.ceil(M.l)+" 秒",slim?200:222,54,16,GOLD);
       if(see && W>=620) {
+        x.save();
+        if(e.tv){ x.translate(0,-48); x.scale(1.5,1.5); }
         const leaders = L.filter(b=>!e.g.cpu[b.id]).sort((a,b)=>a.q[5]-b.q[5]);
         for(let i=0;i<Math.min(leaders.length,H>500?6:3);i++){
           const b=leaders[i], y=111+i*34;
@@ -493,6 +495,7 @@ export function race2(e) {
           word(x,String(b.q[5]),52,y,18,GOLD);
           word(x,[...e.c.raw(b.id)].slice(0,4).join(""),103,y,16);
         }
+        x.restore();
       }
       if(!see && own && !q[23]) {
         controls(x,W,H,turn,drift,q,net.P?.b.charge||0);

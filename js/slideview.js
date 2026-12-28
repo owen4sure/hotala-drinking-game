@@ -20,7 +20,7 @@ function layout(W, H, n, tv) {
   const y0 = wide ? H - (small ? 74 : 118) : board - 92;
   const end = small ? 84 : clamp(H * .2, 116, 162), w = (W - left) * .456, cx = left + (W - left) / 2;
   const depth = wide ? .52 : .7, scale = y => 1 / (1 + depth * y / LEN);
-  return { W, H, wide, small, left, row, board, y0, end, w, cx, scale,
+  return { W, H, tv: tv && W >= 900, wide, small, left, row, board, y0, end, w, cx, scale,
     X: (a, b) => cx + w * a / HALF * scale(b), Y: b => y0 - (y0 - end) * (1 + depth) * b / LEN * scale(b),
     radius: y => Math.min(w * R / HALF, small ? 21 : 42) * scale(y) };
 }
@@ -147,7 +147,7 @@ function type(x, s, a, b, h, max, color = PAPER, align = "center") {
 }
 function scores(x, l, roster, id, turn, time, me) {
   const { W, left, wide, row, board } = l, w = wide ? left - 14 : (W - 21) / 2;
-  const h = row - 3, f = Math.min(h * .59, w * .083);
+  const h = row - 3, f = l.tv ? 24 : Math.min(h * .59, w * .083);
   for (let i = 0; i < roster.length; i++) {
     const p = roster[i], active = p.id === id, a = 7 + (wide ? 0 : i % 2 * (w + 7)), b = board + (wide ? i : i >> 1) * row, y = b + h / 2;
     const text = active ? INK : PAPER;
@@ -300,21 +300,21 @@ function placeNames(x, l, bodies, frame, held) {
   }
   for (const b of bodies) {
     if (frame >= b.fall) continue;
-    const w = Math.min(l.small ? 72 : 88, b.p.width), a = b.a, y = b.b, r = b.r;
+    const w = l.tv ? Math.min(144,b.p.width*2) : Math.min(l.small ? 72 : 88, b.p.width), a = b.a, y = b.b, r = b.r;
     let best = Infinity;
     for (let k = 0; k < 55; k++) {
       const col = k % 5, dx = col ? (col % 2 ? 1 : -1) * (r + w / 2 + 4 + (col > 2 ? w : 0)) : 0;
-      const row = Math.floor(k / 5), dy = row ? (row % 2 ? -1 : 1) * Math.ceil(row / 2) * 20 : 0;
+      const row = Math.floor(k / 5), dy = row ? (row % 2 ? -1 : 1) * Math.ceil(row / 2) * (l.tv ? 40 : 20) : 0;
       const u = clamp(a + dx, l.left + w / 2 + 5, l.W - w / 2 - 5);
-      const v = clamp(y - r * 1.94 - 10 + dy, low, high);
+      const v = clamp(y - r * 1.94 - (l.tv ? 20 : 10) + dy, low, high);
       if (held === b && Math.abs(u - a) < w / 2 + r) continue;
       const cost = (a - u) ** 2 + (y - r - v) ** 2;
       if (cost >= best) continue;
       let clear = true;
       for (const q of bodies) {
         if (frame >= q.fall) continue;
-        if (q.tag && Math.abs(u - q.u) < (w + q.w) / 2 + 2 && Math.abs(v - q.v) < 19 ||
-          Math.abs(u - q.a) < w / 2 + q.r * .85 && v > q.b - q.r * 1.94 - 9 && v < q.b + q.r * .5 + 9) { clear = false; break; }
+        if (q.tag && Math.abs(u - q.u) < (w + q.w) / 2 + 2 && Math.abs(v - q.v) < (l.tv ? 38 : 19) ||
+          Math.abs(u - q.a) < w / 2 + q.r * .85 && v > q.b - q.r * 1.94 - (l.tv ? 18 : 9) && v < q.b + q.r * .5 + (l.tv ? 18 : 9)) { clear = false; break; }
       }
       if (!clear) continue;
       best = cost; b.u = u; b.v = v;
@@ -328,14 +328,14 @@ function placeNames(x, l, bodies, frame, held) {
     }
   }
 }
-function nameplates(x, bodies, cue) {
+function nameplates(x, bodies, cue, tv) {
   for (const b of bodies) if (b.tag) {
-    const aiming = b === cue, w = b.w;
+    const aiming = b === cue, w = tv ? b.w/2 : b.w;
     const tag = sprite("slideName" + w + aiming + b.p.name, w + 2, 20, c => {
       box(c, -w / 2, -8, w, 17, 6, aiming ? GOLD : INK);
       type(c, b.p.name, 0, .8, 12, w - 7, aiming ? INK : PAPER);
     }, 2);
-    put(x, tag, b.u, b.v);
+    put(x, tag, b.u, b.v, tv ? 2 : 1);
   }
 }
 const farFirst = (a, b) => b.y - a.y;
@@ -450,7 +450,7 @@ export function slide(e) {
     sorted.sort(farFirst);
     placeNames(x, l, sorted, age * 120, power === null ? null : b);
     for (const q of sorted) drawCup(x, q, l, age, fx, aim && q === b, power !== null);
-    nameplates(x, sorted, aim ? b : null);
+    nameplates(x, sorted, aim ? b : null, l.tv);
     fx.draw(x); x.restore();
     scores(x, l, queue, id, turn, timer, e.c.local ? null : e.me);
     e.feel?.clock(mine && !e.c.local ? (AIM-ms)/1000 : 0);

@@ -112,6 +112,7 @@ export class Shots {
   end(i, x, y) { const s = this.find(q => q.i === i); if (!s) return; /* 自己畫面上擦到牆角先爆了，伺服器其實飛過去才爆：在真正的地方再炸一次，不然對手像隔空扣血 */ if (s.dead && s.blast && Math.hypot(s.x - x, s.y - y) > 40) { s.x = x; s.y = y; this.again.push(s); } s.end = [x, y]; }
   // 伺服器說打中了。畫面上還沒碰到就先記著
   hit(id, dmg, si, at, data) { const s = si ? this.find(q => q.i === si) : null, h = { id, dmg, si, at, data, land: 0, wait: 0, s: s && !s.seen.includes(id) && !(s.dead && (s.T || s.blast)) ? s : null };
+    if (s?.seen.includes(id) && !s.T && !s.blast) h.point = s.points?.[id];
     if (h.s?.dead) { s.dead = 0; s.age = 0; s.end = null; this.old = this.old.filter(q => q !== s); this.L.push(s); }
     this.hits.push(h); if (h.s) (h.s.go ??= []).push(h); return h; }
   // 爆炸落點和中招位置取同一包。預測落空時留一格重播實際接觸。
@@ -145,7 +146,10 @@ export class Shots {
         if (p) { const dx = p[0] - s.x, dy = p[1] - s.y, d = Math.hypot(dx, dy), v = Math.max(Math.hypot(s.vx, s.vy), 500) * (h.wait > .12 ? 2.2 : 1) * dt; if (h.off === undefined) { const l = Math.hypot(s.vx, s.vy) || 1; h.off = Math.max(0, Math.abs(dx * s.vy - dy * s.vx) / l - reach); if (this.bend.length >= 256) this.bend.shift(); this.bend.push(h.off); } if (d > reach) { const k = Math.min(v, d - reach) / (d || 1); s.x += dx * k; s.y += dy * k; if (d > 60) s.a = Math.atan2(dy, dx); } if (d - v <= reach) { s.seen.push(h.id); this.land(h, ev, s); if (!s.thru) gone = true; } } else { this.land(h, ev, s); if (!s.thru) gone = true; }
       } else {
         for (let r = Math.min(dt, 4); r > 1e-4 && !gone; r -= .016) {
-          gone = this.fly(s, Math.min(r, .016)); if (!gone) for (const id of ids) { if (s.seen.includes(id) || !foe(s.o, id, s)) continue; const p = pos(id); if (!p || Math.hypot(p[0] - s.x, p[1] - s.y) >= this.R + s.rad * .8) continue; s.seen.push(id); ev.push(["touch", s, id, s.x, s.y]); if (!s.thru) { gone = true; break; } }
+          gone = this.fly(s, Math.min(r, .016)); if (!gone) for (const id of ids) { if (s.seen.includes(id) || !foe(s.o, id, s)) continue; const p = pos(id); if (!p || Math.hypot(p[0] - s.x, p[1] - s.y) >= this.R + s.rad * .8) continue; s.seen.push(id);
+            // 收到較晚的確認時，標出當時真正擦到的位置。
+            (s.points ||= {})[id] = { x: s.x, y: s.y, r: s.rad };
+            ev.push(["touch", s, id, s.x, s.y]); if (!s.thru) { gone = true; break; } }
           if (!gone && s.end && (!s.go || s.blast) && (s.x - s.end[0]) * s.vx + (s.y - s.end[1]) * s.vy > -900) gone = true;
         }
       }

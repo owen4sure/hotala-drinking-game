@@ -3,7 +3,7 @@ import { arrows, edgeMarks, TAU, clamp, lerp, sprite, put, shade, rr, ell, txt, 
 import { Playout, Walker, Shots, Crowd, between } from "./sync.js";
 import { sfx, buzz } from "./audio.js";
 import { teamName } from "../shared/engine.js";
-import { poseS, nameS, TVN, tvName, tvZ } from "./arcade.js";
+import { poseS, nameS, tvName, frameArena, arenaTag, scoreStrip } from "./arcade.js";
 import * as A from "../shared/arena.js";
 import * as G from "../shared/gun.js";
 import * as Q from "./gunart.js";
@@ -97,9 +97,13 @@ export function gun(e) {
         const hv = clamp((me1 ? my[4] : b[4]) + shots.hp(b[0], me1 ? Infinity : S.b.at), 0, G.HP); q.hv = hv; q.hp = hv > q.hp ? hv : lerp(q.hp, hv, 1 - .004 ** rt);
       }
       if (S) for (const [k, s, h, X, Y] of shots.step(rt, tm0, sv, S.b.b.map(b => b[0]), id => { const b = S.b.b.find(q => q[0] === id); return !b || (id === me ? down > 0 : b[6] > 0) && !shots.dying(id) ? null : at(id); }, (o, id) => { const a = body(o), b = body(id); return o !== id && a && b && a[10] !== b[10]; })) {
-        if (k === "touch" && s.mine) fx.glance(X, Y);
+        if (k === "touch" && (s.mine || h === me)) fx.glance(X, Y);
         if (k === "boom") { fx.contact(X, Y, s.rad); boomFx(X, Y, s.rad); } if (k === "gone") { if (s.blast) boomFx(X, Y, s.blast); else fx.burst(X, Y, s.g === 4 ? 4 : 5, { c: s.g === 4 ? ["#fff", "#fff3c4"] : ["#ffe9a0", "#fff"], v: 130, l: .22, s: 5 }); } if (k === "land") {
+          // 這一格先算了未命中的血量，接觸確定才更新。
+          const target = move[h.id];
+          if (target) target.hv = Math.max(0, target.hv - h.dmg);
           if (s && !s.T && !s.blast) fx.contact(s.x, s.y, s.rad);
+          else if (h.point) fx.contact(h.point.x, h.point.y, h.point.r);
           if (h.replay) {
             const { x, y, r, px, py } = h.replay, q = move[h.id];
             if (q) { q.x = px; q.y = py; }
@@ -116,9 +120,11 @@ export function gun(e) {
       } else if (mouse && P && !e.see) { const m = scr(); face = lerpA(face, Math.atan2(mouse[1] - m[1], mouse[0] - m[0]), 1 - .00001 ** rt); }
       if (P && go && !down && !over) { if (trigger || key.Space) { if (man !== null) face = lerpA(face, man, 1 - .000001 ** rt); if (now >= next) shoot(man, now); } else if (ml > .15 && P.b.cd <= 0 && !mouse) face = lerpA(face, Math.atan2(my1, mx), 1 - .000001 ** rt); }
       // 鏡頭：往瞄的方向多看一點
-      const wide = W > H; if (!P && L.length) { const b = L.filter(q => !q[6]).map(q => at(q[0])), k = 1 - .05 ** rt; if (b.length) { cam.x = lerp(cam.x, b.reduce((s, q) => s + q[0], 0) / b.length, k); cam.y = lerp(cam.y, b.reduce((s, q) => s + q[1], 0) / b.length, k); } cam.z = Math.min(W / (A.W + 60), H / (A.H + 60)); }
+      const wide = W > H, tags = e.sess.screen ? [{x:W/2,y:44,w:142,h:44}] : null;
+      if (tags && L) frameArena(cam, L, at, W, H, rt, fx.calm);
+      else if (!P && L.length) { const b = L.filter(q => !q[6]).map(q => at(q[0])), k = 1 - .05 ** rt; if (b.length) { cam.x = lerp(cam.x, b.reduce((s, q) => s + q[0], 0) / b.length, k); cam.y = lerp(cam.y, b.reduce((s, q) => s + q[1], 0) / b.length, k); } cam.z = Math.min(W / (A.W + 60), H / (A.H + 60)); }
       if (P) { const kl = 1 - .06 ** rt, k = 1 - .001 ** rt, f = aim || key.Space ? 110 : 34; look[0] = lerp(look[0], fell ? 0 : P.b.vx * .22 + Math.cos(face) * f, kl); look[1] = lerp(look[1], fell ? 0 : P.b.vy * .22 + Math.sin(face) * f, kl); let X = P.x + look[0], Y = P.y + look[1]; if (fell && down < 2.4 && move[killer]) { X = move[killer].x; Y = move[killer].y; } cam.x = lerp(cam.x, X, k); cam.y = lerp(cam.y, Y + (wide ? 10 : 40), k); }
-      const z = e.see && cam.z ? Math.max(cam.z, wide ? H / 1560 : W / 1560) : wide || W > 700 ? Math.max(W / 1500, H / 1120) : Math.max(W / 700, H / 1420), vw = W / z / 2, vh = H / z / 2, sx = wide && !e.see ? 90 / z : 110, cx = A.W + 120 < vw * 2 ? A.W / 2 : clamp(cam.x, vw - sx, A.W - vw + sx), cy = A.H + 160 < vh * 2 ? A.H / 2 : clamp(cam.y, vh - (e.see ? 40 : Math.min(150, H * .24) / z), A.H - vh + (e.see ? 40 : Math.min(250, H * .36) / z)), o = fx.off(); view = [cx, cy, z];
+      const z = e.see && cam.z ? tags ? cam.z : Math.max(cam.z, wide ? H / 1560 : W / 1560) : wide || W > 700 ? Math.max(W / 1500, H / 1120) : Math.max(W / 700, H / 1420), vw = W / z / 2, vh = H / z / 2, sx = wide && !e.see ? 90 / z : 110, cx = A.W + 120 < vw * 2 ? A.W / 2 : clamp(cam.x, vw - sx, A.W - vw + sx), cy = A.H + 160 < vh * 2 ? A.H / 2 : clamp(cam.y, vh - (e.see ? 40 : Math.min(150, H * .24) / z), A.H - vh + (e.see ? 40 : Math.min(250, H * .36) / z)), o = fx.off(); view = [cx, cy, z];
       x.fillStyle = "#1b0c07"; x.fillRect(0, 0, W, H); x.save(); x.translate(W / 2 + o[0] + (fx.calm ? 0 : kick[0]), H / 2 + o[1] + (fx.calm ? 0 : kick[1])); x.scale(z, z); x.translate(-cx, -cy); x.drawImage(floor, -60, -60, A.W + 120, A.H + 120);
       const inV = (X, Y, m = 90) => Math.abs(X - cx) < vw + m && Math.abs(Y - cy) < vh + m, ents = WL.map((w, i) => ({ y: w[1] + w[3], d: () => inV(w[0] + w[2] / 2, w[1] + w[3] / 2, 190) && x.drawImage(wallS[i], w[0] - 14, w[1] - 44, w[2] + 28, w[3] + 72) }));
       // 主桌
@@ -136,7 +142,7 @@ export function gun(e) {
           const hk = hurtT[b[0]] > 0, an = q.a, w = q.m > .12, fl = Math.cos(an) < 0 ? -1 : 1, rc = rec[b[0]] || 0; x.save(); x.globalAlpha = b[7] ? .55 + Math.sin(T * 20) * .2 : 1; x.translate(X - Math.cos(an) * rc * 5 + (hk ? Math.sin(T * 90) * 3 : 0), Y - Math.sin(an) * rc * 5 - (w ? Math.abs(Math.sin(q.ph)) * q.m * 5 : 0) - 3); if (hk) x.scale(1.1, .92); const actor = e.who(b[0], "run"), gun = () => { x.save(); x.translate(0, -6); x.rotate(an); x.scale(1, fl); put(x, Q.gunS(G.GUNS[b[14]].k), 36 - rc * 7, 4, .96); x.restore(); }, up = Math.sin(an) < -.25; if (up) gun(); actor ? actor.draw(x, 0, 22, 124, { a: an, ph: q.ph, m: w }) : put(x, poseS(b[9], 0, 0), 0, 0); if (!up) gun(); if (hk) { x.globalAlpha = .5; ell(x, 0, -14, 25, 32); x.fillStyle = "#fff"; x.fill(); } x.restore(); x.globalAlpha = 1;
           const bw = mine1 ? 94 : 72, Y1 = Y - 88, hp = q.hv / G.HP, gh = q.hp / G.HP; x.fillStyle = "rgba(28,10,4,.88)"; rr(x, X - bw / 2 - 3, Y1 - 3, bw + 6, 14, 6); x.fill(); if (gh > hp) { x.fillStyle = "#fff3dc"; rr(x, X - bw / 2, Y1, bw * gh, 8, 4); x.fill(); } if (hp > 0) { x.fillStyle = mine1 || mate ? "#5ed06a" : "#ff5b41"; rr(x, X - bw / 2, Y1, Math.max(6, bw * hp), 8, 4); x.fill(); }
           if (mine1) { const g = G.GUNS[b[14]], n = Math.max(0, ammo()), rl = b[17]; x.fillStyle = "rgba(28,10,4,.7)"; rr(x, X - bw / 2, Y1 + 13, bw, 5, 2.500); x.fill(); x.fillStyle = n < 1 && dry < .3 ? "#ff5b41" : rl > 0 && n < 1 ? "#fff3dc" : "#ffcf33"; const k = rl > 0 && n < 1 ? rl : n / g.am; if (k > 0) { rr(x, X - bw / 2, Y1 + 13, bw * Math.min(1, k), 5, 2.500); x.fill(); } }
-          if (e.sess.screen) put(x, nameS(tvName(raw(b[0])), nt ? LIT[b[10]] : "#fff3dc", TVN), X, Y1 - 16, tvZ(z)); else put(x, nameS(mine1 ? "你" : tvName(raw(b[0])), mine1 ? "#ffcf33" : nt ? LIT[b[10]] : "#fff3dc", mine1 ? 31 : 19), X, Y1 - 16); if (bomb?.[3] === b[0]) { put(x, Q.bombS(0), X, Y1 - 60 + Math.sin(T * 6) * 3, .9); if (bomb[7] > 0) ring(x, X, Y1 - 60, 48, bomb[7], "#ffcf33", ""); }
+          if (tags) arenaTag(x, tags, raw(b[0]), nt ? LIT[b[10]] : "#fff3dc", X, Y1, cx, cy, z, W, H, e.sess.fan); else put(x, nameS(mine1 ? "你" : tvName(raw(b[0])), mine1 ? "#ffcf33" : nt ? LIT[b[10]] : "#fff3dc", mine1 ? 31 : 19), X, Y1 - 16); if (bomb?.[3] === b[0]) { put(x, Q.bombS(0), X, Y1 - 60 + Math.sin(T * 6) * 3, .9); if (bomb[7] > 0) ring(x, X, Y1 - 60, 48, bomb[7], "#ffcf33", ""); }
         } });
       }
       for (const s of shots.L) if (s.mine || s.lag !== undefined) ents.push(draw1(x, s));
@@ -168,7 +174,7 @@ export function gun(e) {
   function hud(x, W, H, rt, L) {
     const s = short(), Y = s ? 26 : 38, hot = left < 10; label(x, String(Math.ceil(left)), W / 2, Y, s ? 34 : 42, hot ? "#ff7a5c" : "#fff3dc", { o: INK, lw: 8 }, 1 + (hot ? Math.abs(Math.sin(T * 5)) * .18 : 0));
     if (nt === 2) { const w = s ? 86 : Math.min(84, W * .2), d = w / 2 + 34; chip(x, W / 2 - d, Y, w, 0, !s); chip(x, W / 2 + d, Y, w, 1, !s); } else if (nt === 3) { const w = s ? 66 : 62; for (let i = 0; i < 3; i++) s ? chip(x, W / 2 + [-1, 1, 2][i] * 74 - (i === 0 ? 0 : 0), Y, w, i) : chip(x, W / 2 + (i - 1) * 70, Y + 40, w, i); }
-    else { const R = [...L].sort((a, b) => b[8] - a[8]).slice(0, e.sess.screen ? 12 : 4); if (my && !R.some(b => b[0] === me)) R[3] = my; R.forEach((b, i) => { const y = 72 + i * 24, m = b[0] === me; x.fillStyle = m ? "rgba(255,207,51,.95)" : "rgba(22,8,4,.66)"; rr(x, 8, y - 10.500, 98, 21, 7); x.fill(); label(x, raw(b[0]).slice(0, 4), 16, y + 1, 13.500, m ? INK : "#fff3dc", { a: "left", w: 900, f: BODY }); label(x, String(b[8]), 99, y + 1, 15, m ? INK : "#ffcf33", { a: "right", w: 900, f: BODY }); }); }
+    else { const R = [...L].sort((a, b) => b[8] - a[8]).slice(0, e.sess.screen ? 12 : 4); if (my && !R.some(b => b[0] === me)) R[3] = my; scoreStrip(x,e,R,(b, i) => { const y = 72 + i * 24, m = b[0] === me; x.fillStyle = m ? "rgba(255,207,51,.95)" : "rgba(22,8,4,.66)"; rr(x, 8, y - 10.500, 98, 21, 7); x.fill(); label(x, raw(b[0]).slice(0, 4), 16, y + 1, 13.500, m ? INK : "#fff3dc", { a: "left", w: 900, f: BODY }); label(x, String(b[8]), 99, y + 1, 15, m ? INK : "#ffcf33", { a: "right", w: 900, f: BODY }); }); }
     let t = ""; if (md === 1 && zone) t = zone[3] ? "有人在搶圈" : zone[2] < 0 ? "快進圈" : zone[2] === my0() ? "守住圈" : `${tn(zone[2])}在加分`; if (md === 2 && bomb) t = bomb[0] === 2 ? "鞭炮快來了" : bomb[0] === 1 ? bomb[5] === my0() ? "回去拆鞭炮" : `${tn(bomb[5])}的桌要炸了` : bomb[3] === me ? "拿去別隊主桌" : bomb[3] ? `${raw(bomb[3])}拿著鞭炮` : "去撿大鞭炮"; if (md === 0) t = `先到 ${e.g.goal} 分`; label(x, t, W / 2, Y + (s ? 28 : nt === 3 ? 74 : 36), 16, "#ffcf33", { o: INK, lw: 5, w: 900, f: BODY });
     // 小地圖：自己人看得到，敵人開槍才會露出來
     const M = s ? 84 : 92, X0 = W - M - 10, Y0 = s || W > 700 ? 10 : nt === 3 ? 104 : 66, k = M / A.W; if (!e.see) { x.fillStyle = "rgba(22,8,4,.62)"; rr(x, X0, Y0, M, M, 10); x.fill(); x.save(); rr(x, X0, Y0, M, M, 10); x.clip(); x.translate(X0, Y0); x.scale(k, k); x.fillStyle = "rgba(255,243,220,.3)"; for (const w of WL) x.fillRect(w[0], w[1], w[2], w[3]); BS.forEach((p, i) => { ell(x, p[0], p[1], 90, 90); x.fillStyle = COL[i] + "aa"; x.fill(); }); if (zone) { ell(x, zone[0], zone[1], G.ZONE_R, G.ZONE_R); x.strokeStyle = zone[2] >= 0 && nt ? LIT[zone[2]] : "#ffcf33"; x.lineWidth = 34; x.stroke(); } for (const b of L) { if (b[6] || b[0] === me || b[10] !== my0() && T - (seenAt[b[0]] ?? -9) > 1.5) continue; const q = move[b[0]]; if (q) { ell(x, q.x, q.y, 52, 52); x.fillStyle = col(b, 1); x.fill(); } } if (bomb && bomb[0] !== 2) { ell(x, bomb[1], bomb[2], 64 + Math.sin(T * 8) * 14, 64 + Math.sin(T * 8) * 14); x.fillStyle = "#ffcf33"; x.fill(); x.strokeStyle = "#d5261c"; x.lineWidth = 26; x.stroke(); } if (P) { x.translate(P.x, P.y); x.rotate(face); x.beginPath(); x.moveTo(95, 0); x.lineTo(-60, -62); x.lineTo(-60, 62); x.closePath(); x.fillStyle = "#fff"; x.fill(); } x.restore(); }

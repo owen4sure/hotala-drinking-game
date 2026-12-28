@@ -14,7 +14,7 @@ function Board({ c, ids, on, sel }) {
 // 誰投給誰
 const Votes = ({ c, vt, hot }) => { const L = Object.values(vt || {}), R = [...new Set(L)].map(i => [i, Object.keys(vt).filter(p => vt[p] === i)]).sort((a, b) => b[1].length - a[1].length); return R.length > 0 && html`<ul class="undv">${R.map(([i, P]) => html`<li key=${i} class=${i === hot ? "hot" : ""}><b>${c.nm(i)}</b><span>${P.map(p => html`<img key=${p} src=${c.pic(c.P(p)?.av)} alt=${c.raw(p)}/>`)}</span><em>${P.length} 票</em></li>`)}</ul>`; };
 function Card({ c, s }) {
-  const { g, me } = c, [on, set] = useState(false); useEffect(() => set(false), [g.ph, me, g.n]);
+  const { g, me } = c, open = c.local && g.ph === "word", [on, set] = useState(open); useEffect(() => set(open), [g.ph, me, g.n, open]);
   return html`<button class=${"idc spyword" + (on ? " on" : "") + (s ? " s" : "")} onClick=${() => { sfx("card"); set(!on); }} aria-label=${on ? "蓋起來" : "看我的詞"}><span><i>${on ? "" : html`你的詞<small style="font:700 15px var(--body);margin-top:6px">點一下翻開</small>`}</i><i>${on ? g.word : ""}</i></span></button>`;
 }
 function Mine({ c }) {

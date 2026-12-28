@@ -14,7 +14,7 @@ export const deckOf = (n, goat = true) => {
   if (n >= 4) L.push(goat ? "goat" : "guest"); if (n >= 5) L.push("drunk"); if (n >= 6) L.push("pair", "pair"); if (n >= 8) L.push("thief"); if (n >= 9) L.push("cam"); if (n >= 12) L.push("thief");
   while (L.length < n + 3) L.push("guest"); return L.sort((a, b) => Object.keys(ROLE).indexOf(a) - Object.keys(ROLE).indexOf(b));
 };
-const NIGHT = 45, VOTE = 45, talkSec = n => Math.min(240, 105 + n * 15), clock = (T, s) => ({ endAt: T.now() + s * 1000, due: T.now() + s * 1000 + 1500 });
+const NIGHT = 45, VOTE = 45, talkSec = n => Math.min(150, 75 + n * 10), clock = (T, s) => ({ endAt: T.now() + s * 1000, due: T.now() + s * 1000 + 1500 });
 const mid = x => Number.isInteger(x) && x >= 0 && x < 3;
 // 這個身分晚上能不能這樣做
 export function legal(g, p, x) {

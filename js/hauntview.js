@@ -1,6 +1,7 @@
+import { flatActor } from "./flat.js";
 // 抓交替：鬧鬼老旅社的走廊。大家往鏡頭這邊逃，紅衣女鬼在後面追。題目和答案在下面
 import { html, useEffect, useRef, useState } from "../vendor/preact.js";
-import { TAU, clamp, lerp, rr, ell, lg, rg, rng, txt, label, put, sprite, FX, BODY, SIGN } from "./fx.js";
+import { freeTag, TAU, clamp, lerp, rr, ell, lg, rg, rng, txt, label, put, sprite, FX, BODY, SIGN } from "./fx.js";
 import { Zh } from "./play.js";
 import { sfx, buzz, music } from "./audio.js";
 import { teamName } from "../shared/engine.js";
@@ -85,7 +86,7 @@ function scene(cv, api) {
   const x = cv.getContext("2d"), fx = new FX(), actor = {}, tint = new Map(); let W = 1, H = 1, D = 1, bg = null, cap = 2, slow = 0, raf, last = performance.now(), T = 0, cue = "", hush = 0;
   const fit = () => { W = cv.clientWidth || 1; H = cv.clientHeight || 1; D = Math.min(devicePixelRatio || 1, 2, cap); cv.width = W * D; cv.height = H * D; bg = document.createElement("canvas"); bg.width = cv.width; bg.height = cv.height; const b = bg.getContext("2d"); b.scale(D, D); hall(b, W, H); }; fit();
   const ro = window.ResizeObserver && new ResizeObserver(() => (cv.clientWidth !== W || cv.clientHeight !== H) && fit()); ro?.observe(cv); addEventListener("resize", fit);
-  const who = id => { const c = api.c, av = c.P(id)?.av, sig = av?.join(); let A = actor[id]; if (!A || A.sig !== sig) { const d = c.actor?.(id, "flee"); if (!d) return null; A = actor[id] = { sig, d }; } return A.d; };
+  const who = id => { const c = api.c, av = c.P(id)?.av, sig = av?.join(); let A = actor[id]; if (!A || A.sig !== sig) { const d = c.actor?.(id, "flee") || (c.sess.screen && av && flatActor(av, .32)); if (!d) return null; A = actor[id] = { sig, d }; } return A.d; };
   // 變成鬼的人：同一張臉，整個人泛青光
   const pale = document.createElement("canvas"), px = pale.getContext("2d"); pale.width = pale.height = 260;
   const ghost = (A, X, Y, h, ph) => { px.globalCompositeOperation = "source-over"; px.globalAlpha = 1; px.clearRect(0, 0, 260, 260); A.draw(px, 130, 250, 260, { ph: 0, m: 0 }); px.globalCompositeOperation = "source-atop"; px.fillStyle = lg(px, 0, 0, 0, 260, "rgba(150,225,255,.5)", "rgba(70,130,235,.78)"); px.fillRect(0, 0, 260, 260); px.globalCompositeOperation = "destination-out"; px.fillStyle = lg(px, 0, 165, 0, 250, "rgba(0,0,0,0)", "rgba(0,0,0,1)"); px.fillRect(0, 165, 260, 95); x.globalAlpha = .88; x.drawImage(pale, X - h / 2, Y - h * .96 - h * .1 + Math.sin(ph) * h * .035, h, h); x.globalAlpha = 1; };
@@ -98,6 +99,7 @@ function scene(cv, api) {
     // 壁燈，忽明忽暗
     const off = g.ph === "ask" && g.hx === "dark"; for (const sd of [-1, 1]) [-12.2, -6.8, -1.4, 4.1, 9.6].forEach((p, i) => { const s = C.s(p + (sd > 0 ? 3 : 0)), X = C.vx + sd * C.w(s) * .985, Y = lerp(C.y(s), C.top(s), .63), z = H * .06 * s, on = off ? 0 : Math.sin(T * 23 + i * 7 + sd) > -.93 || Math.sin(T * 1.7 + i * 3) < .4 ? 1 : .25; if (on) { x.globalCompositeOperation = "lighter"; x.fillStyle = rg(x, X, Y, 0, z * 7, `rgba(255,176,84,${.36 * on})`, "rgba(255,120,40,0)"); x.fillRect(X - z * 7, Y - z * 7, z * 14, z * 14); x.globalCompositeOperation = "source-over"; } x.beginPath(); x.moveTo(X - z * .6, Y - z * .7); x.lineTo(X + z * .6, Y - z * .7); x.lineTo(X + z * .34, Y + z * .5); x.lineTo(X - z * .34, Y + z * .5); x.closePath(); fil(x, on ? "#ffe2a0" : "#5a4a3c"); out(x, Math.max(1, 2.4 * s), "#2a140c"); });
     x.fillStyle = lg(x, 0, H, 0, H * .7, "rgba(60,230,140,.34)", "rgba(60,230,140,0)"); x.fillRect(0, H * .7, W, H * .3);
+    const tags = tv && !c.sess.fan && W >= 900 ? [] : null;
     // 先畫遠的
     const bp = boss(g, t, el), L = g.ids.map(id => ({ id, ...place(g, id, t) })).sort((a, b) => a.p - b.p || (a.id < b.id ? -1 : 1)); let drawn = false;
     const lady1 = () => { drawn = true; const s = C.s(bp), X = C.vx + Math.sin(T * 1.1) * C.w(s) * .12, h = H * 1.12 * s, Y = C.y(s) - h * .52 + Math.sin(T * 2.1) * h * .02, z = h / 350, grab = g.ph === "show" && t > T3 && t < T4 + 500 ? sm((t - T3) / 500) : 0; x.fillStyle = rg(x, X, Y, 0, h * .85, "rgba(225,24,48,.4)", "rgba(120,0,30,0)"); x.fillRect(X - h, Y - h, h * 2, h * 2); ell(x, X, C.y(s), h * .24, h * .035); fil(x, "rgba(0,0,0,.45)"); put(x, lady(), X, Y, z, Math.sin(T * 1.6) * .03); for (const d of [-1, 1]) { x.save(); x.translate(X + d * h * (.27 - grab * .06), Y - h * (.02 + grab * .1) + Math.sin(T * 3 + d) * h * .02); x.rotate(d * (.35 - grab * .2) + Math.sin(T * 2.4 + d) * .06); x.scale(d * (1 + grab * .5), 1 + grab * .5); put(x, claw(), 0, 0, z * .82); x.restore(); } };
@@ -106,7 +108,10 @@ function scene(cv, api) {
       if (g.over && !q.dead && q.p >= GOAL && t > T4) { x.fillStyle = rg(x, X, Y - h * .5, 0, h * .8, "rgba(120,255,170,.5)", "rgba(120,255,170,0)"); x.fillRect(X - h, Y - h * 1.4, h * 2, h * 2); }
       if (!q.dead) { ell(x, X, Y, h * .2, h * .035); fil(x, "rgba(0,0,0,.45)"); }
       if (A) { if (q.dead) { ghost(A, X, Y, h, T * 2.4 + n); wisp(x, X + h * .32, Y - h * (.7 + Math.sin(T * 2 + n) * .05), h * .055, T, n); } else if (q.fall) { x.save(); x.translate(X, Y - h * .03); x.rotate((X < W / 2 ? 1 : -1) * 1.34 * sm((t - T1) / 260)); A.draw(x, 0, h * .1, h, { ph: 0, m: 0 }); x.restore(); for (let i = 0; i < 3; i++) { const a = T * 4 + i * 2.1; put(x, star(), X + (X < W / 2 ? 1 : -1) * h * .72 + Math.cos(a) * h * .16, Y - h * .3 + Math.sin(a) * h * .05, h / 420); } } else { const v = q.k ? 17 : g.ph === "count" ? 6 : 10, ph = T * v + n * 1.7; A.draw(x, X, Y - Math.abs(Math.sin(ph)) * h * .025, h, { ph, m: 1 }); } }
-      const big = tv || mine || g.ids.length < 7, ny = q.fall ? Y - h * .42 : Y - h * .93 - st; if (big && !(q.dead && !mine && !tv && g.ids.length > 4)) label(x, mine ? "你" : short(c.raw(q.id)), X, ny, Math.round(clamp(30 * s, 13, 21) * (tv ? clamp(H / 420, 1, 2.6) : 1)), mine ? "#ffcf33" : q.dead ? "#a8e4ff" : "#fff3dc", { f: BODY, w: 900, o: INK, lw: 5 }); if (g.A && !q.dead) { rr(x, X - h * .1, ny + 12, h * .2, 5, 2.5); fil(x, TC[+g.B.includes(q.id)]); }
+      const big = tv || mine || g.ids.length < 7, ny = q.fall ? Y - h * .42 : Y - h * .93 - st; if (tags) {
+        const name = short(c.raw(q.id)), tag = freeTag(tags, W, H, X, ny, [...name].length * 12 + 4, 15, [0,-32,32,-64,64,96,-96]);
+        if (tag) label(x, name, tag.x, tag.y, 24, q.dead ? "#a8e4ff" : "#fff3dc", { f: BODY, w: 900, o: INK, lw: 5 });
+      } else if (big && !(q.dead && !mine && !tv && g.ids.length > 4)) label(x, mine ? "你" : short(c.raw(q.id)), X, ny, Math.round(clamp(30 * s, 13, 21) * (tv ? clamp(H / 420, 1, 2.6) : 1)), mine ? "#ffcf33" : q.dead ? "#a8e4ff" : "#fff3dc", { f: BODY, w: 900, o: INK, lw: 5 }); if (g.A && !q.dead) { rr(x, X - h * .1, ny + 12, h * .2, 5, 2.5); fil(x, TC[+g.B.includes(q.id)]); }
     }
     if (!drawn) lady1();
     if (g.ph === "ask" && g.hx === "fog") for (let i = 0; i < 5; i++) { const X = (i * .31 + T * .03 * (1 + i % 3)) % 1.4 * W - W * .2, Y = H * (.45 + i % 3 * .17), r = W * .42; x.fillStyle = rg(x, X, Y, 0, r, "rgba(214,224,232,.3)", "rgba(214,224,232,0)"); x.fillRect(X - r, Y - r, r * 2, r * 2); }

@@ -26,7 +26,11 @@ const serve = T => { A(T, T.S.g.t, "serve"); assert.equal(T.S.g.ph, "ask"); };
   T.here.forEach(i => T.act(i, "next", null, g.r)); assert.equal(T.S.g.ph, "read"); assert.notEqual(T.S.g.t, t, "湯主沒換人"); assert.equal(T.S.g.L.length, 0);
 }
 { // 時間到、放棄、湯主走了、輪到的人走了、猜的人走了
-  let T = mk(4), g = T.S.g, t = g.t; g.due = 1; T.pump(); assert.equal(g.ph, "ask"); assert(g.endAt - T.now() > TIME * 1000 - 2000); g.due = 1; T.pump(); assert.equal(g.ph, "end"); assert.equal(g.ok, null); assert.equal(g.lose.length, 3); assert.equal(T.P(t).sips, 0);
+  let T = mk(4), g = T.S.g, t = g.t; g.due = 1; T.pump(); assert.equal(g.ph, "ask"); assert(g.endAt - T.now() > TIME * 1000 - 2000); g.due = 1; T.pump();
+  assert.equal(g.ph, "ask"); assert(g.lastCall); assert.equal(g.n, 1);
+  assert(!T.viewFor("tv").g.bt); assert.equal(T.viewFor("tv").g.H.length, 1);
+  assert(T.S.players.every(p => !p.sips));
+  g.due = 1; T.pump(); assert.equal(g.ph, "end"); assert.equal(g.ok, null); assert.equal(g.lose.length, 3); assert.equal(T.P(t).sips, 0);
   T = mk(4); g = T.S.g; serve(T); A(T, others(T)[0], "give"); assert.equal(g.ph, "ask"); A(T, g.t, "give"); assert.equal(g.ph, "end");
   T = mk(5); g = T.S.g; serve(T); const w = g.w; T.drop(w, true, true); assert.equal(g.ph, "ask"); assert(g.w && g.w !== w && T.on(g.w)); const p = others(T)[0]; A(T, p, "know"); T.drop(p, true, true); assert.equal(g.ph, "ask"); assert.equal(g.by, null);
   T = mk(5); g = T.S.g; serve(T); T.drop(g.t, true, true); assert.equal(T.S.g.ph, "end"); assert.equal(T.S.g.left, 1); assert(T.ids.every(i => !T.P(i).sips));

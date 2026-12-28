@@ -1,6 +1,7 @@
+import { flatActor } from "./flat.js";
 // 酒桶魔王：石頭酒窖裡全桌一起打一隻大酒桶。上面是戰場，下面是預告和三顆大按鈕
 import { html, useEffect, useRef, useState } from "../vendor/preact.js";
-import { TAU, clamp, lerp, rr, ell, lg, rg, rng, txt, label, put, sprite, FX, BODY } from "./fx.js";
+import { freeTag, TAU, clamp, lerp, rr, ell, lg, rg, rng, txt, label, put, sprite, FX, BODY } from "./fx.js";
 import { sfx, buzz, music } from "./audio.js";
 import { MV, MAXR, HEARTS, INTRO, power } from "../shared/raid.js";
 
@@ -43,7 +44,7 @@ function scene(cv, api) {
   const x = cv.getContext("2d"), fx = new FX(), acts = {}; let W = 1, H = 1, D = 1, bg = null, cap = 2, slow = 0, cheerTimer, raf, last = performance.now(), T = 0, cue = "", shown = null, hurt = 0, done = new Set;
   const fit = () => { W = cv.clientWidth || 1; H = cv.clientHeight || 1; D = Math.min(devicePixelRatio || 1, 2, cap); cv.width = W * D; cv.height = H * D; bg = document.createElement("canvas"); bg.width = cv.width; bg.height = cv.height; const b = bg.getContext("2d"); b.scale(D, D); cellar(b, W, H); }; fit();
   const ro = window.ResizeObserver && new ResizeObserver(() => (cv.clientWidth !== W || cv.clientHeight !== H) && fit()); ro?.observe(cv); addEventListener("resize", fit);
-  const who = id => { const c = api.c, av = c.P(id)?.av, sig = av?.join(); let A = acts[id]; if (!A || A.sig !== sig) { const d = c.actor?.(id); if (!d) return null; A = acts[id] = { sig, d }; } return A.d; };
+  const who = id => { const c = api.c, av = c.P(id)?.av, sig = av?.join(); let A = acts[id]; if (!A || A.sig !== sig) { const d = c.actor?.(id) || (c.sess.screen && av && flatActor(av)); if (!d) return null; A = acts[id] = { sig, d }; } return A.d; };
   // 站位：一排最多八個，再多分兩排
   const spot = (i, n) => { const two = n > (W < 420 ? 6 : 8), per = two ? Math.ceil(n / 2) : n, r = Math.floor(i / per), m = r ? n - per : per, k = i % per, u = m < 2 ? 0 : k * 2 / (m - 1) - 1, h = Math.min(H * (two ? .38 : .43), W * 1.75 / Math.max(3, per)); const w = (W * .5 - h * .2 - 8) * clamp((m - 1) / 4, .35, 1), z = two ? w / per * .5 : 0; return { X: W / 2 + u * (w - z) + (r ? z : -z), Y: H * (two ? r ? .975 : .85 : .96) - Math.abs(u) * H * .03, h }; };
   const face = (z, o) => { // z 大小，o：睡、痛、嘴張多大、輸了
@@ -88,6 +89,7 @@ function scene(cv, api) {
     for (const [s, f] of [[-1, fl], [1, fr]]) if (!front(f)) { x.save(); x.translate(f.x, f.y); x.rotate(f.r); x.scale(s * f.s, f.s); put(x, fist(), 0, 0); x.restore(); } x.restore();
     if (nap) for (let i = 0; i < 3; i++) { const k = (T * .45 + i / 3) % 1; txt(x, "z", BX + (60 + k * 60) * big * 1.4, BY - (70 + k * 90) * big * 1.2, (16 + k * 18) * U, `rgba(255,255,255,${1 - k})`, { o: INK }); }
     if (dead) for (let i = 0; i < 5; i++) { const a = T * 2.4 + i * TAU / 5; put(x, sprite("raid:star", 40, 40, y => { y.beginPath(); for (let k = 0; k < 10; k++) { const b = k * Math.PI / 5 - Math.PI / 2, r = k % 2 ? 8 : 17; y.lineTo(Math.cos(b) * r, Math.sin(b) * r); } y.closePath(); fil(y, "#ffcf33"); out(y, 3); }), BX + Math.cos(a) * 92 * big, by - 150 * big + Math.sin(a) * 22 * big, U * .8); }
+    const tags = tv && !c.sess.fan && W >= 900 ? [] : null;
     // 我們這邊的人
     for (const q of [...L].sort((a, b) => a.Y - b.Y)) {
       const A = who(q.id), mine = q.id === me && !tv, away = show && t > B1 && ev.out === q.id || g.ph === "ask" && g.out === q.id, k = hits.indexOf(q), hk = k >= 0 ? sm((t - when(k)) / 150) * (1 - sm((t - when(k) - 260) / 340)) : 0, act = show ? g.pk[q.id] : null, ch = show && t < H0 + HD ? (g.ch[q.id] || 0) - (act === "charge" ? 1 : 0) : g.ch[q.id] || 0;
@@ -96,7 +98,10 @@ function scene(cv, api) {
       if (A) { x.save(); x.translate(X, Y - bang * h * .3 - (win ? Math.abs(Math.sin(T * 7 + q.i)) * h * .14 : 0)); if (bang) x.rotate((q.X < BX ? -1 : 1) * bang * .5); A.draw(x, 0, 0, h, { a: win ? Math.PI / 2 : -Math.PI / 2 - (q.X - BX) / W * 1.1, ph: T * 9 + q.i, m: hk > .05 || win || g.ph === "ask" && !(q.id in g.v) && !away ? 1 : 0 }); x.restore(); }
       if (act === "hit" && hk > .02) put(x, club(), X + h * .16, Y - h * .62, h / 170, -1 + hk * 1.7); if (act === "guard" && t > 350 && t < B1 + 700) put(x, shield(), X, Y - h * .6, h / 118 * sm((t - 350) / 200)); x.globalAlpha = 1;
       for (let i = 0; i < ch; i++) { const a = T * 3 + i * Math.PI, X1 = X + Math.cos(a) * h * .24, Y1 = Y - h * .42 + Math.sin(a) * h * .07; ell(x, X1, Y1, 5.5 * U, 5.5 * U); fil(x, rg(x, X1, Y1, 0, 6 * U, "#fff", "#ffcf33", "#ff8a1a")); out(x, 1.6); }
-      if (n < 7 || mine || tv) label(x, away ? "被抓走" : mine ? "你" : short(c.raw(q.id)), X, Y - h * .84, Math.round(clamp(h * .13, 12, 17) * (tv ? 1.25 : 1)), mine ? "#ffcf33" : "#fff3dc", { f: BODY, w: 900, o: INK, lw: 5 });
+      if (tags) {
+        const name = away ? "被抓走" : short(c.raw(q.id)), tag = freeTag(tags, W, H, X, Y - h * .84, [...name].length * 12 + 4, 15, [0,-32,-64,32]);
+        if (tag) label(x, name, tag.x, tag.y, 24, "#fff3dc", { f: BODY, w: 900, o: INK, lw: 5 });
+      } else if (n < 7 || mine || tv) label(x, away ? "被抓走" : mine ? "你" : short(c.raw(q.id)), X, Y - h * .84, Math.round(clamp(h * .13, 12, 17) * (tv ? 1.25 : 1)), mine ? "#ffcf33" : "#fff3dc", { f: BODY, w: 900, o: INK, lw: 5 });
       if (g.ph === "ask" && q.id in g.v) { ell(x, X + h * .2, Y - h * .84, 9 * U, 9 * U); fil(x, "#2fa564"); out(x, 2.5); x.beginPath(); x.moveTo(X + h * .2 - 4 * U, Y - h * .84); x.lineTo(X + h * .2 - 1 * U, Y - h * .84 + 3.5 * U); x.lineTo(X + h * .2 + 4.5 * U, Y - h * .84 - 3.5 * U); out(x, 2.6 * U, "#fff"); }
       if (g.ph === "ask" && g.seer === q.id) txt(x, "！", X - h * .2, Y - h * .8 + Math.sin(T * 8) * 3, 26 * U, "#ffcf33", { o: INK });
       if (g.ph === "ask" && mv === "grab" && g.who === q.id) { ell(x, X, Y - h * .45, h * .34 + Math.sin(T * 8) * 3, h * .46); out(x, 5, "#ff4a3d"); }
@@ -105,7 +110,7 @@ function scene(cv, api) {
     if (front(fr) || front(fl)) { x.save(); x.translate(bx, by); x.rotate(tilt); x.scale(big, big); for (const [s, f] of [[-1, fl], [1, fr]]) if (front(f)) { arm(s, f); x.save(); x.translate(f.x, f.y); x.rotate(f.r); x.scale(s * f.s, f.s); put(x, fist(), 0, 0); x.restore(); } x.restore(); }
     fx.step(dt); fx.draw(x); x.restore();
     // 血條和愛心
-    if (g.ph !== "count" || t > 1200) { const w = Math.min(W * .7, 460 * U), hh = 17 * U, X = W / 2 - w / 2, Y = Math.max(44, 37 * U), k = clamp(shown / g.max, 0, 1); rr(x, X - 4, Y - 4, w + 8, hh + 8, 9 * U); fil(x, INK); rr(x, X, Y, w, hh, 6 * U); fil(x, "#4a2026"); if (k > .004) { rr(x, X, Y, Math.max(8, w * k), hh, 6 * U); fil(x, lg(x, 0, Y, 0, Y + hh, k < .35 ? "#ff8a5a" : "#ffb04a", k < .35 ? "#d5202a" : "#e0561c")); rr(x, X + 3, Y + 2.5, Math.max(2, w * k - 6), hh * .26, 3); fil(x, "rgba(255,255,255,.4)"); } txt(x, `${Math.max(0, Math.round(shown))} / ${g.max}`, W / 2, Y + hh / 2 + 1, 13.5 * U, "#fff", { f: BODY, w: 900, o: INK, lw: 4 }); for (let i = 0; i < HEARTS; i++) put(x, heart(i < hearts ? 1 : 0), W / 2 + (i - 1) * 34 * U, Y - 19 * U, U * .85 * (i < hearts && hearts === 1 ? 1 + Math.sin(T * 9) * .12 : 1)); }
+    if (g.ph !== "count" || t > 1200) { const w = Math.min(W * .7, 460 * U), hh = 17 * U, X = W / 2 - w / 2, Y = Math.max(44, 37 * U), k = clamp(shown / g.max, 0, 1); rr(x, X - 4, Y - 4, w + 8, hh + 8, 9 * U); fil(x, INK); rr(x, X, Y, w, hh, 6 * U); fil(x, "#4a2026"); if (k > .004) { rr(x, X, Y, Math.max(8, w * k), hh, 6 * U); fil(x, lg(x, 0, Y, 0, Y + hh, k < .35 ? "#ff8a5a" : "#ffb04a", k < .35 ? "#d5202a" : "#e0561c")); rr(x, X + 3, Y + 2.5, Math.max(2, w * k - 6), hh * .26, 3); fil(x, "rgba(255,255,255,.4)"); } txt(x, `${Math.max(0, Math.round(shown))} / ${g.max}`, W / 2, Y + hh / 2 + 1, tags ? 24 : 13.5 * U, "#fff", { f: BODY, w: 900, o: INK, lw: 4 }); for (let i = 0; i < HEARTS; i++) put(x, heart(i < hearts ? 1 : 0), W / 2 + (i - 1) * 34 * U, Y - 19 * U, U * .85 * (i < hearts && hearts === 1 ? 1 + Math.sin(T * 9) * .12 : 1)); }
   };
   const loop = n => { raf = requestAnimationFrame(loop); const raw = Math.min(.25, (n - last) / 1000); last = n; if (raw < .2) { slow += (raw * 1000 - slow) * .02; if (slow > 25 && D > 1) { cap = Math.max(1, D - .35); slow = 14; fit(); } } step(Math.min(.05, raw), n); for (const k in acts) if (acts[k].d.warm()) break; }; raf = requestAnimationFrame(loop);
   return () => { clearTimeout(cheerTimer); cancelAnimationFrame(raf); ro?.disconnect(); removeEventListener("resize", fit); };

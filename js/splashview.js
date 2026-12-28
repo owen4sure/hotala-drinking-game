@@ -333,7 +333,7 @@ export function splash(e) {
     if (q[19] || q[6]) return;
     const crowded = people.length >= 8;
     const tag = (mine ? "你" : crowded ? [...name(id)].slice(0,2).join("") : name(id)) + (q[4] ? " "+Math.ceil(q[4]) : "");
-    const s = Math.max(mine?25:21,(mine?16:p===follow?13:crowded?10:11)/z), width = s * [...tag].length + 12;
+    const s = Math.max(mine?25:21,(e.tv?24:mine?16:p===follow?13:crowded?10:11)/z), width = s * [...tag].length + 12;
     const h = mine ? s*.8+8 : s*.65+4, above = Math.max(p.high,68+h), below = 26+h;
     const spot = freeTag(names,BW,BH,a,b,width/2+5,h,[-above,below,-above-42,below+42]);
     if (!spot) {

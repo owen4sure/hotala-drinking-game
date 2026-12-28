@@ -533,7 +533,7 @@ export function tank(e) {
     for (const id of [me, ...net.ids.filter(i => i !== me)]) {
       const p = net.pos[id]; if (!p || net.fallen[id]) continue;
       const own = id === me, name = own ? "你" : short(raw(id), crowded ? 2 : 3);
-      const size = own ? 15 : crowded ? 11 : 12, k = z/v.z;
+      const size = e.tv ? 24/z : own ? 15 : crowded ? 11 : 12, k = z/v.z;
       const dy = Math.max(62, 36 + (size/2+4)*k);
       const tag = freeTag(names, G.W, G.W, p[0], p[1], ([...name].length*size/2+4)*k, (size/2+4)*k, [-dy,dy,-dy-38,dy+38]);
       if (!tag && !own) continue;
@@ -544,7 +544,7 @@ export function tank(e) {
         label(x, name, a, b, 15, INK, { f: BODY, w: 900 }, z);
         continue;
       }
-      x.globalAlpha = crowded ? .8 : 1;
+      x.globalAlpha = crowded && !e.tv ? .8 : 1;
       words(x, name, v.left+tag.x*v.z, v.top+tag.y*v.z, size, id === follow ? GOLD : CREAM, z);
       x.globalAlpha = 1;
     }

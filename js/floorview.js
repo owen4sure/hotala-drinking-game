@@ -397,7 +397,7 @@ export function floor(e) {
   function name(x,p,W,H) {
     if(p.z!==z && !p.drop) return;
     const mine=p.id===me, focus=mine||p===follow, t=mine?"你":(p.name??=[...e.c.raw(p.id)].slice(0,drawList.length>=8?2:4).join(""));
-    const sz=focus?16:clamp(unit*31,11,15), w=mine?32:Math.max(30,sz*[...t].length+10);
+    const sz=e.tv?24:focus?16:clamp(unit*31,11,15), w=mine?32:Math.max(30,sz*[...t].length+10);
     const gap=p.tagY-p.Y-4, spot=freeTag(tags,W,H,p.X,p.Y,w/2+3,sz/2+5,[gap,24,gap-24]);
     if(!spot && !focus)return;
     const X=spot?.x??clamp(p.X,w/2+3,W-w/2-3),Y=spot?.y??clamp(p.tagY,tags[0].h+14,H-tags[1].h-14);

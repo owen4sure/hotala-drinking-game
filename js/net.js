@@ -64,6 +64,11 @@ export class Here extends Bus {
   act(a, x) { if (this.T.act(this.me, a, x ?? null, this.T.S.g?.r)) { store.set("draft", null); this.changed(); } }
   live(m) { this.L?.msg?.(this.me, m); }
   send(m) {
+    if (m.t === "book" && this.S.game === "chain") {
+      const book = GAMES.chain.book(this.T.S.g, m.r, m.i);
+      if (book) this.emit("book", book);
+      return !!book;
+    }
     if (m.t === "ink" && this.S.game === "draw") { this.ink ||= []; this.inked(m); }
     if (m.t === "e") this.emit("e", { p: this.me, e: m.e });
     if (m.t === "pos" && this.mode === "solo") {

@@ -5,7 +5,7 @@ import { teamName } from "../shared/engine.js";
 import { moves, Pan, Gap, Q, Dots, Wait, People, Next, Res, Late, Text, Zh, useDraft } from "./play.js";
 import { draft, draftKey, saveDraft } from "./net.js";
 import { sfx, buzz } from "./audio.js";
-import { Keep } from "./keep.js";
+import { Keep, keep } from "./keep.js";
 import { one, paint as ink, replay, usePen, Tools } from "./ink.js";
 
 // 倒數。歸零的時候叫一次 zero
@@ -30,15 +30,20 @@ export const Clk = ({ n }) => html`<b class=${"clk" + (n < 11 ? " hot" : "")} ro
 
 // ── 唬爛大王 ──
 const fill = (q, a) => { const [l, r] = q.split("＿＿"); return html`${Zh(l)}<mark>${a}</mark>${Zh(r)}`; };
+function bluff(c, row) {
+  if (!row.v.length) return "沒人信你這一套，哪裡穿幫了？";
+  const mutual = row.v.find(i => c.g.box[c.g.votes[c.me]]?.[1].includes(i));
+  return mutual ? `你和${c.nm(mutual)}互相上當！` : `你掰的「${row.t}」騙到 ${row.v.length} 人`;
+}
 export function fib(c) {
   const { g, me } = c, end = g.ph === "end";
   if (g.ph === "write") {
-    const mine = g.v[me];
-    return html`<${Gap}/><${Q} k=${g.q} t="這件事是真的，空格是什麼？">${fill(g.q, "　？　")}<//><${Pan} c>${c.sess.screen ? html`<h2>大家正在掰答案</h2><${Wait} c=${c} min="2"/>` : me in g.v && !c.local ? html`<h2>你掰的是「${mine}」</h2><${Wait} c=${c} min="2"/>` : html`${g.hit && html`<div class="tip dk" role="alert">你居然寫中真的答案了！換一個假的，去騙別人。</div>`}<${Text} key=${g.r + me} c=${c} max="16" rows="1" ph="掰一個像真的答案" btn="就掰這個"/>`}<//>`;
+    const sent = me in g.v && !c.local && !c.sess.screen;
+    return html`<${Gap}/><${Q} k=${g.q} t=${sent ? "你掰的版本" : "這件事是真的，空格是什麼？"}>${fill(g.q, sent ? g.v[me] : "　？　")}<//><${Pan} c>${c.sess.screen ? html`<h2>大家正在掰答案</h2><${Wait} c=${c} min="2"/>` : sent ? html`<h2>等會兒別笑場</h2><${Wait} c=${c} min="2"/>` : html`${g.hit && html`<div class="tip dk" role="alert">你居然寫中真的答案了！換一個假的，去騙別人。</div>`}<${Text} key=${g.r + me} c=${c} max="16" rows="1" ph="掰一個像真的答案" btn="就掰這個"/>`}<//>`;
   }
   if (!end) return html`<${Gap}/><${Q} k=${g.q} s t="找出真相">${fill(g.q, "　？　")}<//><${Pan} c><div class=${"pk w fb" + (g.box.length > 5 ? " two" : "")}>${g.box.map((b, i) => html`<button class="o" key=${i} disabled=${g.mine === i} aria-pressed=${g.v[me] === i} onClick=${() => { sfx("tap"); c.act("vote", i); }}><span>${b[0]}</span>${g.mine === i && html`<em>你掰的</em>`}</button>`)}</div><${Wait} c=${c}/><//>`;
   const hit = i => Object.keys(g.votes).filter(p => g.votes[p] === i), rows = g.box.map((b, i) => ({ i, t: b[0], by: b[1], v: hit(i), ok: i === g.ok })).sort((a, b) => a.ok - b.ok || a.v.length - b.v.length), show = rows.filter(r => r.ok || r.v.length), rest = rows.filter(r => !r.ok && !r.v.length), mine = !c.local && me in g.votes;
-  return html`<${Gap}/><${Q} k=${g.q + "x"} s>${fill(g.q, g.box[g.ok][0])}<//><${Pan} c kind="answers">${mine && html`<h2>${g.lose.includes(me) ? "你被唬爛了" : "你沒上當"}</h2>`}${g.lose.length > 0 && html`<p>${c.names(g.lose)} 喝一口</p>`}<ul class="fbr mt">${show.map((r, k) => html`<li key=${r.i} class=${r.ok ? "ok" : ""} style=${`--d:${k * Math.min(.55, 1.55 / Math.max(1, show.length - 1))}s`}><div><b>${r.t}</b><small>${r.ok ? "真的！" : r.by.length ? `${c.names(r.by)} 掰的` : "本店自己掰的"}</small></div><p>${r.v.length ? html`${r.v.slice(0, 5).map(p => html`<img class="cup" src=${c.pic(c.P(p)?.av)} alt=""/>`)}<span>${r.ok ? `${c.names(r.v)} 答對` : `騙到 ${c.names(r.v)}`}</span>` : html`<span>沒有人猜對</span>`}</p></li>`)}</ul>${rest.length > 0 && html`<p class="mt" style="font-size:14px">沒人上當：${rest.map(r => r.t).join("、")}</p>`}<p class="mt">${!g.lose.length && html`<b>全部人都答對，沒人喝</b>`}${g.hi > 0 && html`<br/>唬爛大王是 ${c.names(g.top)}，騙到 ${g.hi} 個人`}</p><${Next} c=${c} t="下一題"/><//>`;
+  return html`<${Gap}/><${Q} k=${g.q + "x"} s>${fill(g.q, g.box[g.ok][0])}<//><${Pan} c kind="answers">${mine && html`<h2>${g.lose.includes(me) ? "你被唬爛了" : "你沒上當"}</h2>`}${g.lose.length > 0 && html`<p>${c.names(g.lose)} 喝一口</p>`}${mine && g.box.some(r => r[1].includes(me)) && html`<p class="tableCall">${bluff(c, rows.find(r => r.by.includes(me)))}</p>`}<ul class="fbr mt">${show.map((r, k) => html`<li key=${r.i} class=${r.ok ? "ok" : ""} style=${`--d:${k * Math.min(.55, 1.55 / Math.max(1, show.length - 1))}s`}><div><b>${r.t}</b><small>${r.ok ? "真的！" : r.by.length ? `${c.names(r.by)} 掰的` : "本店自己掰的"}</small></div><p>${r.v.length ? html`${r.v.slice(0, 5).map(p => html`<img class="cup" src=${c.pic(c.P(p)?.av)} alt=""/>`)}<span>${r.ok ? `${c.names(r.v)} 答對` : `騙到 ${c.names(r.v)}`}</span>` : html`<span>沒有人猜對</span>`}</p></li>`)}</ul>${rest.length > 0 && html`<p class="mt" style="font-size:14px">沒人上當：${rest.map(r => r.t).join("、")}</p>`}<p class="mt">${!g.lose.length && html`<b>全部人都答對，沒人喝</b>`}${g.hi > 0 && html`<br/>唬爛大王是 ${c.names(g.top)}，騙到 ${g.hi} 個人`}</p><${Next} c=${c} t="下一題"/><//>`;
 }
 
 // ── 以訛傳訛 ── 筆畫格式 [顏色, 粗細, x, y, x, y…]，座標 0 到 1000
@@ -73,33 +78,62 @@ function Guess({ c, d }) { const [t, set] = useDraft(c), sent = useRef(false), g
 function Start({ c }) { const n = useLeft(c); return html`<${Gap}/><${Pan} c><${Clk} n=${n}/><h2>挑一句讓人畫</h2><div class="pk w mt">${c.g.opt?.map(o => html`<button class="o" key=${o} onClick=${() => { sfx("ok"); c.act("text", o); }}>${o}</button>`)}</div><details class="roundLog"><summary>自己寫一句</summary><${Text} c=${c} max="24" multi=${false} ph="寫給下一位" btn="用我寫的"/></details><//>`; }
 const Pass = ({ c, t }) => { const n = useLeft(c); return html`<${Gap}/><${Pan} c><${Clk} n=${n}/><h2>${t}</h2><${Wait} c=${c} open=${false}/><//>`; };
 // 翻過的本子留在自己手機上，最後才存得成圖
-let album = { k: "", b: [] };
+
 const bookPic = (c, b) => ({ t: "以訛傳訛", s: `${c.raw(b[0][0])} 的本子`, L: b.map((x, i) => Array.isArray(x[1]) ? { who: `${c.raw(x[0])} 畫的`, d: x[1] } : { who: `${c.raw(x[0])} ${i ? "看著畫寫下" : "出的題目"}`, t: x[1], hot: i > 0 && i === b.length - 1 }) });
 function Books({ c }) {
-  const { g, me } = c, [view, setView] = useState(0), box = useRef();
-  const mine = !c.sess.screen && g.ids.includes(me);
-  const show = who => !view || (view === 1 ? who[0] === me : who.includes(me));
-  const choose = i => {
-    setView(i);
-    box.current.scrollTop = 0;
+  const { g, me, sess } = c, [view, setView] = useState(0), [page, setPage] = useState(0);
+  const [busy, setBusy] = useState(false), [retry, setRetry] = useState(false), box = useRef(), stop = useRef();
+  useEffect(() => () => stop.current?.(), [g.r]);
+  const mine = !sess.screen && g.ids.includes(me);
+  const ids = g.sum.map((_, i) => i).filter(i => !view || (view === 1 ? g.sum[i][2][0] === me : g.sum[i][2].includes(me)));
+  const i = ids[page] ?? ids[0], who = g.sum[i][2];
+  const choose = (v, j) => {
+    stop.current?.(); setBusy(false); setRetry(false);
+    setView(v); setPage(j); box.current.scrollTop = 0;
+  };
+  const save = () => {
+    setBusy(true);
+    const fail = () => { stop.current(); setBusy(false); setRetry(true); };
+    const timer = setTimeout(fail, 8000);
+    const off = sess.on("book", m => {
+      if (m.r !== g.r || m.i !== i) return;
+      if (!Array.isArray(m.pages) || m.pages.length !== g.n || m.pages.some((x, j) => {
+        const drawing = j > 0 && j < g.n - 1 && (g.md === 3 || j % 2);
+        return x?.[0] !== who[j] || (drawing ? !Array.isArray(x[1]) : typeof x[1] !== "string");
+      })) return fail();
+      stop.current();
+      keep(bookPic(c, m.pages)).finally(() => setBusy(false));
+    });
+    stop.current = () => { clearTimeout(timer); off(); stop.current = null; };
+    if (sess.send({ t: "book", r: g.r, i }) === false) fail();
   };
   return html`<section class="books" ref=${box}>
     ${mine && html`<div class="bookTabs" role="radiogroup" aria-label="回顧本子">
-      ${["全部", "我的那本", "我參與的"].map((t, i) => html`<label key=${i}><input type="radio" name="books" value=${i} checked=${view === i} onChange=${() => choose(i)}/><span>${t}</span></label>`)}
+      ${["全部", "我的那本", "我參與的"].map((t, j) => html`<label key=${j}><input type="radio" name="books" checked=${view === j} onChange=${() => choose(j, 0)}/><span>${t}</span></label>`)}
     </div>`}
-    <ul class="sum mt">${g.sum.map(([a, z, who], i) => show(who) && html`<li key=${i}>
-      <b>${Zh(a)}</b><i>變成</i><b>${Zh(z)}</b>
-      <small>經手人：${who.map((p, j) => html`${j ? "、" : ""}${p === me && mine ? html`<strong>${c.nm(p)}</strong>` : c.nm(p)}`)}
-      </small>
-      ${g.ph === "end" && album.b[i]?.length === g.n && album.b[i][0][1] === a && html`<${Keep} c=${c} s o=${() => bookPic(c, album.b[i])} t="存這一本"/>`}
-    </li>`)}</ul>
+    ${!sess.screen && html`<div class="bookNav">
+      ${ids.length > 1 && html`<button onClick=${() => choose(view, (page + ids.length - 1) % ids.length)}>上一本</button>`}
+      <label><b>${page + 1} / ${ids.length}</b>
+        <select aria-label="直接翻到哪一本" value=${page} onChange=${e => choose(view, +e.currentTarget.value)}>
+          ${ids.map((j,n) => html`<option value=${n}>${n + 1}　${g.sum[j][0]}</option>`)}
+        </select>
+      </label>
+      ${ids.length > 1 && html`<button onClick=${() => choose(view, (page + 1) % ids.length)}>下一本</button>`}
+    </div>`}
+    <ul class="sum">${ids.map(j => {
+      const [first, final, hands] = g.sum[j];
+      return html`<li key=${j} hidden=${!sess.screen && j !== i}><b>${Zh(first)}</b><i>變成</i><b>${Zh(final)}</b>
+        <small>經手人：${hands.map((p,k) => html`${k ? "、" : ""}${p === me && mine ? html`<strong>你</strong>` : c.nm(p)}`)}</small>
+        ${g.printable && !sess.screen && j === i && html`<button class="b pap sm sv" disabled=${busy} onClick=${save}>${busy ? "正在整理圖畫" : retry ? "沒收到完整的本子，重試" : "存這一本"}</button>`}
+      </li>`;
+    })}</ul>
   </section>`;
 }
 export function chain(c) {
   const { g, me } = c, inn = g.ids.includes(me), T = { write: "大家正在挑題目", draw: "大家正在畫", guess: "大家正在猜" }[g.ph];
-  if (T) { if (!inn) return html`<${Pass} key=${g.r} c=${c} t=${c.sess.screen ? T : "這局已經開始，下一局就換你"}/>`; if (me in g.v) return html`<${Pass} key=${g.r + "w"} c=${c} t="傳出去了，等其他人"/>`; return g.ph === "write" ? html`<${Start} key=${g.r} c=${c}/>` : g.ph === "draw" ? Array.isArray(g.see[1]) ? html`<${Copy} key=${g.r} c=${c} d=${g.see[1]}/>` : html`<${Sketch} key=${g.r} c=${c} see=${g.see[1]} blind=${g.md === 1} p=${g.md === 1 ? "矇著眼把這句話畫出來" : "把這句話畫出來"}/>` : html`<${Guess} key=${g.r} c=${c} d=${g.see[1]}/>`; }
+  if (T) { if (!inn) return html`<${Pass} key=${g.r} c=${c} t=${c.sess.screen ? T : "這局已經開始，下一局就換你"}/>`; if (me in g.v) return html`<${Pass} key=${g.r + "w"} c=${c} t=${g.i + 1 < g.n ? html`<small>第 ${g.i + 1} 棒，共 ${g.n} 棒</small><br/>下一棒是${c.names([g.ids[(g.ids.indexOf(me) + 1) % g.ids.length]])}` : "最後一棒交卷，等著看原句"}/>`; return g.ph === "write" ? html`<${Start} key=${g.r} c=${c}/>` : g.ph === "draw" ? Array.isArray(g.see[1]) ? html`<${Copy} key=${g.r} c=${c} d=${g.see[1]}/>` : html`<${Sketch} key=${g.r} c=${c} see=${g.see[1]} blind=${g.md === 1} p=${g.md === 1 ? "矇著眼把這句話畫出來" : "把這句話畫出來"}/>` : html`<${Guess} key=${g.r} c=${c} d=${g.see[1]}/>`; }
   if (g.ph === "show") {
-    const L = g.cur, ak = c.sess.code + g.ids.join() + g.n; if (album.k !== ak || !g.b && !g.k) album = { k: ak, b: [] }; if (L.length > (album.b[g.b]?.length || 0)) album.b[g.b] = L; const k = g.k, is = Array.isArray(L[k][1]), pic = is ? L[k] : L[k - 1], cap = L.slice(0, is ? k : k - 1).filter(x => !Array.isArray(x[1])).at(-1), last = k === g.n - 1, say = (x, big) => html`<div class=${"cpn" + (big ? " new" : "")} key=${g.b + "." + (big ? k : "o")}><small>${c.nm(x[0])} ${x === L[0] ? "出的題目" : "看著畫寫下"}</small><b>${Zh(x[1])}</b></div>`;
+    const L = g.cur; const k = g.k, is = Array.isArray(L[k][1]), pic = is ? L[k] : L[k - 1], cap = L.slice(0, is ? k : k - 1).filter(x => !Array.isArray(x[1])).at(-1), last = k === g.n - 1, say = (x, big) => html`<div class=${"cpn" + (big ? " new" : "")} key=${g.b + "." + (big ? k : "o")}><small>${c.nm(x[0])} ${x === L[0] ? "出的題目" : "看著畫寫下"}</small><b>${Zh(x[1])}</b></div>`;
     return html`<div class=${"two2" + (pic ? "" : " one")}><div class="ch1"><p>第 ${g.b + 1} 本，共 ${g.ids.length} 本</p><h2>${c.nm(L[0][0])} 的本子</h2></div>${cap && say(cap, false)}${pic ? html`<div class="pby">${c.nm(pic[0])} ${g.md === 1 ? "矇著眼畫的" : g.md === 3 && L.indexOf(pic) > 1 ? "憑印象畫的" : "畫的"}</div><${Pic} key=${g.b + "." + (is ? k : k - 1)} d=${pic[1]} play=${is}/>` : html`<${Gap}/>`}${!is && say(L[k], true)}<div class="tray c">${last && g.n > 3 && html`<p class="fin">從「${L[0][1]}」<br/>變成「${L[k][1]}」</p>`}${c.boss ? html`<button class="b" onClick=${() => c.act("more")}>${!last ? "翻下一頁" : g.b + 1 < g.ids.length ? "換下一本" : "投票抓戰犯"}</button>` : html`<${Dots}>${c.nm(c.S.host)} 可以按快一點<//>`}${last && html`<${Keep} c=${c} o=${() => bookPic(c, L)}/>`}</div></div>`;
   }
   const sum = html`<${Books} c=${c} key=${me}/>`;

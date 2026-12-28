@@ -33,10 +33,10 @@ async function billPoster({bill:d, group, pic, stars, awards}) {
     const im = new Image(); im.onload = () => resolve(im); im.onerror = () => resolve(null); im.src = src;
   });
   const photo = group && await load(group), people = photo ? d.players : await Promise.all(d.players.map(p => load(pic(p.av))));
-  const words = "呼乾啦今晚這桌喝酒不開車" + [...stars,...awards].flat().join("");
+  const words = "呼乾啦今晚這桌喝酒不開車" + d.players.map(p => p.name).join("") + [...stars,...awards].flat().join("");
   await Promise.all([document.fonts?.load("80px "+SIGN,words),document.fonts?.load("900 36px "+BODY,words)]).catch(() => {});
   const c = document.createElement("canvas"), rows = Math.ceil(awards.length/2);
-  const cols = Math.min(people.length > 6 ? Math.ceil(people.length/2) : 6, people.length, 6), high = photo ? 490 : 165*Math.ceil(people.length/cols)+42;
+  const cols = Math.min(people.length, 4), high = photo ? 490 : 165*Math.ceil(people.length/cols)+42;
   c.width = W; c.height = 200 + high + stars.length*164 + rows*144 + 170;
   const x = c.getContext("2d"), red = "#ac2116", cream = "#fff5df", gold = "#ffce36";
   const fill = (color,l,t,w,h) => { x.fillStyle=color; x.fillRect(l,t,w,h); };
@@ -52,21 +52,24 @@ async function billPoster({bill:d, group, pic, stars, awards}) {
   fill("#f9d78d",32,186,W-64,high);
   if (photo) x.drawImage(photo,100,186,880,482);
   else people.forEach((im,i) => {
-    const n = Math.min(cols,people.length-cols*Math.floor(i/cols)), l = W/2+(i%cols-(n-1)/2)*Math.min(218,970/cols), y = 202+Math.floor(i/cols)*165;
+    const n = Math.min(cols,people.length-cols*Math.floor(i/cols)), l = W/2+(i%cols-(n-1)/2)*Math.min(248,980/cols), y = 202+Math.floor(i/cols)*165;
     if (im) x.drawImage(im,l-61,y,122,122);
-    print(d.players[i].name,l,y+143,29,INK,150,false,"center");
+    print(d.players[i].name,l,y+143,27,INK,232,false,"center");
   });
   let y = high + 208;
   for (const [t,n,v] of stars) {
     fill(red,M,y+12,225,60); print(t,M+112,y+43,40,cream,205,true,"center");
-    print(n,311,y+44,51,red,695,true);
-    print(v,M,y+114,37,INK,960); y+=164;
+    print(n,311,y+44,Math.min(51, Math.floor(690 / n.length)),red,695,true);
+    x.font = "900 31px "+BODY;
+    const lines = wrap(x,v,940);
+    (lines.length > 2 ? [lines[0],lines.slice(1).join("")] : lines).forEach((line,i) => print(line,M,y+(lines.length>1 ? 95 : 114)+i*36,31,INK,960));
+    y+=164;
   }
   const played = d.players.filter(p => p.rounds);
   awards.forEach(([t,n,v],i) => {
     const l=M+i%2*490, top=y+Math.floor(i/2)*144;
     fill("#d3a66d",l,top,465,2);
-    print(n,l,top+48,37,INK,196); print(t,l+462,top+48,43,red,255,true,"right");
+    print(n,l,top+48,30,INK,240); print(t,l+462,top+48,36,red,208,true,"right");
     const p = played[i], entry = p?.name === n && p.sips ? " · 記 "+Math.max(0,p.sips-(p.owe||0))+" 口" : "";
     print(v+entry,l,top+104,31,"#795338",459);
   });

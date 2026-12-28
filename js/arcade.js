@@ -65,14 +65,14 @@ async function load(k) {
   if (!KIND[k] && VIEWS[k]) KIND[k] = (await import(`./${VIEWS[k]}view.js`))[k];
 }
 export function Arcade(p) {
-  const [, update] = useState(0), [failed, fail] = useState(false);
+  const [, update] = useState(0), [failed, fail] = useState(false), ready = KIND[p.kind];
   useEffect(() => {
-    if (KIND[p.kind]) return;
+    if (ready) return;
     let active = true;
     load(p.kind).then(() => { if (active) update(n => n+1); }, () => { if (active) fail(true); });
     return () => { active = false; };
-  }, [p.kind]);
-  if (KIND[p.kind]) return html`<${Board} ...${p}/>`;
+  }, [p.kind, ready]);
+  if (ready) return html`<${Board} ...${p}/>`;
   return html`<div class="arc"><div class="tp1">${failed ? html`<button class="b retryView" onClick=${() => location.reload()}>重新載入遊戲</button>` : "遊戲載入中"}</div></div>`;
 }
 function Board({ c, kind }) {
@@ -85,7 +85,7 @@ function Board({ c, kind }) {
     // 大螢幕沒有人在上面操作，畫布用小一點的座標再整張放大，計分板和名字遠看才清楚
     let cw = 0, ch = 0; const low = c.sess.screen ? .75 : 1.25, fit = () => { cw = el.clientWidth; ch = el.clientHeight; const S = c.sess.screen ? clamp(Math.min(cw / 1180, ch / 664), 1, 4) : 1; B = Math.min(devicePixelRatio || 1, 2, cap); D = B * S; W = cw / S; H = ch / S; el.width = cw * B; el.height = ch * B; }; fit(); const ro = window.ResizeObserver && new ResizeObserver(() => (el.clientWidth !== cw || el.clientHeight !== ch) && fit()); ro?.observe(el); addEventListener("resize", fit);
     const feel = new Feedback(see ? () => {} : buzz, fx.calm, sec => { if (a.dj && kind !== "bang") countdown(sec); });
-    const acts = {}, env = { el, fx, feel, tip: TIP[kind], get W() { return W; }, get H() { return H; }, get c() { return a.c; }, get g() { return a.c.g; }, sess: c.sess, me: c.me, see, dj: () => !!a.dj, who(id, k) { const q = k + id; let A = acts[q]; const av = (a.c.P(id) || a.c.g.cpu?.[id])?.av, sig = av?.join(); if (!A || A.sig !== sig) { const d = a.c.actor?.(id, k); if (!d) return null; A = acts[q] = { sig, d }; } return A.d; }, on: (t, f) => { if (!see) el.addEventListener(t, v => {
+    const acts = {}, env = { el, fx, feel, tv: c.sess.screen && !c.sess.fan, tip: TIP[kind], get W() { return W; }, get H() { return H; }, get c() { return a.c; }, get g() { return a.c.g; }, sess: c.sess, me: c.me, see, dj: () => !!a.dj, who(id, k) { const q = k + id; let A = acts[q]; const av = (a.c.P(id) || a.c.g.cpu?.[id])?.av, sig = av?.join(); if (!A || A.sig !== sig) { const d = a.c.actor?.(id, k); if (!d) return null; A = acts[q] = { sig, d }; } return A.d; }, on: (t, f) => { if (!see) el.addEventListener(t, v => {
       const event = a.rot ? spin(v, el) : v;
       if (t === "pointerdown") press(event);
       f(event);
@@ -167,7 +167,38 @@ export function drawFighter(x, f, t, { a = 0, s = 1, m = 0, flash = 0 } = {}) { 
 // ═════ 熱炒大亂鬥 ═════
 // 角色和名字先畫成圖再貼。每格重畫十二個角色，舊手機會掉到二十幾格
 export const poseS = (f, m, i) => sprite("f" + f + m + "_" + i, 124, 104, x => drawFighter(x, f, i / 8 * TAU / (m ? 15 : 5), { m }), 2.4);
-export const TVN = 27, tvName = n => [...n].length > 5 ? [...n].slice(0, 4).join("") + "…" : n, tvZ = z => Math.max(1, 15.5 / (TVN * z));
+// 轉播取存活者的外框，散開時立即拉遠，靠攏才緩慢推近。
+export function frameArena(cam, rows, at, W, H, dt, calm) {
+  const all = Math.min(W / (A.W + 140), H / (A.H + 240));
+  let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity;
+  for (const row of rows) if (!row[6]) {
+    const [x,y] = at(row[0]);
+    l = Math.min(l,x); r = Math.max(r,x); t = Math.min(t,y); b = Math.max(b,y);
+  }
+  if (calm || l > r) { cam.x = A.W / 2; cam.y = A.H / 2; cam.z = all; return; }
+  const k = 1 - .016 ** dt;
+  cam.x = lerp(cam.x, (l+r)/2, k);
+  cam.y = lerp(cam.y, (t+b)/2 - 45, k);
+  const width = 2 * Math.max(cam.x-l, r-cam.x) + 300;
+  const height = 2 * Math.max(cam.y-t, b-cam.y) + 330;
+  const goal = clamp(Math.min(W/width, H/height), all, 1);
+  cam.z = Math.min(goal, lerp(cam.z || all, goal, k));
+}
+export function arenaTag(x, tags, name, color, X, Y, cx, cy, z, W, H, fan) {
+  const img = nameS(tvName(name), color, TVN), scale = tvZ(z, fan)*z;
+  const h = img.H * scale / 2, u = (X-cx)*z+W/2, v = (Y-cy)*z+H/2;
+  const tag = freeTag(tags,W,H,u,v,img.W*scale/2,h,[-h-4, h+92*z+6, -3*h-6]);
+  if (tag) put(x,img,X+(tag.x-u)/z,Y+(tag.y-v)/z,scale/z);
+}
+export function scoreStrip(x, e, rows, draw) {
+  if (!e.tv) { rows.forEach(draw); return; }
+  x.save();
+  x.translate(0,-48);
+  x.scale(1.8,1.8);
+  rows.forEach(draw);
+  x.restore();
+}
+export const TVN = 27, tvName = n => [...n].length > 5 ? [...n].slice(0, 4).join("") + "…" : n, tvZ = (z, fan) => Math.max(1, (fan ? 15.5 : 24) / (TVN * z));
 export const nameS = (n, c, s = 19) => sprite("n" + s + c + n, [...n].length * s + 26, s + 14, x => txt(x, n, 0, 1, s, c, { w: 900, f: BODY, o: "rgba(28,10,4,.9)", lw: 5 }), 2);
 const lerpA = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 const STREAK = ["", "", "二連倒", "三連倒", "四連倒", "擋不住了"];
@@ -253,8 +284,12 @@ function brawl(e) {
       }
       // 子彈：碰到人才演扣血
       if (S) for (const [k, s, h, X, Y] of shots.step(rt, tm, sv, S.b.b.map(b => b[0]), id => { const b = S.b.b.find(q => q[0] === id); return !b || (id === me ? down > 0 : b[6] > 0) && !shots.dying(id) ? null : at(id); }, (o, id) => { const a = body(o), b = body(id); return o !== id && a && b && a[10] !== b[10]; })) {
-        if (k === "boom") { fx.contact(X, Y, s.rad); boomFx(X, Y); } if (k === "gone") splash(s, X, Y); if (k === "touch") { if (s.thru) splash(s, X, Y); if (s.mine) { sfx("tick"); fx.glance(X, Y); } } if (k === "land") {
+        if (k === "boom") { fx.contact(X, Y, s.rad); boomFx(X, Y); } if (k === "gone") splash(s, X, Y); if (k === "touch") { if (s.thru) splash(s, X, Y); if (s.mine || h === me) fx.glance(X, Y); } if (k === "land") {
+          // 這一格先算了未命中的血量，接觸確定才更新。
+          const target = move[h.id];
+          if (target) target.hv = Math.max(0, target.hv - h.dmg);
           if (s && !s.T && !s.blast) fx.contact(s.x, s.y, s.rad);
+          else if (h.point) fx.contact(h.point.x, h.point.y, h.point.r);
           if (h.replay) {
             const { x, y, r, px, py } = h.replay, q = move[h.id];
             if (q) { q.x = px; q.y = py; }
@@ -263,7 +298,9 @@ function brawl(e) {
           if (window.HL && s) { const [a, b] = at(h.id); HL.push([Math.hypot(a - s.x, b - s.y) - A.R - s.rad, 0, s.T ? "lob" : s.k]); } event(h.data); if (h.ko) event(h.ko); }
       }
       // 鏡頭
-      if (!P && L) { const b = L.b.filter(q => !q[6]).map(q => [q[0], ...at(q[0])]), k = 1 - .05 ** rt; if (b.length) { cam.x = lerp(cam.x, b.reduce((s, q) => s + q[1], 0) / b.length, k); cam.y = lerp(cam.y, b.reduce((s, q) => s + q[2], 0) / b.length, k); const sp = i => 2 * Math.max(...b.map(q => Math.abs(q[i] - (i === 1 ? cam.x : cam.y)))); cam.z = lerp(cam.z || .3, clamp(Math.min(W / (sp(1) + 260), H / (sp(2) + 420)), Math.min(W / (A.W + 60), H / (A.H + 60)), 1), k); } }
+      const tags = e.sess.screen ? [{x:W/2,y:40,w:110,h:37}] : null;
+      if (tags && L) frameArena(cam, L.b, at, W, H, rt, fx.calm);
+      else if (!P && L) { const b = L.b.filter(q => !q[6]).map(q => [q[0], ...at(q[0])]), k = 1 - .05 ** rt; if (b.length) { cam.x = lerp(cam.x, b.reduce((s, q) => s + q[1], 0) / b.length, k); cam.y = lerp(cam.y, b.reduce((s, q) => s + q[2], 0) / b.length, k); const sp = i => 2 * Math.max(...b.map(q => Math.abs(q[i] - (i === 1 ? cam.x : cam.y)))); cam.z = lerp(cam.z || .3, clamp(Math.min(W / (sp(1) + 260), H / (sp(2) + 420)), Math.min(W / (A.W + 60), H / (A.H + 60)), 1), k); } }
       if (P) { const kl = 1 - .12 ** rt, k = 1 - .001 ** rt; look[0] = lerp(look[0], down ? 0 : P.b.vx * .3, kl); look[1] = lerp(look[1], down ? 0 : P.b.vy * .3, kl); let tx = P.x + look[0], ty = P.y + look[1]; if (down && down < 2.2 && killer && killer !== me && move[killer]) { tx = move[killer].x; ty = move[killer].y; } cam.x = lerp(cam.x, tx, k); cam.y = lerp(cam.y, ty + 26, k); }
       const z = e.see && cam.z ? cam.z : W > 700 || W > H ? Math.max(W / 1580, H / 1200) : Math.max(W / 600, H / 1260), vw = W / z / 2, vh = H / z / 2, cx = A.W + 160 < vw * 2 ? A.W / 2 : clamp(cam.x, vw - (W > H && !e.see ? 124 / z : 130), A.W - vw + (W > H && !e.see ? 124 / z : 130)), cy = A.H + 260 < vh * 2 ? A.H / 2 : clamp(cam.y, vh - (e.see ? 170 : Math.min(178, H * .24) / z), A.H - vh + (e.see ? 90 : Math.min(278, H * .5) / z)), o = fx.off();
       x.fillStyle = "#1b0c07"; x.fillRect(0, 0, W, H); x.save(); x.translate(W / 2 + o[0] + (fx.calm ? 0 : kick[0]), H / 2 + o[1] + (fx.calm ? 0 : kick[1])); x.scale(z, z); x.translate(-cx, -cy); x.drawImage(floor, -60, -60, A.W + 120, A.H + 120); if (!S) { x.restore(); return; }
@@ -286,7 +323,7 @@ function brawl(e) {
           if (tm0[17] > 0) { x.save(); x.globalAlpha = .55 + tm0[17] / 45 * .4; for (let i = 0; i < 3; i++) { const a = T * 2.6 + i * TAU / 3; put(x, itemS(2), X + Math.cos(a) * 44, Y - 4 + Math.sin(a) * 32, .62); } x.restore(); }
           const bw = mine ? 94 : 76, by = Y - 62, hp = q.hv / A.HP, ghost = q.hp / A.HP; x.fillStyle = "rgba(28,10,4,.88)"; rr(x, X - bw / 2 - 3, by - 3, bw + 6, 15, 6); x.fill(); if (ghost > hp) { x.fillStyle = "#fff3dc"; rr(x, X - bw / 2, by, bw * ghost, 9, 4); x.fill(); } if (hp > 0) { x.fillStyle = mine || team && b[10] === my?.[10] ? "#5ed06a" : "#ff5b41"; rr(x, X - bw / 2, by, Math.max(6, bw * hp), 9, 4); x.fill(); x.fillStyle = "rgba(255,255,255,.35)"; rr(x, X - bw / 2, by, Math.max(6, bw * hp), 3.5, 3); x.fill(); }
           if (mine) { const n = ammo(); for (let k = 0; k < A.AMMO; k++) { x.fillStyle = k < n ? "#ffcf33" : lastTick < .25 ? "#ff5b41" : "rgba(28,10,4,.7)"; rr(x, X - bw / 2 + k * (bw / 3 + .5), by + 14, bw / 3 - 3, 6, 3); x.fill(); } }
-          if (e.sess.screen) put(x, nameS(tvName(raw(b[0])), "#fff3dc", TVN), X, by - 17, tvZ(z)); else { const tag = mine ? "你" : tvName(raw(b[0])), ns = nameS(tag, mine ? "#ffcf33" : "#fff3dc", mine ? 31 : 19), nw = mine ? 31 : [...tag].length * 19; put(x, ns, X - 9, by - 17); put(x, capS(), X + nw / 2 + 6, by - 17, .62); put(x, nameS(String(b[8]), "#ffcf33"), X + nw / 2 + 24, by - 17); }
+          if (tags) arenaTag(x, tags, raw(b[0]), "#fff3dc", X, by, cx, cy, z, W, H, e.sess.fan); else { const tag = mine ? "你" : tvName(raw(b[0])), ns = nameS(tag, mine ? "#ffcf33" : "#fff3dc", mine ? 31 : 19), nw = mine ? 31 : [...tag].length * 19; put(x, ns, X - 9, by - 17); put(x, capS(), X + nw / 2 + 6, by - 17, .62); put(x, nameS(String(b[8]), "#ffcf33"), X + nw / 2 + 24, by - 17); }
           if (lead.length === 1 && lead[0][0] === b[0]) { const cy1 = by - 42 + Math.sin(T * 3) * 2; x.beginPath(); x.moveTo(X - 15, cy1 + 8); x.lineTo(X - 18, cy1 - 8); x.lineTo(X - 7, cy1); x.lineTo(X, cy1 - 12); x.lineTo(X + 7, cy1); x.lineTo(X + 18, cy1 - 8); x.lineTo(X + 15, cy1 + 8); x.closePath(); x.fillStyle = "#ffcf33"; x.fill(); out(x, 2.6); }
         } });
       }
@@ -313,7 +350,7 @@ function brawl(e) {
       e.feel.clock(left);
       e.feel.down(fell ? down : 0, fell && killer ? "被" + tvName(raw(killer)) + "放倒" : "倒下了");
       label(x, String(Math.ceil(left)), W / 2, 40, 48, left < 10 ? "#ff7a5c" : "#fff3dc", { o: INK, lw: 9 }, 1 + (left < 10 ? Math.abs(Math.sin(T * 5)) * .19 : 0)); if (e.g.team) { const s = [0, 0]; L.b.forEach(b => s[b[10]] += b[8]); label(x, String(s[0]), W / 2 - 78, 40, 40, "#7dbdf5", { o: INK, lw: 8 }); label(x, String(s[1]), W / 2 + 78, 40, 40, "#ff8a70", { o: INK, lw: 8 }); }
-      const rows = [...L.b].sort((a, b) => b[8] - a[8]), show = rows.slice(0, e.sess.screen ? 12 : 4); if (my && !show.some(b => b[0] === me)) show[3] = my; show.forEach((b, i) => { const y = 72 + i * 24, m = b[0] === me; x.fillStyle = m ? "rgba(255,207,51,.95)" : "rgba(22,8,4,.66)"; rr(x, 8, y - 10.500, 98, 21, 7); x.fill(); label(x, raw(b[0]).slice(0, 4), 16, y + 1, 13.500, m ? INK : "#fff3dc", { a: "left", w: 900, f: BODY }); label(x, String(b[8]), 99, y + 1, 15, m ? INK : "#ffcf33", { a: "right", w: 900, f: BODY }); });
+      const rows = [...L.b].sort((a, b) => b[8] - a[8]), show = rows.slice(0, e.sess.screen ? 12 : 4); if (my && !show.some(b => b[0] === me)) show[3] = my; scoreStrip(x,e,show,(b, i) => { const y = 72 + i * 24, m = b[0] === me; x.fillStyle = m ? "rgba(255,207,51,.95)" : "rgba(22,8,4,.66)"; rr(x, 8, y - 10.500, 98, 21, 7); x.fill(); label(x, raw(b[0]).slice(0, 4), 16, y + 1, 13.500, m ? INK : "#fff3dc", { a: "left", w: 900, f: BODY }); label(x, String(b[8]), 99, y + 1, 15, m ? INK : "#ffcf33", { a: "right", w: 900, f: BODY }); });
       for (let i = feed.length - 1; i >= 0; i--) if ((feed[i].l -= rt) <= 0) feed.splice(i, 1); feed.forEach((f, i) => { x.globalAlpha = Math.min(1, f.l * 2); const t = `${f.streak || tvName(raw(f.a))} 放倒 ${tvName(raw(f.b))}`; x.font = `900 13px ${BODY}`; const w = x.measureText(t).width + 18, y = 78 + i * 25; x.fillStyle = f.a === me ? "rgba(255,207,51,.95)" : f.b === me ? "rgba(213,38,28,.92)" : "rgba(22,8,4,.66)"; rr(x, W - w - 8, y - 11, w, 22, 7); x.fill(); label(x, t, W - 17, y + 1, 13, f.a === me ? INK : "#fff3dc", { a: "right", w: 900, f: BODY }); x.globalAlpha = 1; });
       if (fell) banner = null;
       if (banner) { banner.l -= rt; banner.t0 = (banner.t0 || 0) + rt; const k = Math.min(1, banner.t0 * 6); x.globalAlpha = Math.max(0, Math.min(1, banner.l * 3)); label(x, banner.t, W / 2, H * .24, 50, "#ffcf33", { o: INK, lw: 12 }, 1.6 - k * .6); if (banner.s) label(x, banner.s, W / 2, H * .24 + 44, 21, "#fff3dc", { w: 900, f: BODY, o: "rgba(42,22,16,.85)", lw: 6 }); x.globalAlpha = 1; if (banner.l <= 0) banner = null; }
@@ -436,13 +473,13 @@ function sumo(e) {
       const { b, p } = q, id = b.id, sp = Math.hypot(b.vx, b.vy); sq[id] = (sq[id] || 0) * .0004 ** dt; roll[id] = Math.max(0, (roll[id] || 0) - dt); if (sp > 60 && id !== me || sp > 60 && !aim) face[id] = Math.atan2(b.vy, b.vx); if (sp > 330 && Math.random() < .5) fx.add({ x: X(p[0]), y: Y(p[1]) + 2, s: 5 + Math.random() * 4, c: "#fff6dc", l: .3 }); if (b.safe > 0 && (fx.calm || (T * 9 | 0) % 2)) x.globalAlpha = .5; cup(x, id, X(p[0]), Y(p[1]) + 8 * z, { big: b.big > 0, sq: sq[id], lean: clamp(b.vx / 2600, -.3, .3), f: face[id], hurt: sq[id] > .2, fast: sp > 300 }); x.globalAlpha = 1; }
     // 名牌避開排行與已畫的人名，擠不下就留頭像。
     const tags = [{ x: 57, y: wide ? 135 : 110, w: 59, h: wide ? 75 : 51 }, { x: W/2, y: 32, w: 90, h: 32 }];
-    for (const { b, p } of order) { const mine = b.id === me, h = (b.big > 0 ? 190 : 142) * z, n = mine ? "你" : tvName(e.c.raw(b.id)); const tag = !mine && freeTag(tags, W, H, X(p[0]), Y(p[1]) - h, [...n].length * 8 + 4, 11, [0,-23]);
-      if (tag) label(x, n, tag.x, tag.y, 15, "#fff3dc", { w: 900, f: BODY, o: "rgba(28,10,4,.9)", lw: 5 }); if (lead > 0 && b.pt === lead && L.filter(q => q.pt === lead).length === 1) { const Q = Y(p[1]) - h - 17; x.beginPath(); x.moveTo(X(p[0]) - 11, Q + 6); x.lineTo(X(p[0]) - 13, Q - 6); x.lineTo(X(p[0]) - 5, Q); x.lineTo(X(p[0]), Q - 9); x.lineTo(X(p[0]) + 5, Q); x.lineTo(X(p[0]) + 13, Q - 6); x.lineTo(X(p[0]) + 11, Q + 6); x.closePath(); x.fillStyle = "#ffcf33"; x.fill(); out(x, 2.2); } }
+    for (const { b, p } of order) { const mine = b.id === me, h = (b.big > 0 ? 190 : 142) * z, n = mine ? "你" : tvName(e.c.raw(b.id)); const fs = e.tv ? 24 : 15, tag = !mine && freeTag(tags, W, H, X(p[0]), Y(p[1]) - h, [...n].length * fs/2 + 4, fs/2+3, [0,-fs-8]);
+      if (tag) label(x, n, tag.x, tag.y, fs, "#fff3dc", { w: 900, f: BODY, o: "rgba(28,10,4,.9)", lw: 5 }); if (lead > 0 && b.pt === lead && L.filter(q => q.pt === lead).length === 1) { const Q = Y(p[1]) - h - 17; x.beginPath(); x.moveTo(X(p[0]) - 11, Q + 6); x.lineTo(X(p[0]) - 13, Q - 6); x.lineTo(X(p[0]) - 5, Q); x.lineTo(X(p[0]), Q - 9); x.lineTo(X(p[0]) + 5, Q); x.lineTo(X(p[0]) + 13, Q - 6); x.lineTo(X(p[0]) + 11, Q + 6); x.closePath(); x.fillStyle = "#ffcf33"; x.fill(); out(x, 2.2); } }
     falling(false); fx.draw(x); x.restore();
     // 上方：時間、分數、排名
     const s = Math.ceil(left); if (s !== tk) { tk = s; heat(s <= 20); if (s <= 5 && s > 0 && e.live()) sfx("count"); } label(x, left <= 0 ? "驟死" : String(s), W / 2, 40, left <= 0 ? 38 : 48, s < 10 ? "#ff7a5c" : "#fff3dc", { o: INK, lw: 9 }, 1 + (s < 10 ? Math.abs(Math.sin(T * 5)) * .18 : 0)); if (my) { label(x, String(my[8]), W - 24, 40, 42, "#ffcf33", { o: INK, lw: 8, a: "right" }, 1 + pop * .3); label(x, "分", W - 16, 74, 14, "#fff3dc", { w: 900, f: BODY, o: "rgba(28,10,4,.8)", lw: 4, a: "right" }); }
     if (g.A) for (const t of [0, 1]) { const v = L.filter(b => team(b.id) === t), n = v.length ? v.reduce((q, b) => q + b.pt, 0) / v.length : 0; label(x, String(Math.round(n * 10) / 10), W / 2 + (t ? 74 : -74), 40, 32, t ? "#ffb3a3" : "#a9d3ff", { o: INK, lw: 7 }); }
-    [...L].sort((a, b) => b.pt - a.pt).slice(0, e.sess.screen ? 12 : wide ? 6 : 4).forEach((b, i) => { const y = 72 + i * 24; x.fillStyle = b.id === me ? "#ffcf33" : "rgba(22,8,4,.7)"; rr(x, 8, y - 10.5, 104, 21, 7); x.fill(); ell(x, 19, y, 5.5, 5.5); x.fillStyle = hue[b.id]; x.fill(); label(x, e.c.raw(b.id).slice(0, 4), 29, y + 1, 13.5, b.id === me ? INK : "#fff3dc", { a: "left", w: 900, f: BODY }); label(x, String(b.pt), 105, y + 1, 14, b.id === me ? INK : "#ffcf33", { a: "right", w: 900, f: BODY }); });
+    scoreStrip(x,e,[...L].sort((a, b) => b.pt - a.pt).slice(0, e.sess.screen ? 12 : wide ? 6 : 4),(b, i) => { const y = 72 + i * 24; x.fillStyle = b.id === me ? "#ffcf33" : "rgba(22,8,4,.7)"; rr(x, 8, y - 10.5, 104, 21, 7); x.fill(); ell(x, 19, y, 5.5, 5.5); x.fillStyle = hue[b.id]; x.fill(); label(x, e.c.raw(b.id).slice(0, 4), 29, y + 1, 13.5, b.id === me ? INK : "#fff3dc", { a: "left", w: 900, f: BODY }); label(x, String(b.pt), 105, y + 1, 14, b.id === me ? INK : "#ffcf33", { a: "right", w: 900, f: BODY }); });
     feed = feed.filter(q => (q.l -= dt) > 0); feed.forEach((q, i) => { const t = q.a ? `${e.c.raw(q.a)} 撞下 ${e.c.raw(q.b)}` : `${e.c.raw(q.b)} 自己滑下去`, w = [...t].length * 14 + 18, y = 76 + i * 26; x.globalAlpha = Math.min(1, q.l * 2); x.fillStyle = q.b === me ? "rgba(213,38,28,.92)" : q.a === me ? "#ffcf33" : "rgba(22,8,4,.76)"; rr(x, W - 8 - w, y - 11, w, 22, 7); x.fill(); label(x, t, W - 17, y + 1, 14, q.a === me ? INK : "#fff3dc", { a: "right", w: 900, f: BODY }); x.globalAlpha = 1; });
     const own = order.find(q => q.b.id === me);
     if (own && !e.see) {
@@ -487,7 +524,7 @@ function snake(e) {
   const tags = [];
   const body = (x, pts, col, w, id, a, z, W, H) => { if (pts.length < 2) return; const line = (lw, c, dy = 0) => { x.strokeStyle = c; x.lineWidth = lw; x.lineCap = x.lineJoin = "round"; x.beginPath(); x.moveTo(pts[0][0], pts[0][1] + dy); for (let i = 1; i < pts.length - 1; i++) x.quadraticCurveTo(pts[i][0], pts[i][1] + dy, (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2 + dy); x.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1] + dy); x.stroke(); }; line(w * 2 + 4, "rgba(30,6,0,.28)", 9); line(w * 2 + 5, shade(col, -.62)); line(w * 2, col); line(w * 1.25, shade(col, .2), -w * .2); for (let i = 3; i < pts.length - 1; i += 3) { ell(x, pts[i][0], pts[i][1], w * .64, w * .64); x.fillStyle = shade(col, -.2); x.fill(); ell(x, pts[i][0] - 1.5, pts[i][1] - 3, w * .36, w * .3); x.fillStyle = shade(col, .5); x.fill(); } line(w * .4, "rgba(255,255,255,.33)", -w * .58);
     const [X, Y] = pts[0]; x.save(); x.translate(X, Y); x.rotate(a); ell(x, 2, 0, w * 1.3, w * 1.2); x.fillStyle = rg(x, 5, -6, 2, w * 1.5, shade(col, .42), col); x.fill(); out(x, 3, shade(col, -.62)); for (const s of [-1, 1]) { ell(x, 9, s * 8.5, 7, 7.4); x.fillStyle = "#fff"; x.fill(); out(x, 2, shade(col, -.62)); ell(x, 11.500, s * 8.5, 3.7, 4.2); x.fillStyle = "#160a06"; x.fill(); ell(x, 13, s * 8.5 - 1.6, 1.4, 1.4); x.fillStyle = "#fff"; x.fill(); ell(x, 2, s * 14, 4, 2.7); x.fillStyle = "rgba(255,120,110,.75)"; x.fill(); } x.restore();
-    const mine = id === me, h = e.sess.screen ? 15 : 13, name = mine ? "你" : tvName(e.c.raw(id));
+    const mine = id === me, h = e.tv ? 24 : 13, name = mine ? "你" : tvName(e.c.raw(id));
     const gx = (X-cam.x)*z + W/2, gy = (Y-cam.y)*z + H/2;
     if (gx < 0 || gx > W || gy < 0 || gy > H) return;
     const gap = w*z*1.3 + h;
@@ -530,7 +567,7 @@ function snake(e) {
       x.fillStyle = "rgba(34,12,4,.8)"; rr(x, W - 140, y - 12, 132, 24, 7); x.fill();
       label(x, q.text, W - 15, y, 14, "#ffdf92", { a: "right", w: 900, f: BODY });
     }
-    const al = L.s.filter(s => s[4]).length, my = L.s.find(s => s[0] === me); txt(x, `剩 ${al} 隻`, W / 2, 40, 40, "#fff3dc", { o: INK, lw: 9 }); if (!e.see) { put(x, drop(1), W - 76, 40, .95 + ate * .3); txt(x, String(my?.[5] ?? 0), W - 44, 40, 38 * (1 + ate * .2), "#ffcf33", { o: INK, lw: 8 }); } [...L.s].sort((a, b) => b[4] - a[4] || b[5] - a[5]).slice(0, e.sess.screen ? 12 : 5).forEach((s, i) => { const y = 74 + i * 27; x.globalAlpha = s[4] ? 1 : .45; x.fillStyle = "rgba(22,8,4,.66)"; rr(x, 8, y - 12, 116, 24, 7); x.fill(); ell(x, 19, y, 5.500, 5.500); x.fillStyle = hue[s[0]]; x.fill(); txt(x, e.c.raw(s[0]).slice(0, 4), 30, y + 1, 16, "#fff3dc", { a: "left", w: 900, f: BODY }); txt(x, String(s[5]), 118, y + 1, 17, "#ffcf33", { a: "right", w: 900, f: BODY }); }); x.globalAlpha = 1; e.feel.clock(N.LIMIT-L.tm); if (my && !my[4]) txt(x, my[7] ? "再 " + my[7].toFixed(1) + " 秒回鍋" : follow ? "看 " + tvName(e.c.raw(follow)) + "　點一下換人" : "出局了，點一下觀戰", W / 2, H - 32, 18, "#fff3dc", { o: INK, lw: 7 });
+    const al = L.s.filter(s => s[4]).length, my = L.s.find(s => s[0] === me); txt(x, `剩 ${al} 隻`, W / 2, 40, 40, "#fff3dc", { o: INK, lw: 9 }); if (!e.see) { put(x, drop(1), W - 76, 40, .95 + ate * .3); txt(x, String(my?.[5] ?? 0), W - 44, 40, 38 * (1 + ate * .2), "#ffcf33", { o: INK, lw: 8 }); } scoreStrip(x,e,[...L.s].sort((a, b) => b[4] - a[4] || b[5] - a[5]).slice(0, e.sess.screen ? 12 : 5),(s, i) => { const y = 74 + i * 27; x.globalAlpha = s[4] ? 1 : .45; x.fillStyle = "rgba(22,8,4,.66)"; rr(x, 8, y - 12, 116, 24, 7); x.fill(); ell(x, 19, y, 5.500, 5.500); x.fillStyle = hue[s[0]]; x.fill(); txt(x, e.c.raw(s[0]).slice(0, 4), 30, y + 1, 16, "#fff3dc", { a: "left", w: 900, f: BODY }); txt(x, String(s[5]), 118, y + 1, 17, "#ffcf33", { a: "right", w: 900, f: BODY }); }); x.globalAlpha = 1; e.feel.clock(N.LIMIT-L.tm); if (my && !my[4]) txt(x, my[7] ? "再 " + my[7].toFixed(1) + " 秒回鍋" : follow ? "看 " + tvName(e.c.raw(follow)) + "　點一下換人" : "出局了，點一下觀戰", W / 2, H - 32, 18, "#fff3dc", { o: INK, lw: 7 });
     if (drag && my?.[4]) { ell(x, drag.cx, drag.cy, 50, 50); x.strokeStyle = "rgba(255,243,220,.5)"; x.lineWidth = 3; x.stroke(); ell(x, drag.cx + Math.cos(want ?? 0) * (want === null ? 0 : 27), drag.cy + Math.sin(want ?? 0) * (want === null ? 0 : 27), 22, 22); x.fillStyle = "rgba(255,207,51,.9)"; x.fill(); } } };
 }
 let potC; function potTex() { if (potC) return potC; const c = potC = document.createElement("canvas"); c.width = c.height = 1500; const x = c.getContext("2d"), r = rng(31); x.scale(1500 / 1880, 1500 / 1880); x.translate(940, 940); ell(x, 0, 20, 900, 900); x.fillStyle = "rgba(0,0,0,.35)"; x.fill(); for (const [q, ...s] of [[898, "#eef1f3", "#8f979e", "#dfe4e8"], [872, "#9aa2a9", "#5f676e", "#aab2b8"], [842, "#6c747b", "#3f464c", "#7f878e"]]) { ell(x, 0, 0, q, q); x.fillStyle = lg(x, -q, -q, q, q, ...s); x.fill(); } x.save(); ell(x, 0, 0, 816, 816); x.clip(); const half = red => { x.beginPath(); x.moveTo(0, -830); x.bezierCurveTo(420, -420, -420, 420, 0, 830); if (red) { x.lineTo(-900, 900); x.lineTo(-900, -900); } else { x.lineTo(900, 900); x.lineTo(900, -900); } x.closePath(); }; half(1); x.fillStyle = rg(x, -330, -60, 40, 900, "#e2502a", "#c2331a", "#94200f"); x.fill(); half(0); x.fillStyle = rg(x, 330, 60, 40, 900, "#fbeccb", "#efd6a4", "#d3b078"); x.fill(); for (let i = 0; i < 330; i++) { const a = r() * TAU, q = Math.sqrt(r()) * 800, X = Math.cos(a) * q, Y = Math.sin(a) * q, red = X < Math.sin(Y / 830 * Math.PI) * -120; ell(x, X, Y, 5 + r() * 25, 4 + r() * 19); x.fillStyle = red ? `rgba(255,${150 + r() * 60 | 0},70,${.1 + r() * .22})` : `rgba(255,252,232,${.14 + r() * .28})`; x.fill(); if (r() < .4) { x.strokeStyle = red ? "rgba(255,215,130,.35)" : "rgba(255,255,255,.6)"; x.lineWidth = 2; x.stroke(); } } const bits = [(X, Y, a) => { x.save(); x.translate(X, Y); x.rotate(a); x.beginPath(); x.moveTo(-34, 0); x.quadraticCurveTo(-4, -17, 34, -6); x.quadraticCurveTo(4, 15, -34, 0); x.fillStyle = "#b81a12"; x.fill(); out(x, 3, "#6a0c07"); x.restore(); }, (X, Y, a) => { for (let i = 0; i < 4; i++) { ell(x, X + Math.cos(a + i * 1.7) * 24, Y + Math.sin(a + i * 1.7) * 24, 10, 8, a); x.strokeStyle = "#3f8f3f"; x.lineWidth = 5; x.stroke(); } }, (X, Y, a) => { x.save(); x.translate(X, Y); x.rotate(a); ell(x, 0, 0, 38, 33); x.fillStyle = rg(x, -8, -9, 4, 40, "#b27a48", "#7c4a25"); x.fill(); out(x, 3.5, "#4b2a12"); x.strokeStyle = "#f3dfbd"; x.lineWidth = 7; for (let i = 0; i < 3; i++) { x.beginPath(); x.moveTo(-20, 0); x.lineTo(20, 0); x.stroke(); x.rotate(1.047); } x.restore(); }, (X, Y, a) => { x.save(); x.translate(X, Y); x.rotate(a); rr(x, -29, -23, 58, 46, 9); x.fillStyle = "#fffaf0"; x.fill(); out(x, 3, "#cdb68a"); x.fillStyle = "rgba(200,170,110,.25)"; rr(x, -29, 9, 58, 14, 7); x.fill(); x.restore(); }]; x.globalAlpha = .82; for (let i = 0; i < 54; i++) { const a = r() * TAU, q = 90 + Math.sqrt(r()) * 660; bits[r() * 4 | 0](Math.cos(a) * q, Math.sin(a) * q, r() * TAU); } x.globalAlpha = 1; x.beginPath(); x.moveTo(0, -830); x.bezierCurveTo(420, -420, -420, 420, 0, 830); for (const [w, q] of [[32, "#4a5259"], [22, "#c8cfd5"], [7, "#ffffff"]]) { x.strokeStyle = q; x.lineWidth = w; x.stroke(); } const g = x.createRadialGradient(0, 0, 560, 0, 0, 820); g.addColorStop(0, "rgba(40,8,0,0)"); g.addColorStop(1, "rgba(40,8,0,.5)"); x.fillStyle = g; x.fillRect(-900, -900, 1800, 1800); x.restore(); return c; }
@@ -781,7 +818,7 @@ function tag(e, seat) {
       names.sort((a,b) => (b.mine ? 2 : b.hot ? 1 : 0) - (a.mine ? 2 : a.hot ? 1 : 0));
       for (const n of names) {
         if (n.gx < 0 || n.gx > W || n.gy < 0 || n.gy > H) continue;
-        const img = n.ns(), scale = e.sess.screen ? tvZ(z)*z : Math.max(.6,z);
+        const img = n.ns(), scale = e.sess.screen ? tvZ(z,e.sess.fan)*z : Math.max(.6,z);
         const hp = !n.b[6] && e.g.lv > 1 ? e.g.lv : 0, extra = hp ? 7 : 0;
         const tag = freeTag(used, W, H, n.gx, n.gy, img.W*scale/2, img.H*scale/2 + extra,
           [-(n.hot ? 183 : 88)*z - img.H*scale/2 - extra, 25*z + img.H*scale/2 + extra*2]);

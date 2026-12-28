@@ -97,7 +97,10 @@ export class FX {
   add(o) { if (this.p.length > 420) this.p.shift(); this.p.push({ vx: 0, vy: 0, g: 0, r: 0, vr: 0, s: 5, c: "#fff", k: "o", d: 1, l: .5, ...o, L: o.l || .5 }); }
   burst(X, Y, n, o = {}) { if (this.calm) n = Math.min(3,n); for (let i = 0; i < n; i++) { const a = o.a !== undefined ? o.a + (Math.random() - .5) * (o.w || 1) : Math.random() * TAU, v = (o.v || 160) * (.3 + Math.random() * .9), c = Array.isArray(o.c) ? o.c[Math.random() * o.c.length | 0] : o.c || "#fff"; this.add({ x: X, y: Y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - (o.up || 0), g: o.g || 0, s: (o.s || 5) * (.5 + Math.random()), c, k: o.k || "o", l: (o.l || .5) * (.6 + Math.random() * .7), r: Math.random() * TAU, vr: (Math.random() - .5) * 14, d: o.d ?? .94 }); } }
   // 白圈只表示彈道接觸，黃色命中和扣血等裁判。
-  glance(X, Y) { if (!this.calm) this.ring(X, Y, 27, "#fff6dc", .21, 4); }
+  glance(X, Y) {
+    if (this.calm) return;
+    this.ring(X, Y, 27, "#fff6dc", .36, 4);
+  }
   // 命中當格就畫完整範圍，之後只淡出。
   contact(X, Y, r) { this.p.push({ x: X, y: Y, k: "ring", s: r, full: true, c: "#ffcf33", l: .14, L: .14, w: 4, vx: 0, vy: 0, g: 0, d: 1 }); }
   ring(X, Y, r, c = "#fff", l = .35, w = 6) { this.p.push({ x: X, y: Y, k: "ring", s: r, c, l, L: l, w, vx: 0, vy: 0, g: 0, d: 1 }); }

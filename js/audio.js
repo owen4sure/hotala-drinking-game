@@ -2,10 +2,14 @@
 import { NOTE } from "../shared/bang.js";
 let ac, out, muted = false; try { muted = localStorage.getItem("ht.mute") === "1"; } catch {}
 export const isMuted = () => muted;
-export function setMuted(v) { muted = v; try { localStorage.setItem("ht.mute", v ? "1" : "0"); } catch {} if (v) { stopTick(); clearTimeout(mt); } else if (song) beat(); if (out) out.gain.setTargetAtTime(v ? 0 : .85, ac.currentTime, .008); }
+export function setMuted(v) { muted = v; try { localStorage.setItem("ht.mute", v ? "1" : "0"); } catch {} if (v) { stopTick(); clearTimeout(mt); } else { unlock(); if (song) beat(); } if (out) out.gain.setTargetAtTime(v ? 0 : .85, ac.currentTime, .008); }
 // 接完電話或從別的 App 回來，iPhone 會把聲音停掉，有時叫也叫不醒：先叫醒，半秒後還是不動就整個重開
 let wk; const rebuild = () => { try { ac.close(); } catch {} ac = out = mg = mb = dl = null; nt = hushUntil = 0; unlock(); };
-export function unlock(e) { if (ac) { if (ac.state !== "running") { try { ac.resume()?.catch?.(() => {}); } catch {} if (e) { if (wk && Date.now() - wk > 600) { wk = 0; rebuild(); } else wk ||= Date.now(); } } else wk = 0; return; } try { ac = new (window.AudioContext || window.webkitAudioContext)(); const c = ac.createDynamicsCompressor(); c.threshold.value = -16; c.ratio.value = 5; const m = ac.createDynamicsCompressor(); m.threshold.value = -7; m.knee.value = 2; m.ratio.value = 20; m.attack.value = .001; m.release.value = .08; out = ac.createGain(); out.gain.value = muted ? 0 : .85; const ceiling = ac.createGain(); ceiling.gain.value = .82;
+export function unlock(e) {
+  if (muted) return;
+  // 快速首頁沒有音效，留到入座後的手勢再啟用。
+  if (!ac && e?.target?.closest?.("#front")) return;
+  if (ac) { if (ac.state !== "running") { try { ac.resume()?.catch?.(() => {}); } catch {} if (e) { if (wk && Date.now() - wk > 600) { wk = 0; rebuild(); } else wk ||= Date.now(); } } else wk = 0; return; } try { ac = new (window.AudioContext || window.webkitAudioContext)(); const c = ac.createDynamicsCompressor(); c.threshold.value = -16; c.ratio.value = 5; const m = ac.createDynamicsCompressor(); m.threshold.value = -7; m.knee.value = 2; m.ratio.value = 20; m.attack.value = .001; m.release.value = .08; out = ac.createGain(); out.gain.value = muted ? 0 : .85; const ceiling = ac.createGain(); ceiling.gain.value = .82;
   out.connect(c).connect(m).connect(ceiling).connect(ac.destination); } catch {} }
 ["pointerdown", "touchend", "click", "keydown"].forEach(e => addEventListener(e, unlock, { passive: true }));
 ["visibilitychange", "pageshow", "focus"].forEach(e => addEventListener(e, () => { if (ac && !document.hidden) unlock(); }));

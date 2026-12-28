@@ -478,18 +478,18 @@ function matchView(e) {
   }
   function badge(x, p, watching = false) {
     const mine = p.id === me, a = X(p), b = Y(p), z = p.hp ? 1 : .82;
-    const width = [...p.cap].length * 23 + 26, sz = Math.min(mine ? Math.max(1.15,16/(23*v.z)) : v.W < 720 && v.small ? 1.23 : 1.13, 132 / width);
+    const width = [...p.cap].length * 23 + 26, sz = e.tv ? 24/(23*v.z) : Math.min(mine ? Math.max(1.15,16/(23*v.z)) : v.W < 720 && v.small ? 1.23 : 1.13, 132 / width);
     const cx = clamp(a, -v.cx / v.z + width * sz / 2 + 6, v.cx / v.z - width * sz / 2 - 6);
     const top = (v.small ? 62 : team ? 85 : 73) - v.cy;
     const base = b - 86 * z, limit = top / v.z;
     let y = base < limit ? b + 62 : base;
     for (let i = 0; i < 4; i++) {
       let overlap = false;
-      for (const o of order) if (o !== p && !o.away && (o.named && Math.abs(o.ny - y) < 40 && Math.abs(o.nx - cx) < (o.nw + width * sz) * .5 ||
+      for (const o of order) if (o !== p && !o.away && (o.named && Math.abs(o.ny - y) < (e.tv ? 30/v.z : 40) && Math.abs(o.nx - cx) < (o.nw + width * sz) * .5 ||
         Math.abs(Y(o) - y) < 44 && Math.abs(X(o) - cx) < 32 + width * sz * .5)) { overlap = true; break; }
       if (!overlap) break;
       if (i === 3 && !mine) return;
-      y = i === 2 ? b + (team ? 55 : 71) : Math.max(limit, y - 38);
+      y = i === 2 ? b + (team ? 55 : 71) : Math.max(limit, y - (e.tv ? 32/v.z : 38));
     }
     y = Math.min((v.H - v.cy - 12) / v.z, y);
     p.nx = cx; p.ny = y; p.nw = width * sz; p.named = true;

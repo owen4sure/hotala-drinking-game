@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { Shots } from "../js/sync.js";
 import { Feedback, FX } from "../js/fx.js";
 
 for (const [W,H] of [[375,553],[390,760],[844,390]]) {
@@ -41,6 +42,20 @@ for (const [W,H] of [[375,553],[390,760],[844,390]]) {
   assert.ok(words.every(([,a,b]) => a===W/2 && b>=H-45));
   f.step(3); words.length=0; f.score(); f.draw(x,W,H);
   assert.equal(words.length,0);
+}
+for (const me of ["a","b"]) {
+  const S = new Shots(me, (s,dt) => { s.x += s.vx*dt; return false; },34);
+  const bullet = { x:0,y:0,vx:500,vy:0,rad:8,i:1,o:"a" };
+  if (me === "a") S.mine(bullet,1,0); else S.add(bullet,0);
+  const frame = () => S.step(.016,0,0,["a","b"],i=>[i==="a"?0:80,0],(a,b)=>a!==b);
+  const events = Array.from({length:8},frame).flat();
+  assert.equal(events.filter(e=>e[0]==="touch").length,1);
+  assert.equal(S.hp("b",0),0);
+  const h = S.confirm(["hit","b",10,0,"a",1],{at:650,e:[]});
+  assert.equal(S.hp("b",650),10);
+  assert.equal(frame().filter(e=>e[0]==="land").length,1);
+  assert.ok(Math.abs(h.point.x-80) <= 34+h.point.r);
+  assert.equal(S.hp("b",650),0);
 }
 globalThis.matchMedia = () => ({matches:true});
 const fx = new FX();

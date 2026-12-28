@@ -10,6 +10,19 @@ for (const [kind, by, rows, score] of [["tag", "blast", [[1], [0]], [1, 0]], ["s
 const tm = (L, dr) => { const T = mk(L.length, "timer"); for (let r = 0; r < 3; r++) { A(T, "p0", "dare", 1); ok(r === 2 || !T.S.g.dr, "只有最後一回合能賭"); if (r === 2) { A(T, "p0", "dare", 0); dr.forEach((x, i) => A(T, "p" + i, "dare", x)); } const g = T.S.g; L.forEach((e, i) => A(T, "p" + i, "score", g.goal + e)); if (r < 2) { clock += 5100; T.pump(); } } return T; };
 { let T = tm([10, 50, 90], [0, 0, 0]); ok(S(T) === "0,0,1", "沒人賭 " + S(T)); T = tm([10, 50, 90], [1, 0, 0]); ok(S(T) === "0,0,2", "賭中輸家兩口 " + S(T)); T = tm([10, 50, 90], [0, 1, 0]); ok(S(T) === "0,1,1", "沒中自己一口 " + S(T)); T = tm([10, 50, 90], [0, 0, 1]); ok(S(T) === "0,0,2", "沒中又墊底兩口 " + S(T)); T = tm([10, 50, 90], [1, 1, 0]); ok(S(T) === "0,1,2" && T.S.sip.ns.p1 === 1 && T.S.sip.n === 2, "每人口數不同 " + S(T)); T = tm([20, 20, 20], [1, 1, 1]); ok(S(T) === "0,0,0", "全部賭中 " + S(T)); }
 { const T = mk(2, "timer", "local"); A(T, "p0", "dare", 1); A(T, "p0", "score", T.S.g.goal + 5); A(T, "p1", "score", T.S.g.goal + 99); ok(S(T) === "0,2", "一支手機也能賭"); }
+{
+  const T = mk(10, "letter");
+  T.ids.forEach(p => A(T,p,"text","信" + p));
+  const g = T.S.g;
+  T.ids.forEach(p => A(T,p,"vote",g.box[1][0]));
+  ok(g.ph === "show" && g.trick.miss === 9, "不算作者那票");
+  let n = 0;
+  while (g.ph !== "end" && n++ < 20) {
+    ok(g.due > clock && g.due <= clock + 40400, "揭曉與投票不能卡住");
+    clock = g.due; T.pump();
+  }
+  ok(g.ph === "end" && g.trick.i === 0, "十封自動拆完，保留最多人猜錯的那封");
+}
 { const T = mk(4, "letter"); T.ids.forEach((p, i) => A(T, p, "text", "信" + i)); let k = 0; while (T.S.g.ph !== "pair" && k++ < 9) { const g = T.S.g; if (g.ph === "read") { const w = g.box[g.i][0]; T.ids.forEach(p => A(T, p, "vote", w)); } else A(T, "p0", "more"); } const g = T.S.g; ok(g.ph === "pair" && g.i === 2, "最後兩封一起拆"); const v = T.viewFor(g.duo[0]).g; ok(v.box.every(b => !b[0]) && v.box[3][1] && v.duo.length === 2, "看得到信，不知道是誰"); const V = T.ids.filter(i => !g.duo.includes(i)), y = g.box[2][0] === g.duo[0] ? 0 : 1, b = V.map(i => T.P(i).sips); A(T, g.duo[0], "vote", 0); ok(!Object.keys(g.v).length, "作者不能配"); A(T, V[0], "vote", y); A(T, V[1], "vote", 1 - y); ok(T.S.g.ph === "end" && T.P(V[0]).sips === b[0] && T.P(V[1]).sips === b[1] + 1, "配錯的喝"); }
 { const T = mk(3, "letter"); T.ids.forEach((p, i) => A(T, p, "text", "信" + i)); T.ids.forEach(p => A(T, p, "vote", T.S.g.box[0][0])); A(T, "p0", "more"); const g = T.S.g, z = T.ids.find(i => !g.duo.includes(i)); ok(g.ph === "pair", "三個人也行"); T.drop(z); ok(T.S.g.ph === "end", "猜的人走了不能卡"); }
 { const T = mk(4, "gossip"); T.ids.forEach((p, i) => A(T, p, "pick", "p" + (i + 1) % 4)); const g = T.S.g, x = g.L[g.i].x, o = T.ids.filter(i => i !== x); A(T, o[0], "boo"); A(T, o[1], "boo"); T.rnd = () => 99; A(T, x, "bet"); clock += 2700; T.pump(); ok(T.P(o[0]).sips === 1 && T.P(o[1]).sips === 1 && !T.P(o[2]).sips && !T.P(x).sips, "起鬨失敗要喝"); }
