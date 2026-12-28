@@ -16,7 +16,24 @@ export const draftKey = c => [c.sess.code || c.sess.mode, c.S.game, c.g.r, c.g.p
 export const draft = k => { const d = store.get("draft"); return d && d.k === k && Date.now() - d.at < 900000 ? d.v : null; };
 export const saveDraft = (k, v) => store.set("draft", { k, v, at: Date.now() });
 let done = "";
-export function noteSeen(S) { const L = S?.lq || [], k = JSON.stringify(L); if (!L.length || k === done) return; done = k; const o = okSeen(store.get("seen")); for (const [q, i] of L) if (BANK[q]?.[i]) o[q] = mark(o[q], q, i); store.set("seen", o); }
+export function noteSeen(S) {
+  // 只從自己的畫面記秘密題，未掀開的題號仍不公開。
+  const mine = S?.game === "gossip" && S.g?.ph === "pick" && S.g.q;
+  const L = S?.lq || [];
+  const key = mine || (L.length ? JSON.stringify(L) : "");
+  if (key === done) return;
+  done = key;
+  if (!key) return;
+  const o = okSeen(store.get("seen"));
+  if (mine) {
+    const i = BANK.gossip.indexOf(mine);
+    if (i < 0) return;
+    o.gossip = mark(o.gossip, "gossip", i);
+  } else {
+    for (const [q, i] of L) if (BANK[q]?.[i]) o[q] = mark(o[q], q, i);
+  }
+  store.set("seen", o);
+}
 // 單機：mode 是 local（一支手機輪流）或 solo（跟電腦練）
 export class Here extends Bus {
   constructor(mode, players, saved) {

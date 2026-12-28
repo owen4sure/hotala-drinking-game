@@ -1,6 +1,6 @@
 // 滑酒杯。桌面以杯心投影，手機和電視都從出手者這一端看。
 import { sim, points, sweep, startX, startY, HALF, LEN, R, ZONES, LIMIT, MAX, DECEL, AIM } from "../shared/slide.js";
-import { BODY, clamp, rng, sprite, put, rr, ell, lg, rg, txt, label, shade, bottleS } from "./fx.js";
+import { tagLayout, BODY, clamp, rng, sprite, put, rr, ell, lg, rg, txt, label, shade, bottleS } from "./fx.js";
 import { sfx, buzz } from "./audio.js";
 
 const INK = "#2a1610", GOLD = "#ffce38", PAPER = "#fff3dc", RED = "#cb2419";
@@ -293,35 +293,21 @@ function drawCup(x, b, l, t, fx, aiming, held) {
 }
 
 // 先擺完杯子再放名牌。密集處往兩側排，用杯墊色連回自己的杯子。
-function placeNames(x, l, bodies, frame, held) {
+function placeNames(x, l, bodies, frame, held, cue, me, place) {
   const low = l.small ? 56 : l.wide ? 78 : 104, high = l.y0 + (l.small ? 6 : 17);
   for (const b of bodies) {
     b.tag = false; b.a = l.X(b.x, b.y); b.b = l.Y(b.y); b.r = l.radius(b.y);
   }
-  for (const b of bodies) {
+  const used=[{x:0,y:0,w:l.left,h:high+50},{x:l.W/2,y:0,w:l.W,h:low-10}];
+  for (const b of bodies) if(frame<b.fall) used.push({x:b.a,y:b.b-b.r*.72,w:b.r*.85,h:b.r*1.22});
+  const rank=b=>b===cue?2:b.p.id===me?1:0;
+  for (const b of bodies.slice().sort((a,b)=>rank(b)-rank(a))) {
     if (frame >= b.fall) continue;
     const w = l.tv ? Math.min(144,b.p.width*2) : Math.min(l.small ? 72 : 88, b.p.width), a = b.a, y = b.b, r = b.r;
-    let best = Infinity;
-    for (let k = 0; k < 55; k++) {
-      const col = k % 5, dx = col ? (col % 2 ? 1 : -1) * (r + w / 2 + 4 + (col > 2 ? w : 0)) : 0;
-      const row = Math.floor(k / 5), dy = row ? (row % 2 ? -1 : 1) * Math.ceil(row / 2) * (l.tv ? 40 : 20) : 0;
-      const u = clamp(a + dx, l.left + w / 2 + 5, l.W - w / 2 - 5);
-      const v = clamp(y - r * 1.94 - (l.tv ? 20 : 10) + dy, low, high);
-      if (held === b && Math.abs(u - a) < w / 2 + r) continue;
-      const cost = (a - u) ** 2 + (y - r - v) ** 2;
-      if (cost >= best) continue;
-      let clear = true;
-      for (const q of bodies) {
-        if (frame >= q.fall) continue;
-        if (q.tag && Math.abs(u - q.u) < (w + q.w) / 2 + 2 && Math.abs(v - q.v) < (l.tv ? 38 : 19) ||
-          Math.abs(u - q.a) < w / 2 + q.r * .85 && v > q.b - q.r * 1.94 - (l.tv ? 18 : 9) && v < q.b + q.r * .5 + (l.tv ? 18 : 9)) { clear = false; break; }
-      }
-      if (!clear) continue;
-      best = cost; b.u = u; b.v = v;
-      if (k === 0) break;
-    }
-    if (best === Infinity) continue;
-    b.tag = true; b.w = w;
+    const h=l.tv?20:10, gap=r*1.94+h+1;
+    const spot=place(b,used,l.W,high+h,a,y,w/2+2,h,held===b?[]:[-gap,-gap-2*h,r*.5+h+1,-gap-4*h],true);
+    if(!spot) continue;
+    b.u=spot.x; b.v=spot.y; b.tag=true; b.w=w;
     if (Math.abs(a - b.u) > 1 || b.v > y || y - b.v > r * 2 + 13) {
       line(x, b.u, b.v, a, y - r, 3, INK);
       line(x, b.u, b.v, a, y - r, 1.6, b.p.color);
@@ -340,6 +326,7 @@ function nameplates(x, bodies, cue, tv) {
 }
 const farFirst = (a, b) => b.y - a.y;
 export function slide(e) {
+  const placeTag = tagLayout();
   const fx = e.fx, roster = e.g.order.map((id, i) => {
     const av = e.c.P(id)?.av, name = e.c.raw(id), color = colors[i], src = av && e.c.tub(av); // 人坐在自己的杯子裡一起滑
     let img;
@@ -448,7 +435,7 @@ export function slide(e) {
     if (!aim) for (const q of o.bodies) water(x, q, Math.floor(age * 120), l);
     if (power !== null) arrow(x, l, b, slope, power);
     sorted.sort(farFirst);
-    placeNames(x, l, sorted, age * 120, power === null ? null : b);
+    placeNames(x, l, sorted, age * 120, power === null ? null : b,b,e.me,placeTag);
     for (const q of sorted) drawCup(x, q, l, age, fx, aim && q === b, power !== null);
     nameplates(x, sorted, aim ? b : null, l.tv);
     fx.draw(x); x.restore();

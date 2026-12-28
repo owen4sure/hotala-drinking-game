@@ -1,7 +1,7 @@
 import { Table, freshState } from "../shared/engine.js";
 import { makeCard, disposeProp } from "../js/models.js";
 import assert from "node:assert/strict";
-import { edgeMarks, freeTag, sprite, clearSprites } from "../js/fx.js";
+import { tagLayout, edgeMarks, freeTag, sprite, clearSprites } from "../js/fx.js";
 
 for (const [W,H] of [[375,553],[553,375],[844,390],[640,280]]) {
   for (const [dx,dy] of [[1,0],[0,-1],[-1,1],[0,1],[-1,0]]) {
@@ -126,3 +126,27 @@ try {
   for (const [k,v] of Object.entries(saved)) if (v === undefined) delete globalThis[k]; else globalThis[k] = v;
 }
 console.log("酒箱動靜切換、十人起跑重畫 PASS");
+
+// 十人擠在同一區，次要名牌可收起，本人和瞄準對象保留。
+for (const [W,H] of [[360,640],[375,553],[390,760],[844,390]]) {
+  const layout = tagLayout(), cx=W/2, cy=H/2;
+  let previous;
+  for (let frame=0;frame<120;frame++) {
+    const boxes = [{x:cx,y:cy,w:58,h:32}], visible=[];
+    for (let i=0;i<10;i++) {
+      const x=cx+(i%5-2)*19+Math.sin(frame*.12)*.4, y=cy+Math.floor(i/5)*24;
+      const spot=layout(i,boxes,W,H,x,y,36,15,[-52,54,-88],i<2);
+      if(i<2)assert.ok(spot);
+      if(!spot)continue;
+      assert.ok(spot.x>=spot.w && spot.x<=W-spot.w && spot.y>=spot.h && spot.y<=H-spot.h);
+      for(const q of boxes.slice(0,-1))assert.ok(Math.abs(q.x-spot.x)>=q.w+spot.w || Math.abs(q.y-spot.y)>=q.h+spot.h);
+      visible.push([i,Math.round(spot.x-x),Math.round(spot.y-y)]);
+    }
+    if(previous)assert.deepEqual(visible,previous);
+    previous=visible;
+  }
+  const marks=edgeMarks([{x:900,y:0,color:0},{x:1100,y:0,color:1,priority:1}],{x:0,y:0},0,0,1,W,H,[{x:W-20,y:cy,w:20,h:18}]);
+  assert.equal(marks[0].color,1);
+  assert.ok(marks.every(p=>Math.abs(p.y-cy)>=33));
+}
+console.log("十人擁擠、名牌穩定與箭頭避讓 PASS");

@@ -1,5 +1,5 @@
 // 拔河：夜市街上，中間埋一口麻辣鍋。跟著鼓聲一起拉，輸的整排下鍋
-import { TAU, clamp, lerp, rr, ell, lg, rg, txt, label, put, bottleS, sprite, shade, BODY } from "./fx.js";
+import { tagLayout, teamMark, TAU, clamp, lerp, rr, ell, lg, rg, txt, label, put, bottleS, sprite, shade, BODY } from "./fx.js";
 import { sky } from "./backdrop.js";
 import { sfx, buzz } from "./audio.js";
 import { teamName } from "../shared/engine.js";
@@ -17,6 +17,7 @@ const pot = (x, T) => {
 const drum = () => sprite("tugdrum", 240, 240, x => { ell(x, 0, 12, 106, 104); fil(x, "rgba(10,4,2,.45)"); ell(x, 0, 6, 106, 104); fil(x, "#7a100b"); out(x, 5); ell(x, 0, 0, 106, 103); fil(x, lg(x, -80, -80, 80, 80, "#f0503f", "#c4201a", "#8e130d")); out(x, 5); for (let i = 0; i < 22; i++) { const a = i / 22 * TAU; ell(x, Math.cos(a) * 95, Math.sin(a) * 92, 5, 5); fil(x, rg(x, Math.cos(a) * 95 - 1.5, Math.sin(a) * 92 - 1.5, .5, 6, "#fff2b0", "#d99a1c")); out(x, 1.8); } ell(x, 0, 0, 83, 80); fil(x, rg(x, -22, -28, 8, 104, "#fffaf0", "#f6e2b6", "#d9b676")); out(x, 4); ell(x, 0, 0, 66, 63); x.lineWidth = 2; x.strokeStyle = "rgba(160,100,40,.35)"; x.stroke(); }, 2.5);
 
 export function tug(e) {
+  const nameTag = tagLayout();
   const fx = e.fx, g = e.g, mine = g.A.includes(e.me) ? -1 : g.B.includes(e.me) ? 1 : 0, side = [g.A, g.B], gone = new Set(), got = {}, yank = {}, fall = {}, press = [];
   let pos = 0, show = 0, T = 0, pend = 0, last = 0, mashN = 0, combo = 0, seen = -1, thump = 0, win = null, wt = 0, lit = [0, 0], said = "", saidT = 0, Z = 1, tick = 9, mode = 0;
   // 拍子用伺服器時間，每支手機都一樣
@@ -73,7 +74,18 @@ export function tug(e) {
     if (!win || wt < .4) { x.save(); x.translate(S, -47); x.rotate(show / 100 * .4 + jit * .02); x.beginPath(); x.moveTo(-7, -4); x.lineTo(0, 7); x.lineTo(7, -4); out(x, 5, "#d5261c"); put(x, bottleS(), 0, 30, .82); x.restore(); }
     lip(x); x.restore();
     // 名字
-    for (const s of [0, 1]) side[s].forEach((id, i) => { if (fall[id]) return; const X = cx + place(s, i) * Z; if (X < -20 || X > W + 20) return; const sz = e.tv ? 24 : tv ? 17 : 13.5, n = [...e.c.raw(id)], limit = Math.max(2, Math.min(5, Math.floor((gap * Z * 2 - 4) / sz))), nn = n.length > limit ? n.slice(0, limit - 1).join("") + "…" : n.join(""); label(x, id === e.me ? "你" : nn, X, G + (20 + i % 2 * 17) * Math.max(1, Z * .9), sz, id === e.me || yank[id] > .4 ? GOLD : CREAM, { w: 900, f: BODY, o: "rgba(22,8,4,.85)", lw: 4 }); });
+    const tags=[];
+    for (const mine of [true,false]) for (const s of [0,1]) side[s].forEach((id,i)=>{
+      if (fall[id] || (id===e.me)!==mine) return;
+      const X=cx+place(s,i)*Z;
+      if (X<0 || X>W) return;
+      const size=e.tv?24:tv?17:13.5, limit=clamp(Math.floor((gap*Z*2-4)/size),2,5);
+      const n=[...e.c.raw(id)], name=mine?"你":n.length>limit?n.slice(0,limit-1).join("")+"…":n.join("");
+      const dy=size+5, y=G+20*Math.max(1,Z*.9);
+      const tag=nameTag(id,tags,W,H,X,y,[...name].length*size/2+2,dy/2,[i%2*dy,(1-i%2)*dy,2*dy],mine);
+      if(tag) label(x,name,tag.x,tag.y,size,mine||yank[id]>.4?GOLD:CREAM,{w:900,f:BODY,o:"rgba(22,8,4,.85)",lw:4});
+      else teamMark(x,X,G,s,4);
+    });
     for (const s of [0, 1]) if (lit[s] > .25) label(x, "齊！", cx + (s ? 1 : -1) * W * .27, Math.max(low ? 96 : 120, G - 122 * Z) - (1 - lit[s]) * 26, Math.min(58, W * .13), TL[s], { o: INK, lw: 11 }, 1 + Math.max(0, lit[s] - .8) * 2);
     fx.draw(x); x.restore();
     // 上面：兩隊名字、拉到哪裡了

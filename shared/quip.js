@@ -45,7 +45,7 @@ export const quip = {
     if (g.ph === "write") { for (const d of g.D) d.p.forEach((_, k) => { if (!d.a[k]) this.fill(T, g, d, k); }); return this.ask(T, g, 0); }
     const aud = T.local ? -1 : T.crowd?.(g.D[g.i].p.length) ?? -1; if (aud >= 0) { g.v.fans = aud; (g.tm ||= {}).fans = T.crowdAt?.() ?? T.now(); }
     for (const i in g.v) if (i !== "fans" && !T.P(i) && !T.local) delete g.v[i]; const d = g.D[g.i]; d.v = { ...g.v }; d.fast = Object.keys(d.v).sort((a, b) => (g.tm?.[a] ?? 0) - (g.tm?.[b] ?? 0)); g.tm = {}; if (T.local) d.one = 1; Object.assign(d, score(d)); d.p.forEach((p, k) => { if (p in g.pt) g.pt[p] += d.pt[k]; }); T.win(d.win < 0 ? [] : [d.p[d.win]]);
-    T.go({ ph: "show", v: {}, endAt: 0, due: T.now() + SHOWN(Object.keys(d.v).length) });
+    T.go({ ph: "show", v: {}, endAt: 0, due: T.now() + SHOWN(Object.keys(d.v).length) - (d.tb || g.i + 1 === g.D.length ? 0 : 1500) });
   },
   ask(T, g, i) { const s = 25; T.go({ ph: "vote", i, v: {}, endAt: T.local ? 0 : T.now() + s * 1000, len: s, due: T.local ? 0 : T.now() + s * 1000 + 700 }); if (!T.local) { const n = this.need(T, T.S.g).length; T.S.g.vn = n; if (!n) T.S.g.due = T.now() + 2500; } },
   tick(T, g) { if (g.ph !== "show") return this.open(T, g); if (g.i + 1 < g.D.length) return this.ask(T, g, g.i + 1); this.fin(T, g); },

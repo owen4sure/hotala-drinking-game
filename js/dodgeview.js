@@ -1,5 +1,5 @@
 // 躲避球。手機和模擬網路共用這段播放、預測與出手，畫筆只看已經播到的狀態。
-import { TAU, clamp, lerp, rng, sprite, put, shade, rr, ell, lg, rg, txt, label, BODY } from "./fx.js";
+import { tagLayout, teamMark, TAU, clamp, lerp, rng, sprite, put, shade, rr, ell, lg, rg, txt, label, BODY } from "./fx.js";
 import { Playout, between, Walker, Crowd, Shots } from "./sync.js";
 import { poseS } from "./arcade.js";
 import { sfx, buzz, pauseBand } from "./audio.js";
@@ -350,6 +350,7 @@ function layout(W, H, see, team) {
     rx: portrait ? W / 2 + 16 : bx, ry: portrait ? by + 4 : by - (small ? 99 : 128), size: small ? W < 720 ? .76 : .9 : 1 };
 }
 function matchView(e) {
+  const placeTag = tagLayout();
   const { me, fx, see } = e, team = !!e.g.A, map = e.g.map, net = new DodgeSync(me, team, map, m => e.sess.live(m));
   const keys = {}, order = [], pending = [], stick = 40, tn = i => teamName(e.c.S, i), who = i => i === me ? "你" : e.c.raw(i);
   const rosterIds = [...(e.g.order || []), ...Object.keys(e.g.cpu || {})];
@@ -473,34 +474,31 @@ function matchView(e) {
     if (guard) for (const j of [-1, 1]) oval(x, 25, j * 20, 10, 9, PAPER, 2.7);
     x.restore();
     if (ball) put(x, riceS(ball, power >= 1), a + Math.cos(an + .56) * 42, b + Math.sin(an + .56) * 35 - 4, 1.24 + .08 * Math.sin(T * 10));
-    if (!team && alive) for (let j = 0; j < 3; j++) oval(x, a + (j - 1) * 15, b + 39, 6, 6, j < p.hp ? GOLD : "#5c3729", 2);
     if (mine) e.locate?.(a,b-10,33);
     p.cap = ball ? (mine ? "你有球" : "持球") : stunned ? "接空" : guard ? "接！" : mine ? "你" : p.name;
   }
+  const labels=[];
   function badge(x, p, watching = false) {
     const mine = p.id === me, a = X(p), b = Y(p), z = p.hp ? 1 : .82;
+    const lives=!team && p.hp>0;
     const width = [...p.cap].length * 23 + 26, sz = e.tv ? 24/(23*v.z) : Math.min(mine ? Math.max(1.15,16/(23*v.z)) : v.W < 720 && v.small ? 1.23 : 1.13, 132 / width);
-    const cx = clamp(a, -v.cx / v.z + width * sz / 2 + 6, v.cx / v.z - width * sz / 2 - 6);
-    const top = (v.small ? 62 : team ? 85 : 73) - v.cy;
-    const base = b - 86 * z, limit = top / v.z;
-    let y = base < limit ? b + 62 : base;
-    for (let i = 0; i < 4; i++) {
-      let overlap = false;
-      for (const o of order) if (o !== p && !o.away && (o.named && Math.abs(o.ny - y) < (e.tv ? 30/v.z : 40) && Math.abs(o.nx - cx) < (o.nw + width * sz) * .5 ||
-        Math.abs(Y(o) - y) < 44 && Math.abs(X(o) - cx) < 32 + width * sz * .5)) { overlap = true; break; }
-      if (!overlap) break;
-      if (i === 3 && !mine) return;
-      y = i === 2 ? b + (team ? 55 : 71) : Math.max(limit, y - (e.tv ? 32/v.z : 38));
-    }
-    y = Math.min((v.H - v.cy - 12) / v.z, y);
-    p.nx = cx; p.ny = y; p.nw = width * sz; p.named = true;
+    const gap=86*z, step=38*sz;
+    const spot=placeTag(p.id,labels,v.W,v.H,v.cx+a*v.z,v.cy+b*v.z,width*sz*v.z/2+2,(mine?26:lives?23:18)*sz*v.z,
+      [-gap*v.z,-(gap+step)*v.z,(team?64:85)*v.z,-(gap+2*step)*v.z],true);
+    if (team || !spot) teamMark(x,a,b,team?p.tm:-1,5/v.z,mine?GOLD:undefined);
+    if (!spot) return;
+    const cx=(spot.x-v.cx)/v.z, y=(spot.y-v.cy)/v.z;
     if (holding(p)) watching = true;
     if (mine || watching) {
       rr(x, cx - width*sz/2, y-16*sz, width*sz, 32*sz, 10*sz);
       x.fillStyle = mine ? GOLD : PAPER; x.fill();
     }
     label(x, p.cap, cx, y + sz, 23, mine || watching ? INK : p.cap === "接空" ? GOLD : PAPER, { w: 900, f: BODY, o: mine ? GOLD : watching ? PAPER : "rgba(28,10,4,.9)", lw: 5 }, sz);
-    if (mine) { const j = y > b ? -1 : 1; x.beginPath(); x.moveTo(a - 8, y + 15 * j); x.lineTo(a + 8, y + 15 * j); x.lineTo(a, y + 24 * j); x.closePath(); fill(x, GOLD, 2); }
+    if (lives) {
+      const d=y>b?1:-1;
+      for(let j=0;j<3;j++) oval(x,cx+(j-1)*13*sz,y+d*17*sz,5*sz,5*sz,j<p.hp?GOLD:"#5c3729",2);
+    }
+    if (mine) { const j = y > b ? -1 : 1; x.beginPath(); x.moveTo(cx - 8, y + 15 * j); x.lineTo(cx + 8, y + 15 * j); x.lineTo(cx, y + 24 * j); x.closePath(); fill(x, GOLD, 2); }
   }
   function ball(x, s) {
     const a = X(s), b = Y(s), an = dir(Math.atan2(s.vy, s.vx));
@@ -539,16 +537,21 @@ function matchView(e) {
       ell(x, a, y - 6 - h, 23, 23); line(x, 5, PAPER);
       put(x, riceS(c[1]), a, y - 6 - h, 1.2 + .1 * f, Math.sin(T * 3 + c[0]) * .14);
     }
+    labels.length=0;
+    labels.push({x:v.cx,y:0,w:v.W,h:v.small?60:73});
     order.sort((a, b) => Y(a) - Y(b));
     for (const p of order) if (!p.away) {
-      p.name ??= [...who(p.id)].slice(0, 5).join(""); p.named = false;
+      p.name ??= [...who(p.id)].slice(0, 5).join("");
+      labels.push({x:v.cx+X(p)*v.z,y:v.cy+Y(p)*v.z,w:33*v.z,h:46*v.z});
       player(x, p, now);
     }
     if (b && !b.away) badge(x,b);
     if (b?.hp) carrier = null;
     else if (!holding(carrier) || net.players[carrier.id] !== carrier) carrier = order.find(holding);
+    const target=holding(b) ? net.closest(b,b.tm) : null;
+    if (target) badge(x,target);
     if (carrier) badge(x,carrier,true);
-    for (const p of order) if (p!==b && p!==carrier && !p.away) badge(x, p);
+    for (const p of order) if (p!==b && p!==carrier && p!==target && !p.away) badge(x, p);
     for (const s of net.shots.L) if (s.mine || s.lag !== undefined) ball(x, s);
     // Shots 在碰到那一格移除球，仍要畫出最後一格的接觸點。
     for (const [k, s] of ev) if ((k === "touch" || k === "land") && s) ball(x, s);

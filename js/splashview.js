@@ -1,4 +1,4 @@
-import { freeTag, TAU, clamp, lerp, sprite, put, shade, rr, ell, lg, rg, label, BODY } from "./fx.js";
+import { tagLayout, teamMark, TAU, clamp, lerp, sprite, put, shade, rr, ell, lg, rg, label, BODY } from "./fx.js";
 import { Playout, between, Walker, Crowd } from "./sync.js";
 import { poseS } from "./arcade.js";
 import { sfx, buzz } from "./audio.js";
@@ -227,6 +227,7 @@ const water = wet => sprite("spWater"+wet,64,64,x=>{
 }, 1.5);
 
 export function splash(e) {
+  const placeTag = tagLayout();
   const { me, fx, see } = e, map = e.g.map, team = !!e.g.A, net = new SplashSync(me, map, m => e.sess.live(m));
   const keys = {}, ids = [...e.g.order, ...Object.keys(e.g.cpu || {})], backdrop = floor(map), chest = [null, crate(1,map), crate(2,map), crate(3,map)];
   for (const id of ids) e.who?.(id, "kid");
@@ -333,9 +334,10 @@ export function splash(e) {
     if (q[19] || q[6]) return;
     const crowded = people.length >= 8;
     const tag = (mine ? "你" : crowded ? [...name(id)].slice(0,2).join("") : name(id)) + (q[4] ? " "+Math.ceil(q[4]) : "");
-    const s = Math.max(mine?25:21,(e.tv?24:mine?16:p===follow?13:crowded?10:11)/z), width = s * [...tag].length + 12;
+    const s = Math.max(mine?25:21,(e.tv?24:mine?16:p===follow?13:crowded?12:13)/z), width = s * [...tag].length + 12;
     const h = mine ? s*.8+8 : s*.65+4, above = Math.max(p.high,68+h), below = 26+h;
-    const spot = freeTag(names,BW,BH,a,b,width/2+5,h,[-above,below,-above-42,below+42]);
+    const spot = placeTag(id,names,BW,BH,a,b,width/2+5,h,[-above,below,-above-42,below+42],mine||p===follow);
+    if (team || !spot) teamMark(x,a,b,team?q[10]:-1,5/z,c);
     if (!spot) {
       // 角落擠滿人時，自己的標記留在腳下。
       if (mine) {
@@ -346,14 +348,14 @@ export function splash(e) {
       return;
     }
     const {x:cx,y} = spot;
-    x.globalAlpha = crowded && !mine && p!==follow ? .78 : 1;
+    x.globalAlpha = crowded && !mine && p!==follow ? .94 : 1;
     box(x,cx-width/2,y-s*.65,width,s*1.3,9,mine?GOLD:team?c:INK,4);
     word(x,tag,cx,y,s,mine||team?INK:CREAM);
     x.globalAlpha = 1;
     if (mine) {
       x.beginPath(); const d = y < b ? 1 : -1;
       x.moveTo(cx-9,y+d*s*.58); x.lineTo(cx+9,y+d*s*.58); x.lineTo(cx,y+d*(s*.8+6)); fill(x,GOLD);
-      if (team) oval(x,cx+width/2,y-s*.5,8,8,c,3);
+
     }
   }
   function arena(x,m,z) {

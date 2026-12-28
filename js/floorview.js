@@ -1,6 +1,6 @@
 // 三層蒸蛋糕。模擬手機也走 FloorSync，畫面不自行判出局。
 import { Playout, between, Walker, Crowd } from "./sync.js";
-import { TAU, clamp, lerp, rng, sprite, put, rr, ell, lg, rg, label, BODY, freeTag } from "./fx.js";
+import { tagLayout, teamMark, TAU, clamp, lerp, rng, sprite, put, rr, ell, lg, rg, label, BODY } from "./fx.js";
 import { poseS } from "./arcade.js";
 import { sfx, buzz } from "./audio.js";
 import * as F from "../shared/floor.js";
@@ -294,6 +294,7 @@ function control(jump) {
 }
 const LEVEL = ["頂層","中層","底層"], FLAVOR = ["蜂蜜","抹茶","草莓"];
 export function floor(e) {
+  const placeTag = tagLayout();
   const me=e.me, fx=e.fx, net=new FloorSync(me, m=>e.sess.live(m)), keys={};
   for(const id of [...(e.g.order || []), ...Object.keys(e.g.cpu || {})]) e.who?.(id,"kid");
   if(e.g.ph==="count") {
@@ -395,11 +396,12 @@ export function floor(e) {
     }
     x.restore();
   }
-  function name(x,p,W,H) {
+  function name(x,p,W,H,locked=false) {
     if(p.z!==z && !p.drop) return;
     const mine=p.id===me, focus=mine||p===follow, t=mine?"你":(p.name??=[...e.c.raw(p.id)].slice(0,drawList.length>=8?2:4).join(""));
     const sz=e.tv?24:focus?16:clamp(unit*31,11,15), w=mine?32:Math.max(30,sz*[...t].length+10);
-    const gap=p.tagY-p.Y-4, spot=freeTag(tags,W,H,p.X,p.Y,w/2+3,sz/2+5,[gap,24,gap-24]);
+    const gap=p.tagY-p.Y-4, spot=placeTag(p.id,tags,W,H,p.X,p.Y,w/2+3,focus?18:sz/2+5,[gap-10,30,gap-34,54],focus||locked);
+    if (e.g.A || !spot) teamMark(x,p.X,p.Y,e.g.A?p.tm:-1);
     if(mine)e.locate?.(p.X,p.Y-8,29);
     if(!spot && !focus)return;
     const X=spot?.x??clamp(p.X,w/2+3,W-w/2-3),Y=spot?.y??clamp(p.tagY,tags[0].h+14,H-tags[1].h-14);
@@ -534,7 +536,9 @@ export function floor(e) {
       }
       const primary=watch?follow:self;
       if(primary)name(x,primary,W,H);
-      for(const p of drawList)if(p!==primary)name(x,p,W,H);
+      const target=watch?null:net.target();
+      if(target && drawList.includes(target))name(x,target,W,H,true);
+      for(const p of drawList)if(p!==primary && p!==target)name(x,p,W,H);
       for(const s of net.hands.values()) hand(x,s);
       if(hitPalm && T-lastFx<.07)hand(x,hitPalm);
       fx.draw(x);x.restore();hud(x,W,H,wide,self,watch,alive);

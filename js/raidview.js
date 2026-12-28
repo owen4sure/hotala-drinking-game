@@ -1,7 +1,7 @@
 import { flatActor } from "./flat.js";
 // 酒桶魔王：石頭酒窖裡全桌一起打一隻大酒桶。上面是戰場，下面是預告和三顆大按鈕
 import { html, useEffect, useRef, useState } from "../vendor/preact.js";
-import { freeTag, TAU, clamp, lerp, rr, ell, lg, rg, rng, txt, label, put, sprite, FX, BODY } from "./fx.js";
+import { tagLayout, TAU, clamp, lerp, rr, ell, lg, rg, rng, txt, label, put, sprite, FX, BODY } from "./fx.js";
 import { sfx, buzz, music } from "./audio.js";
 import { MV, MAXR, HEARTS, INTRO, power } from "../shared/raid.js";
 
@@ -41,6 +41,7 @@ const heart = on => sprite("raid:heart" + on, 40, 38, x => { x.beginPath(); x.mo
 
 const H0 = 500, HD = 1500, B0 = 2300, B1 = 2900, E0 = 3500; // 結算的節奏：大家出手、魔王出招、報結果
 function scene(cv, api) {
+  const placeTag = tagLayout();
   const x = cv.getContext("2d"), fx = new FX(), acts = {}; let W = 1, H = 1, D = 1, bg = null, cap = 2, slow = 0, cheerTimer, raf, last = performance.now(), T = 0, cue = "", shown = null, hurt = 0, done = new Set;
   const fit = () => { W = cv.clientWidth || 1; H = cv.clientHeight || 1; D = Math.min(devicePixelRatio || 1, 2, cap); cv.width = W * D; cv.height = H * D; bg = document.createElement("canvas"); bg.width = cv.width; bg.height = cv.height; const b = bg.getContext("2d"); b.scale(D, D); cellar(b, W, H); }; fit();
   const ro = window.ResizeObserver && new ResizeObserver(() => (cv.clientWidth !== W || cv.clientHeight !== H) && fit()); ro?.observe(cv); addEventListener("resize", fit);
@@ -99,7 +100,7 @@ function scene(cv, api) {
       if (act === "hit" && hk > .02) put(x, club(), X + h * .16, Y - h * .62, h / 170, -1 + hk * 1.7); if (act === "guard" && t > 350 && t < B1 + 700) put(x, shield(), X, Y - h * .6, h / 118 * sm((t - 350) / 200)); x.globalAlpha = 1;
       for (let i = 0; i < ch; i++) { const a = T * 3 + i * Math.PI, X1 = X + Math.cos(a) * h * .24, Y1 = Y - h * .42 + Math.sin(a) * h * .07; ell(x, X1, Y1, 5.5 * U, 5.5 * U); fil(x, rg(x, X1, Y1, 0, 6 * U, "#fff", "#ffcf33", "#ff8a1a")); out(x, 1.6); }
       if (tags) {
-        const name = away ? "被抓走" : short(c.raw(q.id)), tag = freeTag(tags, W, H, X, Y - h * .84, [...name].length * 12 + 4, 15, [0,-32,-64,32]);
+        const name = away ? "被抓走" : short(c.raw(q.id)), tag = placeTag(q.id,tags, W, H, X, Y - h * .84, [...name].length * 12 + 4, 15, [0,-32,-64,32]);
         if (tag) label(x, name, tag.x, tag.y, 24, "#fff3dc", { f: BODY, w: 900, o: INK, lw: 5 });
       } else if (n < 7 || mine || tv) label(x, away ? "被抓走" : mine ? "你" : short(c.raw(q.id)), X, Y - h * .84, Math.round(clamp(h * .13, 12, 17) * (tv ? 1.25 : 1)), mine ? "#ffcf33" : "#fff3dc", { f: BODY, w: 900, o: INK, lw: 5 });
       if (g.ph === "ask" && q.id in g.v) { ell(x, X + h * .2, Y - h * .84, 9 * U, 9 * U); fil(x, "#2fa564"); out(x, 2.5); x.beginPath(); x.moveTo(X + h * .2 - 4 * U, Y - h * .84); x.lineTo(X + h * .2 - 1 * U, Y - h * .84 + 3.5 * U); x.lineTo(X + h * .2 + 4.5 * U, Y - h * .84 - 3.5 * U); out(x, 2.6 * U, "#fff"); }

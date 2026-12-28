@@ -71,6 +71,7 @@ console.log("十人三局、補救、補命、盤心與雙倍拍 PASS");
 
 // 跑實際操作與逐格邏輯，只替換繪圖、時間與輸入裝置。
 import vm from "node:vm";
+import { tagLayout } from "../js/fx.js";
 import { readFileSync } from "node:fs";
 const src = readFileSync(new URL("../js/arcade.js", import.meta.url), "utf8");
 const part = src.slice(src.indexOf("function run(e)"), src.indexOf("// ═════ 拔河"));
@@ -79,7 +80,7 @@ function play(key, sequence = []) {
   const ctx = new Proxy({}, { get: () => noop });
   const fx = new Proxy({ off: () => [0, 0], pop: m => log.push(m) }, { get: (o, k) => o[k] || noop });
   const f = vm.runInNewContext(part + "\n" + key, {
-    rng: () => () => sequence.length ? sequence.shift() : .5, savePlay, onPlate, performance: { now: () => 0 },
+    tagLayout, rng: () => () => sequence.length ? sequence.shift() : .5, savePlay, onPlate, performance: { now: () => 0 },
     addEventListener: noop, removeEventListener: noop, sfx: noop, buzz: noop, rr: noop, ell: noop,
     rg: noop, lg: noop, shopWall: noop, shopBar: noop, sky: noop, kitchen: noop, kitchenTop: noop, board: noop,
     out: noop, txt: noop, head: noop, over: noop, INK: "", BODY: "", TAU: Math.PI * 2,

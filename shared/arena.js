@@ -66,10 +66,11 @@ function dropCap(w, x, y) { w.capV++; if (w.caps.length < 40) w.caps.push({ i: w
 // n 是手機送出的編號。快照會回報「第 n 筆已經走了 nt 秒」，手機才能精準對帳
 export function setInput(w, id, mx, my, n) { const b = w.b[id]; if (!b) return; if (n) { b.n = n; b.nt = 0; } mx = +mx || 0; my = +my || 0; const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; } b.mx = mx; b.my = my; }
 // 自動瞄準：挑最近、看得到的敵人，抓一點提前量。手機和電腦玩家都用這個
-export function autoAim(b, foes, sup) {
+export function autoAim(b, foes, sup, selected) {
   const F = FIGHTERS[b.f]; let best = null, bd = 1e9;
   for (const o of foes) { const d = Math.hypot(o.x - b.x, o.y - b.y) + (F.lob || sees(b.x, b.y, o.x, o.y) ? 0 : 500); if (d < bd) { bd = d; best = o; } }
   if (!best) return null;
+  if (selected) selected(best);
   const raw = Math.hypot(best.x - b.x, best.y - b.y), t = F.lob ? F.lob : F.spd ? raw / (sup && b.f === "shrimp" ? 430 : F.spd) : 0, tx = best.x + (best.vx || 0) * t * .5, ty = best.y + (best.vy || 0) * t * .5;
   return [Math.atan2(ty - b.y, tx - b.x), Math.hypot(tx - b.x, ty - b.y)];
 }

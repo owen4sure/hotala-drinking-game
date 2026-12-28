@@ -47,7 +47,7 @@ export const sign = {
     if (g.ph === "make") { for (const i of g.ids) if (!g.M[i]) g.M[i] = [g.O[i].d[0], g.O[i].t[0], T.rnd(BOARDS)]; const q = T.shuf(g.ids); return this.duel(T, { ...g, best: Object.fromEntries(g.ids.map(i => [i, 0])), run: 0, no: 0, wn: {} }, [q[0], q[1]], 0, q.slice(2)); }
     const aud = T.local ? -1 : T.crowd?.(2) ?? -1; if (aud >= 0) { g.v.fans = aud; g.tm.fans = T.crowdAt?.() ?? T.now(); }
     for (const i in g.v) if (i !== "fans" && !T.P(i)) delete g.v[i]; const f = Object.keys(g.v).sort((a, b) => (g.tm[a] ?? 0) - (g.tm[b] ?? 0)), r = judge(g.v, f, g.top); g.s.forEach((p, k) => { g.best[p] = Math.max(g.best[p], r.pct[k]); });
-    const wn = { ...g.wn }; wn[g.s[r.w]] = (wn[g.s[r.w]] || 0) + 1; T.go({ ph: "show", ...r, wn, sv: g.v, v: {}, endAt: 0, run: r.w === g.top ? g.run + 1 : 1, due: T.now() + SHOWN(f.length) });
+    const wn = { ...g.wn }; wn[g.s[r.w]] = (wn[g.s[r.w]] || 0) + 1; T.go({ ph: "show", ...r, wn, sv: g.v, v: {}, endAt: 0, run: r.w === g.top ? g.run + 1 : 1, due: T.now() + SHOWN(f.length) - (r.tie || !g.q.length || g.run >= 2 && r.w !== g.top ? 0 : 1200) });
   },
   duel(T, g, s, top, q) { T.go({ ph: "vote", s, top, q, best: g.best, wn: g.wn || {}, run: g.run, no: g.no + 1, all: g.ids.length - 1, O: null, v: {}, tm: {}, sv: null, ...clock(T, 25) }); const n = this.need(T, T.S.g).length; T.S.g.vn = n; if (!n) T.S.g.due = T.now() + 2500; },
   tick(T, g) {

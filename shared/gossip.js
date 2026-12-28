@@ -1,6 +1,6 @@
 // 說誰壞話：每個人一題只有自己看得到的「你覺得誰…」，點一個在場的人。被點的喝了才看得到題目，不喝就賭會不會被掀開
 import { GOSSIP } from "./content.js";
-export const PICK = 40, THINK = 15, FLIP = 2600, READ = 8500, ASH = 5000;
+export const PICK = 40, THINK = 15, FLIP = 2600, READ = 8500, ASH = 3200;
 // 會被掀開的機率：三成起跳，全部的人都起鬨就是七成
 export const odds = (boo, all) => 30 + Math.round(40 * Math.min(1, boo / Math.max(1, all)));
 export const gossip = {
@@ -35,7 +35,7 @@ export const gossip = {
   },
   // 結果等牌抖完才決定，不會先傳到誰的手機上
   flip(T, g) { T.go({ ph: "flip", bo: Object.keys(g.v).filter(i => i !== g.L[g.i].x), pc: this.pct(T, g), v: {}, endAt: 0, due: T.now() + FLIP }); },
-  show(T, g) { T.go({ ph: "show", v: {}, endAt: 0, due: T.local ? 0 : T.now() + (g.L[g.i].r === "safe" ? ASH : READ) }); },
+  show(T, g) { T.go({ ph: "show", v: {}, endAt: 0, due: T.local ? 0 : T.now() + (g.L[g.i].r === "safe" ? ASH : g.L[g.i].r === "buy" ? 6500 : READ) }); },
   tick(T, g) {
     if (g.ph === "pick") return this.open(T, g); if (g.ph === "name") return this.flip(T, g);
     if (g.ph === "flip") { const e = g.L[g.i]; e.r = T.rnd(100) < g.pc ? "bust" : "safe"; if (e.r === "bust") e.n = this.sip(T, g, [e.x], 2, "被掀開了", 3, "x")[e.x] || 0; else { T.win([e.x]); const L = (g.bo || []).filter(i => T.on(i)); e.bz = Object.keys(this.sip(T, g, L, 1, "起鬨失敗", 2, "b")); } return this.show(T, g); }

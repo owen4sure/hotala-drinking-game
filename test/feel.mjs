@@ -255,15 +255,15 @@ for (const g of [false,true]) for(const fps of [30,120]){
   const w=g?G.newGun(list,{rnd:rng(9)}):A.newWorld(list,0,0);
   Object.assign(w.b.a,{x:100,y:150,safe:0});
   Object.assign(w.b.b,{x:280,y:150,safe:0});
-  let touches=0,hp=0;
-  x.roundRect=(x0,y0,width,height)=>{
-    if(x.fillStyle==="#ff5b41" && height===(g?8:9)) hp=width;
+  let touches=0,hp=0,full=0; // 第一格是滿血，之後不能變短
+  x.fillRect=(x0,y0,width,height)=>{
+    if(x.fillStyle==="#ff7055" && height===5) hp=width;
   };
   const view=(g?gun:views.brawl)({me:"a",fx,g:{goal:w.goal},W:844,H:390,live:()=>true,on:bind,who:noop,face:noop,
     el:{getBoundingClientRect:()=>({left:0,top:0}),setPointerCapture:noop},c:{raw:id=>id},feel:new Feedback(noop,false),
     sess:{on:bind,live:noop}});
   on.w({k:g?"gun":"brawl",at:performance.now(),...(g?G:A).snap(w)});
-  const draw=()=>{hp=0;fx.step(1/fps);view.step(x,1/fps,844,390);assert.equal(hp,g?72:76);};
+  const draw=()=>{hp=0;fx.step(1/fps);view.step(x,1/fps,844,390);assert.ok(hp>10,"血條寬 "+hp); full||=hp; assert.equal(hp,full);};
   draw();
   for(const type of ["pointerdown","pointerup"])on[type]({type,pointerId:1,clientX:758,clientY:310,preventDefault:noop});
   for(let i=0;i<fps;i++)draw();

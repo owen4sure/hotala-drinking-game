@@ -102,7 +102,8 @@ function launch(T, g, x, vx, vy) {
     (g.fall ||= {})[id] = (g.fall[id] || 0) + 1;
     if (id !== g.t) (g.ko ||= {})[g.t] = (g.ko[g.t] || 0) + 1;
   }
-  T.go({ ph: "roll", shot, next: r.cups, due: T.now() + Math.ceil(r.steps * 1000 / 120) + 900 });
+  const rest = r.events.length || g.k + 1 === g.order.length * g.per ? 900 : 400;
+  T.go({ ph: "roll", shot, next: r.cups, due: T.now() + Math.ceil(r.steps * 1000 / 120) + rest });
 }
 
 function scores(T, g, cups) {

@@ -1,7 +1,7 @@
 import { flatActor } from "./flat.js";
 // 抓交替：鬧鬼老旅社的走廊。大家往鏡頭這邊逃，紅衣女鬼在後面追。題目和答案在下面
 import { html, useEffect, useRef, useState } from "../vendor/preact.js";
-import { freeTag, TAU, clamp, lerp, rr, ell, lg, rg, rng, txt, label, put, sprite, FX, BODY, SIGN } from "./fx.js";
+import { tagLayout, teamMark, TAU, clamp, lerp, rr, ell, lg, rg, rng, txt, label, put, sprite, FX, BODY, SIGN } from "./fx.js";
 import { Zh } from "./play.js";
 import { sfx, buzz, music } from "./audio.js";
 import { teamName } from "../shared/engine.js";
@@ -83,6 +83,7 @@ export function place(g, id, t) {
 export const boss = (g, t, el) => g.ph === "show" && g.was ? lerp(g.was.gp + .45, g.gp, sm((t - T3) / (T4 - T3))) : g.ph === "ask" ? g.gp + .45 * clamp(el, 0, 1) : g.gp;
 
 function scene(cv, api) {
+  const placeTag = tagLayout();
   const x = cv.getContext("2d"), fx = new FX(), actor = {}, tint = new Map(); let W = 1, H = 1, D = 1, bg = null, cap = 2, slow = 0, raf, last = performance.now(), T = 0, cue = "", hush = 0;
   const fit = () => { W = cv.clientWidth || 1; H = cv.clientHeight || 1; D = Math.min(devicePixelRatio || 1, 2, cap); cv.width = W * D; cv.height = H * D; bg = document.createElement("canvas"); bg.width = cv.width; bg.height = cv.height; const b = bg.getContext("2d"); b.scale(D, D); hall(b, W, H); }; fit();
   const ro = window.ResizeObserver && new ResizeObserver(() => (cv.clientWidth !== W || cv.clientHeight !== H) && fit()); ro?.observe(cv); addEventListener("resize", fit);
@@ -109,9 +110,9 @@ function scene(cv, api) {
       if (!q.dead) { ell(x, X, Y, h * .2, h * .035); fil(x, "rgba(0,0,0,.45)"); }
       if (A) { if (q.dead) { ghost(A, X, Y, h, T * 2.4 + n); wisp(x, X + h * .32, Y - h * (.7 + Math.sin(T * 2 + n) * .05), h * .055, T, n); } else if (q.fall) { x.save(); x.translate(X, Y - h * .03); x.rotate((X < W / 2 ? 1 : -1) * 1.34 * sm((t - T1) / 260)); A.draw(x, 0, h * .1, h, { ph: 0, m: 0 }); x.restore(); for (let i = 0; i < 3; i++) { const a = T * 4 + i * 2.1; put(x, star(), X + (X < W / 2 ? 1 : -1) * h * .72 + Math.cos(a) * h * .16, Y - h * .3 + Math.sin(a) * h * .05, h / 420); } } else { const v = q.k ? 17 : g.ph === "count" ? 6 : 10, ph = T * v + n * 1.7; A.draw(x, X, Y - Math.abs(Math.sin(ph)) * h * .025, h, { ph, m: 1 }); } }
       const big = tv || mine || g.ids.length < 7, ny = q.fall ? Y - h * .42 : Y - h * .93 - st; if (tags) {
-        const name = short(c.raw(q.id)), tag = freeTag(tags, W, H, X, ny, [...name].length * 12 + 4, 15, [0,-32,32,-64,64,96,-96]);
+        const name = short(c.raw(q.id)), tag = placeTag(q.id,tags, W, H, X, ny, [...name].length * 12 + 4, 15, [0,-32,32,-64,64,96,-96]);
         if (tag) label(x, name, tag.x, tag.y, 24, q.dead ? "#a8e4ff" : "#fff3dc", { f: BODY, w: 900, o: INK, lw: 5 });
-      } else if (big && !(q.dead && !mine && !tv && g.ids.length > 4)) label(x, mine ? "你" : short(c.raw(q.id)), X, ny, Math.round(clamp(30 * s, 13, 21) * (tv ? clamp(H / 420, 1, 2.6) : 1)), mine ? "#ffcf33" : q.dead ? "#a8e4ff" : "#fff3dc", { f: BODY, w: 900, o: INK, lw: 5 }); if (g.A && !q.dead) { rr(x, X - h * .1, ny + 12, h * .2, 5, 2.5); fil(x, TC[+g.B.includes(q.id)]); }
+      } else if (big && !(q.dead && !mine && !tv && g.ids.length > 4)) label(x, mine ? "你" : short(c.raw(q.id)), X, ny, Math.round(clamp(30 * s, 13, 21) * (tv ? clamp(H / 420, 1, 2.6) : 1)), mine ? "#ffcf33" : q.dead ? "#a8e4ff" : "#fff3dc", { f: BODY, w: 900, o: INK, lw: 5 }); if (g.A && !q.dead) { rr(x, X - h * .1, ny + 12, h * .2, 5, 2.5); fil(x, TC[+g.B.includes(q.id)]); teamMark(x,X,ny+15,+g.B.includes(q.id)); }
     }
     if (!drawn) lady1();
     if (g.ph === "ask" && g.hx === "fog") for (let i = 0; i < 5; i++) { const X = (i * .31 + T * .03 * (1 + i % 3)) % 1.4 * W - W * .2, Y = H * (.45 + i % 3 * .17), r = W * .42; x.fillStyle = rg(x, X, Y, 0, r, "rgba(214,224,232,.3)", "rgba(214,224,232,0)"); x.fillRect(X - r, Y - r, r * 2, r * 2); }

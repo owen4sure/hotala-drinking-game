@@ -1,9 +1,9 @@
 // 瓶蓋槍戰的畫面。子彈真的碰到人才演扣血，判定交給 sync.js 的 Shots
-import { arrows, edgeMarks, TAU, clamp, lerp, sprite, put, shade, rr, ell, txt, label, BODY } from "./fx.js";
+import { arrows, edgeMarks, teamMark, tagLayout, TAU, clamp, lerp, sprite, put, shade, rr, ell, txt, label, BODY } from "./fx.js";
 import { nextShot, Playout, Walker, Shots, Crowd, between } from "./sync.js";
 import { sfx, buzz } from "./audio.js";
 import { teamName } from "../shared/engine.js";
-import { poseS, nameS, tvName, frameArena, arenaTag, scoreStrip } from "./arcade.js";
+import { poseS, tvName, frameArena, arenaLabels, scoreStrip } from "./arcade.js";
 import * as A from "../shared/arena.js";
 import * as G from "../shared/gun.js";
 import * as Q from "./gunart.js";
@@ -15,6 +15,7 @@ const SND = [["shoot", .7], ["cap"], ["snipe"], ["rocket"], ["foam"]];
 const soupS = () => sprite("gun:soup", 64, 60, x => { ell(x, 0, 16, 25, 9); x.fillStyle = "rgba(20,5,0,.35)"; x.fill(); x.beginPath(); x.moveTo(-24, -4); x.quadraticCurveTo(-20, 19, 0, 19); x.quadraticCurveTo(20, 19, 24, -4); x.closePath(); x.fillStyle = "#f4efe2"; x.fill(); out(x, 3); ell(x, 0, -4, 24, 10); x.fillStyle = "#8d2318"; x.fill(); out(x, 3); for (const [a, b] of [[-10, -5], [0, -8], [9, -4], [-2, -1]]) { ell(x, a, b, 4, 2.6); x.fillStyle = "#c4473a"; x.fill(); } rr(x, -3, 4, 6, 11, 1); x.fillStyle = "#e0321f"; x.fill(); rr(x, -5.500, 6.500, 11, 6, 1); x.fill(); });
 
 export function gun(e) {
+  const plates = arenaLabels(e,G.HP), placeMark=tagLayout();
   const fx = e.fx, me = e.me, map = e.g.map || 0, md = e.g.md || 0, nt = e.g.nt || 0, mode = G.MODES[md], floor = Q.gunFloor(map), buf = [], play = new Playout(), crowd = new Crowd(), shots = new Shots(me, G.fly, A.R), key = {}, move = {}, hurtT = {}, late = [], feed = [], born = {}, seenAt = {}, rec = {}; A.use(G.GMAP + map);
   const WL = A.MAP.w, wallS = WL.map((w, i) => Q.gunWall(w, i)), BS = nt ? G.bases(nt) : [], raw = id => e.c.raw(id), tn = i => i === 2 ? "綠隊" : teamName(e.c.S, i);
   let P = null, my = null, joy = null, aim = null, tap = null, nad = null, mouse = null, cam = { x: A.W / 2, y: A.H / 2 }, look = [0, 0], T = 0, face = 0, left = mode.t, sc = [], zone = null, bomb = null, items = [], tag = 0, pend = [], down = 0, wasUp = false, lag = 0, next = 0, ndAt = 0, tossT = -1e4, dry = 9, banner = null, kick = [0, 0], killer = null, broken = {}, over = 0, sup = 0, mine = 0, rush = 0;
@@ -50,10 +51,10 @@ export function gun(e) {
     if (k === "bang") { const [, X, Y, , t] = v; broken[t] = T; for (let n = 0; n < 5; n++) boomFx(X + Math.cos(n * 1.26) * 70, Y + Math.sin(n * 1.26) * 60, 150); fx.ring(X, Y, G.BLAST, "#fff", .6, 26); fx.shake(26); fx.stop = .1; buzz([90, 40, 160]); sfx("boom"); say(`${tn(t)}主桌炸了`, "加兩分", 2); }
     if (k === "win") { over = 1; sfx("cheer"); say(nt ? `${tn(i)}贏了` : `${raw(rows().find(b => b[10] === i)?.[0])}贏了`, "", 9); } if (k === "time") { over = 1; sfx("slam"); say("時間到", "", 9); }
   };
-  const foes = () => rows().filter(o => o[10] !== my0() && !o[6] && !o[7]).map(o => { const z = move[o[0]]; return { x: z?.x ?? o[1], y: z?.y ?? o[2], vx: z?.vx || 0, vy: z?.vy || 0 }; });
+  const foes = () => rows().filter(o => o[10] !== my0() && !o[6] && !o[7]).map(o => { const z = move[o[0]]; return { id:o[0], x: z?.x ?? o[1], y: z?.y ?? o[2], vx: z?.vx || 0, vy: z?.vy || 0 }; });
   const shoot = (a, now) => {
     const g = gi(), W = G.GUNS[g]; if (ammo() < 1) { if (dry > .3) { dry = 0; sfx("tick"); } return; } next = nextShot(now, next, W.cd); const t = G.autoAim({ x: P.x, y: P.y }, foes(), W);
-    if (a === null) { if (!t || !t[2]) a = face; else a = t[0]; } else if (t) { let d = 9, z = a; for (const o of foes()) { const q = G.autoAim({ x: P.x, y: P.y }, [o], W); if (!q[2] || q[1] > W.range) continue; const w = Math.atan2(Math.sin(q[0] - a), Math.cos(q[0] - a)); if (Math.abs(w) < Math.abs(d)) { d = w; z = q[0]; } } if (Math.abs(d) < .15) a = lerpA(a, z, .75); }
+    if (a === null) { if (!t || !t[2]) a = face; else { a = t[0]; plates.lock(t[3].id,T); } } else if (t) { let d = 9, z = a, target; for (const o of foes()) { const q = G.autoAim({ x: P.x, y: P.y }, [o], W); if (!q[2] || q[1] > W.range) continue; const w = Math.atan2(Math.sin(q[0] - a), Math.cos(q[0] - a)); if (Math.abs(w) < Math.abs(d)) { d = w; z = q[0]; target=o.id; } } if (Math.abs(d) < .15) { a = lerpA(a, z, .75); plates.lock(target,T); } }
     if (g === 0) a += (Math.random() - .5) * .05; if (g === 4) a += (Math.random() - .5) * .2; a = Math.round(a * 1000) / 1000; tag = tag % 9e5 + 1; live({ k: "f", a, s: tag, l: Math.round(lag) }); pend.push(tag); face = a; P.b.cd = G.CD; rec[me] = 1; seenAt[me] = T;
     G.volley(g, P.x, P.y, a).forEach((s, n) => shots.mine(s, tag, n)); flash(P.x, P.y, a, g); sfx(...SND[g]); if (g && g !== 4) { fx.shake([0, 4, 5, 6][g]); kick = [-Math.cos(a) * 7, -Math.sin(a) * 7]; buzz(14); } if (g === 0) fx.add({ x: P.x, y: P.y - 6, vx: Math.cos(a + 1.8) * 120, vy: Math.sin(a + 1.8) * 120 - 60, g: 500, s: 4, c: "#ffcf33", l: .4 });
   };
@@ -81,7 +82,7 @@ export function gun(e) {
     if (s.T) { const k = Math.min(1, s.t2 / s.T), X = lerp(s.x0, s.x, k), Y = lerp(s.y0, s.y, k), h = Math.sin(k * Math.PI) * 120, bad = !s.mine && tm(s.o) !== my0(); ell(x, s.x, s.y, s.rad, s.rad); x.fillStyle = bad ? `rgba(213,38,28,${.12 + k * .28})` : "rgba(255,243,220,.14)"; x.fill(); x.strokeStyle = bad ? "rgba(255,120,80,.9)" : "rgba(255,243,220,.5)"; x.lineWidth = 4; x.stroke(); return { y: Y + 20, d: () => { ell(x, X, Y, 14, 7); x.fillStyle = "rgba(20,5,0,.35)"; x.fill(); put(x, Q.nadeS(), X, Y - h, 1.05, T * 13); if (fx.emit(30.0)) fx.add({ x: X, y: Y - h, s: 4, c: "#ffcf33", l: .25, vy: -40 }); } }; }
     return { y: s.y + 20, d: () => { ell(x, s.x, s.y + 13, s.g === 4 ? 14 : 9, 5); x.fillStyle = "rgba(20,5,0,.2)"; x.fill(); if (s.g === 2) { x.strokeStyle = "rgba(255,243,220,.4)"; x.lineWidth = 4; x.beginPath(); x.moveTo(s.x, s.y); const b = Math.min(150, Math.hypot(s.x - s.ox, s.y - s.oy)); x.lineTo(s.x - Math.cos(s.a) * b, s.y - Math.sin(s.a) * b); x.stroke(); } if (s.g === 3 && fx.emit(30)) fx.add({ x: s.x - Math.cos(s.a) * 20, y: s.y, k: "smoke", s: 13, c: Math.random() < .5 ? "#ffcf8a" : "#e9d9c0", l: .35, vx: -s.vx * .12, vy: -s.vy * .12 }); const f = s.g === 4 ? .6 + Math.min(1, s.d / 180) * .9 : 1; put(x, (BUL[s.k] || Q.capB)(), s.x, s.y, f, s.g === 0 ? T * 26 : s.g === 4 ? s.i : s.a, s.g === 4 ? clamp(1.5 - s.d / 260, .3, .95) : 1); } };
   };
-  const chip = (x, X, Y, w, i, big) => { const v = Math.floor(sc[i] || 0), h = big ? 38 : 32; x.fillStyle = "rgba(22,8,4,.72)"; rr(x, X - w / 2, Y - h / 2, w, h, 10); x.fill(); x.save(); rr(x, X - w / 2, Y - h / 2, w, h, 10); x.clip(); x.fillStyle = COL[i]; x.fillRect(X - w / 2, Y - h / 2, w * clamp((sc[i] || 0) / (e.g.goal || 1), 0, 1), h); x.restore(); rr(x, X - w / 2, Y - h / 2, w, h, 10); if (my && my0() === i) out(x, 3, "#ffcf33"); else out(x, 2, "rgba(255,243,220,.35)"); label(x, String(v), X, Y + 1, big ? 30 : 26, "#fff", { o: "rgba(28,10,4,.85)", lw: 6 }); };
+  const chip = (x, X, Y, w, i, big) => { const v = Math.floor(sc[i] || 0), h = big ? 38 : 32; x.fillStyle = "rgba(22,8,4,.72)"; rr(x, X - w / 2, Y - h / 2, w, h, 10); x.fill(); x.save(); rr(x, X - w / 2, Y - h / 2, w, h, 10); x.clip(); x.fillStyle = COL[i]; x.fillRect(X - w / 2, Y - h / 2, w * clamp((sc[i] || 0) / (e.g.goal || 1), 0, 1), h); x.restore(); rr(x, X - w / 2, Y - h / 2, w, h, 10); if (my && my0() === i) out(x, 3, "#ffcf33"); else out(x, 2, "rgba(255,243,220,.35)"); teamMark(x,X-w/2+10,Y,i); label(x, String(v), X+4, Y + 1, big ? 30 : 26, "#fff", { o: "rgba(28,10,4,.85)", lw: 6 }); };
   return {
     off: [e.sess.on("w", apply)], end() { removeEventListener("keydown", kd); removeEventListener("keyup", kd); removeEventListener("blur", blur); },
     step(x, dt, W, H) {
@@ -120,7 +121,7 @@ export function gun(e) {
       } else if (mouse && P && !e.see) { const m = scr(); face = lerpA(face, Math.atan2(mouse[1] - m[1], mouse[0] - m[0]), 1 - .00001 ** rt); }
       if (P && go && !down && !over) { if (trigger || key.Space) { if (man !== null) face = lerpA(face, man, 1 - .000001 ** rt); if (now >= next) shoot(man, now); } else if (ml > .15 && P.b.cd <= 0 && !mouse) face = lerpA(face, Math.atan2(my1, mx), 1 - .000001 ** rt); }
       // 鏡頭：往瞄的方向多看一點
-      const wide = W > H, tags = e.sess.screen ? [{x:W/2,y:44,w:142,h:44}] : null;
+      const wide = W > H, tags = e.sess.screen;
       if (tags && L) frameArena(cam, L, at, W, H, rt, fx.calm);
       else if (!P && L.length) { const b = L.filter(q => !q[6]).map(q => at(q[0])), k = 1 - .05 ** rt; if (b.length) { cam.x = lerp(cam.x, b.reduce((s, q) => s + q[0], 0) / b.length, k); cam.y = lerp(cam.y, b.reduce((s, q) => s + q[1], 0) / b.length, k); } cam.z = Math.min(W / (A.W + 60), H / (A.H + 60)); }
       if (P) { const kl = 1 - .06 ** rt, k = 1 - .001 ** rt, f = aim || key.Space ? 110 : 34; look[0] = lerp(look[0], fell ? 0 : P.b.vx * .22 + Math.cos(face) * f, kl); look[1] = lerp(look[1], fell ? 0 : P.b.vy * .22 + Math.sin(face) * f, kl); let X = P.x + look[0], Y = P.y + look[1]; if (fell && down < 2.4 && move[killer]) { X = move[killer].x; Y = move[killer].y; } cam.x = lerp(cam.x, X, k); cam.y = lerp(cam.y, Y + (wide ? 10 : 40), k); }
@@ -140,25 +141,30 @@ export function gun(e) {
         ents.push({ y: Y, d: () => {
           ell(x, X, Y + 12, 33, 22); x.fillStyle = "rgba(20,5,0,.4)"; x.fill(); ell(x, X, Y, A.R, A.R); x.strokeStyle = c; x.lineWidth = 6; x.stroke(); if (mine1) { ell(x, X, Y, A.R + 6, A.R + 6); x.strokeStyle = "#ffcf33"; x.lineWidth = 3; x.stroke(); }
           const hk = hurtT[b[0]] > 0, an = q.a, w = q.m > .12, fl = Math.cos(an) < 0 ? -1 : 1, rc = rec[b[0]] || 0; x.save(); x.globalAlpha = b[7] ? .55 + Math.sin(T * 20) * .2 : 1; x.translate(X - Math.cos(an) * rc * 5 + (hk ? Math.sin(T * 90) * 3 : 0), Y - Math.sin(an) * rc * 5 - (w ? Math.abs(Math.sin(q.ph)) * q.m * 5 : 0) - 3); if (hk) x.scale(1.1, .92); const actor = e.who(b[0], "run"), gun = () => { x.save(); x.translate(0, -6); x.rotate(an); x.scale(1, fl); put(x, Q.gunS(G.GUNS[b[14]].k), 36 - rc * 7, 4, .96); x.restore(); }, up = Math.sin(an) < -.25; if (up) gun(); actor ? actor.draw(x, 0, 22, 124, { a: an, ph: q.ph, m: w }) : put(x, poseS(b[9], 0, 0), 0, 0); if (!up) gun(); if (hk) { x.globalAlpha = .5; ell(x, 0, -14, 25, 32); x.fillStyle = "#fff"; x.fill(); } x.restore(); x.globalAlpha = 1;
-          const bw = mine1 ? 94 : 72, Y1 = Y - 88, hp = q.hv / G.HP, gh = q.hp / G.HP; x.fillStyle = "rgba(28,10,4,.88)"; rr(x, X - bw / 2 - 3, Y1 - 3, bw + 6, 14, 6); x.fill(); if (gh > hp) { x.fillStyle = "#fff3dc"; rr(x, X - bw / 2, Y1, bw * gh, 8, 4); x.fill(); } if (hp > 0) { x.fillStyle = mine1 || mate ? "#5ed06a" : "#ff5b41"; rr(x, X - bw / 2, Y1, Math.max(6, bw * hp), 8, 4); x.fill(); }
-          if (mine1) { const g = G.GUNS[b[14]], n = Math.max(0, ammo()), rl = b[17]; x.fillStyle = "rgba(28,10,4,.7)"; rr(x, X - bw / 2, Y1 + 13, bw, 5, 2.500); x.fill(); x.fillStyle = n < 1 && dry < .3 ? "#ff5b41" : rl > 0 && n < 1 ? "#fff3dc" : "#ffcf33"; const k = rl > 0 && n < 1 ? rl : n / g.am; if (k > 0) { rr(x, X - bw / 2, Y1 + 13, bw * Math.min(1, k), 5, 2.500); x.fill(); } }
-          if (tags) arenaTag(x, tags, raw(b[0]), nt ? LIT[b[10]] : "#fff3dc", X, Y1, cx, cy, z, W, H, e.sess.fan); else put(x, nameS(mine1 ? "你" : tvName(raw(b[0])), mine1 ? "#ffcf33" : nt ? LIT[b[10]] : "#fff3dc", mine1 ? 31 : 19), X, Y1 - 16); if (bomb?.[3] === b[0]) { put(x, Q.bombS(0), X, Y1 - 60 + Math.sin(T * 6) * 3, .9); if (bomb[7] > 0) ring(x, X, Y1 - 60, 48, bomb[7], "#ffcf33", ""); }
+          plates.add(b,q,mine1,nt?b[10]:-1,mate,bomb?.[3]===b[0] ? (ctx,a,d) => {
+            put(ctx,Q.bombS(0),a,d,.27);
+            if (bomb[7]>0) ring(ctx,a,d,11,bomb[7],"#ffcf33","");
+          } : null);
         } });
       }
       for (const s of shots.L) if (s.mine || s.lag !== undefined) ents.push(draw1(x, s));
       ents.sort((a, b) => a.y - b.y).forEach(q => q.d()); fx.draw(x); x.restore();
       if (P) e.locate?.(W/2+(P.x-cx)*z,H/2+(P.y-cy-30)*z,46);
       // 目標在畫面外：箭頭
-      const mark = (X, Y, c, s = 1, t) => { if (inV(X, Y, -30)) return; const dx = (X - cx) * z, dy = (Y - cy) * z, k = Math.min((W / 2 - 28) / Math.abs(dx || 1), (H / 2 - (short() ? 62 : 150)) / Math.abs(dy || 1)); x.save(); x.translate(W / 2 + dx * k, H / 2 + dy * k); if (t) label(x, t, 0, dy > 0 ? -26 : 28, 16, "#fff3dc", { o: INK, lw: 5, w: 900, f: BODY }); x.rotate(Math.atan2(dy, dx)); x.scale(s, s); x.beginPath(); x.moveTo(13, 0); x.lineTo(-8, -10); x.lineTo(-3, 0); x.lineTo(-8, 10); x.closePath(); x.fillStyle = c; x.fill(); out(x, 2.6); x.restore(); };
+      const blocked=plates.draw(x,W,H,cx,cy,z,T,()=>{
+        const n=Math.max(0,ammo());
+        return my[17]>0 && !n ? my[17] : n/G.GUNS[my[14]].am;
+      },dry<.3,face,aim||mouse);
+      const mark = (X, Y, c, s = 1, t) => { if (inV(X, Y, -30)) return; const dx = (X - cx) * z, dy = (Y - cy) * z, k = Math.min((W / 2 - 28) / Math.abs(dx || 1), (H / 2 - (short() ? 62 : 150)) / Math.abs(dy || 1)); const spot=placeMark(t,blocked,W,H,W/2+dx*k,H/2+dy*k,34,39,[0,-80,80,124],true); if (!spot) return; x.save(); x.translate(spot.x, spot.y); if (t) label(x, t, 0, dy > 0 ? -26 : 28, 16, "#fff3dc", { o: INK, lw: 5, w: 900, f: BODY }); x.rotate(Math.atan2(dy, dx)); x.scale(s, s); x.beginPath(); x.moveTo(13, 0); x.lineTo(-8, -10); x.lineTo(-3, 0); x.lineTo(-8, 10); x.closePath(); x.fillStyle = c; x.fill(); out(x, 2.6); x.restore(); };
       if (P && !fell) {
         const marks = [];
         for (const b of L) if (b[0] !== me && !b[6] && (nt && b[10] === my0() || T - (seenAt[b[0]] ?? -9) < 1.5)) {
           const q = move[b[0]];
-          if (q) marks.push({ x:q.x, y:q.y, color:col(b,1) });
+          if (q) marks.push({ x:q.x, y:q.y, color:col(b,1), side:nt?b[10]:-1 });
         }
-        arrows(x, edgeMarks(marks, P, cx, cy, z, W, H));
         const big = 1.7 + Math.sin(T * 9) * .15; if (zone) mark(zone[0], zone[1], "#ffcf33", big, "圈");
         if (bomb && bomb[0] !== 2) { if (bomb[3] === me) BS.forEach((p, i) => i !== my0() && mark(p[0], p[1], LIT[i], big, tn(i))); else mark(bomb[1], bomb[2], bomb[0] === 1 ? "#ff5b41" : "#ffcf33", big, bomb[0] === 1 ? bomb[5] === my0() ? "拆" : "守" : "鞭炮"); }
+        arrows(x, edgeMarks(marks, P, cx, cy, z, W, H, blocked));
       }
       if (P && !fell && (move[me]?.hv ?? 100) < 35) { const g = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .45, W / 2, H / 2, Math.max(W, H) * .62); g.addColorStop(0, "rgba(213,38,28,0)"); g.addColorStop(1, `rgba(213,38,28,${.3 + Math.sin(T * 6) * .12})`); x.fillStyle = g; x.fillRect(0, 0, W, H); }
       e.feel?.clock(left);
@@ -178,7 +184,7 @@ export function gun(e) {
     else { const R = [...L].sort((a, b) => b[8] - a[8]).slice(0, e.sess.screen ? 12 : 4); if (my && !R.some(b => b[0] === me)) R[3] = my; scoreStrip(x,e,R,(b, i) => { const y = 72 + i * 24, m = b[0] === me; x.fillStyle = m ? "rgba(255,207,51,.95)" : "rgba(22,8,4,.66)"; rr(x, 8, y - 10.500, 98, 21, 7); x.fill(); label(x, raw(b[0]).slice(0, 4), 16, y + 1, 13.500, m ? INK : "#fff3dc", { a: "left", w: 900, f: BODY }); label(x, String(b[8]), 99, y + 1, 15, m ? INK : "#ffcf33", { a: "right", w: 900, f: BODY }); }); }
     let t = ""; if (md === 1 && zone) t = zone[3] ? "有人在搶圈" : zone[2] < 0 ? "快進圈" : zone[2] === my0() ? "守住圈" : `${tn(zone[2])}在加分`; if (md === 2 && bomb) t = bomb[0] === 2 ? "鞭炮快來了" : bomb[0] === 1 ? bomb[5] === my0() ? "回去拆鞭炮" : `${tn(bomb[5])}的桌要炸了` : bomb[3] === me ? "拿去別隊主桌" : bomb[3] ? `${raw(bomb[3])}拿著鞭炮` : "去撿大鞭炮"; if (md === 0) t = `先到 ${e.g.goal} 分`; label(x, t, W / 2, Y + (s ? 28 : nt === 3 ? 74 : 36), 16, "#ffcf33", { o: INK, lw: 5, w: 900, f: BODY });
     // 小地圖：自己人看得到，敵人開槍才會露出來
-    const M = s ? 84 : 92, X0 = W - M - 10, Y0 = s || W > 700 ? 10 : nt === 3 ? 104 : 66, k = M / A.W; if (!e.see) { x.fillStyle = "rgba(22,8,4,.62)"; rr(x, X0, Y0, M, M, 10); x.fill(); x.save(); rr(x, X0, Y0, M, M, 10); x.clip(); x.translate(X0, Y0); x.scale(k, k); x.fillStyle = "rgba(255,243,220,.3)"; for (const w of WL) x.fillRect(w[0], w[1], w[2], w[3]); BS.forEach((p, i) => { ell(x, p[0], p[1], 90, 90); x.fillStyle = COL[i] + "aa"; x.fill(); }); if (zone) { ell(x, zone[0], zone[1], G.ZONE_R, G.ZONE_R); x.strokeStyle = zone[2] >= 0 && nt ? LIT[zone[2]] : "#ffcf33"; x.lineWidth = 34; x.stroke(); } for (const b of L) { if (b[6] || b[0] === me || b[10] !== my0() && T - (seenAt[b[0]] ?? -9) > 1.5) continue; const q = move[b[0]]; if (q) { ell(x, q.x, q.y, 52, 52); x.fillStyle = col(b, 1); x.fill(); } } if (bomb && bomb[0] !== 2) { ell(x, bomb[1], bomb[2], 64 + Math.sin(T * 8) * 14, 64 + Math.sin(T * 8) * 14); x.fillStyle = "#ffcf33"; x.fill(); x.strokeStyle = "#d5261c"; x.lineWidth = 26; x.stroke(); } if (P) { x.translate(P.x, P.y); x.rotate(face); x.beginPath(); x.moveTo(95, 0); x.lineTo(-60, -62); x.lineTo(-60, 62); x.closePath(); x.fillStyle = "#fff"; x.fill(); } x.restore(); }
+    const M = s ? 84 : 92, X0 = W - M - 10, Y0 = s || W > 700 ? 10 : nt === 3 ? 104 : 66, k = M / A.W; if (!e.see) { x.fillStyle = "rgba(22,8,4,.62)"; rr(x, X0, Y0, M, M, 10); x.fill(); x.save(); rr(x, X0, Y0, M, M, 10); x.clip(); x.translate(X0, Y0); x.scale(k, k); x.fillStyle = "rgba(255,243,220,.3)"; for (const w of WL) x.fillRect(w[0], w[1], w[2], w[3]); BS.forEach((p, i) => { ell(x, p[0], p[1], 90, 90); x.fillStyle = COL[i] + "aa"; x.fill(); }); if (zone) { ell(x, zone[0], zone[1], G.ZONE_R, G.ZONE_R); x.strokeStyle = zone[2] >= 0 && nt ? LIT[zone[2]] : "#ffcf33"; x.lineWidth = 34; x.stroke(); } for (const b of L) { if (b[6] || b[0] === me || b[10] !== my0() && T - (seenAt[b[0]] ?? -9) > 1.5) continue; const q = move[b[0]]; if (q) { teamMark(x,q.x,q.y,nt?b[10]:-1,60,col(b,1)); } } if (bomb && bomb[0] !== 2) { ell(x, bomb[1], bomb[2], 64 + Math.sin(T * 8) * 14, 64 + Math.sin(T * 8) * 14); x.fillStyle = "#ffcf33"; x.fill(); x.strokeStyle = "#d5261c"; x.lineWidth = 26; x.stroke(); } if (P) { x.translate(P.x, P.y); x.rotate(face); x.beginPath(); x.moveTo(95, 0); x.lineTo(-60, -62); x.lineTo(-60, 62); x.closePath(); x.fillStyle = "#fff"; x.fill(); } x.restore(); }
     for (let i = feed.length - 1; i >= 0; i--) if ((feed[i].l -= rt) <= 0) feed.splice(i, 1); const fy = e.see ? 30 : Y0 + M + 18; feed.slice(0, s ? 2 : 4).forEach((f, i) => { x.globalAlpha = Math.min(1, f.l * 2); const a = f.a ? raw(f.a) : "大鞭炮", t = f.streak ? `${f.streak}　放倒 ${tvName(raw(f.b))}` : `${a} 放倒 ${raw(f.b)}`; x.font = `900 13px ${BODY}`; const w = x.measureText(t).width + 18, y = fy + i * 25; x.fillStyle = f.a === me ? "rgba(255,207,51,.95)" : f.b === me ? "rgba(213,38,28,.92)" : "rgba(22,8,4,.66)"; rr(x, W - w - 8, y - 11, w, 22, 7); x.fill(); label(x, t, W - 17, y + 1, 13, f.a === me ? INK : "#fff3dc", { a: "right", w: 900, f: BODY }); x.globalAlpha = 1; });
     if (sup > 0 && P && !e.see) { const [X, Y] = [W / 2 + (P.x - view[0]) * view[2], H / 2 + (P.y - view[1]) * view[2]], a = face, R = 78, hx = X + Math.cos(a) * R, hy = Y + Math.sin(a) * R; x.save(); x.translate(hx, hy); x.rotate(Math.PI / 4); x.globalAlpha = sup; x.strokeStyle = mine > .5 ? "#ff5b41" : "#fff"; x.lineWidth = 3; for (let i = 0; i < 4; i++) { x.rotate(Math.PI / 2); x.beginPath(); x.moveTo(6, 0); x.lineTo(13, 0); x.stroke(); } x.restore(); x.globalAlpha = 1; }
   }

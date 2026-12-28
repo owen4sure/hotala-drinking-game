@@ -49,6 +49,58 @@ export const alike = (a, b) => { a = nude(a); b = nude(b); return a === b || a.l
 // 暗號要是個詞。一串英文字母、注音、天干或數字可以拿來報第幾格，隊長一次報七格就直接贏了
 export const badClue = w => { const z = [...nude(w)]; return /\p{Nd}/u.test(z.join("")) ? "不能寫數字" : z.filter(c => !/\p{Script=Han}/u.test(c)).length > 3 ? "英文最多三個字母，請改用中文" : z.length > 1 && z.every(c => "一二三四五六七八九十零〇兩百甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥".includes(c)) ? "不能拿順序當暗號" : ""; };
 export const hitWord = (g, w) => { const z = nude(w); return g.words.find((x, i) => !(i in g.op) && (z.includes(nude(x)) || nude(x).includes(z))); };
+// 只用公開詞和暗號配對，隊色留給隊長挑提示。
+let associations;
+function category(word) {
+  if (!associations) {
+    associations = new Map();
+    for (const row of [
+      "天文 月亮 太陽 星星 地球 火星 黑洞", "雨後 彩虹", "雷雨 閃電", "天災 颱風 地震 海嘯 火山", "登高 雪山 爬山", "乾旱 沙漠 駱駝 仙人掌", "水景 瀑布 溫泉", "野外 森林 草原 帳篷", "靠岸 港口 渡輪", "工程 橋 隧道", "軌道 高鐵 捷運 月台 剪票口", "升空 飛機 火箭", "深海 潛水艇", "鳴笛 救護車", "回收 垃圾車", "騎乘 腳踏車 機車 馬", "駕駛 輪胎 方向盤 煞車 紅綠燈 加油站 停車場 司機",
+      "服刑 監獄", "看診 醫院 醫生 護理師", "校園 學校 老師 考卷 畢業", "借閱 圖書館", "如廁 廁所 馬桶 衛生紙", "烹調 廚房 廚師 平底鍋", "曬衣 陽台", "上下樓 電梯 樓梯", "建築 屋頂 地下室 柱子 圍牆 門 窗戶 騎樓 鐵窗 紅磚", "試膽 鬼屋", "古蹟 城堡 金字塔 長城", "地標 鐵塔 鐘樓", "品茗 茶館", "祭拜 墳墓 廟口", "逛街 夜市 菜市場 市集", "便利 超商", "存款 銀行", "下注 賭場", "調酒 酒吧", "演出 舞台 舞者 演員 魔術師 小丑", "放映 電影院 影片", "圈養 動物園", "遊園 遊樂園 雲霄飛車 摩天輪 旋轉木馬", "戲水 游泳池", "重訓 健身房", "上班 辦公室 老闆 加班 輪班 夜班", "生產 工廠", "訴訟 法院 律師", "住宿 飯店",
+      "寢具 床 枕頭 棉被", "客廳 沙發 電視 遙控器", "反射 鏡子", "計時 鬧鐘 手錶 時間", "日期 日曆", "導航 地圖 指南針", "鏡片 望遠鏡 放大鏡 眼鏡", "拍照 相機", "通話 話筒 手機", "桌機 電腦 滑鼠 鍵盤 螢幕", "音響 耳機 麥克風 喇叭 收音機", "供電 電池 插座", "照明 燈泡 蠟燭", "點燃 火柴 打火機", "爆炸 煙火 鞭炮 炸彈 地雷", "射擊 手槍 子彈 弓箭", "防禦 盾牌", "利刃 刀 斧頭 剪刀", "五金 錘子 釘子 螺絲", "黏貼 膠帶 膠水", "文具 橡皮擦 鉛筆 毛筆", "教室 粉筆 黑板 書包 白板", "查字 字典", "新聞 報紙", "郵寄 信封 郵票", "防盜 鑰匙 鎖 保險箱 密碼", "現金 錢包", "貴重 金條 黃金", "珠寶 鑽石 戒指 項鍊 皇冠",
+      "彩妝 口紅 香水 指甲油", "髮廊 梳子 吹風機 假髮", "刮臉 鬍子", "遮臉 面具 口罩", "保暖 帽子 圍巾 手套 襪子", "鞋櫃 拖鞋 高跟鞋 雨鞋", "貼身 內褲", "正式 西裝 旗袍 制服 領帶", "婚禮 婚紗 新娘 結婚", "下廚 圍裙", "腰間 皮帶", "裁縫 口袋 拉鍊 鈕扣 針 線", "防雨 雨傘 雨衣", "打掃 水桶 掃把 拖把 抹布 吸塵器", "盥洗 肥皂 牙刷 毛巾 浴缸 水龍頭", "家電 冰箱 烤箱 微波爐 電風扇 冷氣 暖爐 洗衣機", "餐具 筷子 湯匙 叉子 盤子 碗 杯子", "啜飲 吸管", "剔牙 牙籤", "開喝 開瓶器 酒瓶", "冷敷 冰袋", "微醺 啤酒 紅酒 高粱", "早餐 蛋 咖啡 牛奶 豆漿 吐司 饅頭 稀飯", "飲料 珍奶 可樂 汽水",
+      "調味 醬油 辣椒 大蒜 鹽 糖", "甜食 蜂蜜 巧克力 棒棒糖 冰淇淋 蛋糕 餅乾 鳳梨酥 蛋塔 芒果冰", "咀嚼 口香糖", "烘焙 麵包", "速食 漢堡 薯條 披薩 炸雞", "肉品 香腸 火腿 牛排 豬腳 雞腿", "蛋白質 豆腐", "小吃 臭豆腐 肉圓 蚵仔煎 刈包", "涮肉 火鍋", "包餡 水餃 包子 湯圓 春捲", "節慶 粽子 月餅 春節 中秋 端午 對聯", "日式 壽司 拉麵", "宵夜 泡麵 米粉 滷肉飯", "外帶 便當 便當盒", "水果 蘋果 香蕉 西瓜 鳳梨 芒果 葡萄 草莓 檸檬 榴槤 椰子", "菜園 番茄 馬鈴薯 玉米 高麗菜 洋蔥 香菇 花生 竹筍",
+      "寵物 貓 狗 兔子", "偷糧 老鼠", "牧場 牛 羊 豬", "家禽 雞 鴨 鵝", "攀爬 猴子", "猛獸 老虎 獅子 熊 狼", "非洲 大象 長頸鹿", "黑白 熊貓 企鵝", "狡猾 狐狸", "長角 鹿", "澳洲 袋鼠", "海洋 鯨魚 鯊魚 海豚 章魚", "甲殼 螃蟹 蝦子 龍蝦", "爬蟲 烏龜 蛇 鱷魚", "兩棲 青蛙", "化石 恐龍", "神獸 龍 鳳凰", "昆蟲 蝴蝶 蜜蜂 蚊子 蒼蠅 蟑螂 螞蟻 毛毛蟲", "結網 蜘蛛", "慢吞吞 蝸牛", "夜行 蝙蝠 貓頭鷹", "鳥類 老鷹 孔雀 鸚鵡 鴿子 羽毛 翅膀", "搖擺 尾巴", "骨架 骨頭", "口腔 牙齒 舌頭 口水", "哭泣 眼淚", "五官 鼻孔 耳朵 眉毛", "腹部 肚臍", "坐下 屁股", "器官 心臟 大腦", "紅液 血", "背光 影子",
+      "靈異 鬼 殭屍 吸血鬼", "科幻 外星人 機器人", "魔法 巫婆 詛咒", "善惡 天使 惡魔", "創造 發明家", "送禮 聖誕老人", "王室 國王 公主", "隱身 忍者", "劫船 海盜", "追捕 警察 小偷", "元首 總統", "判決 裁判", "耕作 農夫 斗笠", "撒網 漁夫", "帶團 導遊", "走秀 模特兒", "製作家具 木匠", "出生 嬰兒 雙胞胎", "分手 前任 離婚", "住處 鄰居 房東",
+      "球類 籃球 足球 棒球 高爾夫 保齡球 羽球", "擂台 拳擊", "極限 滑雪 衝浪", "魚竿 釣魚", "長跑 馬拉松", "冠軍 金牌 獎盃", "吹響 哨子", "桌遊 麻將 撲克牌 象棋 骰子", "中獎 樂透 發票 運氣", "壓歲 紅包 紅包袋", "投資 股票", "樂器 鋼琴 吉他 小提琴 鼓 笛子", "飄浮 風箏 氣球 泡泡", "玩具 積木 娃娃 陀螺 溜溜球", "防疫 病毒 疫苗", "治療 藥丸 針筒 石膏 繃帶", "發燒 體溫計", "行動輔具 輪椅", "辨識 指紋 簽名", "證件 護照 身分證", "商務 名片 合約 影印機",
+      "慶生 生日", "告別 葬禮", "浪漫 情人節 告白 初戀", "休息 放假 賴床 連假 停班", "睡眠 失眠 打呼 夢", "私下 秘密 謊話 八卦", "爭執 吵架", "溫暖 擁抱 祝福", "材料 鐵 玻璃 塑膠 木頭 石頭 沙子 泥巴", "低溫 冰 雪", "燃燒 火 煙", "液體 水", "天氣 風 雲 霧", "機械 按鈕 彈簧 磁鐵 輪子 齒輪", "綑綁 繩子 鐵鍊", "捕捉 籠子 陷阱", "飄揚 旗子", "收納 箱子 袋子", "植物 根 葉子 花 玫瑰 竹子 種子 稻草 樹",
+      "元宵 燈會", "應援 追星", "度數 溫度計", "搭乘 車票 回數票", "租金 月租 戶口名簿", "河邊 竹筏 河堤", "晨讀 早自習 書籤", "同學 班長 學號 班會 畢業照 運動會", "自行車 踏板", "漁船 漁港 碼頭 貨櫃", "叫賣 攤販 拍賣 銅板", "播音 廣播站", "閱讀 雜誌", "賀詞 賀卡 請帖", "園藝 盆栽 花市 水瓢", "美髮 染髮 瀏海", "爬坡 山路", "旅行 環島", "過街 天橋", "蓄水 水庫", "五月雪 油桐花", "台灣水果 芭樂", "老樹 鳳凰木 榕樹", "地方人物 里長", "開會 白板筆 分機 迴紋針", "出勤 全勤獎", "桌面 桌曆", "露營 營火 天幕", "防蟲 紗窗 蚊香", "唱歌 包廂 卡帶", "年終 尾牙", "茶飲 紅茶", "洗衣 晾衣架", "寄放 寄物櫃", "關店 鐵門", "現烤點心 雞蛋糕 綠豆椪", "矯正 牙套", "粉刷 油漆", "乘涼 露台", "鎮守 石獅子", "包烤肉 鋁箔紙", "服務生 小費", "手臂 袖套", "熱炒 鐵板 滷味 麵攤", "零嘴 麥芽糖 棉花糖", "童玩 玻璃珠 彈珠台", "街頭廣告 傳單", "星光 紅毯", "包裝 氣泡紙", "門口 地墊", "老鞋 木屐", "禦寒 暖暖包",
+    ]) {
+      const [hint, ...words] = row.split(" ");
+      for (const word of words) associations.set(word, hint);
+    }
+  }
+  return associations.get(word);
+}
+
+// 同類的詞撞在一起時，改說特徵。
+const detailHint = new Map([
+  ["蘋果", "白雪公主"], ["香蕉", "猴子愛吃"], ["西瓜", "綠皮紅肉"], ["鳳梨", "旺來"], ["芒果", "愛文"],
+  ["葡萄", "成串"], ["草莓", "大湖"], ["檸檬", "酸味"], ["榴槤", "帶刺臭味"], ["椰子", "南洋"],
+  ["蜂蜜", "採花"], ["巧克力", "可可"], ["棒棒糖", "含著吃"], ["冰淇淋", "甜筒"], ["蛋糕", "慶生"], ["餅乾", "酥脆"],
+  ["瀑布", "飛流直下"], ["溫泉", "泡湯"], ["眼鏡", "近視"], ["望遠鏡", "觀星"], ["放大鏡", "偵探"],
+]);
+function captainHint(T, g, open) {
+  const own = open.filter(i => g.key[i] === g.tm), options = [];
+  if (!own.length) return null;
+  for (const hint of new Set(own.map(i => category(g.words[i])))) {
+    if (!hint || hitWord(g, hint)) continue;
+    const group = open.filter(i => category(g.words[i]) === hint);
+    if (group.every(i => g.key[i] === g.tm)) options.push([hint, Math.min(CLUES, group.length)]);
+  }
+  if (options.length) {
+    const best = Math.max(...options.map(x => x[1]));
+    return T.pick(options.filter(x => x[1] === best));
+  }
+  for (const i of own) {
+    const hint = detailHint.get(g.words[i]);
+    if (hint && !hitWord(g, hint) && !open.some(j => category(g.words[j]) === hint)) return [hint, 1];
+  }
+  const word = g.words[T.pick(own)], size = [...word].length;
+  const count = size < 10 ? "零一二三四五六七八九"[size] + "個字" : "長詞";
+  const hint = [category(word), count, size <= 2 ? "短詞" : "長詞"].find(w => w && !hitWord(g, w));
+  return hint ? [hint, 1] : null;
+}
 export { INK_MAX };
 // 猜得多近：2 猜中（前後多一兩個字也算）、1 很接近、0 差很多、-1 什麼都沒寫
 export function near(s, w) {
@@ -180,6 +232,11 @@ const versus = d => ({
   },
 });
 
+// 每局輪用角色和動作，提示只留在原本的私有選項裡。
+function chainOptions(T, ids) {
+  const who = T.shuf(C.WHO), action = T.shuf(C.DO);
+  return Object.fromEntries(ids.map(id => [id, [0,1,2].map(() => who.pop() + action.pop())]));
+}
 export const GAMES = {
   // ───── 比手腳 ─────
   brawl: versus({
@@ -516,7 +573,7 @@ export const GAMES = {
   },
   spy: {
     n: "誰是臥底", f: "wit", min: 3, keep: 3, mins: 8, d: "輪流描述自己的詞，別說破，再投票找出臥底。",
-    how: ["每人看自己的詞，不能說出來。", "一人說一句，也能打關鍵字。說太明白會幫到臥底，太含糊又容易被懷疑。", "還剩六個人以上時，第二輪起只有最可疑的三個人要再說一句。", "吵完投票淘汰一個人。抓光臥底，臥底喝；臥底撐到最後，其他人喝。"],
+    how: ["每人看自己的詞，不能說出來。", "一人說一句，也能打關鍵字。說太明白會幫到臥底，太含糊又容易被懷疑。", "第二輪起只請得票最高的三個人再說一句，還在場的人都能投。", "吵完投票淘汰一個人。抓光臥底，臥底喝；臥底撐到最後，其他人喝。"],
     o: ["詞很像", "臥底是白板"], oh: ["臥底拿到的詞跟大家很像，連他自己都不知道自己是臥底。", "臥底拿到白板，要假裝有詞。被抓到還能猜一次大家的詞，猜中就翻盤。"],
     start(T) { const ids = T.shuf(T.ids), w = T.shuf(T.draw("spy", C.PAIRS)), spy = T.shuf(ids).slice(0, ids.length >= 7 ? 2 : 1), md = T.opt === 1 ? 1 : 0; if (md && spy.includes(ids[0]) && T.rnd(4)) ids.push(ids.shift()); /* 白板第一個講最難裝，少排第一 */ return { ph: "word", md, w: [w[0], md ? "你是白板" : w[1]], ids, od: ids, i: 0, n: 1, out: [], spy, say: [], t: null, last: null }; },
     hide(g, id) { if (g.ids.includes(id)) g.word = g.spy.includes(id) ? g.w[1] : g.w[0]; delete g.w; g.lastSpy = g.last ? g.spy.includes(g.last) : null; g.ns = g.spy.length; delete g.spy; g.od ||= g.ids; g.say ||= []; }, // 更新前開到一半的局沒有這兩樣
@@ -537,7 +594,14 @@ export const GAMES = {
       if (a === "tovote" && g.ph === "talk" && (!g.t || boss)) T.go({ ph: "vote", t: null, v: {}, endAt: 0, due: 0 });
       if (a === "vote" && g.ph === "vote") { const al = this.alive(T, g); if (al.includes(p) && al.includes(x) && x !== p) g.v[p] = x; }
       if (a === "word" && g.ph === "guess" && (p === g.t || T.local) && typeof x === "string" && x.trim()) { const gs = [...x.trim()].slice(0, 12).join(""); g.gs = gs; if (nude(gs) === nude(g.w[0])) this.fin(T, g, "spy", { gs, hit: 1, last: g.last, vt: g.vt }); else this.settle(T, g, g.last, g.vt); }
-      if (a === "more" && g.ph === "out") { const c = tally(g.vt || {}).c, al = T.shuf(this.alive(T, g)); /* 人多的時候，第二輪起只有最可疑的三個人講，出局的人才不用等太久 */ g.gs = undefined; g.od = al.length > 5 ? T.shuf([...al].sort((a, b) => (c[b] || 0) - (c[a] || 0)).slice(0, 3)) : al; g.n++; this.turn(T, g, 0); }
+      if (a === "more" && g.ph === "out") {
+        const c = tally(g.vt || {}).c, al = T.shuf(this.alive(T, g));
+        g.gs = undefined;
+        const suspects = [...al].sort((a, b) => (c[b] || 0) - (c[a] || 0)).slice(0, 3);
+        g.od = al.filter(i => suspects.includes(i));
+        g.n++;
+        this.turn(T, g, 0);
+      }
     },
     bot(T, g, id) { if (g.ph === "word" && !(id in g.v)) return ["seen"]; if (g.ph === "talk" && g.t === id) return ["said", "", 1500]; if (g.ph === "vote" && !(id in g.v)) { const a = this.alive(T, g).filter(i => i !== id); return this.alive(T, g).includes(id) ? ["vote", T.pick(a)] : null; } return null; },
   },
@@ -655,7 +719,23 @@ export const GAMES = {
     },
     tick(T, g) { g.idle = (g.idle || 0) + 1; if (g.idle > 3) return T.end({ lose: [], winner: null, idle: 4 }); this.turn(T, g); }, // 連四次沒人動就收桌
     gone(T, g, id) { const s = g.cap.indexOf(id); /* 看過整張答案的人回來只能旁觀 */ if (s >= 0) g.seen = [...(g.seen || []), id]; const L = [g.A, g.B].map(l => l.filter(i => T.on(i) && i !== id && !g.seen?.includes(i))); if (L.some(l => l.length < 2)) return T.begin("cipher", { was: g.was }); if (s >= 0) { g.cap[s] = T.pick(L[s]); if (g.ph === "clue" && g.tm === s) g.due = g.endAt = Math.max(g.endAt, T.now() + 60000); } },
-    bot(T, g, id) { const L = [g.A, g.B][g.tm], cap = g.cap[g.tm]; if (g.ph === "clue") return id === cap ? ["clue", ["嗯嗯嗯", 1 + T.rnd(2)], 2500] : null; if (g.ph !== "guess" || id === cap || L.find(i => i !== cap && T.on(i)) !== id) return null; return g.log.at(-1)[3].length && T.rnd(3) === 0 ? ["stop", null, 2500] : ["tap", T.pick(g.key.map((_, i) => i).filter(i => !(i in g.op))), 2500]; },
+    bk: g => g.ph === "guess" ? g.left : 0,
+    bot(T, g, id) {
+      const team = [g.A, g.B][g.tm], cap = g.cap[g.tm];
+      if (g.ph === "clue") {
+        if (id !== cap) return null;
+      } else if (g.ph !== "guess" || team.find(i => i !== cap && T.on(i) && !g.seen?.includes(i)) !== id) return null;
+      const open = g.words.map((_, i) => i).filter(i => !(i in g.op));
+      if (g.ph === "clue") {
+        const clue = captainHint(T, g, open);
+        return clue ? ["clue", clue, 2500] : null;
+      }
+      const [hint, n] = g.clue, used = g.log[g.log.length - 1][3].length;
+      let match = open.filter(i => category(g.words[i]) === hint);
+      if (!match.length) match = open.filter(i => detailHint.get(g.words[i]) === hint);
+      if (used && (used >= n || !match.length)) return ["stop", null, 1500];
+      return ["tap", T.pick(match.length ? match : open), 2500];
+    },
   },
 
   // ───── 炒氣氛 ─────
@@ -860,7 +940,7 @@ export const GAMES = {
     how: ["每個人先挑一句怪話，也可以自己寫。", "本子往下傳：看到字就畫，看到畫就猜，只看得到前一個人的。", "最後一本一本翻開，投票選出把它帶歪的人，他喝。"],
     // md：1 矇眼、2 快手、3 仿畫（中間每個人都是看圖再畫，最後一個人才猜）
     secs: (g, ph) => g.md === 2 ? 20 : ph !== "draw" ? 45 : g.md === 3 && g.i > 0 ? 66 : 80,
-    start(T) { const ids = T.shuf(T.ids), md = T.opt === 3 && ids.length < 4 ? 0 : T.opt, n = md === 3 ? Math.min(ids.length, 6) : ids.length < 5 ? 3 : 5; return { ph: "write", ids, n, md, i: 0, books: ids.map(() => []), opt: Object.fromEntries(ids.map(i => [i, [0, 1, 2].map(() => T.pick(C.WHO) + T.pick(C.DO))])), ...clock(T, md === 2 ? 20 : 45) }; },
+    start(T) { const ids = T.shuf(T.ids), md = T.opt === 3 && ids.length < 4 ? 0 : T.opt, n = md === 3 ? Math.min(ids.length, 6) : ids.length < 5 ? 3 : 5; return { ph: "write", ids, n, md, i: 0, books: ids.map(() => []), opt: chainOptions(T, ids), ...clock(T, md === 2 ? 20 : 45) }; },
     need: (T, g) => g.ph === "show" ? null : g.ids.filter(i => T.on(i)),
     at: (g, p) => { const k = g.ids.indexOf(p); return k < 0 ? null : (k - g.i + g.n * g.ids.length) % g.ids.length; },
     book(g, r, i) {
@@ -888,8 +968,12 @@ export const GAMES = {
     },
     tick(T, g) {
       if (g.ph !== "show") { if (g.ph === "vote" && !Object.keys(g.v).length) return T.end({ lose: [], c: {}, sum: this.sum(g), printable: true, opt: null }); return this.open(T, g); }
-      if (g.k + 1 < g.n) return T.go({ k: g.k + 1, due: T.now() + (g.ids.length > 7 ? g.k + 2 === g.n ? 5500 : 2600 : g.k + 2 === g.n ? 7000 : g.k % 2 ? 4000 : 5500) });
-      if (g.b + 1 < g.books.length) return T.go({ b: g.b + 1, k: 0, due: T.now() + 3500 });
+      if (g.k + 1 < g.n) {
+        const many = g.ids.length > 7, last = g.k + 2 === g.n;
+        const ms = last ? (many ? 5500 : 7000) : (many ? 2100 : 3500);
+        return T.go({ k: g.k + 1, due: T.now() + ms });
+      }
+      if (g.b + 1 < g.books.length) return T.go({ b: g.b + 1, k: 0, due: T.now() + 3000 });
       T.go({ ph: "vote", v: {}, ...clock(T, 40) });
     },
     gone() {},
@@ -918,7 +1002,7 @@ export const GAMES = {
     open(T, g) { if (g.ph === "write") { if (Object.keys(g.v).length < 2) return; return this.unseal(T, g, T.shuf(Object.entries(g.v)), 0); }
       if (g.ph === "pair") { const y = g.box[g.i][0] === g.duo[0] ? 0 : 1, o = Object.keys(g.v), bad = o.filter(i => g.v[i] !== y), lose = !o.length ? [] : bad.length ? bad : g.duo.filter(i => T.P(i)); o.forEach(i => g.duo.forEach(d => T.knew(i, d, g.v[i] === y))); if (lose.length) T.drink(lose, 1, bad.length ? "配錯信" : "被認出來了"); T.win(o.filter(i => g.v[i] === y)); return T.end({ lose, pr: 1, bad }); } const w = g.box[g.i][0], o = Object.keys(g.v).filter(i => i !== w), bad = o.filter(i => g.v[i] !== w); o.forEach(i => T.knew(i, w, g.v[i] === w)); const hot = o.length && !bad.length, cap = i => (g.sp?.[i] || 0) < 3, lose = (hot ? [w] : bad).filter(cap), full = bad.filter(i => !cap(i));
       if (bad.length > (g.trick?.miss || 0)) g.trick = { i: g.i, miss: bad.length, votes: o.length };
-       T.drink(lose, 1, hot ? "被認出來了" : "猜錯作者"); g.sp = { ...g.sp }; lose.forEach(i => g.sp[i] = (g.sp[i] || 0) + 1); T.win(o.filter(i => g.v[i] === w)); const last = g.i >= g.box.length - 1; if (last) T.end({ lose, full }); else T.go({ ph: "show", ...this.time(T, 10), lose, full, sv: g.v }); },
+       T.drink(lose, 1, hot ? "被認出來了" : "猜錯作者"); g.sp = { ...g.sp }; lose.forEach(i => g.sp[i] = (g.sp[i] || 0) + 1); T.win(o.filter(i => g.v[i] === w)); const last = g.i >= g.box.length - 1; if (last) T.end({ lose, full }); else T.go({ ph: "show", ...this.time(T, hot || bad.length === o.length ? 8 : 6), lose, full, sv: g.v }); },
     gone(T, g, id) { if (g.ph !== "write") delete g.v[id]; if (g.ph === "pair" && !this.need(T, g).length) T.end({ lose: [], pr: 1, bad: [] }); }, bot: (T, g, id) => g.ph === "pair" ? g.duo.includes(id) || id in g.v ? null : ["vote", T.rnd(2), 2500 + T.rnd(3000)] : id in g.v ? null : g.ph === "write" ? ["text", T.pick(["我其實很怕打雷", "偷偷把鬧鐘關掉又睡著", "希望你們少遲到一點", "上次的帳其實我忘了付", "我有寫日記的習慣"])] : g.ph === "read" ? ["vote", (T.pick(g.box.slice(g.i).filter(b => b[0] !== id)) || g.box[g.i])[0]] : null,
   },
   likely, never, minor, know, wave, deep,

@@ -132,7 +132,7 @@ for (let n = 2; n <= 12; n++) {
       const tv = JSON.parse(JSON.stringify(T.viewFor("tv").g));
       const replay = sim(tv.cups, tv.shot, check);
       assert.deepEqual(replay.cups, g.next);
-      assert(Math.abs(g.due - now - replay.steps * 1000 / 120 - 900) < 1.01);
+      assert(Math.abs(g.due - now - replay.steps * 1000 / 120 - (replay.events.length || g.k + 1 === g.order.length * g.per ? 900 : 400)) < 1.01);
       pump(T);
       // 最後一杯滑完全部留著算；中途四人以下每輪清桌，五人以上只留最新四杯
       const last = i + 1 === n * per, keep = last ? replay.cups : n > 4 ? replay.cups.slice(-4) : (i + 1) % n ? replay.cups : [];

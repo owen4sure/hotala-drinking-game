@@ -1,5 +1,5 @@
 // 酒桶坦克。測試直接跑這裡的手機端，同一個畫面座標決定何時爆車。
-import { freeTag, TAU, clamp, lerp, rng, sprite, put, shade, rr, ell, lg, rg, txt, label, BODY, capS } from "./fx.js";
+import { tagLayout, teamMark, TAU, clamp, lerp, rng, sprite, put, shade, rr, ell, lg, rg, txt, label, BODY, capS } from "./fx.js";
 import { Playout, between, Walker, Crowd, Shots } from "./sync.js";
 import { sfx, buzz } from "./audio.js";
 import { teamName } from "../shared/engine.js";
@@ -63,11 +63,12 @@ export class TankClient {
   get ammo() { return this.my ? Math.max(0, this.my[5] - this.pending.reduce((v, p) => v + p.count, 0)) : 0; }
   aim() {
     const p = this.walk;
+    this.aimId = null;
     let target, best = Infinity;
     for (const id of this.ids) {
       const o = this.pos[id]; if (!o || this.rows[id][10] === this.my[10]) continue;
       const dx = o[0] - p.x, dy = o[1] - p.y, d = Math.hypot(dx, dy);
-      if (d < best) { best = d; target = o; }
+      if (d < best) { best = d; target = o; this.aimId = id; }
     }
     if (!target) return p.b.dir;
     const [X, Y] = target, x = p.x, y = p.y, a = Math.atan2(Y - y, X - x);
@@ -367,6 +368,7 @@ function drawTank(x, pos, c, body, a, phase, kick, shield, mine, who, crowded) {
 }
 
 export function tank(e) {
+  const placeTag = tagLayout();
   const fx = e.fx, me = e.me, net = new TankClient(me), keys = {}, scars = [], tosses = [], bits = [], kick = {};
   const names = [], contact = [];
   const send = m => e.sess.live(m), raw = id => e.c.raw(id), team = i => teamName(e.c.S, i);
@@ -534,12 +536,15 @@ export function tank(e) {
       const p = net.pos[id];
       if (p && !net.fallen[id]) names.push({ x:p[0], y:p[1], w:33, h:35 });
     }
-    for (const id of [me, ...net.ids.filter(i => i !== me)]) {
+    const priority = follow || (aim || rec>0 ? net.aimId : null);
+    for (const id of new Set([me, priority, ...net.ids])) {
+      if (id == null) continue;
       const p = net.pos[id]; if (!p || net.fallen[id]) continue;
       const own = id === me, name = own ? "你" : short(raw(id), crowded ? 2 : 3);
       const size = e.tv ? 24/z : own ? 15 : crowded ? 11 : 12, k = z/v.z;
       const dy = Math.max(62, 36 + (size/2+4)*k);
-      const tag = freeTag(names, G.W, G.W, p[0], p[1], ([...name].length*size/2+4)*k, (size/2+4)*k, [-dy,dy,-dy-38,dy+38]);
+      const tag = placeTag(id,names, G.W, G.W, p[0], p[1], ([...name].length*size/2+4)*k, (size/2+4)*k, [-dy,dy,-dy-38,dy+38],own||id===priority);
+      if (e.g.A || !tag) teamMark(x,v.left+p[0]*v.z,v.top+p[1]*v.z,e.g.A?net.rows[id][10]:-1,5, color(id));
       if (!tag && !own) continue;
       if (own) {
         const a = v.left + (tag ? tag.x : clamp(p[0], 16*k, G.W-16*k))*v.z;

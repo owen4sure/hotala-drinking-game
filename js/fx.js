@@ -126,18 +126,20 @@ export const bottleS = (c = "#1c7a48") => sprite("btl" + c, 26, 62, x => { x.lin
 export const capS = () => sprite("cap", 34, 34, x => { x.beginPath(); for (let i = 0; i <= 84; i++) { const a = i / 84 * TAU, r = 14 + Math.cos(a * 21) * .9; x[i ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r); } x.fillStyle = lg(x, -10, -12, 10, 12, "#ffe9a0", "#e0a92c", "#a86d0e"); x.fill(); x.strokeStyle = "#6e4306"; x.lineWidth = 1.5; x.stroke(); ell(x, 0, 0, 10.4, 10.4); x.fillStyle = rg(x, -3, -4, 1, 13, "#f0503f", "#c4201a"); x.fill(); txt(x, "乾", 0, .8, 12.500, "#ffe7ae"); x.beginPath(); x.arc(0, 0, 8.8, 3.6, 4.7); x.strokeStyle = "rgba(255,255,255,.6)"; x.lineWidth = 1.6; x.stroke(); });
 
 // 距離從玩家算，方向從鏡頭中心投到邊框。同方向的箭頭沿邊排開。
-export function edgeMarks(list, player, cx, cy, z, W, H) {
+export function edgeMarks(list, player, cx, cy, z, W, H, blocked = []) {
   const a = W/2 - 19, b = H/2 - 19, used = [];
   for (const p of list) p.dist = (p.x-player.x)**2 + (p.y-player.y)**2;
-  for (const p of list.sort((u,v) => u.dist-v.dist)) {
+  for (const p of list.sort((u,v) => (v.priority||0)-(u.priority||0)||u.dist-v.dist)) {
     const dx = (p.x-cx)*z, dy = (p.y-cy)*z;
     if (Math.abs(dx)<W/2 && Math.abs(dy)<H/2) continue;
     const side = Math.abs(dx)*b > Math.abs(dy)*a, k = side ? a/Math.abs(dx) : b/Math.abs(dy);
-    for (const d of [0,34,-34,68,-68]) {
+    for (const d of [0,34,-34,68,-68,102,-102]) {
       const x = W/2 + clamp(dx*k + (side ? 0 : d),-a,a);
-      const y = H/2 + clamp(dy*k + (side ? d : 0),-b,b);
-      if (used.some(q => Math.hypot(q.x-x,q.y-y)<33)) continue;
-      used.push({ x, y, angle:Math.atan2(dy,dx), color:p.color });
+      let y = H/2 + clamp(dy*k + (side ? d : 0),-b,b);
+      if (!side && dy<0 && blocked[0]?.w>=W/2 && blocked[0].y===0) y=Math.max(y,blocked[0].h+16);
+      if (used.some(q => Math.hypot(q.x-x,q.y-y)<33) ||
+          blocked.some(q => Math.abs(q.x-x)<q.w+15 && Math.abs(q.y-y)<q.h+15)) continue;
+      used.push({ x, y, angle:Math.atan2(dy,dx), color:p.color, side:p.side });
       break;
     }
     if (used.length === 3) break;
@@ -150,6 +152,7 @@ export function arrows(x, marks) {
     x.save(); x.translate(p.x,p.y); x.rotate(p.angle); x.globalAlpha = .88;
     x.beginPath(); x.moveTo(13,0); x.lineTo(-8,-10); x.lineTo(-3,0); x.lineTo(-8,10); x.closePath();
     x.fillStyle = p.color; x.fill(); x.strokeStyle = "#29150d"; x.lineWidth = 2.6; x.stroke(); x.restore();
+    if (p.side>=0) teamMark(x,p.x,p.y,p.side,4);
   }
 }
 
@@ -163,4 +166,42 @@ export function freeTag(used, W, H, a, b, w, h, offsets) {
     used.push(tag);
     return tag;
   }
+}
+
+// 每局一份。沿用相對位置，重新展開時多留空隙，避免擦邊反覆切換。
+export function tagLayout() {
+  const ids = new Map(), objects = new WeakMap();
+  return (id, used, W, H, a, b, w, h, offsets, priority = false) => {
+    const slots = id && typeof id==="object" ? objects : ids;
+    const old = slots.get(id), pad = old === -1 && !priority ? h * .35 : 0;
+    if (W < w*2 || H < h*2) return;
+    const x = clamp(a,w,W-w), rows = offsets.length;
+    const count = rows + (priority ? 6 : 0);
+    for (let i = old >= 0 && old < count ? -1 : 0; i < count; i++) {
+      if (i === old) continue;
+      const k = i < 0 ? old : i;
+      const side = k-rows;
+      const y = k < rows ? b+offsets[k] : clamp(b+(Math.floor(side/2)-1)*(2*h+2),h,H-h);
+      const u = k < rows ? x : clamp(x+(k%2 ? 1 : -1)*(w+2*h),w,W-w);
+      if (y < h || y > H-h) continue;
+      let clear = true;
+      for (const q of used) if (Math.abs(q.x-u) < w+q.w+pad && Math.abs(q.y-y) < h+q.h+pad) { clear=false; break; }
+      if (!clear) continue;
+      const spot = {x:u,y,w,h};
+      used.push(spot); slots.set(id,k);
+      return spot;
+    }
+    slots.set(id,-1);
+  };
+}
+
+// 隊形固定，和隊色、玩家視角無關。
+export function teamMark(x, a, b, side, r = 5, color) {
+  x.beginPath();
+  if (side === 1) {
+    x.moveTo(a,b-r*1.2); x.lineTo(a+r*1.1,b+r*.88); x.lineTo(a-r*1.1,b+r*.88); x.closePath();
+  } else if (side === 2) x.rect(a-r,b-r,2*r,2*r);
+  else x.arc(a,b,r,0,TAU);
+  x.fillStyle = color || (side === 0 ? "#95d9ff" : side === 1 ? "#ff8664" : side === 2 ? "#87edaf" : "#fff3dc");
+  x.fill(); x.strokeStyle = "#30170e"; x.lineWidth = r*.34; x.stroke();
 }

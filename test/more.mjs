@@ -161,4 +161,85 @@ const tm = (L, dr) => { const T = mk(L.length, "timer"); for (let r = 0; r < 3; 
 
 { const N = await import("../shared/snake.js"), w = N.newPit(["a", "b"]); let warn = 0, t = 0; Object.assign(w.s.a, { x: 700, y: 850, b: [] }); w.s.b.alive = true; while (w.s.a.alive && t++ < 900) { N.steer(w, "a", w.s.a.a + 1); Object.assign(w.s.b, { x: 1300, y: 850, b: [], sx: undefined }); N.stepPit(w, 1 / 30); if (N.snapPit(w).h.length) warn++; } ok(!w.s.a.alive && warn > 40 && t / 30 < 9, "原地繞圈還是最安全 " + t + " " + warn);
   const q = N.newPit(["a", "b"]); Object.assign(q.s.a, { x: 700, y: 850, b: [] }); for (let i = 0; i < 170; i++) { N.steer(q, "a", q.s.a.hot > 0 ? 0 : q.s.a.a + 1); Object.assign(q.s.b, { x: 850, y: 300, b: [], sx: undefined }); N.stepPit(q, 1 / 30); } ok(q.s.a.alive, "看到滾泡走開還是死"); }
+// 房間節奏與暗號
+{
+  const { CODE } = await import("../shared/content.js");
+  const { hitWord, badClue } = await import("../shared/games.js");
+  const T = mk(4, "cipher"), g = T.S.g, d = GAMES.cipher;
+  const team = [g.A, g.B][g.tm], cap = g.cap[g.tm], mate = team.find(i => i !== cap);
+  const hint = (words, key) => d.bot(T, { ...g, words, key }, cap)[1];
+  for (const word of CODE) {
+    const [w, n] = hint([word], [g.tm]);
+    ok(w && w !== "嗯嗯嗯" && !w.endsWith("個字") && n === 1 && !badClue(w) && !hitWord({ words: [word], op: {} }, w), "提示：" + word);
+  }
+  ok(hint(["未來題"], [g.tm])[0] === "三個字", "新題也有提示");
+  ok(hint(["鳳梨", "草莓"], [g.tm, 3])[0] === "旺來", "水果也可能是假酒，要換提示");
+  g.words = ["香蕉", "西瓜", "牛", "羊", "港口", "警察"];
+  g.key = [g.tm, g.tm, g.tm, 3, 1 - g.tm, 2];
+  const clue = d.bot(T, g, cap)[1];
+  ok(clue.join() === "水果,2", "不把假酒算成一組");
+  A(T, cap, "clue", clue);
+  ok(T.viewFor(mate).g.key.every(k => k === null), "暗號不帶答案");
+  T.P(mate).bot = true;
+  for (let j = 0; j < 2; j++) {
+    const at = T.dueAt();
+    ok(at < g.due && at > clock, "猜中後接著猜");
+    clock = at; T.pump();
+    ok(Object.keys(g.op).length === j + 1 && g.last < 2, "隊友能照暗號猜");
+  }
+  clock = T.dueAt(); T.pump();
+  ok(g.ph === "clue" && g.tm !== g.key[0], "猜完讓對面接手");
+}
+{
+  const T = mk(5, "spy"), g = T.S.g;
+  for (const p of T.ids) A(T, p, "seen");
+  A(T, "p0", "tovote");
+  for (const p of T.ids) A(T, p, "vote", p === "p0" || p === "p2" ? "p1" : p === "p4" ? "p3" : "p0");
+  A(T, "p0", "more");
+  ok(g.od.slice().sort().join() === "p0,p1,p3", "平票只請得票前三再說");
+  A(T, "p0", "tovote");
+  ok(GAMES.spy.need(T, g).length === 5, "沒補述的人仍能投票");
+}
+{
+  const T = mk(10, "chain"), g = T.S.g;
+  Object.assign(g, { ph: "show", k: 0, b: 0 });
+  GAMES.chain.tick(T, g); ok(g.due - clock === 2100, "中間頁快翻");
+  g.k = g.n - 2; GAMES.chain.tick(T, g); ok(g.due - clock === 5500, "留時間看結尾");
+}
+{
+  const T = mk(4, "letter"), g = T.S.g;
+  for (const p of T.ids) A(T, p, "text", "信" + p);
+  for (const p of T.ids) A(T, p, "vote", g.box[0][0]);
+  ok(g.ph === "show" && g.due - clock === 8400, "全猜中留八秒");
+  clock = g.due; T.pump();
+  for (const p of T.ids) A(T, p, "vote", p === g.box[2][0] ? g.box[1][0] : g.box[3][0]);
+  ok(g.ph === "show" && g.due - clock === 6400, "一般信件六秒");
+}
+{
+  const T = mk(4, "gossip"), g = T.S.g;
+  for (const p of T.ids) A(T, p, "pick", T.next(p));
+  A(T, g.t, "buy");
+  ok(g.ph === "show" && g.due - clock === 6500, "直接揭題六秒半");
+}
+{
+  const T = mk(4, "brow"), g = T.S.g;
+  A(T, g.t, "cat", g.ops[0]); clock = g.due; T.pump();
+  A(T, g.t, "mark", [0, 1]); clock = g.due; T.pump();
+  ok(g.ph === "recap" && g.due - clock === 6000, "短清單六秒");
+  clock += 4500; A(T, g.t, "fix", 0);
+  ok(g.due - clock === 6000 && g.n === 0, "改分補足六秒");
+}
+for (const k of ["quip", "sign"]) {
+  const T = mk(4, k), g = T.S.g;
+  while (g.ph !== "vote" && g.due) { clock = g.due; T.pump(); }
+  const duel = split => {
+    const voters = GAMES[k].need(T, g);
+    voters.forEach((p, i) => A(T, p, "vote", split ? i % 2 : 0));
+    ok(g.ph === "show", k + " 揭票");
+    return g.due - clock;
+  };
+  const fast = duel(false); clock = g.due; T.pump();
+  const close = duel(true);
+  ok(close > fast && fast > 3600, k + " 平手保留揭曉時間");
+}
 console.log(bad ? `新規則：${bad} 個問題` : "新規則 ok"); process.exit(bad ? 1 : 0);

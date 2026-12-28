@@ -1,6 +1,6 @@
 // 外送飆車。同步也給虛擬手機跑，不靠繪圖或計時器。
 import { Walker, Playout, between, Crowd, Shots } from "./sync.js";
-import { TAU, clamp, lerp, sprite, put, shade, rr, ell, txt, label, BODY, rng } from "./fx.js";
+import { tagLayout, teamMark, TAU, clamp, lerp, sprite, put, shade, rr, ell, txt, label, BODY, rng } from "./fx.js";
 import { sfx, buzz, heat } from "./audio.js";
 import { poseS } from "./arcade.js";
 import { FK } from "../shared/arena.js";
@@ -362,6 +362,7 @@ function mini(m) {
   },2);
 }
 export function race2(e) {
+  const placeTag = tagLayout();
   const { me, fx, see, sess } = e, net = new RaceSync(me,e.g.map,m=>sess.live(m)), m = net.map, scene = scenery(m,e.g.map);
   for (const id of [...e.g.order,...Object.keys(e.g.cpu)]) e.who?.(id,"bust");
   const grid = G.snap(G.fromGame(e.g)), idle = grid.b.map(q=>({q,id:q[0],x:q[1],y:q[2],a:q[3],spin:0,pop:0}));
@@ -462,25 +463,26 @@ export function race2(e) {
       else if(v[0]==="hit" && v[4]===3) put(x,roadSign("oil"),v[5],v[6]);
       fx.draw(x); x.restore();
 
-      const names=[];
-      for(const b of [p,...L]) {
-        if(b===p&&names.length)continue;
-        const X=W/2+(b.x-cam.x)*z,Y=H*.52+(b.y-cam.y-80*(b.big?1.5:1))*z;
-        if (own && b!==own && Math.abs(own.x-b.x)<110 && Math.abs(own.y-b.y)<105) continue;
-        const mine=b===own;
-        if(!mine && own && M.t0 < 1.5)continue;
-        if(!mine && (X<52||X>W-52||Y<92||Y>H-70||L.some(o=>o!==b&&Math.abs(o.x-b.x)<87&&Math.abs(o.y-b.y+67)<57)||names.some(n=>Math.abs(n[0]-X)<(e.tv?110:78)&&Math.abs(n[1]-Y)<(e.tv?32:22))))continue;
-        names.push([X,Y]);
+      const names=[{x:W/2,y:0,w:W/2,h:78},{x:W-74,y:60,w:75,h:W<372?90:50}];
+      for (const b of L) names.push({x:W/2+(b.x-cam.x)*z,y:H*.52+(b.y-cam.y)*z,w:35*z,h:40*z});
+      for (const b of [p,...L.filter(o=>o!==p)]) {
+        const X=W/2+(b.x-cam.x)*z,Y=H*.52+(b.y-cam.y)*z;
+        if(X<0||X>W||Y<0||Y>H)continue;
+        const mine=b===own, gap=80*(b.big?1.5:1)*z, size=e.tv?24:15;
+        const name=mine?"你":[...e.c.raw(b.id)].slice(0,4).join("");
+        const spot=(!own||mine||M.t0>=1.5)&&placeTag(b.id,names,W,H,X,Y,mine?24:[...name].length*size/2+4,mine?24:size/2+4,[-gap,gap,-gap-30,gap+30],b===p);
+        if(e.g.A||!spot)teamMark(x,X,Y,e.g.A?b.q[10]:-1,5,color(b.q));
+        if(!spot)continue;
+        const a=spot.x,y=spot.y;
         if(mine){
-          const y=clamp(Y, X<300||X>W-148?100:36, H-46);
-          poly(x,[X-9,y+12,X+9,y+12,X,y+23],GOLD,3);
-          box(x,X-20,y-13,40,27,10,GOLD,3);txt(x,"你",X,y+1,18,INK,{w:900,f:BODY});
-        }
-        else word(x,[...e.c.raw(b.id)].slice(0,4).join(""),X,Y,e.tv?24:15);
+          const d=y<Y?1:-1;
+          poly(x,[a-9,y+12*d,a+9,y+12*d,a,y+22*d],GOLD,3);
+          box(x,a-20,y-13,40,27,10,GOLD,3);txt(x,"你",a,y+1,18,INK,{w:900,f:BODY});
+        } else word(x,name,a,y,size);
       }
       const slim=W<500, X=W-(slim?61:88), Y=W<372?112:53, scale=slim ? .83 : 1.15;
       put(x,mini(m),X,Y,scale);
-      for(const b of L) if(b!==own) oval(x,X+b.x*.026*scale,Y+b.y*.033*scale,4,4,color(b.q),1.5,CREAM);
+      for(const b of L) if(b!==own) teamMark(x,X+b.x*.026*scale,Y+b.y*.033*scale,e.g.A?b.q[10]:-1,4,color(b.q));
       if(own) oval(x,X+p.x*.026*scale,Y+p.y*.033*scale,6,6,GOLD,2,INK);
       box(x,68,13,slim?184:229,58,14,INK,3,GOLD); box(x,72,17,77,50,10,RED);
       word(x,own && M.t0 < 1 ? "起跑" : rank===1 && !q[23] ? "領先" : rank+" 名",111,43,27,GOLD,1+jump*.17);

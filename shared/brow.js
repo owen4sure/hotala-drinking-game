@@ -67,7 +67,7 @@ export const brow = {
     if (g.ph === "ready") return this.pickCat(T, g, T.pick(g.ops));
     if (g.ph === "count") { this.deal(T, g); return T.go({ ph: "play", at: 0, endAt: T.now() + g.len * 1000, due: T.now() + g.len * 1000 + 350 }); }
     if (g.ph === "play") {
-      return T.go({ ph: "recap", n: good(g.hit), q: g.q.slice(0, g.hit.length + 1), endAt: 0, due: T.local ? 0 : T.now() + REST * 1000, till: T.now() + 25000 });
+      return T.go({ ph: "recap", n: good(g.hit), q: g.q.slice(0, g.hit.length + 1), endAt: 0, due: T.local ? 0 : T.now() + (g.hit.length <= 10 && !g.hit.includes(2) ? 6 : REST) * 1000, till: T.now() + 25000 });
     }
     if (g.ph === "recap") {
       const n = g.n; if (g.A) g.pt[g.A.includes(g.t) ? 0 : 1] += n; for (const i of [g.t, ...(g.A || g.ids.length < 3 ? [] : g.by)]) { const s = g.got[i] ||= [0, 0]; s[0] += n; s[1]++; }

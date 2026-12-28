@@ -2,7 +2,7 @@
 import { portraits, connectTable, remember, watchHits } from "./seen.js";
 import { LINK, neighbor, countLinks } from "../shared/together.js";
 import { html, useEffect, useRef, useState } from "../vendor/preact.js";
-import { clearSprites, arrows, edgeMarks, freeTag, Feedback, FX, TAU, clamp, lerp, rng, HUES, sprite, put, shade, rr, ell, lg, rg, txt, bottleS, capS, label, SIGN, BODY } from "./fx.js";
+import { clearSprites, arrows, edgeMarks, tagLayout, teamMark, Feedback, FX, TAU, clamp, lerp, rng, HUES, sprite, put, shade, rr, ell, lg, rg, txt, bottleS, capS, label, SIGN, BODY } from "./fx.js";
 import { clearGlyphs, watch, stale } from "./type.js";
 import { clearBackdrops, sky, kitchen, kitchenTop, shopWall, shopBar } from "./backdrop.js";
 import { onPlate, savePlay } from "../shared/mini.js";
@@ -202,11 +202,106 @@ export function frameArena(cam, rows, at, W, H, dt, calm) {
   const goal = clamp(Math.min(W/width, H/height), all, 1);
   cam.z = Math.min(goal, lerp(cam.z || all, goal, k));
 }
-export function arenaTag(x, tags, name, color, X, Y, cx, cy, z, W, H, fan) {
-  const img = nameS(tvName(name), color, TVN), scale = tvZ(z, fan)*z;
-  const h = img.H * scale / 2, u = (X-cx)*z+W/2, v = (Y-cy)*z+H/2;
-  const tag = freeTag(tags,W,H,u,v,img.W*scale/2,h,[-h-4, h+92*z+6, -3*h-6]);
-  if (tag) put(x,img,X+(tag.x-u)/z,Y+(tag.y-v)/z,scale/z);
+// 先畫完場景，再一起排血量、彈藥與分數。
+export function arenaLabels(e, gunHP = 0) {
+  const gun = !!gunHP, maxHP = gunHP || A.HP;
+  const place = tagLayout(), rows = [];
+  let target, previous, until = 0;
+  return {
+    lock(id, time) { target = id; until = time + .5; },
+    add(b, q, mine, side, mate, special) {
+      rows.push({id:b[0], b, q, mine, side, mate, special});
+    },
+    draw(x, W, H, cx, cy, z, time, ammo, dry, face, aiming) {
+      const used = [{x:W/2,y:0,w:W/2,h:gun && W<H ? e.g.nt===3 ? 121 : 91 : 69}];
+      const me = rows.find(p => p.mine), big = e.sess.screen, scale = big ? 1.6 : 1;
+      if (!big) {
+        used.push({x:60,y:100,w:60,h:60});
+        if (gun) used.push({x:W-54,y:W>H?52:e.g.nt===3?150:112,w:54,h:54});
+        if (!e.see) {
+          used.push({x:84,y:H-90,w:73,h:88},{x:W-84,y:H-90,w:73,h:88});
+          used.push({x:W-(H<460?194:gun?74:92),y:H-(H<460?63:232),w:40,h:40});
+          if (!gun) used.push({x:W-190,y:H-(H<460?170:156),w:40,h:40});
+        }
+      }
+      let focus, best = Infinity;
+      for (const p of rows) {
+        const q = p.q;
+        p.x = W/2+(q.x-cx)*z; p.y = H/2+(q.y-cy)*z;
+        p.visible = p.x>=0 && p.x<=W && p.y>=0 && p.y<=H;
+        if (!p.visible) continue;
+        used.push({x:p.x,y:p.y-(gun?21:4)*z,w:35*z,h:(gun?58:39)*z});
+        if (!me || p.mine || p.mate || p.b[7]) continue;
+        const dx=q.x-me.q.x, dy=q.y-me.q.y;
+        const angle=aiming ? Math.atan2(dy,dx)-face : 0;
+        const cost = time<until && p.id===target ? -Infinity :
+          Math.hypot(dx,dy)+(aiming ? (1-Math.cos(angle))*1400 : 0)-(p.id===previous ? 18 : 0);
+        if (cost<best) { best=cost; focus=p; }
+      }
+      previous=focus?.id;
+      for (const p of rows) p.rank=p.mine?4:p===focus?3:p.special?2:0;
+      rows.sort((a,b)=>b.rank-a.rank || (a.id<b.id?-1:1));
+      for (const p of rows) {
+        if (!p.visible) continue;
+        const {id,b,mine,side,special} = p, major=p.rank>=2;
+        const name=mine?"你":[...e.c.raw(id)].slice(0,big?5:3).join("");
+        const size=mine?16:13, extra=special && gun ? 28 : 0;
+        const w=Math.max(mine?60:46,[...name].length*size+21+(gun?0:18+String(b[8]).length*8)+extra)*scale;
+        const h=((mine?19:15)+(special&&!gun?9:0))*scale, up=(gun?81:44)*z+h, down=41*z+h;
+        const spot=place(id,used,W,H,p.x,p.y,w/2+2,h,major ? [-up,down,-up-2*h-3,down+2*h+3,-up-4*h-6] : [-up,down],major);
+        const markY=p.y-9*z;
+        if (!spot) {
+          teamMark(x,p.x,markY,side,4*scale,mine?"#ffcf33":undefined);
+          continue;
+        }
+        const a=spot.x, y=spot.y;
+        x.beginPath(); x.moveTo(a,y); x.lineTo(p.x,markY);
+        x.strokeStyle=mine?"#ffcf33":"#fff3dcb0"; x.lineWidth=mine?2:1; x.stroke();
+        teamMark(x,p.x,markY,side,(mine?6:4)*scale,mine?"#ffcf33":undefined);
+        p.spot=spot; p.width=w; p.name=name; p.size=size;
+      }
+      // 連線放在下層，不能穿過文字。
+      for (const p of rows) {
+        if (!p.spot) continue;
+        const {b,q,mine,side,special,name,size,width:w}=p;
+        x.save(); x.translate(p.spot.x,p.spot.y); x.scale(scale,scale);
+        const half=w/(2*scale), top=mine?-17:-13, bar=half*2-8, hp=q.hv/maxHP;
+        const focusOn=p===focus, mode=special?2:focusOn?1:0;
+        const key="plate:"+side+":"+size+":"+half+":"+mode+":"+gun+":"+name;
+        const plate=sprite(key,2*half+4,-2*top+(!gun&&special?22:4),x=>{
+          rr(x,-half,top,half*2,-2*top,6); x.fillStyle=mine?"#ffcf33":"#31170ff5"; x.fill();
+          if (focusOn || special) { x.lineWidth=1.5; x.strokeStyle=special?"#ffcf33":"#fff3dc"; x.stroke(); }
+          if (!gun && special) {
+            x.beginPath(); x.moveTo(-7,top-1); x.lineTo(-8,top-8); x.lineTo(-3,top-5);
+            x.lineTo(0,top-10); x.lineTo(3,top-5); x.lineTo(8,top-8); x.lineTo(7,top-1);
+            x.fillStyle="#ffcf33"; x.fill();
+          }
+          const text=mine?INK:"#fff3dc";
+          teamMark(x,9-half,-4,side,4.6);
+          txt(x,name,16-half,-4,size,text,{w:900,f:BODY,a:"left"});
+        },2);
+        put(x,plate,0,0);
+        if (!gun) {
+          put(x,capS(),half-10-String(b[8]).length*8,-4,.43);
+          label(x,String(b[8]),half-4,-4,13,mine?INK:"#ffcf33",{w:900,f:BODY,a:"right"});
+        } else if (special) special(x,half-15,-3);
+        const y0=mine?5:4;
+        x.fillStyle=mine?"#6c4627":"#755041"; x.fillRect(4-half,y0,bar,5);
+        const health=clamp(hp,0,1);
+        if (q.hp>q.hv) { x.fillStyle="#fff3dc"; x.fillRect(4-half,y0,bar*clamp(q.hp/maxHP,0,1),5); }
+        x.fillStyle=mine||p.mate?"#55cb84":"#ff7055"; x.fillRect(4-half,y0,bar*health,5);
+        if (mine) {
+          const n=ammo(), parts=gun?1:A.AMMO;
+          x.fillStyle=dry?"#bb2117":INK;
+          if (n<=0) { x.fillStyle=dry?"#bb2117":"#967320"; x.fillRect(4-half,12,bar,2); }
+          for(let k=0;k<parts;k++) x.fillRect(4-half+k*bar/parts,12,(bar/parts-1)*clamp(n-k,0,1),3);
+        }
+        x.restore();
+      }
+      rows.length=0;
+      return used;
+    }
+  };
 }
 export function scoreStrip(x, e, rows, draw) {
   if (!e.tv) { rows.forEach(draw); return; }
@@ -221,6 +316,7 @@ export const nameS = (n, c, s = 19) => sprite("n" + s + c + n, [...n].length * s
 const lerpA = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 const STREAK = ["", "", "二連倒", "三連倒", "四連倒", "擋不住了"];
 function brawl(e) {
+  const plates = arenaLabels(e);
   const fx = e.fx, me = e.me, buf = [], play = new Playout(), key = {}, move = {}, hurtT = {}, late = [], shots = new Shots(me, A.flyShot, A.R), crowd = new Crowd(), born = {}, fly = [], feed = [], map = e.g.map || 0, floor = (A.use(map), floorTex(map)), wallS = A.MAP.w.map((w, i) => crateTex(w, i)), WL = A.MAP.w;
   let lag = 0, P = null, my = null, joy = null, aim = null, cam = { x: A.W / 2, y: A.H / 2 }, look = [0, 0], T = 0, rec = 0, face = 0, trails = [], left = A.MATCH, capPop = 0, caps = [], items = [], tag = 0, pend = [], down = 0, wasUp = false, supPop = 0, banner = null, kick = [0, 0], lastTick = 99, supAt = [0, 0], killer = null, queued = null, skT = -9, plus = 0, skQ = -9, skAt = [0, 0], puds = [];
   const send = m => e.sess.live(m), foe = b => b[10] !== my?.[10], raw = id => e.c.raw(id), body = id => buf[buf.length - 1]?.b.find(q => q[0] === id);
@@ -273,8 +369,8 @@ function brawl(e) {
   const swingFx = (id, a) => { trails.push({ id, a, l: .24, r: 0, seen: new Map() }); sfx("swing"); };
   const shoot = (a, d, sup) => {
     if (!e.live() || !P || down > 0 || !my) return; if (P.b.cd > 0) { queued = [a, d, sup, performance.now()]; return; } if (sup ? my[13] < 1 || performance.now() - supPop < 900 : ammo() < 1) { lastTick = 0; return sfx("tick"); }
-    const f = my[9], F = A.FIGHTERS[f], foes = (buf[buf.length - 1]?.b || []).filter(o => foe(o) && !o[6] && !o[7]).map(o => { const z = move[o[0]]; return { x: z?.x ?? o[1], y: z?.y ?? o[2], vx: z?.vx || 0, vy: z?.vy || 0 }; });
-    if (a === null) { const t = A.autoAim({ f, x: P.x, y: P.y }, foes, sup); a = t ? t[0] : face; d = t ? t[1] : F.range; } a = Math.round(a * 1000) / 1000; tag = tag % 9e5 + 1; send({ k: "f", a, d: Math.round(d || F.range), s: tag, u: sup ? 1 : 0, l: Math.round(lag) });
+    const f = my[9], F = A.FIGHTERS[f], foes = (buf[buf.length - 1]?.b || []).filter(o => foe(o) && !o[6] && !o[7]).map(o => { const z = move[o[0]]; return { id:o[0], x: z?.x ?? o[1], y: z?.y ?? o[2], vx: z?.vx || 0, vy: z?.vy || 0 }; });
+    if (a === null) { const t = A.autoAim({ f, x: P.x, y: P.y }, foes, sup, o => plates.lock(o.id,T)); a = t ? t[0] : face; d = t ? t[1] : F.range; } a = Math.round(a * 1000) / 1000; tag = tag % 9e5 + 1; send({ k: "f", a, d: Math.round(d || F.range), s: tag, u: sup ? 1 : 0, l: Math.round(lag) });
     rec = 1; face = a; P.b.cd = A.CD; if (sup) { supPop = performance.now(); fx.ring(P.x, P.y, 120, "#ffcf33", .4, 12); fx.pop(F.s, P.x, P.y - 80, "#ffcf33", 40); fx.shake(9); buzz(40); sfx("whoosh"); } else pend.push(tag);
     if (F.arc) { if (sup) P.b.spin = 1; else { P.b.dash = F.dash; P.b.da = a; swingFx(me, a); } return; }
     A.volley(f, P.x, P.y, a, d, sup).forEach((s, n) => shots.mine(s, tag, n)); sfx(F.lob ? "throw" : "shoot"); if (!F.lob) fx.burst(P.x + Math.cos(a) * 34, P.y + Math.sin(a) * 34 - 8, 5, { c: "#fff6dc", v: 160, l: .16, s: 6, a, w: .8 });
@@ -326,8 +422,7 @@ function brawl(e) {
           if (window.HL && s) { const [a, b] = at(h.id); HL.push([Math.hypot(a - s.x, b - s.y) - A.R - s.rad, 0, s.T ? "lob" : s.k]); } event(h.data); if (h.ko) event(h.ko); }
       }
       // 鏡頭
-      const tags = e.sess.screen ? [{x:W/2,y:40,w:110,h:37}] : null;
-      if (tags && L) frameArena(cam, L.b, at, W, H, rt, fx.calm);
+      if (e.sess.screen && L) frameArena(cam, L.b, at, W, H, rt, fx.calm);
       else if (!P && L) { const b = L.b.filter(q => !q[6]).map(q => [q[0], ...at(q[0])]), k = 1 - .05 ** rt; if (b.length) { cam.x = lerp(cam.x, b.reduce((s, q) => s + q[1], 0) / b.length, k); cam.y = lerp(cam.y, b.reduce((s, q) => s + q[2], 0) / b.length, k); const sp = i => 2 * Math.max(...b.map(q => Math.abs(q[i] - (i === 1 ? cam.x : cam.y)))); cam.z = lerp(cam.z || .3, clamp(Math.min(W / (sp(1) + 260), H / (sp(2) + 420)), Math.min(W / (A.W + 60), H / (A.H + 60)), 1), k); } }
       if (P) { const kl = 1 - .12 ** rt, k = 1 - .001 ** rt; look[0] = lerp(look[0], down ? 0 : P.b.vx * .3, kl); look[1] = lerp(look[1], down ? 0 : P.b.vy * .3, kl); let tx = P.x + look[0], ty = P.y + look[1]; if (down && down < 2.2 && killer && killer !== me && move[killer]) { tx = move[killer].x; ty = move[killer].y; } cam.x = lerp(cam.x, tx, k); cam.y = lerp(cam.y, ty + 26, k); }
       const z = e.see && cam.z ? cam.z : W > 700 || W > H ? Math.max(W / 1580, H / 1200) : Math.max(W / 600, H / 1260), vw = W / z / 2, vh = H / z / 2, cx = A.W + 160 < vw * 2 ? A.W / 2 : clamp(cam.x, vw - (W > H && !e.see ? 124 / z : 130), A.W - vw + (W > H && !e.see ? 124 / z : 130)), cy = A.H + 260 < vh * 2 ? A.H / 2 : clamp(cam.y, vh - (e.see ? 170 : Math.min(178, H * .24) / z), A.H - vh + (e.see ? 90 : Math.min(278, H * .5) / z)), o = fx.off();
@@ -349,10 +444,8 @@ function brawl(e) {
           if (tm0[21]) { x.save(); x.globalAlpha = .9; for (let i = 0; i < 4; i++) { const a = T * 7 + i * TAU / 4; put(x, itemS(2), X + Math.cos(a) * 46, Y - 4 + Math.sin(a) * 34, .8); } ell(x, X, Y, 58, 46); x.strokeStyle = "#e8ecef"; x.lineWidth = 5; x.stroke(); x.restore(); }
           if (tm0[20] && fx.emit(18.0)) fx.add({ x: X, y: Y + 14, s: 5, c: "#ffd98a", l: .35, vy: -26 });
           if (tm0[17] > 0) { x.save(); x.globalAlpha = .55 + tm0[17] / 45 * .4; for (let i = 0; i < 3; i++) { const a = T * 2.6 + i * TAU / 3; put(x, itemS(2), X + Math.cos(a) * 44, Y - 4 + Math.sin(a) * 32, .62); } x.restore(); }
-          const bw = mine ? 94 : 76, by = Y - 62, hp = q.hv / A.HP, ghost = q.hp / A.HP; x.fillStyle = "rgba(28,10,4,.88)"; rr(x, X - bw / 2 - 3, by - 3, bw + 6, 15, 6); x.fill(); if (ghost > hp) { x.fillStyle = "#fff3dc"; rr(x, X - bw / 2, by, bw * ghost, 9, 4); x.fill(); } if (hp > 0) { x.fillStyle = mine || team && b[10] === my?.[10] ? "#5ed06a" : "#ff5b41"; rr(x, X - bw / 2, by, Math.max(6, bw * hp), 9, 4); x.fill(); x.fillStyle = "rgba(255,255,255,.35)"; rr(x, X - bw / 2, by, Math.max(6, bw * hp), 3.5, 3); x.fill(); }
-          if (mine) { e.locate?.(X,Y-22,40); const n = ammo(); for (let k = 0; k < A.AMMO; k++) { x.fillStyle = k < n ? "#ffcf33" : lastTick < .25 ? "#ff5b41" : "rgba(28,10,4,.7)"; rr(x, X - bw / 2 + k * (bw / 3 + .5), by + 14, bw / 3 - 3, 6, 3); x.fill(); } }
-          if (tags) arenaTag(x, tags, raw(b[0]), "#fff3dc", X, by, cx, cy, z, W, H, e.sess.fan); else { const tag = mine ? "你" : tvName(raw(b[0])), ns = nameS(tag, mine ? "#ffcf33" : "#fff3dc", mine ? 31 : 19), nw = mine ? 31 : [...tag].length * 19; put(x, ns, X - 9, by - 17); put(x, capS(), X + nw / 2 + 6, by - 17, .62); put(x, nameS(String(b[8]), "#ffcf33"), X + nw / 2 + 24, by - 17); }
-          if (lead.length === 1 && lead[0][0] === b[0]) { const cy1 = by - 42 + Math.sin(T * 3) * 2; x.beginPath(); x.moveTo(X - 15, cy1 + 8); x.lineTo(X - 18, cy1 - 8); x.lineTo(X - 7, cy1); x.lineTo(X, cy1 - 12); x.lineTo(X + 7, cy1); x.lineTo(X + 18, cy1 - 8); x.lineTo(X + 15, cy1 + 8); x.closePath(); x.fillStyle = "#ffcf33"; x.fill(); out(x, 2.6); }
+          if (mine) e.locate?.(X,Y-22,40);
+          plates.add(b,q,mine,team?b[10]:-1,team && !foe(b),lead.length===1 && lead[0][0]===b[0]);
         } });
       }
       trails = trails.filter(t => (t.l -= rt) > 0); for (const t of trails) { const [tx, ty] = at(t.id); ents.push({ y: ty + 60, d: () => { const k = t.l / .24, R = Math.max(A.FIGHTERS.wok.range + 18, t.r), w = A.FIGHTERS.wok.arc, q = 1 - k * k, a1 = -w + w * 2 * Math.min(1, q * 1.5), a0 = Math.max(-w, a1 - w * 1.5 * k - .15); if (t.id === me && k > .1) brushArc(t.seen,tx,ty,t.a,a0,a1,R,1); x.save(); x.translate(tx, ty); x.rotate(t.a); x.lineCap = "round"; for (const [r0, r1, c] of [[.42, 1, `rgba(255,120,40,${k * .55})`], [.55, .95, `rgba(255,205,80,${k * .8})`], [.72, .9, `rgba(255,255,240,${k})`]]) { x.beginPath(); x.arc(0, 0, R * r1, a0, a1); x.arc(-R * .1, 0, R * r0, a1, a0, true); x.closePath(); x.fillStyle = c; x.fill(); } x.save(); x.rotate(a1); x.translate(R * .72, 0); rr(x, -34, -3, 34, 6, 3); x.fillStyle = "#9b5f2e"; x.fill(); out(x, 2.4); rr(x, -2, -13, 28, 26, 4); x.fillStyle = "#e8ecef"; x.fill(); out(x, 2.8); x.restore(); x.restore(); } }); }
@@ -362,6 +455,7 @@ function brawl(e) {
       ents.sort((a, b) => a.y - b.y).forEach(q => q.d());
       for (let i = fly.length - 1; i >= 0; i--) { const f = fly[i]; f.l += rt * 5; if (f.l >= 1) { const [X, Y] = at(f.id); fx.burst(X, Y - 20, 5, { c: ["#ffe9a0", "#ffcf33"], v: 130, l: .35, s: 5 }); fly.splice(i, 1); continue; } const [X, Y] = at(f.id), k = f.l * f.l; put(x, capS(), lerp(f.x, X, k), lerp(f.y, Y - 20, k) - Math.sin(f.l * Math.PI) * 34, 1.25 - k * .5, f.l * 6); }
       fx.draw(x); x.restore();
+      const blocked=plates.draw(x,W,H,cx,cy,z,T,ammo,lastTick<.25,aim ? Math.atan2(aim.y-aim.y0,aim.x-aim.x0) : face,aim);
       // 畫面外的敵人：邊緣箭頭
       if (P && !down) {
         const marks = [];
@@ -369,15 +463,15 @@ function brawl(e) {
           const q = move[b[0]];
           if (!q || b[0] === me || b[6] || !foe(b)) continue;
           const color = lead.length === 1 && lead[0] === b ? "#ffcf33" : e.g.team && !b[10] ? "#56a8f0" : "#ff5b41";
-          marks.push({ x:q.x, y:q.y, color });
+          marks.push({ x:q.x, y:q.y, color, side:e.g.team?b[10]:-1 });
         }
-        arrows(x, edgeMarks(marks, P, cx, cy, z, W, H));
+        arrows(x, edgeMarks(marks, P, cx, cy, z, W, H, blocked));
       }
       if (my && !down && (move[me]?.hv ?? 100) < 35) { const g = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .45, W / 2, H / 2, Math.max(W, H) * .62); g.addColorStop(0, "rgba(213,38,28,0)"); g.addColorStop(1, `rgba(213,38,28,${.3 + Math.sin(T * 6) * .12})`); x.fillStyle = g; x.fillRect(0, 0, W, H); }
       // 上方計分和倒數
       e.feel.clock(left);
       e.feel.down(fell ? down : 0, fell && killer ? "被" + tvName(raw(killer)) + "放倒" : "倒下了");
-      label(x, String(Math.ceil(left)), W / 2, 40, 48, left < 10 ? "#ff7a5c" : "#fff3dc", { o: INK, lw: 9 }, 1 + (left < 10 ? Math.abs(Math.sin(T * 5)) * .19 : 0)); if (e.g.team) { const s = [0, 0]; L.b.forEach(b => s[b[10]] += b[8]); label(x, String(s[0]), W / 2 - 78, 40, 40, "#7dbdf5", { o: INK, lw: 8 }); label(x, String(s[1]), W / 2 + 78, 40, 40, "#ff8a70", { o: INK, lw: 8 }); }
+      label(x, String(Math.ceil(left)), W / 2, 40, 48, left < 10 ? "#ff7a5c" : "#fff3dc", { o: INK, lw: 9 }, 1 + (left < 10 ? Math.abs(Math.sin(T * 5)) * .19 : 0)); if (e.g.team) { for (let i=0;i<2;i++) teamMark(x,W/2+(i?78:-78),14,i); const s = [0, 0]; L.b.forEach(b => s[b[10]] += b[8]); label(x, String(s[0]), W / 2 - 78, 40, 40, "#7dbdf5", { o: INK, lw: 8 }); label(x, String(s[1]), W / 2 + 78, 40, 40, "#ff8a70", { o: INK, lw: 8 }); }
       const rows = [...L.b].sort((a, b) => b[8] - a[8]), show = rows.slice(0, e.sess.screen ? 12 : 4); if (my && !show.some(b => b[0] === me)) show[3] = my; scoreStrip(x,e,show,(b, i) => { const y = 72 + i * 24, m = b[0] === me; x.fillStyle = m ? "rgba(255,207,51,.95)" : "rgba(22,8,4,.66)"; rr(x, 8, y - 10.500, 98, 21, 7); x.fill(); label(x, raw(b[0]).slice(0, 4), 16, y + 1, 13.500, m ? INK : "#fff3dc", { a: "left", w: 900, f: BODY }); label(x, String(b[8]), 99, y + 1, 15, m ? INK : "#ffcf33", { a: "right", w: 900, f: BODY }); });
       for (let i = feed.length - 1; i >= 0; i--) if ((feed[i].l -= rt) <= 0) feed.splice(i, 1); feed.forEach((f, i) => { x.globalAlpha = Math.min(1, f.l * 2); const t = `${f.streak || tvName(raw(f.a))} 放倒 ${tvName(raw(f.b))}`; x.font = `900 13px ${BODY}`; const w = x.measureText(t).width + 18, y = 78 + i * 25; x.fillStyle = f.a === me ? "rgba(255,207,51,.95)" : f.b === me ? "rgba(213,38,28,.92)" : "rgba(22,8,4,.66)"; rr(x, W - w - 8, y - 11, w, 22, 7); x.fill(); label(x, t, W - 17, y + 1, 13, f.a === me ? INK : "#fff3dc", { a: "right", w: 900, f: BODY }); x.globalAlpha = 1; });
       if (fell) banner = null;
@@ -452,6 +546,7 @@ const plateS = S => sprite("plate" + S, S * 2 + 12, S * 2 + 12, x => { ell(x, 0,
 const potS = () => sprite("hotpot", 160, 190, x => { ell(x, 0, 42, 66, 40); x.fillStyle = "rgba(30,8,0,.35)"; x.fill(); for (const s of [-1, 1]) { rr(x, s * 62 - 13, 2, 26, 13, 6); x.fillStyle = "#3b3230"; x.fill(); out(x, 3); } x.beginPath(); x.moveTo(-56, 0); x.lineTo(-48, 40); x.quadraticCurveTo(0, 72, 48, 40); x.lineTo(56, 0); x.closePath(); x.fillStyle = lg(x, -56, 0, 56, 0, "#8d959b", "#eef2f4", "#7c848a"); x.fill(); out(x, 3.4); ell(x, 0, 0, 57, 35); x.fillStyle = "#cdd4d8"; x.fill(); out(x, 3.4); ell(x, 0, 2, 48, 28); x.fillStyle = rg(x, -10, -6, 4, 52, "#f0642e", "#b32614"); x.fill(); out(x, 2.4, "#6a1409"); for (const [X, Y, c] of [[-22, -4, "#fff0cf"], [14, 9, "#fff0cf"], [22, -8, "#4d9a45"], [-6, 13, "#4d9a45"], [2, -10, "#ffd46b"]]) { ell(x, X, Y, 9, 6); x.fillStyle = c; x.fill(); out(x, 1.6, "rgba(80,20,5,.6)"); } });
 const bigS = () => sprite("bigmug", 64, 70, x => { ell(x, 0, 26, 24, 8); x.fillStyle = "rgba(30,8,0,.35)"; x.fill(); x.beginPath(); x.arc(17, 4, 11, -1.3, 1.5); out(x, 9); x.beginPath(); x.arc(17, 4, 11, -1.3, 1.5); out(x, 4.5, "#fff6dc"); rr(x, -20, -18, 36, 44, 7); x.fillStyle = lg(x, -20, 0, 16, 0, "#ffd85c", "#f2a71c"); x.fill(); out(x, 3); for (const X of [-9, 3]) { x.beginPath(); x.moveTo(X, -6); x.lineTo(X, 19); out(x, 3.4, "rgba(255,255,255,.65)"); } for (const [X, Y, q] of [[-15, -18, 9], [-2, -23, 11], [11, -18, 9]]) { ell(x, X, Y, q, q); x.fillStyle = "#fffaf0"; x.fill(); out(x, 2.6); } for (const [X, Y, q] of [[-14, -16, 8], [-2, -19, 10], [10, -16, 8]]) { ell(x, X, Y, q, q); x.fillStyle = "#fffaf0"; x.fill(); } });
 function sumo(e) {
+  const place = tagLayout();
   const fx = e.fx, me = e.me, G = new Ring(me), g = e.g, ids = [...(g.order || e.c.ids), ...Object.keys(g.cpu || {})], R0 = U.tableR(ids.length, 99), sq = {}, roll = {}, fall = [], hue = {}; let T = 0, aim = null, face = {}, left = U.MATCH, banner = null, my = null, pop = 0, feed = [], tk = 99, ready = null, intro = 0, tb = g.tb || 0, TB = U.TABLES[tb], z = 1, cx = 0, cy = 0, heldT = 0;
   const team = id => g.A ? sideOf(g, id) : -1; ids.forEach((id, i) => { const t = team(id); hue[id] = t < 0 ? HUES[i % 12] : t ? "#e8472b" : "#2f7fd0"; e.who(id, "tub"); });
   const X = x => cx + x * z, Y = y => cy + y * z * TILT, pan = id => G.at(id) || [0, 0];
@@ -501,23 +596,29 @@ function sumo(e) {
       const { b, p } = q, id = b.id, sp = Math.hypot(b.vx, b.vy); sq[id] = (sq[id] || 0) * .0004 ** dt; roll[id] = Math.max(0, (roll[id] || 0) - dt); if (sp > 60 && id !== me || sp > 60 && !aim) face[id] = Math.atan2(b.vy, b.vx); if (sp > 330 && fx.emit(30.0)) fx.add({ x: X(p[0]), y: Y(p[1]) + 2, s: 5 + Math.random() * 4, c: "#fff6dc", l: .3 }); if (b.safe > 0 && (fx.calm || (T * 9 | 0) % 2)) x.globalAlpha = .5; cup(x, id, X(p[0]), Y(p[1]) + 8 * z, { big: b.big > 0, sq: sq[id], lean: clamp(b.vx / 2600, -.3, .3), f: face[id], hurt: sq[id] > .2, fast: sp > 300 }); x.globalAlpha = 1; }
     // 名牌避開排行與已畫的人名，擠不下就留頭像。
     const tags = [{ x: 57, y: wide ? 135 : 110, w: 59, h: wide ? 75 : 51 }, { x: W/2, y: 32, w: 90, h: 32 }];
-    for (const { b, p } of order) { const mine = b.id === me, h = (b.big > 0 ? 190 : 142) * z, n = mine ? "你" : tvName(e.c.raw(b.id)); const fs = e.tv ? 24 : 15, tag = !mine && freeTag(tags, W, H, X(p[0]), Y(p[1]) - h, [...n].length * fs/2 + 4, fs/2+3, [0,-fs-8]);
-      if (tag) label(x, n, tag.x, tag.y, fs, "#fff3dc", { w: 900, f: BODY, o: "rgba(28,10,4,.9)", lw: 5 }); if (lead > 0 && b.pt === lead && L.filter(q => q.pt === lead).length === 1) { const Q = Y(p[1]) - h - 17; x.beginPath(); x.moveTo(X(p[0]) - 11, Q + 6); x.lineTo(X(p[0]) - 13, Q - 6); x.lineTo(X(p[0]) - 5, Q); x.lineTo(X(p[0]), Q - 9); x.lineTo(X(p[0]) + 5, Q); x.lineTo(X(p[0]) + 13, Q - 6); x.lineTo(X(p[0]) + 11, Q + 6); x.closePath(); x.fillStyle = "#ffcf33"; x.fill(); out(x, 2.2); } }
+    const ordered = order.slice().sort((a,b)=>+(b.b.id===me)-+(a.b.id===me)||ids.indexOf(a.b.id)-ids.indexOf(b.b.id));
+    for (const {b,p} of ordered) {
+      const a=X(p[0]), y=Y(p[1]), h=(b.big>0?190:142)*z;
+      tags.push({x:a,y:y-h*.39,w:36*z,h:h*.42});
+      if (g.A) teamMark(x,a,y,team(b.id));
+    }
+    for (const {b,p} of ordered) {
+      const mine=b.id===me, h=(b.big>0?190:142)*z, a=X(p[0]), y=Y(p[1]);
+      const n=mine ? b.cd>0 ? "你 "+Math.ceil(b.cd*10)/10 : "你" : tvName(e.c.raw(b.id));
+      const fs=e.tv?24:mine?16:15, w=mine?30:[...n].length*fs/2+5;
+      const first=lead>0 && b.pt===lead && L.filter(q=>q.pt===lead).length===1;
+      const tag=place(b.id,tags,W,H,a,y,w,fs/2+6,[-h-10,32,-h-fs-20,60],mine);
+      if (mine) e.locate?.(a,y-46*z,35);
+      if (!tag) { if (!g.A) teamMark(x,a,y,-1,4,hue[b.id]); continue; }
+      if (mine) { rr(x,tag.x-w+2,tag.y-12,2*w-4,24,9); x.fillStyle="#ffcf33"; x.fill(); }
+      label(x,n,tag.x,tag.y,fs,mine?INK:first?"#ffcf33":"#fff3dc",{w:900,f:BODY,o:mine?"#ffcf33":INK,lw:4});
+    }
     falling(false); fx.draw(x); x.restore();
     // 上方：時間、分數、排名
     const s = Math.ceil(left); if (s !== tk) { tk = s; heat(s <= 20); if (s <= 5 && s > 0 && e.live()) sfx("count"); } label(x, left <= 0 ? "驟死" : String(s), W / 2, 40, left <= 0 ? 38 : 48, s < 10 ? "#ff7a5c" : "#fff3dc", { o: INK, lw: 9 }, 1 + (s < 10 ? Math.abs(Math.sin(T * 5)) * .18 : 0)); if (my) { label(x, String(my[8]), W - 24, 40, 42, "#ffcf33", { o: INK, lw: 8, a: "right" }, 1 + pop * .3); label(x, "分", W - 16, 74, 14, "#fff3dc", { w: 900, f: BODY, o: "rgba(28,10,4,.8)", lw: 4, a: "right" }); }
     if (g.A) for (const t of [0, 1]) { const v = L.filter(b => team(b.id) === t), n = v.length ? v.reduce((q, b) => q + b.pt, 0) / v.length : 0; label(x, String(Math.round(n * 10) / 10), W / 2 + (t ? 74 : -74), 40, 32, t ? "#ffb3a3" : "#a9d3ff", { o: INK, lw: 7 }); }
     scoreStrip(x,e,[...L].sort((a, b) => b.pt - a.pt).slice(0, e.sess.screen ? 12 : wide ? 6 : 4),(b, i) => { const y = 72 + i * 24; x.fillStyle = b.id === me ? "#ffcf33" : "rgba(22,8,4,.7)"; rr(x, 8, y - 10.5, 104, 21, 7); x.fill(); ell(x, 19, y, 5.5, 5.5); x.fillStyle = hue[b.id]; x.fill(); label(x, e.c.raw(b.id).slice(0, 4), 29, y + 1, 13.5, b.id === me ? INK : "#fff3dc", { a: "left", w: 900, f: BODY }); label(x, String(b.pt), 105, y + 1, 14, b.id === me ? INK : "#ffcf33", { a: "right", w: 900, f: BODY }); });
     feed = feed.filter(q => (q.l -= dt) > 0); feed.forEach((q, i) => { const t = q.a === me ? `撞下${tvName(e.c.raw(q.b))} +2` : q.a ? `${tvName(e.c.raw(q.a))} 撞下 ${tvName(e.c.raw(q.b))}` : `${e.c.raw(q.b)} 自己滑下去`, w = [...t].length * 14 + 18, y = 76 + i * 26; x.globalAlpha = Math.min(1, q.l * 2); x.fillStyle = q.b === me ? "rgba(213,38,28,.92)" : q.a === me ? "#ffcf33" : "rgba(22,8,4,.76)"; rr(x, W - 8 - w, y - 11, w, 22, 7); x.fill(); label(x, t, W - 17, y + 1, 14, q.a === me ? INK : "#fff3dc", { a: "right", w: 900, f: BODY }); x.globalAlpha = 1; });
-    const own = order.find(q => q.b.id === me);
-    if (own && !e.see) {
-      const { b, p } = own, px = clamp(X(p[0]), 28, W - 28), py = clamp(Y(p[1]) - (b.big > 0 ? 190 : 142) * z, 78, H - 20);
-      e.locate?.(X(p[0]),Y(p[1])-46*z,35);
-      const text = b.cd > 0 ? "你 " + (Math.ceil(b.cd * 10) / 10).toFixed(1) : "你";
-      const w = b.cd > 0 ? 52 : 34;
-      rr(x, px - w/2, py - 12, w, 24, 9); x.fillStyle = "#ffcf33"; x.fill();
-      label(x, text, px, py, 16, INK, { w: 900, f: BODY });
-    }
     e.feel.clock(left);
     e.feel.down(my && G.w?.b[me]?.down, "掉下去了");
     if (banner && (banner.l -= dt) > 0 && !e.feel.fell) {
@@ -535,6 +636,7 @@ const sumoFloor = () => sprite("sfloor", 300, 240, x => { x.fillStyle = "#3a2218
 
 // ═════ 酒蟲大戰 ═════ 場地是一鍋鴛鴦鍋
 function snake(e) {
+  const place = tagLayout();
   const fx = e.fx, me = e.me, buf = [], play = new Playout(67), C = N.SZ / 2; const P = new Worm(); let follow = null, bump = null, want = null, drag = null, T = 0, last = 0, cam = { x: C, y: C, z: 1 }, dead = 0, ate = 0; const pot = potTex(), hue = {}, ahd = {}, exits = []; [...(e.g.order || e.c.ids), ...Object.keys(e.g.cpu || {})].forEach((id, i) => hue[id] = HUES[i % 12]); const BL = ["#2f7fd0", "#56a8f0", "#1b5da3", "#3fb6d9", "#6b7bd6", "#1fa9a5"], RD = ["#e8472b", "#ff7a4d", "#b52a18", "#ef6fa0", "#f0a81f", "#d14b6b"]; if (e.g.A) { e.g.A.forEach((id, i) => hue[id] = BL[i % 6]); e.g.B.forEach((id, i) => hue[id] = RD[i % 6]); Object.keys(e.g.cpu || {}).forEach((id, i) => hue[id] = (sideOf(e.g, id) ? RD : BL)[5 - i % 6]); }
   const apply = m => { if (m.k !== "snake") return; play.push(m.at, performance.now()); play.echo(e.sess.lag || 1); buf.push(m); if (buf.length > 20) buf.shift(); const s = m.s.find(q => q[0] === me); if (s) { const was = P.alive; P.sync(s, performance.now()); if (P.alive && !was) { if (dead > 0) { e.feel.note("回來了！","#ffcf33"); buzz([12,38,12]); } follow = null; want = null; bump = null; dead = 0; } }
     for (const v of m.e) { if (v[0] === "eat" && v[1] === me) { sfx("eat"); ate = 1; e.feel.score(); fx.burst(P.x, P.y, 5, { c: "#ffe08a", v: 90, l: .3, s: 5 }); } if (v[0] === "boil" && v[1] === me) { sfx("bad"); buzz([40, 40, 40]); } if (v[0] === "die") { fx.burst(v[3], v[4], 40, { c: [hue[v[1]] || "#fff", "#fff3dc"], v: 420, l: .8, s: 12 }); fx.ring(v[3], v[4], 150, "#fff", .45, 12); if (v[1] !== me) {
@@ -550,7 +652,7 @@ function snake(e) {
     }
     if (drag) return; drag = { id: v.pointerId, x: X, y: Y, cx: X, cy: Y }; if (v.pointerType === "mouse") want = Math.atan2(Y - e.H / 2, X - e.W / 2); }); e.on("pointermove", v => { const [X, Y] = pt(v); if (v.pointerType === "mouse") { want = Math.atan2(Y - e.H / 2, X - e.W / 2); return; } if (drag?.id !== v.pointerId) return; drag.cx = X; drag.cy = Y; const dx = X - drag.x, dy = Y - drag.y, d = Math.hypot(dx, dy); if (d > 6) want = Math.atan2(dy, dx); if (d > 20) { drag.x = X - dx / d * 20; drag.y = Y - dy / d * 20; } }); const up = v => { if (drag?.id === v.pointerId) drag = null; }; e.on("pointerup", up); e.on("pointercancel", up); e.on("lostpointercapture", up);
   const kd = v => { const k = { ArrowUp: -1.571, KeyW: -1.571, ArrowDown: 1.571, KeyS: 1.571, ArrowLeft: 3.1416, KeyA: 3.1416, ArrowRight: 0, KeyD: 0 }[v.code]; if (k !== undefined) want = k; }; addEventListener("keydown", kd);
-  const tags = [];
+  const tags = [], heads = [];
   const body = (x, pts, col, w, id, a, z, W, H) => { if (pts.length < 2) return;
     // 整條在畫面外才略過繪製，碰撞仍用完整座標。
     const dx = W/(2*z)+85, dy = H/(2*z)+85;
@@ -564,8 +666,8 @@ function snake(e) {
     const gx = (X-cam.x)*z + W/2, gy = (Y-cam.y)*z + H/2;
     if (gx < 0 || gx > W || gy < 0 || gy > H) return;
     const gap = w*z*1.3 + h;
-    const tag = freeTag(tags, W, H, gx, gy, [...name].length*h/2+3, h/2+2, [-gap,gap]);
-    if (tag) label(x, name, X+(tag.x-gx)/z, Y+(tag.y-gy)/z, h, mine ? "#ffcf33" : "#fff3dc", { w: 900, f: BODY, o: "rgba(28,10,4,.88)", lw: 3 },1/z);
+    heads.push({id,gx,gy,name,h,mine,gap,col});
+    tags.push({x:gx,y:gy,w:w*z*1.3,h:w*z*1.3});
   };
   return { off: [e.sess.on("w", apply)], end() { removeEventListener("keydown", kd); }, step(x, dt, W, H) {
     T += dt; ate = Math.max(0, ate - dt * 5); const L = buf[buf.length - 1], go = e.live(); if (P.alive && go && L) { const m = P.step(want, e.raw || dt, performance.now()); if (m) e.sess.live(m); }
@@ -592,6 +694,14 @@ function snake(e) {
         ell(x, pts[0][0], pts[0][1], N.HR + 10, N.HR + 10);
         x.strokeStyle = "#ffcf33"; x.lineWidth = 5; x.stroke();
       } }
+    if(bump && !P.alive && dead<1.6) tags.push({x:W/2+(bump[0]-cam.x)*z,y:H/2+(bump[1]+92-cam.y)*z,w:155*z,h:27*z});
+    for (let j=heads.length-1;j>=0;j--) {
+      const {id,gx,gy,name,h,mine,gap,col}=heads[j];
+      const tag=place(id,tags,W,H,gx,gy,[...name].length*h/2+3,h/2+2,[-gap,gap,-gap-h-5,gap+h+5],mine||id===follow);
+      if (tag) label(x,name,cam.x+(tag.x-W/2)/z,cam.y+(tag.y-H/2)/z,h,mine?"#ffcf33":"#fff3dc",{w:900,f:BODY,o:INK,lw:3},1/z);
+      if (e.g.A || !tag) teamMark(x,cam.x+(gx-W/2)/z,cam.y+(gy-H/2)/z,e.g.A?sideOf(e.g,id):-1,5/z,col);
+    }
+    heads.length=0;
     // 畫面上碰到了才算撞到
     { const row = L.s.find(s => s[0] === me); if (go && P.alive && row && !row[8]) { const m = P.touch(bods, R, row[9], now); if (m) { e.sess.live(m); bump = [P.x, P.y, m.by]; fx.burst(P.x, P.y, 40, { c: [hue[me], "#fff3dc"], v: 420, l: .8, s: 12 }); fx.ring(P.x, P.y, 150, "#fff", .45, 12); sfx("ko"); buzz([80, 40, 140]); fx.shake(24); fx.stop = .12; } } }
     // 撞到哪裡，圈起來看清楚
@@ -600,8 +710,8 @@ function snake(e) {
     if (go && P.alive && W > H && !e.see) {
       const distant = [];
       for (const s of B.s) if (s[4] && s[0] !== me && (Math.abs(s[1]-cam.x)*z >= W/2 || Math.abs(s[2]-cam.y)*z >= H/2))
-        distant.push({x:s[1],y:s[2],color:hue[s[0]]});
-      if (distant.length) arrows(x,edgeMarks(distant,P,cam.x,cam.y,z,W,H));
+        distant.push({x:s[1],y:s[2],color:hue[s[0]],side:e.g.A?sideOf(e.g,s[0]):-1});
+      if (distant.length) arrows(x,edgeMarks(distant,P,cam.x,cam.y,z,W,H,tags));
     }
     // 淘汰訊息排在分數下，撞擊處只留下自己的原因。
     for (let i = 0; i < exits.length; i++) {
@@ -610,13 +720,14 @@ function snake(e) {
       x.fillStyle = "rgba(34,12,4,.8)"; rr(x, W - 140, y - 12, 132, 24, 7); x.fill();
       label(x, q.text, W - 15, y, 14, "#ffdf92", { a: "right", w: 900, f: BODY });
     }
-    const al = L.s.filter(s => s[4]).length, my = L.s.find(s => s[0] === me); txt(x, `剩 ${al} 隻`, W / 2, 40, 40, "#fff3dc", { o: INK, lw: 9 }); if (!e.see) { put(x, drop(1), W - 76, 40, .95 + ate * .3); txt(x, String(my?.[5] ?? 0), W - 44, 40, 38 * (1 + ate * .2), "#ffcf33", { o: INK, lw: 8 }); } scoreStrip(x,e,[...L.s].sort((a, b) => b[4] - a[4] || b[5] - a[5]).slice(0, e.sess.screen ? 12 : 5),(s, i) => { const y = 74 + i * 27; x.globalAlpha = s[4] ? 1 : .45; x.fillStyle = "rgba(22,8,4,.66)"; rr(x, 8, y - 12, 116, 24, 7); x.fill(); ell(x, 19, y, 5.500, 5.500); x.fillStyle = hue[s[0]]; x.fill(); txt(x, e.c.raw(s[0]).slice(0, 4), 30, y + 1, 16, "#fff3dc", { a: "left", w: 900, f: BODY }); txt(x, String(s[5]), 118, y + 1, 17, "#ffcf33", { a: "right", w: 900, f: BODY }); }); x.globalAlpha = 1; e.feel.clock(N.LIMIT-L.tm); if (my && !my[4]) txt(x, my[7] ? "再 " + my[7].toFixed(1) + " 秒回鍋" : follow ? "看 " + tvName(e.c.raw(follow)) + "　點一下換人" : "出局了，點一下觀戰", W / 2, H - 32, 18, "#fff3dc", { o: INK, lw: 7 });
+    const al = L.s.filter(s => s[4]).length, my = L.s.find(s => s[0] === me); txt(x, `剩 ${al} 隻`, W / 2, 40, 40, "#fff3dc", { o: INK, lw: 9 }); if (!e.see) { put(x, drop(1), W - 76, 40, .95 + ate * .3); txt(x, String(my?.[5] ?? 0), W - 44, 40, 38 * (1 + ate * .2), "#ffcf33", { o: INK, lw: 8 }); } scoreStrip(x,e,[...L.s].sort((a, b) => b[4] - a[4] || b[5] - a[5]).slice(0, e.sess.screen ? 12 : 5),(s, i) => { const y = 74 + i * 27; x.globalAlpha = s[4] ? 1 : .45; x.fillStyle = "rgba(22,8,4,.66)"; rr(x, 8, y - 12, 116, 24, 7); x.fill(); teamMark(x,19,y,e.g.A?sideOf(e.g,s[0]):-1,5.5,hue[s[0]]); txt(x, e.c.raw(s[0]).slice(0, 4), 30, y + 1, 16, "#fff3dc", { a: "left", w: 900, f: BODY }); txt(x, String(s[5]), 118, y + 1, 17, "#ffcf33", { a: "right", w: 900, f: BODY }); }); x.globalAlpha = 1; e.feel.clock(N.LIMIT-L.tm); if (my && !my[4]) txt(x, my[7] ? "再 " + my[7].toFixed(1) + " 秒回鍋" : follow ? "看 " + tvName(e.c.raw(follow)) + "　點一下換人" : "出局了，點一下觀戰", W / 2, H - 32, 18, "#fff3dc", { o: INK, lw: 7 });
     if (drag && my?.[4]) { ell(x, drag.cx, drag.cy, 50, 50); x.strokeStyle = "rgba(255,243,220,.5)"; x.lineWidth = 3; x.stroke(); ell(x, drag.cx + Math.cos(want ?? 0) * (want === null ? 0 : 27), drag.cy + Math.sin(want ?? 0) * (want === null ? 0 : 27), 22, 22); x.fillStyle = "rgba(255,207,51,.9)"; x.fill(); } } };
 }
 let potC; function potTex() { if (potC) return potC; const c = potC = document.createElement("canvas"); c.width = c.height = 1500; const x = c.getContext("2d"), r = rng(31); x.scale(1500 / 1880, 1500 / 1880); x.translate(940, 940); ell(x, 0, 20, 900, 900); x.fillStyle = "rgba(0,0,0,.35)"; x.fill(); for (const [q, ...s] of [[898, "#eef1f3", "#8f979e", "#dfe4e8"], [872, "#9aa2a9", "#5f676e", "#aab2b8"], [842, "#6c747b", "#3f464c", "#7f878e"]]) { ell(x, 0, 0, q, q); x.fillStyle = lg(x, -q, -q, q, q, ...s); x.fill(); } x.save(); ell(x, 0, 0, 816, 816); x.clip(); const half = red => { x.beginPath(); x.moveTo(0, -830); x.bezierCurveTo(420, -420, -420, 420, 0, 830); if (red) { x.lineTo(-900, 900); x.lineTo(-900, -900); } else { x.lineTo(900, 900); x.lineTo(900, -900); } x.closePath(); }; half(1); x.fillStyle = rg(x, -330, -60, 40, 900, "#e2502a", "#c2331a", "#94200f"); x.fill(); half(0); x.fillStyle = rg(x, 330, 60, 40, 900, "#fbeccb", "#efd6a4", "#d3b078"); x.fill(); for (let i = 0; i < 330; i++) { const a = r() * TAU, q = Math.sqrt(r()) * 800, X = Math.cos(a) * q, Y = Math.sin(a) * q, red = X < Math.sin(Y / 830 * Math.PI) * -120; ell(x, X, Y, 5 + r() * 25, 4 + r() * 19); x.fillStyle = red ? `rgba(255,${150 + r() * 60 | 0},70,${.1 + r() * .22})` : `rgba(255,252,232,${.14 + r() * .28})`; x.fill(); if (r() < .4) { x.strokeStyle = red ? "rgba(255,215,130,.35)" : "rgba(255,255,255,.6)"; x.lineWidth = 2; x.stroke(); } } const bits = [(X, Y, a) => { x.save(); x.translate(X, Y); x.rotate(a); x.beginPath(); x.moveTo(-34, 0); x.quadraticCurveTo(-4, -17, 34, -6); x.quadraticCurveTo(4, 15, -34, 0); x.fillStyle = "#b81a12"; x.fill(); out(x, 3, "#6a0c07"); x.restore(); }, (X, Y, a) => { for (let i = 0; i < 4; i++) { ell(x, X + Math.cos(a + i * 1.7) * 24, Y + Math.sin(a + i * 1.7) * 24, 10, 8, a); x.strokeStyle = "#3f8f3f"; x.lineWidth = 5; x.stroke(); } }, (X, Y, a) => { x.save(); x.translate(X, Y); x.rotate(a); ell(x, 0, 0, 38, 33); x.fillStyle = rg(x, -8, -9, 4, 40, "#b27a48", "#7c4a25"); x.fill(); out(x, 3.5, "#4b2a12"); x.strokeStyle = "#f3dfbd"; x.lineWidth = 7; for (let i = 0; i < 3; i++) { x.beginPath(); x.moveTo(-20, 0); x.lineTo(20, 0); x.stroke(); x.rotate(1.047); } x.restore(); }, (X, Y, a) => { x.save(); x.translate(X, Y); x.rotate(a); rr(x, -29, -23, 58, 46, 9); x.fillStyle = "#fffaf0"; x.fill(); out(x, 3, "#cdb68a"); x.fillStyle = "rgba(200,170,110,.25)"; rr(x, -29, 9, 58, 14, 7); x.fill(); x.restore(); }]; x.globalAlpha = .82; for (let i = 0; i < 54; i++) { const a = r() * TAU, q = 90 + Math.sqrt(r()) * 660; bits[r() * 4 | 0](Math.cos(a) * q, Math.sin(a) * q, r() * TAU); } x.globalAlpha = 1; x.beginPath(); x.moveTo(0, -830); x.bezierCurveTo(420, -420, -420, 420, 0, 830); for (const [w, q] of [[32, "#4a5259"], [22, "#c8cfd5"], [7, "#ffffff"]]) { x.strokeStyle = q; x.lineWidth = w; x.stroke(); } const g = x.createRadialGradient(0, 0, 560, 0, 0, 820); g.addColorStop(0, "rgba(40,8,0,0)"); g.addColorStop(1, "rgba(40,8,0,.5)"); x.fillStyle = g; x.fillRect(-900, -900, 1800, 1800); x.restore(); return c; }
 
 // ═════ 醉步回家 ═════
 function run(e) {
+  const place = tagLayout();
   const fx = e.fx, r = rng(e.seed), G = 2150, obs = [], pass = savePlay(); let cleared = false, assists = 0, helped = false; let d = 0, y = 0, vy = 0, jumps = 0, totalJumps = 0, sp = 300, T = 0, dead = 0, next = 520, sent = 0, squash = 0; e.lab = "";
   const more = () => { while (next < d + 1500) { const k = r(), t = next === 520 ? ["cone", "bag", "cat"][e.seed % 3] : k < .3 ? "cone" : k < .5 ? "bag" : k < .68 ? "moto" : k < .86 ? "cat" : "sign"; const w = { cone: 34, bag: 46, moto: 88, cat: 46, sign: 44 }[t], h = { cone: 46, bag: 36, moto: 60, cat: 34, sign: 78 }[t]; obs.push({ x: next, t, w, h }); if (t === "cone" && r() < .35) obs.push({ x: next + 38, t: "cone", w, h }); next += (330 + r() * 330) * (1 + Math.min(.75, next / 26000)); } };
   const jump = v => { v?.preventDefault?.(); if (!e.live() || dead) return; if (jumps < 2 || (jumps === 2 && (helped || pass.spend()))) { if (jumps === 2) { helped = false; fx.pop("第三跳！", e.W / 2, e.H * .45, "#ffcf33", 30); } vy = jumps ? 700 : 780; jumps++; totalJumps++; squash = -.3; sfx(jumps === 1 ? "jump" : "hop2"); if (jumps === 2) fx.burst(e.W * .28, e.H * .7 - y, 9, { c: "#fff3dc", v: 130, l: .3, s: 6 }); } }; e.on("pointerdown", jump); const kd = v => { if (["Space", "ArrowUp", "KeyW"].includes(v.code) && !v.repeat) jump(v); }; addEventListener("keydown", kd);
@@ -644,13 +755,10 @@ function run(e) {
     near.sort((a, b) => Math.abs(a[1] - px) - Math.abs(b[1] - px)).length = Math.min(4, near.length);
     for (const [p, X, up] of near.slice().reverse()) { x.globalAlpha = .5; drunk(x, X, gy + 6 - up * k, k, T + p.id.charCodeAt(1), 0, up > 0, 0, e.who(p.id, "side"), e.face(p.id)); }
     x.globalAlpha = .95;
-    for (const [p, X, up] of near) {
-      const w = p.name.length * 15 + 10, base = gy - 118 * k - up * k;
-      for (let n = 0; n < 3; n++) {
-        const Y = base - n * 19;
-        if (X < w/2 || X > W-w/2 || Y < 108 || X - w / 2 < 165 && Y < 192 || Math.abs(X - px) < w / 2 + 52*k && Y > gy - y * k - 144 * k && Y < gy - y * k + 14 || tags.some(t => Math.abs(t[0] - X) < (t[2] + w) / 2 && Math.abs(t[1] - Y) < 18)) continue;
-        tags.push([X, Y, w]); txt(x, p.name, X, Y, 15, "#fff3dc", { w: 900, f: BODY, o: "rgba(22,8,4,.8)", lw: 4 }); break;
-      }
+    tags.push({x:W/2,y:0,w:W/2,h:98},{x:82,y:144,w:83,h:58},{x:px,y:gy-y*k-65*k,w:52*k,h:79*k});
+    for (const [p,X,up] of near) {
+      const base=gy-118*k-up*k, spot=place(p.id,tags,W,H,X,base,p.name.length*7.5+5,10,[0,-21,-42]);
+      if (spot) txt(x,p.name,spot.x,spot.y,15,"#fff3dc",{w:900,f:BODY,o:INK,lw:4});
     }
     x.globalAlpha = 1;
     ell(x, px, gy + 9, 27 * k * (1 - Math.min(.6, y / 300)), 7); x.fillStyle = "rgba(15,5,5,.42)"; x.fill(); drunk(x, px, gy + 6 - y * k, k, T, squash, y > 0, dead, e.who(e.me, "side"), e.face(e.me)); fx.draw(x); x.restore(); head(x, W, String(Math.floor(d / 50)), pass.ready() || helped ? "公尺 · 可三跳" : "公尺"); if (dead > .5) over(x, e, W, H, dead - .5); else if (e.sess.screen) board(x,e,0,"",W);
@@ -786,6 +894,7 @@ const stoolS = bad => sprite("stool" + bad, 96, 100, x => {
 });
 // 鞭炮鬼抓人和搶板凳共用走位、鏡頭、按鈕；seat 為真就是搶板凳
 function tag(e, seat) {
+  const place = tagLayout();
   const MOD = seat ? ST : TG; let phase = "go", stools = [], fell = new Set(), free = 0, resume = 0;
   const fx = e.fx, me = e.me, buf = [], play = new Playout(), key = {}, move = {}, late = [], feed = [], toss = [], crowd = new Crowd(), map = e.g.map || 0, floor = (A.use(map), floorTex(map)), wallS = A.MAP.w.map((w, i) => crateTex(w, i)), WL = A.MAP.w, raw = id => e.c.raw(id), team = !!e.g.A;
   let P = null, my = null, joy = null, cam = { x: A.W / 2, y: A.H / 2 }, look = [0, 0], T = 0, left = 0, calm = 0, face = 0, banner = null, tk = 0, btn = [0, 0], press = 0, last = 0, dcAt = -9, hot = 0, intro = 0, seen = {}, rnd = 1; const drops = {};
@@ -876,15 +985,17 @@ function tag(e, seat) {
       for (let i = toss.length - 1; i >= 0; i--) { const t = toss[i]; t.l += rt / .15; if (t.l >= 1) { toss.splice(i, 1); event(t.v); continue; } const [a, c] = at(t.v[1]), [d, f] = at(t.v[2]); put(x, crackS(3), lerp(a, d, t.l), lerp(c, f, t.l) - 34 - Math.sin(t.l * Math.PI) * 46, .8, t.l * 9); }
       fx.draw(x); x.restore();
       // 名牌讓開角色和鞭炮，太擠就省略次要名字。
-      names.sort((a,b) => (b.mine ? 2 : b.hot ? 1 : 0) - (a.mine ? 2 : a.hot ? 1 : 0));
+      const rank=n=>n.mine?3:n.b[0]===focus?.[0]?2:n.hot?1:0;
+      names.sort((a,b)=>rank(b)-rank(a));
       for (const n of names) {
         if (n.mine) e.locate?.(n.gx,n.gy-16,40);
         if (n.gx < 0 || n.gx > W || n.gy < 0 || n.gy > H) continue;
-        const img = n.ns(), scale = e.sess.screen ? tvZ(z,e.sess.fan)*z : Math.max(.6,z);
+        const img = n.ns(), scale = e.sess.screen ? tvZ(z,e.sess.fan)*z : Math.max(.69,z);
         const hp = !n.b[6] && e.g.lv > 1 ? e.g.lv : 0, extra = hp ? 7 : 0;
-        const tag = freeTag(used, W, H, n.gx, n.gy, img.W*scale/2, img.H*scale/2 + extra,
-          [-(n.hot ? 183 : 88)*z - img.H*scale/2 - extra, 25*z + img.H*scale/2 + extra*2]);
-        if (!tag) continue;
+        if (team) teamMark(x,n.gx,n.gy,n.b[10]);
+        const tag = place(n.b[0],used, W, H, n.gx, n.gy, Math.max(img.W,hp*23)*scale/2, Math.max(img.H*scale/2 + extra,hp ? 35*scale-extra : 0),
+          [-(n.hot ? 183 : 88)*z - img.H*scale/2 - extra, 25*z + img.H*scale/2 + extra*2],n.mine||n.hot||n.b[0]===focus?.[0]);
+        if (!tag) { if (!team) teamMark(x,n.gx,n.gy,-1,4,n.mine?"#ffcf33":n.hot?"#ff5a3c":"#fff3dc"); continue; }
         put(x,img,tag.x,tag.y+extra,scale);
         for (let i=0; i<hp; i++) put(x,heartS(i<n.b[4]?1:0),tag.x+(i-(hp-1)/2)*23*scale,tag.y+extra-23*scale,scale);
       }
@@ -893,11 +1004,13 @@ function tag(e, seat) {
         const marks = [];
         for (const b of live) if (b[0] !== me && (b[18] || mineHot && b[10] !== my[10])) {
           const [x,y] = at(b[0]);
-          marks.push({ x, y, color:b[18] ? "#ff4b38" : "#ffcf33" });
+          marks.push({ x, y, side:team?b[10]:-1, priority:b[18]?1:0, color:b[18] ? "#ff4b38" : "#ffcf33" });
         }
-        arrows(x, edgeMarks(marks, P, cx, cy, z, W, H));
+        if (seat && phase==="sit" && !my?.[14] && !ghost()) {
+          for (const s of stools) if (!s[3] && !s[4]) marks.push({x:s[1],y:s[2],color:"#ffcf33",priority:2});
+        }
+        arrows(x, edgeMarks(marks, P, cx, cy, z, W, H, used));
       }
-      if (seat && P && phase === "sit" && !my?.[14] && !ghost()) stools.filter(s => !s[3] && !s[4]).forEach(s => { const X = s[1], Y = s[2]; if (inV(X, Y, -20)) return; const dx = (X - cx) * z, dy = (Y - cy) * z, k = Math.min((W / 2 - 28) / Math.abs(dx || 1), (H / 2 - 150) / Math.abs(dy || 1)); x.save(); x.translate(W / 2 + dx * k, H / 2 + dy * k); x.rotate(Math.atan2(dy, dx)); const q = 1.5 + Math.sin(T * 12) * .15; x.scale(q, q); x.beginPath(); x.moveTo(13, 0); x.lineTo(-8, -10); x.lineTo(-3, 0); x.lineTo(-8, 10); x.closePath(); x.fillStyle = "#ffcf33"; x.fill(); out(x, 2.6); x.restore(); });
       if (mineHot) { const k = .5 + .5 * Math.sin(T * lerp(34, 9, mineHot)), g = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .42, W / 2, H / 2, Math.max(W, H) * .62); g.addColorStop(0, "rgba(255,70,20,0)"); g.addColorStop(1, `rgba(255,60,20,${.28 + k * .3})`); x.fillStyle = g; x.fillRect(0, 0, W, H); }
       const nearest = Math.max(0, ...hold.map(b => 1 - b[5])); if (hold.length && (tk -= rt) <= 0) { tk = lerp(.62, .1, nearest); if (mineHot || !P || hold.some(b => Math.hypot(at(b[0])[0] - cx, at(b[0])[1] - cy) < 700)) sfx("tick"); if (mineHot && mineHot < .35) buzz(8); }
       if (seat) {
