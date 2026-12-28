@@ -169,18 +169,22 @@ function Watch({ c }) {
 }
 // 下一局：每個人都要按，全到齊才開始。畫面會說還差誰；一直沒人按，房主可以先開
 const early = c => c.g.ph === "end" && (c.sess.now() - c.g.since < 2000 || c.flush?.()); // 剛結束，手指還在點遊戲，先不收
+const crowdy = c => !c.S.cup && c.S.game !== "deep" && c.S.players.filter(p => p.on).length > 6;
 const OnTo = ({ c, t }) => {
   const g = c.g, room = c.sess.mode === "room", [, up] = useState(0), ok = g.rdy || {}, L = c.S.players.filter(p => p.on && !p.bot && !p.off), miss = L.filter(p => !ok[p.id]), now = c.sess.now(), left = g.since + 15000 - now, pause = g.ph === "end" ? g.since + 2000 - now : 0;
   useEffect(() => { const L = [pause, room ? left : 0].filter(t => t > 0).map(t => setTimeout(() => up(n => n + 1), t + 60)); return () => L.forEach(clearTimeout); }, [g.r, g.ph]);
   const vote = room && g.ph === "end", waiting = vote && ok[c.me];
   if (vote && (c.sess.screen || c.sess.fan)) return html`<p class="c mt">等大家按準備好</p>`;
   const force = vote && c.boss && left <= 0 && miss.length > 0 && (waiting || miss.length < L.length);
+  // 人多的桌：抓人放在底部固定列，名單多長都按得到
+  const side = crowdy(c) && c.S.law && c.S.law.ph !== "pick" && html`<${LawBar} c=${c}/>`;
   // 按完仍保留同一塊位置，連點不會碰到換別款
   return html`${g.story && html`<p class="nightLine">${g.story}</p>`}${vote && html`<div class="rdy mt" role="status">${L.map(p => html`<i key=${p.id} class=${ok[p.id] ? "y" : ""}><img src=${c.pic(p.av)} alt=""/><b>${c.nm(p.id)}</b></i>`)}</div>`}
     ${force && html`<button class="b pap sm mt" onClick=${() => { sfx("ok"); c.act("next", "all"); }}>不等了，直接開始</button>`}
-    <div class="readyDock">
+    <div class=${"readyDock" + (side ? " with" : "")}>
       ${!c.S.cup && c.S.law?.ph === "pick" && html`<${LawBar} c=${c}/>`}
       ${waiting ? html`<div class="wait"><i><u/></i>${!miss.length ? "人數不夠，等斷線的人回來" : "還差"}${!miss.length ? "" : miss.length > 3 ? ` ${miss.length} 個人` : c.names(miss.map(p => p.id))}</div>` : html`<button class="b" disabled=${pause > 0} onClick=${() => { if (early(c)) return; sfx("ok"); c.act("next"); }}>${vote ? "準備好了，" : ""}${t}</button>`}
+      ${side}
     </div>`;
 };
 // 房主換遊戲，其他人只能建議
@@ -188,8 +192,8 @@ const Sug = ({ c }) => { const n = {}; Object.values(c.S.wish || {}).forEach(k =
   if (c.S.cup || c.S.plan || c.sess.screen || c.sess.fan) return null;
   return c.boss ? L.length > 0 && html`<div class="sug mt"><small>大家想玩</small>${L.map(k => html`<button key=${k} onClick=${() => { if (early(c)) return; sfx("card"); c.act("lob", k); }}>${GAMES[k].n}<b>${n[k]}</b></button>`)}</div>` : html`<button class="b pap sm mt" onClick=${() => { sfx("tap"); c.sheet("sug"); }}>${my ? `已建議「${GAMES[my].n}」，要改嗎` : "跟房主建議別款"}</button>`; };
 export const Next = ({ c, t = "再來一局" }) => { if (c.S.cup) return html`<${CupPt} c=${c}/><${OnTo} c=${c} t="下一戰"/>`; const N = c.S.plan, last = N && N.done + 1 >= N.p[N.i][1]; // 人多的桌：換款和今晚規矩並排一列，不會被黏底的主按鈕蓋住
-  const swap = !N && c.boss && html`<button class="b pap sm mt" onClick=${() => { if (early(c)) return; sfx("card"); c.act("menu"); }}>換別款</button>`, law = c.S.law?.ph !== "pick" && html`<${LawBar} c=${c}/>`, duo = c.S.game !== "deep" && c.S.players.filter(p => p.on).length > 6;
-  return html`<${OnTo} c=${c} t=${last ? "吃下一道" : t}/>${duo ? html`<div class="duo">${swap || html`<${Sug} c=${c}/>`}${law}</div>${c.boss && html`<${Sug} c=${c}/>`}` : html`${swap}<${Sug} c=${c}/>`}${!N && c.boss && c.g.A && teamMode(c.S, c.S.game) === "pick" && html`<button class="b pap sm mt" onClick=${() => { if (early(c)) return; sfx("tap"); c.act("lob", c.S.game); }}>重新分隊</button>`}${!duo && law}`; };
+  const swap = !N && c.boss && html`<button class="b pap sm mt" onClick=${() => { if (early(c)) return; sfx("card"); c.act("menu"); }}>換別款</button>`, law = c.S.law?.ph !== "pick" && html`<${LawBar} c=${c}/>`, duo = crowdy(c) && c.S.law;
+  return html`<${OnTo} c=${c} t=${last ? "吃下一道" : t}/>${swap}<${Sug} c=${c}/>${!N && c.boss && c.g.A && teamMode(c.S, c.S.game) === "pick" && html`<button class="b pap sm mt" onClick=${() => { if (early(c)) return; sfx("tap"); c.act("lob", c.S.game); }}>重新分隊</button>`}${!duo && law}`; };
 // 結算：誰喝、為什麼
 const side = (g, i) => g.A?.includes(i) ? 0 : g.B?.includes(i) ? 1 : -1;
 const verdict = (c, h) => c.g.void ? "上場的人都斷線了，這局不算。" : c.g.winner != null ? teamName(c.S, c.g.winner) + "贏了，沒人喝" : h;
