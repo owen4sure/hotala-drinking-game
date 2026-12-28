@@ -10,6 +10,7 @@ export const one = (x, z, s, n = s.length, pal = INKS) => { const w = s[1]; if (
 const N = 500, done = new WeakMap(), Q = [];
 // 算倒色的草稿紙：記得上次畫到哪，下次接著畫，不用整張重來
 let W; const sheet = () => { const c = document.createElement("canvas"); c.width = c.height = N; return c.getContext("2d", { willReadFrequently: true }); };
+export function clearInk() { for (const s of Q) done.delete(s); Q.length = 0; W = null; }
 function pour(L, i, pal) {
   const s = L[i], had = done.get(s); if (had && had.pal === pal) return had;
   W ||= { x: sheet(), t: sheet(), L: [] }; const x = W.x;

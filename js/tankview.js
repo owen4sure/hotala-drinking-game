@@ -1,5 +1,5 @@
 // 酒桶坦克。測試直接跑這裡的手機端，同一個畫面座標決定何時爆車。
-import { TAU, clamp, lerp, rng, sprite, put, shade, rr, ell, lg, rg, txt, label, BODY, capS } from "./fx.js";
+import { freeTag, TAU, clamp, lerp, rng, sprite, put, shade, rr, ell, lg, rg, txt, label, BODY, capS } from "./fx.js";
 import { Playout, between, Walker, Crowd, Shots } from "./sync.js";
 import { sfx, buzz } from "./audio.js";
 import { teamName } from "../shared/engine.js";
@@ -347,7 +347,7 @@ function guide(x, client, a, t) {
   x.setLineDash([14, 11]); x.lineDashOffset = -t * 65; artPaint(x, null, 9, "#411e18dd"); artPaint(x, null, 5, "#fff6b5"); x.restore();
   artOval(x, s.x, s.y, 10, 10, RED, 4, CREAM);
 }
-function drawTank(x, pos, c, body, a, phase, kick, shield, mine, who) {
+function drawTank(x, pos, c, body, a, phase, kick, shield, mine, who, crowded) {
   const [X, Y] = pos;
   artOval(x, X, Y + 10, 34, 27, "#2c0c0773");
   artOval(x, X, Y, 34, 34, null, mine ? 7 : 4, mine ? "#fffad8" : c);
@@ -356,6 +356,7 @@ function drawTank(x, pos, c, body, a, phase, kick, shield, mine, who) {
     artOval(x, X, Y, 39, 39, null, 3, "#bcffff");
   }
   x.save(); x.translate(X, Y - 2 - Math.sin(phase) * 1.5);
+  if (crowded) x.scale(1.08, 1.08);
   x.scale(1 + kick * .12, 1 - kick * .13); put(x, hullS(c), 0, 0, 1, body);
   const kx = -Math.cos(a) * kick * 6, ky = -Math.sin(a) * kick * 6;
   put(x, turretS(c), kx, ky, 1, a); who?.draw(x, kx * .5, ky * .5 + 9, 100, { a });
@@ -481,9 +482,22 @@ export function tank(e) {
       const q = net.rows[id], u = net.angles[id], own = id === me;
       const aimA = own ? a ?? (aim ? net.aim() : rec > 0 ? face : u[1]) : u[0];
       const shield = q[7] || net.wait.some(h => h.v[1] === id && h.v[4] === "guard") || net.shots.hits.some(h => h.id === id && !h.land && h.data[4] === "guard");
-      drawTank(x, p, color(id), u[1], aimA, t * 10 + q[10], kick[id] || 0, shield, own, e.who?.(id, "bust"));
+      drawTank(x, p, color(id), u[1], aimA, t * 10 + q[10], kick[id] || 0, shield, own, e.who?.(id, "bust"), net.ids.length >= 8);
     }
+    // 四角標出自己的車，砲彈仍畫在最上層。
+    if (net.pos[me] && !net.fallen[me]) {
+      const [X,Y] = net.pos[me];
+      x.save(); x.translate(X,Y);
+      for (let i=0; i<4; i++) {
+        x.beginPath(); x.moveTo(18,34); x.lineTo(34,34); x.lineTo(34,18);
+        x.lineWidth = 10; x.strokeStyle = INK; x.stroke();
+        x.lineWidth = 6; x.strokeStyle = GOLD; x.stroke(); x.rotate(Math.PI/2);
+      }
+      x.restore();
+    }
+    names.length = 0;
     for (const s of net.shots.L) if (s.mine || s.lag !== undefined) {
+      names.push({ x:s.x, y:s.y, w:16, h:16 });
       if (s.hops !== (s.bounced || 0)) { s.bounced = s.hops; sfx("ding"); fx.burst(s.x, s.y, 6, { c: CREAM, l: .2 }); }
       artLine(x, s.x, s.y, s.x - s.vx * .075, s.y - s.vy * .075, 8, "#fffbe2ad");
       artOval(x, s.x, s.y + 10, 11, 6, "#29100c70"); put(x, ballS(s.pierce), s.x, s.y, 1.1, t * 10);
@@ -503,29 +517,26 @@ export function tank(e) {
     for (const { id, p, shot } of contact) {
       const u = net.angles[id];
       if (net.fallen[id]) drawTank(x, p, color(id), u[1], u[0], 0, 1, false, id === me, e.who?.(id, "bust"));
+      names.push({ x:shot.x, y:shot.y, w:18, h:18 });
       put(x, ballS(shot.pierce), shot.x, shot.y, 1.25);
     }
     contact.length = 0; x.restore();
     const z = clamp(v.z / .44, .9, 1.45);
-    names.length = 0;
+    const crowded = net.ids.length >= 8;
     for (const id of net.ids) {
+      const p = net.pos[id];
+      if (p && !net.fallen[id]) names.push({ x:p[0], y:p[1], w:33, h:35 });
+    }
+    for (const id of [me, ...net.ids.filter(i => i !== me)]) {
       const p = net.pos[id]; if (!p || net.fallen[id]) continue;
-      const own = id === me, name = own ? "你" : short(raw(id), 3), half = (name.length * 6 + 4) * z;
-      const X = clamp(v.left + p[0] * v.z, v.left + half, v.left + v.size - half);
-      let Y, best = Infinity;
-      for (const dy of [-60, 54, -96, 92, -130, 130]) {
-        const y = v.top + (p[1] + dy) * v.z;
-        if (y < v.top + 7 * z || y > v.bottom - 7 * z) continue;
-        let cost = Math.abs(dy);
-        for (const q of names) if (Math.abs(q.x - X) < q.half + half && Math.abs(q.y - y) < 15 * z) cost += 400;
-        for (const key of net.ids) {
-          const o = net.pos[key];
-          if (o && key !== id && Math.abs(v.left + o[0] * v.z - X) < half + 28 * v.z && Math.abs(v.top + o[1] * v.z - y) < 44 * v.z) cost += 150;
-        }
-        if (cost < best) { Y = y; best = cost; }
-        if (cost <= 60) break;
-      }
-      names.push({ x: X, y: Y, half }); words(x, name, X, Y, own ? 14 : 12, own ? GOLD : CREAM, z);
+      const own = id === me, name = own ? "你" : short(raw(id), crowded ? 2 : 3);
+      const size = own ? 15 : crowded ? 11 : 12, k = z/v.z;
+      const dy = Math.max(62, 36 + (size/2+4)*k);
+      const tag = freeTag(names, G.W, G.W, p[0], p[1], ([...name].length*size/2+4)*k, (size/2+4)*k, [-dy,dy,-dy-38,dy+38]);
+      if (!tag) continue;
+      x.globalAlpha = crowded && !own ? .8 : 1;
+      words(x, name, v.left+tag.x*v.z, v.top+tag.y*v.z, size, own ? GOLD : CREAM, z);
+      x.globalAlpha = 1;
     }
   }
   function hud(x, m, W, H) {

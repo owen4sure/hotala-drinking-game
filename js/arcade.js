@@ -1,7 +1,7 @@
 // 比手腳的 2D 動作遊戲。每款遊戲是一個函式，回傳 step(每一格) 和收尾。
 import { html, useEffect, useRef, useState } from "../vendor/preact.js";
-import { FX, TAU, clamp, lerp, rng, HUES, sprite, put, shade, rr, ell, lg, rg, txt, bottleS, capS, label, SIGN, BODY } from "./fx.js";
-import { watch, stale } from "./type.js";
+import { clearSprites, arrows, edgeMarks, FX, TAU, clamp, lerp, rng, HUES, sprite, put, shade, rr, ell, lg, rg, txt, bottleS, capS, label, SIGN, BODY } from "./fx.js";
+import { clearGlyphs, watch, stale } from "./type.js";
 import { slide } from "./slideview.js";
 import { tank } from "./tankview.js";
 import { splash } from "./splashview.js";
@@ -9,7 +9,7 @@ import { floor } from "./floorview.js";
 import { dodge } from "./dodgeview.js";
 import { race2 } from "./raceview.js";
 import { gun } from "./gunview.js";
-import { sky, kitchen, kitchenTop, shopWall, shopBar } from "./backdrop.js";
+import { clearBackdrops, sky, kitchen, kitchenTop, shopWall, shopBar } from "./backdrop.js";
 import { bang } from "./bangview.js";
 import { GAMES, sideOf } from "../shared/games.js";
 import * as A from "../shared/arena.js";
@@ -51,6 +51,13 @@ const SIDE = new Set(["brawl", "gun", "tag", "seat", "race2"]), PORT = matchMedi
 const usePort = () => { const [p, set] = useState(PORT.matches); useEffect(() => { const f = () => set(PORT.matches); /* 舊 Safari 沒有 addEventListener */ PORT.addEventListener ? PORT.addEventListener("change", f) : PORT.addListener?.(f); f(); return () => PORT.removeEventListener ? PORT.removeEventListener("change", f) : PORT.removeListener?.(f); }, []); return p; };
 // 畫面轉了，手指的位置也要跟著轉
 const spin = (v, el) => { const b = el.getBoundingClientRect(); return new Proxy(v, { get(o, k) { if (k === "clientX") return b.left + o.clientY - b.top; if (k === "clientY") return b.top + b.right - o.clientX; const q = o[k]; return typeof q === "function" ? q.bind(o) : q; } }); };
+// 換遊戲才釋放，同款連玩不用重畫。
+export function clearArt() {
+  clearSprites(); clearBackdrops(); clearGlyphs(); had.clear();
+  for (const k in floorC) { floorC[k].width = 0; delete floorC[k]; }
+  if (potC) { potC.width = 0; potC = null; }
+}
+
 export function Arcade({ c, kind }) {
   const port = usePort();
   const turn = c.g.ph === "aim" || c.g.ph === "roll";
@@ -61,8 +68,11 @@ export function Arcade({ c, kind }) {
     let cw = 0, ch = 0; const low = c.sess.screen ? .75 : 1.25, fit = () => { cw = el.clientWidth; ch = el.clientHeight; const S = c.sess.screen ? clamp(Math.min(cw / 1180, ch / 664), 1, 4) : 1; B = Math.min(devicePixelRatio || 1, 2, cap); D = B * S; W = cw / S; H = ch / S; el.width = cw * B; el.height = ch * B; }; fit(); const ro = window.ResizeObserver && new ResizeObserver(() => (el.clientWidth !== cw || el.clientHeight !== ch) && fit()); ro?.observe(el); addEventListener("resize", fit);
     const acts = {}, env = { el, fx, tip: TIP[kind], get W() { return W; }, get H() { return H; }, get c() { return a.c; }, get g() { return a.c.g; }, sess: c.sess, me: c.me, see, dj: () => !!a.dj, who(id, k) { const q = k + id; let A = acts[q]; const av = (a.c.P(id) || a.c.g.cpu?.[id])?.av, sig = av?.join(); if (!A || A.sig !== sig) { const d = a.c.actor?.(id, k); if (!d) return null; A = acts[q] = { sig, d }; } return A.d; }, on: (t, f) => { if (!see) el.addEventListener(t, v => f(a.rot ? spin(v, el) : v), { passive: false }); }, live: () => a.c.over ? false : turn ? a.c.g.ph === "aim" && a.c.me === a.c.g.t : a.c.g.ph === "play" && a.go, tune: n => { if (a.dj) music(n); }, seed: c.g.seed || 1, finish(v) { if (a.sent) return; a.sent = 1; setTimeout(() => !dead && a.c.act("score", v), a.c.local ? 900 : 300); }, pos: a.pos = {}, zap: () => !see && canZap(a.c) };
     const offs = [c.sess.on("pos", m => env.pos[m.p] = { d: m.d, at: performance.now() })]; const G = a.G = KIND[kind](env); offs.push(...(G.off || []));
-    const loop = t => { raf = requestAnimationFrame(loop); let dt = Math.min(.05, (t - last) / 1000); env.raw = Math.min(.25, (t - last) / 1000); last = t; if (!(W > 0 && H > 0) || !Number.isFinite(dt) || dt < 0) return; if (env.raw < .2) { slow += (env.raw * 1000 - slow) * .02; if (slow > 25 && B > low) { cap = Math.max(low, B - .35); slow = 14; fit(); } } if (fx.stop > 0) { fx.stop -= dt; dt *= .08; } fx.step(dt); x.setTransform(D, 0, 0, D, 0, 0); if (G.score && !a.sent && env.live() && !a.c.local && a.c.sess.now() - a.c.g.since > GAMES[kind].limit - 1500) env.finish(G.score()); G.step(x, dt, W, H); if (a.hit && !splat(x, a.hit, Math.min(.05, env.raw), W, H, a.c.raw(a.hit.by), () => { sfx("slam"); buzz([50, 30, 50]); fx.shake(12); G.zap?.(); })) a.hit = null; for (const k in acts) if (acts[k].d.warm()) break; }; raf = requestAnimationFrame(loop);
-    return () => { dead = true; cancelAnimationFrame(raf); removeEventListener("resize", fit); ro?.disconnect(); offs.forEach(f => f?.()); G.end?.(); };
+    const loop = t => { raf = requestAnimationFrame(loop); let dt = Math.min(.05, (t - last) / 1000); env.raw = Math.min(.25, (t - last) / 1000); last = t; if (!(W > 0 && H > 0) || !Number.isFinite(dt) || dt < 0) return; if (env.raw < .2) { slow += (env.raw * 1000 - slow) * .02; if (slow > 25 && B > low) { cap = Math.max(low, B - .35); slow = 14; fit(); } } if (fx.stop > 0) { fx.stop -= dt; dt *= .08; } fx.step(dt); x.setTransform(D, 0, 0, D, 0, 0); if (G.score && !a.sent && env.live() && !a.c.local && a.c.sess.now() - a.c.g.since > GAMES[kind].limit - 1500) env.finish(G.score()); G.step(x, dt, W, H); if (a.hit && !splat(x, a.hit, Math.min(.05, env.raw), W, H, a.c.raw(a.hit.by), () => { sfx("slam"); buzz([50, 30, 50]); fx.shake(12); G.zap?.(); })) a.hit = null;
+      // 飆車掉格時先畫眼前的車手，其他角度等順了再預畫。
+      if (kind !== "race2" || env.raw < .025) for (const k in acts) if (acts[k].d.warm()) break;
+    }; raf = requestAnimationFrame(loop);
+    return () => { dead = true; cancelAnimationFrame(raf); removeEventListener("resize", fit); ro?.disconnect(); offs.forEach(f => f?.()); G.end?.(); el.width = 0; };
   }, [GAMES[kind].live && see]);
   const z = c.g.zl; useEffect(() => { const a = api.current; if (a.z0 !== undefined && z && z[0] !== a.z0 && z[2] === c.me && !see && !(c.me in c.g.v)) a.hit = { t: 0, n: z[0], by: z[1] }; a.z0 = z?.[0] ?? null; }, [z?.[0]]);
   const hl = c.g.hl; useEffect(() => { const a = api.current; if (a.h0 !== undefined && hl && hl[0] !== a.h0 && !see) { if (hl[2] === c.me) a.G?.hot?.(c.raw(hl[1])); else if (hl[1] === c.me) a.G?.sent?.(c.raw(hl[2])); } a.h0 = hl?.[0] ?? null; }, [hl?.[0]]);
@@ -212,7 +222,16 @@ function brawl(e) {
       for (let i = fly.length - 1; i >= 0; i--) { const f = fly[i]; f.l += rt * 5; if (f.l >= 1) { const [X, Y] = at(f.id); fx.burst(X, Y - 20, 5, { c: ["#ffe9a0", "#ffcf33"], v: 130, l: .35, s: 5 }); fly.splice(i, 1); continue; } const [X, Y] = at(f.id), k = f.l * f.l; put(x, capS(), lerp(f.x, X, k), lerp(f.y, Y - 20, k) - Math.sin(f.l * Math.PI) * 34, 1.25 - k * .5, f.l * 6); }
       fx.draw(x); x.restore();
       // 畫面外的敵人：邊緣箭頭
-      if (P && !down) for (const b of L.b) { if (b[0] === me || b[6] || !foe(b)) continue; const q = move[b[0]]; if (!q || inV(q.x, q.y, -20)) continue; const dx = (q.x - cx) * z, dy = (q.y - cy) * z, k = Math.min((W / 2 - 22) / Math.abs(dx || 1), (H / 2 - 150) / Math.abs(dy || 1)), a = Math.atan2(dy, dx), crown = lead.length === 1 && lead[0] === b; x.save(); x.translate(W / 2 + dx * k, H / 2 + dy * k); x.rotate(a); x.globalAlpha = .88; x.beginPath(); x.moveTo(13, 0); x.lineTo(-8, -10); x.lineTo(-3, 0); x.lineTo(-8, 10); x.closePath(); x.fillStyle = crown ? "#ffcf33" : e.g.team ? b[10] ? "#ff5b41" : "#56a8f0" : "#ff5b41"; x.fill(); out(x, 2.6); x.restore(); }
+      if (P && !down) {
+        const marks = [];
+        for (const b of L.b) {
+          const q = move[b[0]];
+          if (!q || b[0] === me || b[6] || !foe(b)) continue;
+          const color = lead.length === 1 && lead[0] === b ? "#ffcf33" : e.g.team && !b[10] ? "#56a8f0" : "#ff5b41";
+          marks.push({ x:q.x, y:q.y, color });
+        }
+        arrows(x, edgeMarks(marks, P, cx, cy, z, W, H));
+      }
       if (my && !down && (move[me]?.hv ?? 100) < 35) { const g = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .45, W / 2, H / 2, Math.max(W, H) * .62); g.addColorStop(0, "rgba(213,38,28,0)"); g.addColorStop(1, `rgba(213,38,28,${.3 + Math.sin(T * 6) * .12})`); x.fillStyle = g; x.fillRect(0, 0, W, H); }
       // 上方計分和倒數
       if (fell) { x.fillStyle = "rgba(22,8,4,.45)"; x.fillRect(0, 0, W, H); label(x, String(Math.ceil(down)), W / 2, H * .42, 130, "#ffcf33", { o: INK, lw: 18 }); txt(x, killer ? `被${raw(killer)}放倒了` : "馬上復活", W / 2, H * .42 + 86, 24, "#fff3dc", { w: 900, f: BODY }); }
@@ -531,8 +550,14 @@ function tag(e, seat) {
       for (let i = toss.length - 1; i >= 0; i--) { const t = toss[i]; t.l += rt / .15; if (t.l >= 1) { toss.splice(i, 1); event(t.v); continue; } const [a, c] = at(t.v[1]), [d, f] = at(t.v[2]); put(x, crackS(3), lerp(a, d, t.l), lerp(c, f, t.l) - 34 - Math.sin(t.l * Math.PI) * 46, .8, t.l * 9); }
       fx.draw(x); x.restore();
       // 畫面外：拿鞭炮的人用紅箭頭；自己拿著時指向最近的目標
-      const mark = (id, c, big) => { const [X, Y] = at(id); if (inV(X, Y, -20)) return; const dx = (X - cx) * z, dy = (Y - cy) * z, k = Math.min((W / 2 - 26) / Math.abs(dx || 1), (H / 2 - 150) / Math.abs(dy || 1)); x.save(); x.translate(W / 2 + dx * k, H / 2 + dy * k); x.rotate(Math.atan2(dy, dx)); const s = big ? 1.5 + Math.sin(T * 12) * .15 : 1; x.scale(s, s); x.beginPath(); x.moveTo(13, 0); x.lineTo(-8, -10); x.lineTo(-3, 0); x.lineTo(-8, 10); x.closePath(); x.fillStyle = c; x.fill(); out(x, 2.6); x.restore(); };
-      if (P) { for (const b of live) if (b[0] !== me && (b[18] || mineHot && b[10] !== my[10])) mark(b[0], b[18] ? "#ff4b38" : "#ffcf33", b[18]); }
+      if (P) {
+        const marks = [];
+        for (const b of live) if (b[0] !== me && (b[18] || mineHot && b[10] !== my[10])) {
+          const [x,y] = at(b[0]);
+          marks.push({ x, y, color:b[18] ? "#ff4b38" : "#ffcf33" });
+        }
+        arrows(x, edgeMarks(marks, P, cx, cy, z, W, H));
+      }
       if (seat && P && phase === "sit" && !my?.[14] && !ghost()) stools.filter(s => !s[3] && !s[4]).forEach(s => { const X = s[1], Y = s[2]; if (inV(X, Y, -20)) return; const dx = (X - cx) * z, dy = (Y - cy) * z, k = Math.min((W / 2 - 28) / Math.abs(dx || 1), (H / 2 - 150) / Math.abs(dy || 1)); x.save(); x.translate(W / 2 + dx * k, H / 2 + dy * k); x.rotate(Math.atan2(dy, dx)); const q = 1.5 + Math.sin(T * 12) * .15; x.scale(q, q); x.beginPath(); x.moveTo(13, 0); x.lineTo(-8, -10); x.lineTo(-3, 0); x.lineTo(-8, 10); x.closePath(); x.fillStyle = "#ffcf33"; x.fill(); out(x, 2.6); x.restore(); });
       if (mineHot) { const k = .5 + .5 * Math.sin(T * lerp(34, 9, mineHot)), g = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .42, W / 2, H / 2, Math.max(W, H) * .62); g.addColorStop(0, "rgba(255,70,20,0)"); g.addColorStop(1, `rgba(255,60,20,${.28 + k * .3})`); x.fillStyle = g; x.fillRect(0, 0, W, H); }
       const nearest = Math.max(0, ...hold.map(b => 1 - b[5])); if (hold.length && (tk -= rt) <= 0) { tk = lerp(.62, .1, nearest); if (mineHot || !P || hold.some(b => Math.hypot(at(b[0])[0] - cx, at(b[0])[1] - cy) < 700)) sfx("tick"); if (mineHot && mineHot < .35) buzz(8); }

@@ -15,6 +15,9 @@ export const rg = (x, X, Y, r0, r1, ...s) => { const g = x.createRadialGradient(
 export const txt = (x, t, X, Y, s, c, o = {}) => { x.font = `${o.w || 400} ${s}px ${o.f || SIGN}`; x.textAlign = o.a || "center"; x.textBaseline = "middle"; if (o.o) { x.lineJoin = "round"; x.lineWidth = o.lw || s * .2; x.strokeStyle = o.o; x.strokeText(t, X, Y); } x.fillStyle = c; x.fillText(t, X, Y); };
 // 有外框的字很吃力，每格重描會讓手機掉格。畫一次存起來，之後只貼圖
 const tc = new Map();
+export function clearSprites() {
+  for (const m of [cache, tc]) { for (const c of m.values()) c.width = 0; m.clear(); }
+}
 export const label = (x, t, X, Y, s, c, o = {}, z = 1) => {
   const k = t + "|" + s + c + (o.o || "") + (o.lw || 0) + (o.f || "") + (o.w || ""); let q = tc.get(k);
   if (!q || stale(q)) { if (tc.size > 260) for (const z of [...tc.keys()].slice(0, 130)) tc.delete(z); const D = 2, lw = o.lw || s * .2; q = document.createElement("canvas"); const m = watch(q.getContext("2d"), q); m.font = `${o.w || 400} ${s}px ${o.f || SIGN}`; q.W = Math.ceil(m.measureText(t).width + lw * 2 + 6); q.H = Math.ceil(s * 1.5 + lw * 2); q.width = q.W * D; q.height = q.H * D; m.scale(D, D); m.translate(q.W / 2, q.H / 2); txt(m, t, 0, 0, s, c, { ...o, a: "center" }); q.p = lw + 3; tc.set(k, q); }
@@ -33,3 +36,43 @@ export class FX {
 }
 export const bottleS = (c = "#1c7a48") => sprite("btl" + c, 26, 62, x => { x.lineJoin = "round"; x.beginPath(); x.moveTo(-4, -28); x.lineTo(4, -28); x.lineTo(4.4, -15); x.quadraticCurveTo(10, -9, 10, -1); x.lineTo(10, 25); x.quadraticCurveTo(10, 28.500, 7, 28.500); x.lineTo(-7, 28.500); x.quadraticCurveTo(-10, 28.500, -10, 25); x.lineTo(-10, -1); x.quadraticCurveTo(-10, -9, -4.4, -15); x.closePath(); x.fillStyle = lg(x, -10, 0, 10, 0, shade(c, -.42), shade(c, .12), c, shade(c, -.5)); x.fill(); x.strokeStyle = shade(c, -.68); x.lineWidth = 2; x.stroke(); x.fillStyle = "#fbf0d6"; x.fillRect(-9.2, 3, 18.4, 14); x.fillStyle = "#d5261c"; x.fillRect(-9.2, 3, 18.4, 3); x.fillRect(-9.2, 14, 18.4, 3); txt(x, "乾", 0, 10.4, 8, "#d5261c"); x.fillStyle = "#e0b03a"; rr(x, -5.4, -31, 10.8, 5, 1.6); x.fill(); x.stroke(); x.fillStyle = "rgba(255,255,255,.5)"; rr(x, -7.4, -4, 2.4, 6, 1); x.fill(); rr(x, -7.4, 18.500, 2.4, 6, 1); x.fill(); });
 export const capS = () => sprite("cap", 34, 34, x => { x.beginPath(); for (let i = 0; i <= 84; i++) { const a = i / 84 * TAU, r = 14 + Math.cos(a * 21) * .9; x[i ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r); } x.fillStyle = lg(x, -10, -12, 10, 12, "#ffe9a0", "#e0a92c", "#a86d0e"); x.fill(); x.strokeStyle = "#6e4306"; x.lineWidth = 1.5; x.stroke(); ell(x, 0, 0, 10.4, 10.4); x.fillStyle = rg(x, -3, -4, 1, 13, "#f0503f", "#c4201a"); x.fill(); txt(x, "乾", 0, .8, 12.500, "#ffe7ae"); x.beginPath(); x.arc(0, 0, 8.8, 3.6, 4.7); x.strokeStyle = "rgba(255,255,255,.6)"; x.lineWidth = 1.6; x.stroke(); });
+
+// 距離從玩家算，方向從鏡頭中心投到邊框。同方向的箭頭沿邊排開。
+export function edgeMarks(list, player, cx, cy, z, W, H) {
+  const a = W/2 - 19, b = H/2 - 19, used = [];
+  for (const p of list) p.dist = (p.x-player.x)**2 + (p.y-player.y)**2;
+  for (const p of list.sort((u,v) => u.dist-v.dist)) {
+    const dx = (p.x-cx)*z, dy = (p.y-cy)*z;
+    if (Math.abs(dx)<W/2 && Math.abs(dy)<H/2) continue;
+    const side = Math.abs(dx)*b > Math.abs(dy)*a, k = side ? a/Math.abs(dx) : b/Math.abs(dy);
+    for (const d of [0,34,-34,68,-68]) {
+      const x = W/2 + clamp(dx*k + (side ? 0 : d),-a,a);
+      const y = H/2 + clamp(dy*k + (side ? d : 0),-b,b);
+      if (used.some(q => Math.hypot(q.x-x,q.y-y)<33)) continue;
+      used.push({ x, y, angle:Math.atan2(dy,dx), color:p.color });
+      break;
+    }
+    if (used.length === 3) break;
+  }
+  return used;
+}
+
+export function arrows(x, marks) {
+  for (const p of marks) {
+    x.save(); x.translate(p.x,p.y); x.rotate(p.angle); x.globalAlpha = .88;
+    x.beginPath(); x.moveTo(13,0); x.lineTo(-8,-10); x.lineTo(-3,0); x.lineTo(-8,10); x.closePath();
+    x.fillStyle = p.color; x.fill(); x.strokeStyle = "#29150d"; x.lineWidth = 2.6; x.stroke(); x.restore();
+  }
+}
+
+// 找不到空位就省略名牌，別蓋住角色或飛行物。
+export function freeTag(used, W, H, a, b, w, h, offsets) {
+  const x = clamp(a,w,W-w);
+  for (const dy of offsets) {
+    const y = b+dy;
+    if (y<h || y>H-h || used.some(q => Math.abs(x-q.x)<w+q.w && Math.abs(y-q.y)<h+q.h)) continue;
+    const tag = { x, y, w, h };
+    used.push(tag);
+    return tag;
+  }
+}

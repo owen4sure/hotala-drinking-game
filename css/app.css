@@ -586,3 +586,35 @@ h2.mix{font-size:25px;line-height:1.35}.ltr{display:grid;grid-template-columns:1
 @supports not selector(:has(*)){.bwf{z-index:13}@media(orientation:landscape) and (max-height:480px){.fig{grid-template-columns:minmax(0,32%) minmax(0,1fr)}}}
 /* 誰偷喝：矮手機把身分牌縮小、面板拉高，每個人選都看得到 */
 @media(max-height:640px) and (orientation:portrait){.pan:has(.nit){max-height:none;padding-top:10px}.nit .rcd.s{width:88px;height:112px}.nit~* .mids .o,.pan:has(.nit) .mids .o{min-height:74px}}
+
+/* 主動作排在最後，捲到底時也留得下最後一列 */
+:is(.pan,.sheet):has(>.readyDock){display:flex;flex-direction:column;padding-bottom:0;scroll-padding-bottom:calc(90px + var(--sb))}
+:is(.pan,.sheet):has(>.readyDock)>*{flex:none}
+.readyDock{position:sticky;bottom:0;order:1;z-index:5;margin:0 -12px;padding:18px max(12px,var(--sr)) calc(12px + var(--sb)) max(12px,var(--sl));background:linear-gradient(transparent,var(--paper) 18px);pointer-events:auto}
+.sheet:has(>.readyDock){left:var(--sl);right:var(--sr)}
+@media(orientation:landscape) and (max-height:560px){.readyDock>.b{min-height:48px;font-size:20px}}
+/* 準備、等人共用底列，避免連點穿透到換別款 */
+.readyDock>.wait{min-height:58px}
+.readyDock>.lawb{margin:0 0 8px}
+.readyDock>.lawb b{flex:1;min-width:0}
+:is(.pan,.sheet):has(>.readyDock>.lawb){scroll-padding-bottom:calc(148px + var(--sb))}
+.pan>.advance,.pan>.ramb,.pan>.b.mt:last-child:not(.pap),.bw1.br>.b:last-child,.qw>.qft:has(>button){position:sticky;bottom:6px;z-index:3;flex:none}
+.pan>.advance:not(.b),.pan>.ramb{background:var(--paper)}
+.qw>.qft:has(>button){background:var(--bg);border-radius:14px;padding:6px}
+@media(orientation:landscape) and (max-height:560px){.readyDock>.wait{min-height:48px}}
+/* 十人選人排三列，詞卡和下一步各佔自己的位置 */
+@media(orientation:portrait) and (max-height:760px){
+  .pan:has(>.spp),.pan:has(.spyword){max-height:none;padding-top:10px}
+  .spp:has(>:nth-child(7)){grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  .spp:has(>:nth-child(7)) .o{min-height:46px;padding:4px 5px 7px;gap:4px;font-size:14px}
+  .spp:has(>:nth-child(7)) .cup{width:24px;height:24px;margin:0}
+  .pan>.spp+.foot,.pan:has(.spyword)>.b.mt:last-child{position:relative;bottom:auto}
+  .undb:has(+.spyword){max-height:36vh;overflow-y:auto}
+}
+@media(orientation:portrait) and (max-height:580px){
+  .pan:has(>.spp) .nit .rcd.s{height:92px}
+  .pan:has(>.spp) .nt{margin-top:6px}
+  .pan>.spp+.foot{padding-block:6px 0}
+}
+/* 人多時不分手機高矮都排三欄，每個人都看得到 */
+@media(orientation:portrait){.pan:has(>.spp>:nth-child(7)){max-height:none}.spp:has(>:nth-child(7)){grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.spp:has(>:nth-child(7)) .o{padding:5px 6px 8px;gap:5px;font-size:15px}.spp:has(>:nth-child(7)) .cup{width:26px;height:26px;margin:0}}

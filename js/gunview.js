@@ -1,5 +1,5 @@
 // 瓶蓋槍戰的畫面。子彈真的碰到人才演扣血，判定交給 sync.js 的 Shots
-import { TAU, clamp, lerp, sprite, put, shade, rr, ell, txt, label, BODY } from "./fx.js";
+import { arrows, edgeMarks, TAU, clamp, lerp, sprite, put, shade, rr, ell, txt, label, BODY } from "./fx.js";
 import { Playout, Walker, Shots, Crowd, between } from "./sync.js";
 import { sfx, buzz } from "./audio.js";
 import { teamName } from "../shared/engine.js";
@@ -136,7 +136,13 @@ export function gun(e) {
       // 目標在畫面外：箭頭
       const mark = (X, Y, c, s = 1, t) => { if (inV(X, Y, -30)) return; const dx = (X - cx) * z, dy = (Y - cy) * z, k = Math.min((W / 2 - 28) / Math.abs(dx || 1), (H / 2 - (short() ? 62 : 150)) / Math.abs(dy || 1)); x.save(); x.translate(W / 2 + dx * k, H / 2 + dy * k); if (t) label(x, t, 0, dy > 0 ? -26 : 28, 16, "#fff3dc", { o: INK, lw: 5, w: 900, f: BODY }); x.rotate(Math.atan2(dy, dx)); x.scale(s, s); x.beginPath(); x.moveTo(13, 0); x.lineTo(-8, -10); x.lineTo(-3, 0); x.lineTo(-8, 10); x.closePath(); x.fillStyle = c; x.fill(); out(x, 2.6); x.restore(); };
       if (P && !fell) {
-        for (const b of L) if (b[0] !== me && !b[6] && (nt && b[10] === my0() || T - (seenAt[b[0]] ?? -9) < 1.5)) { const q = move[b[0]]; q && mark(q.x, q.y, col(b, 1), .9); } const big = 1.7 + Math.sin(T * 9) * .15; if (zone) mark(zone[0], zone[1], "#ffcf33", big, "圈");
+        const marks = [];
+        for (const b of L) if (b[0] !== me && !b[6] && (nt && b[10] === my0() || T - (seenAt[b[0]] ?? -9) < 1.5)) {
+          const q = move[b[0]];
+          if (q) marks.push({ x:q.x, y:q.y, color:col(b,1) });
+        }
+        arrows(x, edgeMarks(marks, P, cx, cy, z, W, H));
+        const big = 1.7 + Math.sin(T * 9) * .15; if (zone) mark(zone[0], zone[1], "#ffcf33", big, "圈");
         if (bomb && bomb[0] !== 2) { if (bomb[3] === me) BS.forEach((p, i) => i !== my0() && mark(p[0], p[1], LIT[i], big, tn(i))); else mark(bomb[1], bomb[2], bomb[0] === 1 ? "#ff5b41" : "#ffcf33", big, bomb[0] === 1 ? bomb[5] === my0() ? "拆" : "守" : "鞭炮"); }
       }
       if (P && !fell && (move[me]?.hv ?? 100) < 35) { const g = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .45, W / 2, H / 2, Math.max(W, H) * .62); g.addColorStop(0, "rgba(213,38,28,0)"); g.addColorStop(1, `rgba(213,38,28,${.3 + Math.sin(T * 6) * .12})`); x.fillStyle = g; x.fillRect(0, 0, W, H); }

@@ -1,6 +1,7 @@
 // 中文字型一批一批到。畫進圖裡的字要知道「當時字到了沒」，沒到的那幾張之後重做。
 // 不靠瀏覽器的 fonts.check 和 loadingdone：Safari 字還沒到也說有，到了也不一定通知
 const faces = new Map(), known = new Set(), asked = new Set(); let count = -1;
+export function clearGlyphs() { known.clear(); asked.clear(); }
 const weights = f => { const w = String(f.weight || "400").replace("normal", "400").replace("bold", "700").split(/\s+/).map(Number); return [w[0], w[1] ?? w[0]]; };
 const scan = () => {
   if (document.fonts.size === count) return; count = document.fonts.size; faces.clear();
@@ -22,4 +23,4 @@ export const watch = (x, q) => { const f = x.fillText; x.fillText = (t, ...a) =>
 // 這張圖該不該重做：缺的字都到了就重做。最多每 0.3 秒看一次
 export const stale = q => { if (!q.late) return false; const n = performance.now(); if (n < (q.look || 0)) return false; q.look = n + 300; return !q.late.some(([f, t]) => missing(f, t)); };
 // 缺的字到了叫一聲（給 3D 貼圖用），等一分鐘還沒到就算了
-export const later = (q, again) => { if (!q.late) return; let n = 0; const id = setInterval(() => { if (!q.late.some(([f, t]) => missing(f, t))) { clearInterval(id); again(); } else if (++n > 200) clearInterval(id); }, 300); };
+export const later = (q, again) => { if (!q.late) return; let n = 0; const id = setInterval(() => { if (!q.late.some(([f, t]) => missing(f, t))) { clearInterval(id); again(); } else if (++n > 200) clearInterval(id); }, 300); return () => clearInterval(id); };

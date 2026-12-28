@@ -15,7 +15,7 @@ function Board({ c, ids, on, sel }) {
 const Votes = ({ c, vt, hot }) => { const L = Object.values(vt || {}), R = [...new Set(L)].map(i => [i, Object.keys(vt).filter(p => vt[p] === i)]).sort((a, b) => b[1].length - a[1].length); return R.length > 0 && html`<ul class="undv">${R.map(([i, P]) => html`<li key=${i} class=${i === hot ? "hot" : ""}><b>${c.nm(i)}</b><span>${P.map(p => html`<img key=${p} src=${c.pic(c.P(p)?.av)} alt=${c.raw(p)}/>`)}</span><em>${P.length} 票</em></li>`)}</ul>`; };
 function Card({ c, s }) {
   const { g, me } = c, [on, set] = useState(false); useEffect(() => set(false), [g.ph, me, g.n]);
-  return html`<button class=${"idc" + (on ? " on" : "") + (s ? " s" : "")} onClick=${() => { sfx("card"); set(!on); }} aria-label=${on ? "蓋起來" : "看我的詞"}><span><i>${on ? "" : html`你的詞<small style="font:700 15px var(--body);margin-top:6px">點一下翻開</small>`}</i><i>${on ? g.word : ""}</i></span></button>`;
+  return html`<button class=${"idc spyword" + (on ? " on" : "") + (s ? " s" : "")} onClick=${() => { sfx("card"); set(!on); }} aria-label=${on ? "蓋起來" : "看我的詞"}><span><i>${on ? "" : html`你的詞<small style="font:700 15px var(--body);margin-top:6px">點一下翻開</small>`}</i><i>${on ? g.word : ""}</i></span></button>`;
 }
 function Mine({ c }) {
   const { g } = c, [t, set] = useDraft(c), bad = t.trim() && leak(g.word, t), go = () => { sfx("ok"); c.act("said", bad ? "" : t); }, n = useLeft(c, go);
@@ -26,11 +26,11 @@ function Talk({ c }) {
   if (!g.t) return html`<h2>吵一吵，誰怪怪的？</h2><${Board} c=${c} ids=${al}/>${!c.sess.screen && html`<button class="b mt" onClick=${() => c.act("tovote")}>吵完了，投票</button>`}`;
   if (c.local) return html`<h2>${c.nm(g.t)}，說一句</h2><p>不能說出詞裡的字，也不能重複別人的話。</p><${Board} c=${c} ids=${al}/><button class="b mt" onClick=${() => { sfx("ok"); c.act("said", ""); }}>說完了，換下一個</button>`;
   if (g.t === me) return html`<${Mine} key=${g.r} c=${c}/>`;
-  return html`<div class="undh"><h2>${c.nm(g.t)} 正在說</h2><${Clk} n=${n}/></div>${few && html`<p>這輪只有最可疑的三個人要說</p>`}<${Board} c=${c} ids=${al}/>${inn && html`<${Card} c=${c} s=1/>`}${c.boss && html`<button class="b pap sm mt" onClick=${() => c.act("said", "")}>他說完了，換下一個</button>`}`;
+  return html`<div class="undh"><h2>${c.nm(g.t)} 正在說</h2><${Clk} n=${n}/></div>${few && html`<p>這輪只有最可疑的三個人要說</p>`}<${Board} c=${c} ids=${al}/>${inn && html`<${Card} c=${c} s=1/>`}${c.boss && html`<button class="b pap sm mt advance" onClick=${() => c.act("said", "")}>他說完了，換下一個</button>`}`;
 }
 function Guess({ c }) {
   const { g, me } = c, [t, set] = useDraft(c), go = () => { if (t.trim()) { sfx("ok"); c.act("word", t); } }, n = useLeft(c, go), mine = me === g.t || c.local;
-  return html`<div class="undh"><h2>${mine && !c.local ? "被抓到了！" : `${c.nm(g.t)} 是白板！`}</h2><${Clk} n=${n}/></div><p>最後一次機會，猜中大家的詞就翻盤。</p>${mine ? html`<${Board} c=${c} ids=${g.ids.filter(i => i !== g.t && g.say.some(x => x[0] === i))}/><div class="join mt"><input class="in" maxlength="12" placeholder="大家的詞是什麼？" aria-label="大家的詞" value=${t} onInput=${e => set(e.target.value)} onKeyDown=${e => e.key === "Enter" && !e.isComposing && go()}/><button class="b" style="flex-basis:104px" disabled=${!t.trim()} onClick=${go}>猜</button></div>` : html`<${Votes} c=${c} vt=${g.vt} hot=${g.last}/><${Dots}>他正在想，別提示他<//>`}`;
+  return html`<div class="undh"><h2>${mine && !c.local ? "被抓到了！" : `${c.nm(g.t)} 是白板！`}</h2><${Clk} n=${n}/></div><p>最後一次機會，猜中大家的詞就翻盤。</p>${mine ? html`<${Board} c=${c} ids=${g.ids.filter(i => i !== g.t && g.say.some(x => x[0] === i))}/><div class="join mt advance"><input class="in" maxlength="12" placeholder="大家的詞是什麼？" aria-label="大家的詞" value=${t} onInput=${e => set(e.target.value)} onKeyDown=${e => e.key === "Enter" && !e.isComposing && go()}/><button class="b" style="flex-basis:104px" disabled=${!t.trim()} onClick=${go}>猜</button></div>` : html`<${Votes} c=${c} vt=${g.vt} hot=${g.last}/><${Dots}>他正在想，別提示他<//>`}`;
 }
 export function spy(c) {
   c.g.say ||= []; const { g, me } = c, al = g.ids.filter(i => !g.out.includes(i)), inn = g.ids.includes(me), P = x => html`<${Gap}/><${Pan} c>${x}<//>`;

@@ -1,0 +1,128 @@
+import { Table, freshState } from "../shared/engine.js";
+import { makeCard, disposeProp } from "../js/models.js";
+import assert from "node:assert/strict";
+import { edgeMarks, freeTag, sprite, clearSprites } from "../js/fx.js";
+
+for (const [W,H] of [[375,553],[553,375],[844,390],[640,280]]) {
+  for (const [dx,dy] of [[1,0],[0,-1],[-1,1],[0,1],[-1,0]]) {
+    const list = Array.from({length:9}, (_,i) => ({x:dx*(1000-i*40), y:dy*(1000-i*40), color:i}));
+    list.push({x:0,y:0});
+    const marks = edgeMarks(list,{x:0,y:0},0,0,1,W,H);
+    assert.deepEqual(marks.map(q => q.color),[8,7,6]);
+    marks.forEach(({x,y},i) => {
+      const gap = Math.min(x,W-x,y,H-y);
+      assert.ok(gap>=15 && gap<=25);
+      for (const q of marks.slice(0,i)) assert.ok(Math.hypot(x-q.x,y-q.y)>=30);
+    });
+  }
+}
+// 鏡頭偏移，最近的人在右邊
+assert.equal(edgeMarks([{x:-310,y:0},{x:400,y:0}],{x:200,y:0},0,0,1,553,375)[0].x>500,true);
+const used = [{x:50,y:40,w:15,h:15}];
+for (let i=0;i<10;i++) {
+  const p = freeTag(used,375,300,50+60*(i%5),66,25,10,[-26,26,-52,52,78]);
+  assert.ok(p);
+  for (const q of used.slice(0,-1)) assert.ok(Math.abs(p.x-q.x)>=p.w+q.w || Math.abs(p.y-q.y)>=p.h+q.h);
+}
+assert.equal(freeTag(used,375,300,50,66,25,10,[-26,26]),undefined);
+console.log("十人名牌和邊緣箭頭 PASS");
+
+// 十人在線，房主先按、最後按、連按都能留在同一款
+for (const k of ["bomb", "bottle"]) {
+  const T = new Table(freshState("room"), { onEnd() {} }), S = T.S;
+  let now = Date.now(); T.now = () => now;
+  for (let i = 0; i < 10; i++) T.addPlayer("p" + i, "人" + i, [0, 0]);
+  const act = (p, a, x) => T.act(p, a, x, S.g?.r);
+  act(S.host, "lob", k); act(S.host, "start");
+  for (const last of [false, true]) {
+    if (k === "bomb") act(S.host, "light");
+    else act(S.g.from, "spin");
+    now = S.g.due + 1; T.pump();
+    if (k === "bottle") { act(S.g.t, "kind", "ask"); act(S.g.t, "drink"); }
+    assert.equal(S.g.ph, "end");
+    const r = S.g.r, ids = T.ids.filter(i => i !== S.host);
+    assert.equal(ids.length, 9);
+    assert.ok(T.can(k));
+    if (!last) { act(S.host, "next"); act(S.host, "next"); }
+    for (const i of ids) act(i, "next");
+    if (last) { assert.equal(S.g.ph, "end"); act(S.host, "next"); }
+    T.act(S.host, "next", null, r);
+    assert.equal(S.game, k);
+    assert.equal(S.g.ph, k === "bomb" ? "set" : "ready");
+  }
+  act(S.host, "menu");
+  assert.equal(S.game, null);
+}
+console.log("十人炸彈、酒瓶續局 PASS");
+
+const doc = globalThis.document;
+try {
+  globalThis.document = { createElement: () => ({ getContext: () => new Proxy({}, { get: (o, k) => o[k] ?? (() => {}) }) }) };
+  const make = () => sprite("ten", 80, 60, () => {});
+  for (let i = 0; i < 20; i++) {
+    const a = make();
+    assert.ok(a.width > 0);
+    assert.equal(make(), a);
+    clearSprites();
+    assert.equal(a.width, 0);
+  }
+  const card = makeCard(), [face, back] = card.material;
+  let freed = 0;
+  const shared = () => assert.fail("牌背共用");
+  back.map.addEventListener("dispose", shared);
+  for (let i = 0; i < 52; i++) {
+    card.userData.face(i);
+    face.map.addEventListener("dispose", () => freed++);
+  }
+  disposeProp(card);
+  back.map.removeEventListener("dispose", shared);
+  assert.equal(freed, 52);
+} finally { if (doc) globalThis.document = doc; else delete globalThis.document; }
+console.log("同款重用、換款釋放圖像 PASS");
+
+// 靜止的酒箱不用催舞台重畫，偷聽、浮起和回桌仍要動。
+const saved = { document: doc, addEventListener: globalThis.addEventListener, matchMedia: globalThis.matchMedia };
+try {
+  const noop = () => {}, ctx = () => new Proxy({
+    globalAlpha: 1, measureText: () => ({ width: 40 }), createRadialGradient: () => ({ addColorStop: noop })
+  }, { get: (o, k) => o[k] ?? noop });
+  globalThis.document = { hidden: true, createElement: () => ({ getContext: ctx }) };
+  globalThis.addEventListener = noop;
+  globalThis.matchMedia = () => ({ matches: false });
+  const { Stage } = await import("../js/stage.js");
+  const stage = Object.assign(Object.create(Stage.prototype), { P: {}, t: 1, camTo: noop });
+  stage._crate(o => o);
+  const tick = () => stage.tickProp(1/60), bottle = stage.pickers[11], y = bottle.position.y;
+  assert.equal(stage.pickers.length, 12);
+  assert.equal(tick(), false);
+  stage.listen(11);
+  assert.ok(tick() && bottle.position.y > y);
+  stage.lift(11);
+  for (let i = 0; i < 120; i++) assert.ok(tick());
+  assert.ok(bottle.position.y > y + .8);
+  stage.lift(null);
+  for (let i = 0; i < 120; i++) tick();
+  assert.ok(Math.abs(bottle.position.y-y) <= .002);
+  assert.equal(tick(), false);
+  disposeProp(stage.P.c);
+
+  // 同一張起跑畫面，十輛車都還在，重畫不另建畫布。
+  const { race2 } = await import("../js/raceview.js"), { FX } = await import("../js/fx.js");
+  const order = Array.from({ length: 10 }, (_, i) => "p"+i), seen = new Set(), x = ctx();
+  let paths = 0, canvases = 0;
+  x.fill = x.stroke = () => paths++;
+  document.createElement = () => { canvases++; return { getContext: ctx }; };
+  const view = race2({ me: order[0], see: true, g: { order, cpu: {}, tms: {}, map: 0 },
+    fx: new FX(), c: { raw: id => id }, on: noop, sess: { on: noop }, who: id => ({ draw: () => seen.add(id) }) });
+  view.step(x, 1/60, 640, 360);
+  const count = canvases;
+  paths = 0; seen.clear();
+  view.step(x, 1/60, 640, 360);
+  assert.deepEqual(seen, new Set(order));
+  assert.ok(paths < 120);
+  assert.equal(canvases, count);
+  view.end(); clearSprites();
+} finally {
+  for (const [k,v] of Object.entries(saved)) if (v === undefined) delete globalThis[k]; else globalThis[k] = v;
+}
+console.log("酒箱動靜切換、十人起跑重畫 PASS");

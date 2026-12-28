@@ -175,7 +175,8 @@ const ground = map => sprite("rcTile" + map, 240, 240, x => {
     for (let i = 0; i < 80; i++) oval(x, r() * 240 - 120, r() * 240 - 120, 2, 2, "#ffd98c33");
   }
 }, 1);
-const roadSign = k => sprite("rcSign" + k, 104, 94, x => {
+const signSize = { grit:[84,70], arrow:[60,48], egg:[34,38], oil:[68,62], box:[52,58], cart:[70,70] };
+const roadSign = k => sprite("rcSign" + k, ...(signSize[k] || [104,94]), x => {
   if (k === "grit") {
     for(let i=0;i<8;i++) box(x,i*9-39,Math.sin(i*13)*30,4+i%3,2,1,i%2?"#25151435":"#fff4d420");
     box(x,-30,-2,56,3,1,"#180d0b20"); box(x,-36,4,44,2,1,"#180d0b1c");
@@ -222,9 +223,9 @@ function scenery(m, map) {
   }
   const finish = G.point(m, 0);
   return (x, X, Y, w, h, t) => {
-    const inView = p => Math.abs(p.x - X) < w + 122 && Math.abs(p.y - Y) < h + 122;
-    for (let a = Math.floor((X - w - 120) / 240) * 240; a < X + w + 120; a += 240)
-      for (let b = Math.floor((Y - h - 120) / 240) * 240; b < Y + h + 120; b += 240) put(x, ground(map), a, b, 1.005);
+    const inView = (p, pad = 122) => Math.abs(p.x - X) < w + pad && Math.abs(p.y - Y) < h + pad;
+    for (let a = Math.ceil((X - w - 121) / 240) * 240; a < X + w + 121; a += 240)
+      for (let b = Math.ceil((Y - h - 121) / 240) * 240; b < Y + h + 121; b += 240) put(x, ground(map), a, b, 1.005);
     for (const p of shops) if (inView(p)) {
       const sign = Math.abs(p.x-X)<w-82 && Math.abs(p.y-Y)<h-100;
       put(x, stall(map,p.j,Math.cos(p.a)<0,sign), p.x,p.y,1,p.a);
@@ -237,26 +238,35 @@ function scenery(m, map) {
     };
     band(0,1,"#be8861",true); band(2,3,CREAM,true); band(4,5,["#564846","#525559","#675146"][map],true);
     band(6,7,"#bf3826");
-    for (let i = 0; i < N; i++) {
-      const e = edges[i], f = edges[i+1];
-      if (Math.abs(e[8].x-X) > w+440 || Math.abs(e[8].y-Y) > h+440) continue;
-      if (i%2) for (const [a,b] of [[2,4],[3,5],[6,7]]) poly(x,[e[a].x,e[a].y,e[b].x,e[b].y,f[b].x,f[b].y,f[a].x,f[a].y],a===6?CREAM:RED);
-      if (i%3) for (const a of [8,9]) poly(x,[e[a].x,e[a].y,f[a].x,f[a].y],null,3,"#fbe4c23b");
+    // 同色路標一起畫，只送出鏡頭附近的線段。
+    for (const [a,b] of [[2,4],[3,5],[6,7],[8,8],[9,9]]) {
+      x.beginPath();
+      for (let i = 0; i < N; i++) {
+        if (!(i % (a === b ? 3 : 2))) continue;
+        const e = edges[i], f = edges[i+1];
+        if (Math.abs(e[a].x-X) > w+100 || Math.abs(e[a].y-Y) > h+100) continue;
+        x.moveTo(e[a].x,e[a].y);
+        if (a !== b) { x.lineTo(e[b].x,e[b].y); x.lineTo(f[b].x,f[b].y); }
+        x.lineTo(f[a].x,f[a].y);
+        if (a !== b) x.closePath();
+      }
+      if (a === b) ink(x,null,3,"#fbe4c23b");
+      else ink(x,a===6?CREAM:RED);
     }
-    for(const p of grit) if(inView(p)) put(x,roadSign("grit"),p.x,p.y,1,p.road);
-    for (const p of marks) if (inView(p)) put(x, roadSign("arrow"), p.x,p.y,.9,p.road);
+    for(const p of grit) if(inView(p,56)) put(x,roadSign("grit"),p.x,p.y,1,p.road);
+    for (const p of marks) if (inView(p,36)) put(x, roadSign("arrow"), p.x,p.y,.9,p.road);
     if (Math.abs(X) < w + 90 && Math.abs(Y - finish.y) < h + 220) {
       for (let j = 0; j < 20; j++) for (let i = -1; i <= 0; i++) {
         x.fillStyle = (i+j)%2 ? CREAM : INK; x.fillRect(i*18, finish.y+(j-10)*18,18.5,18.5);
       }
       for (const j of [-1,1]) if(Math.abs(X)<w-78 && Math.abs(finish.y+j*211-Y)<h-49){ box(x,-60,finish.y+j*211-19,120,38,8,RED,4); word(x,"終點",0,finish.y+j*211,24); }
     }
-    for (const c of m.spots) if (inView(c)) {
+    for (const c of m.spots) if (inView(c,72)) {
       const lift = c.k === "box" ? 6 + Math.sin(t * 5 + c.s) * 4 : 0;
       if (lift) oval(x,c.x,c.y+14,23,12,"#25141477");
       put(x,roadSign(c.k),c.x,c.y-lift,1,lift ? .09*Math.sin(t*3) : c.road);
     }
-    for (const c of m.carts) { const p = G.cart(m,c,t); if (inView(p)) put(x,roadSign("cart"),p.x,p.y,1,p.road); }
+    for (const c of m.carts) { const p = G.cart(m,c,t); if (inView(p,50)) put(x,roadSign("cart"),p.x,p.y,1,p.road); }
     for (const base of [0,m.L/2]) {
       const p = G.point(m,base + m.half + m.arc*.13,337);
       if (Math.abs(p.x-X)<w-66 && Math.abs(p.y-Y)<h-75) {
@@ -267,7 +277,7 @@ function scenery(m, map) {
   };
 }
 
-const scooter = c => sprite("rcBike"+c, 100, 72, x => {
+const scooter = c => sprite("rcBike"+c, 92, 62, x => {
   for (const a of [-29,29]) { box(x,a-14,-8,28,16,6,TIRE,3); box(x,a-9,-5,18,3,1,"#73686a"); }
   box(x,-33,-19,57,38,13,shade(c,-.48),3);
   box(x,-33,-21,54,35,13,c,3); box(x,-19,-13,34,23,9,"#4e2b25",2);
@@ -280,12 +290,17 @@ const trunk = c => sprite("rcBag"+c, 50, 54, x => {
   box(x,-15,-20,30,5,2,CREAM); box(x,-14,6,28,5,2,GOLD);
   oval(x,0,-4,10,10,CREAM,2); txt(x,"快",0,-4,13,INK,{f:BODY,w:900});
 }, 2);
-function rider(x, e, p, c, t, dt) {
-  const q = p.q, mine = p.id === e.me, a = p.a + p.spin * TAU * 2.5, r = G.radius(p), z = r / G.R;
-  x.save(); x.translate(p.x,p.y);
+function baseRing(x,r,c,mine) {
   oval(x,2,9,r*1.38,r*.87,"#160b0a80");
   oval(x,0,0,r,r,mine ? "#ffc62e78" : c+"88",mine?13:6,INK);
   oval(x,0,0,r,r,null,mine?9:4,mine?GOLD:c);
+}
+const ring = (r,c,mine) => sprite("rcRing"+r+(mine?"me":c), 3*r+6, 2*r+16, x => baseRing(x,r,c,mine), 2);
+function rider(x, e, p, c, t, dt) {
+  const q = p.q, mine = p.id === e.me, a = p.a + p.spin * TAU * 2.5, r = G.radius(p), z = r / G.R;
+  x.save(); x.translate(p.x,p.y);
+  if (x.globalAlpha < 1) baseRing(x,r,c,mine);
+  else put(x,ring(r,c,mine),0,0);
   if (q[7] && !q[15] && !p.spin) oval(x,0,0,r+8,r+8,"#85eaff22",3,"#a9f6fe");
   if (q[16] || q[18]) {
     x.save(); x.rotate(a); const l = 36 + 10 * Math.sin(t * 48) + (q[16] ? 33 : 0);

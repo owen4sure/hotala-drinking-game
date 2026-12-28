@@ -60,7 +60,7 @@ export class Stage {
   loop(now) {
     requestAnimationFrame(t => this.loop(t)); const dt = Math.min(.05, (now - this.last) / 1000); this.last = now; if (this.hidden || document.hidden) return; this.t += dt;
     const L = this.an; if (L.length) { this.an = []; for (const a of L) { a.t += dt; if (a.t < 0) { this.an.push(a); continue; } const k = a.d ? Math.min(1, a.t / a.d) : 1; a.f(a.e(k), k); if (k < 1) this.an.push(a); else a.ok(); } this.dirty = 2; }
-    if (this.shake > .002) { this.shake *= .001 ** dt; this.dirty = 2; } if (this.tickProp) { this.tickProp(dt); this.dirty = 2; } if (this.cn === "home" && !this.calm) this.dirty = 2; if (this.stepDots(dt)) this.dirty = 2; this.live(dt);
+    if (this.shake > .002) { this.shake *= .001 ** dt; this.dirty = 2; } if (this.tickProp && this.tickProp(dt) !== false) this.dirty = 2; if (this.cn === "home" && !this.calm) this.dirty = 2; if (this.stepDots(dt)) this.dirty = 2; this.live(dt);
     if (this.ring.visible && !this.calm) { this.ring.scale.setScalar(1 + Math.sin(this.t * 4) * .04); this.mark.rotation.y = this.t * 2.4; this.mark.position.y = 5.1 + Math.sin(this.t * 4) * .14; }
     if (!this.lost && this.dirty > 0) { this.dirty--; this.place(); this.r.render(this.s, this.c); this.tags(); }
   }
@@ -127,7 +127,8 @@ export class Stage {
   pick(x, y) { this.ray.setFromCamera(new T.Vector2(x / this.W * 2 - 1, 1 - y / this.H * 2), this.c); let best = null, bd = 48; const v = new T.Vector3(); for (const o of this.pickers) { o.getWorldPosition(v); v.y += o.userData.pickY || 0; v.project(this.c); const d = Math.hypot((v.x * .5 + .5) * this.W - x, (.5 - v.y * .5) * this.H - y); if (d < bd) { bd = d; best = o; } } if (best) this.onPick(best.userData.i); }
 
   // ── 道具切換 ──
-  set(mode) { if (!this.ok) return; if (this.mode === mode) return; this.mode = mode; this.tickProp = null; this.pickers = []; this.onPick = null; this.noTags = false; if (mode !== "shop") this.front(0); const old = [...this.prop.children]; old.forEach(o => { o.userData.dead = 1; this.go(.22, q => { o.scale.setScalar(Math.max(.001, (o.userData.sc || 1) * (1 - q))); }).then(() => { this.prop.remove(o); o.traverse(m => m.geometry?.dispose()); }); }); this.P = {}; const add = (o, x = 0, y = 0, z = 0, sc = 1) => { o.position.set(x, y, z); o.userData.sc = sc; this.prop.add(o); this.go(.42, q => { if (!o.userData.dead) o.scale.setScalar(Math.max(.001, sc * q)); }, ease.back, .1); return o; }; this.add = add; (this["_" + mode] || this._idle).call(this, add); this.dirty = 3; }
+  drop(o) { if (o.parent === this.prop) { this.prop.remove(o); M.disposeProp(o); } }
+  set(mode) { if (!this.ok) return; if (this.mode === mode) return; this.mode = mode; this.tickProp = null; this.pickers = []; this.onPick = null; this.noTags = false; if (mode !== "shop") this.front(0); const old = [...this.prop.children]; old.forEach(o => { o.userData.dead = 1; this.go(.22, q => { o.scale.setScalar(Math.max(.001, (o.userData.sc || 1) * (1 - q))); }).then(() => this.drop(o)); }); this.P = {}; const add = (o, x = 0, y = 0, z = 0, sc = 1) => { o.position.set(x, y, z); o.userData.sc = sc; this.prop.add(o); this.go(.42, q => { if (!o.userData.dead) o.scale.setScalar(Math.max(.001, sc * q)); }, ease.back, .1); return o; }; this.add = add; (this["_" + mode] || this._idle).call(this, add); this.dirty = 3; }
   _home(add) { this.camTo("home", .01); add(M.makeBottle(), -.95, 0, -.5, 1); add(M.makeBottle(), 1.6, 0, -1.2, 1); add(M.makePeanuts(), 1.65, 0, .75, 1.05); const k = add(M.makeSticks(), -1.75, 0, .95); k.rotation.y = .7; }
   _idle(add) { this.camTo("table"); add(M.makeBottle(), -.75, 0, -.75, .95); add(M.makeBottle(false), -1.35, 0, .1, .95); add(M.makePeanuts(), 1.1, 0, .35, 1.1); const k = add(M.makeSticks(), .3, 0, 1.55); k.rotation.y = 1.25; }
   _bowl(add) { this.camTo("bowl"); this.P.bowl = add(M.makeBowl(), 0, 0, 0, 1.12); this.P.d = [0, 1, 2, 3].map(() => { const d = M.makeDie(.56); d.visible = false; this.prop.add(d); return d; }); this.noTags = true; }
@@ -149,7 +150,7 @@ export class Stage {
   }
   _king(add) { this.camTo("king"); this.noTags = true; this.P.deck = []; for (let i = 0; i < 14; i++) { const c = add(M.makeCard(), -1.2 + Math.sin(i * 3) * .014, .03 + i * .028, Math.cos(i * 5) * .014); c.rotation.set(Math.PI / 2, 0, Math.sin(i * 7) * .025); this.P.deck.push(c); } }
   deckLeft(n) { this.P?.deck?.forEach((c, i) => c.visible = i < Math.ceil(n / 52 * 14)); }
-  drawCard(c, now) { const P = this.P; if (!P?.deck || P.c === c) return; P.c = c; const m = M.makeCard(); m.userData.face(c); this.prop.add(m); const old = P.cur, z = Math.random() * .3 - .15; P.pile = [...(P.pile || []), m]; if (P.pile.length > 4) this.prop.remove(P.pile.shift()); const n = P.pile.length; void old; sfx("card"); const y = .05 + n * .024; P.pile.forEach((p, i) => { if (p !== m) p.position.y = .05 + i * .024; }); this.go(now ? .01 : .7, (q, k) => { m.position.set(lerp(-1.2, 1.2, q), lerp(.45, y, q) + Math.sin(k * Math.PI) * 1.5, 0); m.rotation.set(lerp(Math.PI / 2, -Math.PI / 2, q), Math.sin(k * Math.PI) * .3, z * q); }, ease.io); }
+  drawCard(c, now) { const P = this.P; if (!P?.deck || P.c === c) return; P.c = c; const m = M.makeCard(); m.userData.face(c); this.prop.add(m); const old = P.cur, z = Math.random() * .3 - .15; P.pile = [...(P.pile || []), m]; if (P.pile.length > 4) this.drop(P.pile.shift()); const n = P.pile.length; void old; sfx("card"); const y = .05 + n * .024; P.pile.forEach((p, i) => { if (p !== m) p.position.y = .05 + i * .024; }); this.go(now ? .01 : .7, (q, k) => { m.position.set(lerp(-1.2, 1.2, q), lerp(.45, y, q) + Math.sin(k * Math.PI) * 1.5, 0); m.rotation.set(lerp(Math.PI / 2, -Math.PI / 2, q), Math.sin(k * Math.PI) * .3, z * q); }, ease.io); }
   _bottle(add) { this.camTo("bottle"); const g = new T.Group(), b = M.makeBottle(); b.rotation.z = -Math.PI / 2; b.position.set(-1.3, .37, 0); b.scale.setScalar(.98); g.add(b); this.P.b = add(g, 0, 0, 0, 1.15); this.P.ang = 0; }
   spinTo(id, turns) { const s = this.seat.get(id), b = this.P?.b; if (!s || !b) return; const a = Math.atan2(-s.z, s.x), from = b.rotation.y; let to = a; while (to < from + turns * TAU) to += TAU; let last = 0; this.go(3.9, q => { b.rotation.y = lerp(from, to, q); const n = Math.floor((b.rotation.y - from) / (TAU / 12)); if (n !== last) { last = n; sfx("tick"); } }, t => 1 - (1 - t) ** 3.4).then(() => { const [x, z] = this.spot(s); this.foam(x, .4, z, 14); sfx("ding"); void this.act(id, "up", .7, .2); }); }
   pointAt(id) { const s = this.seat.get(id), b = this.P?.b; if (s && b) { b.rotation.y = Math.atan2(-s.z, s.x); this.dirty = 2; } }
@@ -159,13 +160,25 @@ export class Stage {
   boom() { const b = this.P?.b; if (!b) return; this.bombLit(0); this.shake = 1; sfx("boom"); navigator.vibrate?.([180, 60, 320]); const { x, z } = b.position; b.visible = false; for (let i = 0; i < 130; i++) { const a = Math.random() * TAU, r = 2 + Math.random() * 6; this.dot(x, .9, z, Math.cos(a) * r, 1 + Math.random() * 7, Math.sin(a) * r, .14 + Math.random() * .4, ["#fff3c4", "#ffb52e", "#ff6a1c", "#c4201a", "#3a2a24", "#5a4a42"][Math.random() * 6 | 0], .5 + Math.random() * .8, 7); } const l = this.fl; l.position.set(x, 1.4, z); this.go(.6, q => { l.intensity = 160 * (1 - q); }); for (const [id, s] of this.seat) { const y = Math.random() * .7 + .4; this.go(.5, (q, k) => { s.u.jump = k < 1 ? Math.sin(k * Math.PI) * y : 0; }, ease.lin); void this.act(id, "up", .25, .14); } }
   _crate(add) { this.camTo("crate"); this.noTags = true; const c = this.P.c = add(M.makeCrate(), 0, 0, 0, 1); this.pickers = c.userData.bottles; this.pickers.forEach(b => { b.userData.pickY = 2.4; b.userData.y0 = b.position.y; b.userData.w = 0; }); this.P.op = new Set; this.P.up = null;
     // 被請客的那瓶浮起來，被偷聽的那瓶晃一晃
-    this.tickProp = dt => { for (const b of this.pickers) { const u = b.userData, up = this.P.up === u.i, y = u.y0 + (up ? .95 + Math.sin(this.t * 4) * .06 : 0), d = y - b.position.y; if (Math.abs(d) > .002) b.position.y += d * Math.min(1, dt * 9); if (u.w > 0) { u.w = Math.max(0, u.w - dt); b.rotation.z = Math.sin(u.w * 34) * .13 * Math.min(1, u.w * 2); b.position.y = Math.max(b.position.y, u.y0 + .3 * Math.min(1, u.w * 2)); } else if (up) b.rotation.z = Math.sin(this.t * 7) * .05; else if (b.rotation.z) b.rotation.z = 0; } }; }
+    this.tickProp = dt => {
+      let moving = false;
+      for (const b of this.pickers) {
+        const u = b.userData, up = this.P.up === u.i, y = u.y0 + (up ? .95 + Math.sin(this.t * 4) * .06 : 0), d = y - b.position.y;
+        if (!up && !u.w && !b.rotation.z && Math.abs(d) <= .002) continue;
+        moving = true;
+        if (Math.abs(d) > .002) b.position.y += d * Math.min(1, dt * 9);
+        if (u.w > 0) { u.w = Math.max(0, u.w - dt); b.rotation.z = Math.sin(u.w * 34) * .13 * Math.min(1, u.w * 2); b.position.y = Math.max(b.position.y, u.y0 + .3 * Math.min(1, u.w * 2)); }
+        else if (up) b.rotation.z = Math.sin(this.t * 7) * .05; else b.rotation.z = 0;
+      }
+      return moving;
+    };
+  }
   lift(i) { if (this.P?.c && this.P.up !== i) { this.P.up = i; if (i !== null) sfx("whoosh"); } }
   // 掛羊頭：招牌、蓋著的菜、六個茶杯
   front(off) { for (const s of this.seat.values()) s.g.visible = !(off && s.z > 2.1); if (off && this.seat.get(this.tid)?.z > 2.1) this.ring.visible = this.mark.visible = false; this.dirty = 2; }
   _shop(add) { this.camTo("shop"); this.front(1); this.noTags = true; Object.assign(this.P, { d: [], g: [], k: "", s: "" }); }
-  shopSign(n, now) { const P = this.P; if (P.s === n) return; P.s = n; const old = P.sg, g = P.sg = this.add(M.makeShop(n), 0, 0, -1.05); if (old) { old.userData.dead = 1; this.prop.remove(old); } if (!now) { sfx("card"); this.go(.9, (q, k) => { g.userData.b.rotation.x = Math.sin(k * 15) * .3 * (1 - k); }, ease.lin); } }
-  shopAway() { const P = this.P; for (const d of [...P.d, ...P.g]) { const x = d.position.x; d.userData.dead = 1; this.go(.3, q => { d.position.x = x + q * 6; d.position.y = q * .4; }, ease.in).then(() => this.prop.remove(d)); } P.d = []; P.g = []; this.pickers = []; }
+  shopSign(n, now) { const P = this.P; if (P.s === n) return; P.s = n; const old = P.sg, g = P.sg = this.add(M.makeShop(n), 0, 0, -1.05); if (old) { old.userData.dead = 1; this.drop(old); } if (!now) { sfx("card"); this.go(.9, (q, k) => { g.userData.b.rotation.x = Math.sin(k * 15) * .3 * (1 - k); }, ease.lin); } }
+  shopAway() { const P = this.P; for (const d of [...P.d, ...P.g]) { const x = d.position.x; d.userData.dead = 1; this.go(.3, q => { d.position.x = x + q * 6; d.position.y = q * .4; }, ease.in).then(() => this.drop(d)); } P.d = []; P.g = []; this.pickers = []; }
   shopServe(id, n, now) {
     const P = this.P; this.shopAway(); const s = this.seat.get(id), a = s ? [s.x * .75, s.z * .75] : [0, 3]; P.o = 0; if (!now) sfx("whoosh");
     P.d = Array.from({ length: n }, (_, i) => { const g = M.makeDish(-1), x = (i - (n - 1) / 2) * 1.86, z = .72 + Math.abs(i - (n - 1) / 2) * -.1; this.prop.add(g); g.position.set(x, 0, z); if (now) return g; g.visible = false; this.go(.5, (q, k) => { g.visible = true; g.position.set(lerp(a[0], x, q), Math.sin(k * Math.PI) * .7, lerp(a[1], z, q)); g.rotation.y = (1 - q) * 2.4; if (k === 1) { sfx("cap"); this.dirty = 2; } }, ease.out, i * .13); return g; }); this.dirty = 2;
@@ -201,7 +214,7 @@ export function portraits(stage) {
     if (!r) try {
       init();
       r.domElement.addEventListener("webglcontextlost", e => {
-        e.preventDefault(); lost = true; out.clear(); acts.clear(); stage.onChange?.();
+        e.preventDefault(); lost = true; out.clear(); f.clearActors(); stage.onChange?.();
       });
       r.domElement.addEventListener("webglcontextrestored", () => {
         try { s.environment?.dispose(); s.environment = M.makeEnv(r); lost = false; } catch { failed = true; }
@@ -224,25 +237,32 @@ export function portraits(stage) {
     cup: ([v, d]) => { const g = cupAt(v, d), t = VESSELS[v] === "tea" || VESSELS[v] === "wine", h = t ? .8 : g.userData.h * .55; aim(h, t ? 1.95 : 1.5); c.position.y += 1; c.lookAt(0, h, 0); return g; },
     tub: av => { const g = new T.Group(), v = [0, 1, 4, 5].includes(av[0]) ? av[0] : 0, cu = cupAt(v, av[1]), p = makePerson(av, { cup: 0, stand: 1 }); cu.scale.setScalar(2.5 / (v === 1 ? 1 : .86)); p.userData.legs.visible = false; p.scale.setScalar(.8); p.position.y = p.userData.y0 = cu.userData.h * cu.scale.x - 1.15; p.userData.up = .62; p.userData.tick(0, 1); g.add(cu, p); g.userData.dispose = () => { cu.userData.dispose(); p.userData.dispose(); }; aim(3.1, 7); return g; },
   };
-  build.dish = ([k]) => { const g = M.makeDish(k, false); g.userData.dispose = () => {}; const d = 2.15 / 2 / Math.tan(c.fov * Math.PI / 360); c.position.set(0, .2 + d * .62, d * .79); c.lookAt(0, .24, 0); return g; };
-  const shot = (kind, av, n) => { if (!ready()) return kind === "dish" || kind === "cup" ? "" : flat(av); if (kind !== "dish") av = lookOf(av); const key = kind + n + (kind === "cup" ? av.slice(0, 2) : kind === "tub" || kind === "dish" ? av : av.slice(2)); if (out.has(key)) return out.get(key); size(n); const g = build[kind](av); s.add(g); r.render(s, c); s.remove(g); g.userData.dispose(); const u = r.domElement.toDataURL("image/png"); if (out.size > 260) out.delete(out.keys().next().value); out.set(key, u); return u; };
+  build.dish = ([k]) => { const g = M.makeDish(k, false); g.userData.dispose = () => M.disposeProp(g); const d = 2.15 / 2 / Math.tan(c.fov * Math.PI / 360); c.position.set(0, .2 + d * .62, d * .79); c.lookAt(0, .24, 0); return g; };
+  const save = key => {
+    const u = r.domElement.toDataURL("image/png");
+    if (out.size >= 96) out.delete(out.keys().next().value);
+    out.set(key, u); return u;
+  };
+  const shot = (kind, av, n) => { if (!ready()) return kind === "dish" || kind === "cup" ? "" : flat(av); if (kind !== "dish") av = lookOf(av); const key = kind + n + (kind === "cup" ? av.slice(0, 2) : kind === "tub" || kind === "dish" ? av : av.slice(2)); if (out.has(key)) return out.get(key); size(n); const g = build[kind](av); s.add(g); r.render(s, c); s.remove(g); g.userData.dispose(); return save(key); };
   const f = (av, n = 160) => shot("head", av, n); f.dish = (k, n = 220) => shot("dish", [k], n); f.cup = av => shot("cup", av, 160); f.tub = (av, n = 200) => shot("tub", av, n); f.body = (av, n = 240) => shot("body", av, n); f.pose = (av, k, n = 360) => shot(k, av, n);
   // 全桌合照：六個人以內站一排，再多就分兩排，後排站高一點
   f.group = avs => {
     const L = avs.slice(0, 12).map(lookOf), n = L.length, key = "group" + L.join("|"); if (!n) return ""; if (out.has(key)) return out.get(key); if (!ready()) return ""; const w = 840, h = 460, back = n > 6 ? n >> 1 : 0, g = new T.Group(), P = []; sz = 0; r.setPixelRatio(1); r.setSize(w, h, false);
     L.forEach((av, i) => { const b = i < back, k = b ? i : i - back, m = b ? back : n - back, p = makePerson(av, { stand: 1 }), u = p.userData; u.y0 = TALL + (b ? 2.7 : 0); u[["up", "wave", "up", "run"][i % 4]] = i % 4 === 3 ? 0 : 1; if (!u.up && u.cup) u.cup.visible = false; u.talk = i % 3 ? 1 : 0; u.t = i; p.position.set((k - (m - 1) / 2) * 2.9 + (b && m === n - back ? 1.45 : 0), 0, b ? -2.6 : 0); p.rotation.y = -(k - (m - 1) / 2) * .07; u.tick(0, 1); u.tick(0, 1); g.add(p); P.push(p); });
-    const wide = Math.max(3, n - back, back) * 2.9 + 2.2, tall = Math.max(back ? 9.6 : 7.2, wide * h / w), d = tall / 2 / Math.tan(c.fov * Math.PI / 360), y = TALL + 6.7 + (back ? 2.7 : 0) - tall / 2; c.aspect = w / h; c.updateProjectionMatrix(); c.position.set(0, y + d * .06, d); c.lookAt(0, y, 0); s.add(g); r.render(s, c); s.remove(g); P.forEach(p => p.userData.dispose()); c.aspect = 1; c.updateProjectionMatrix(); const u = r.domElement.toDataURL("image/png"); out.set(key, u); return u;
+    const wide = Math.max(3, n - back, back) * 2.9 + 2.2, tall = Math.max(back ? 9.6 : 7.2, wide * h / w), d = tall / 2 / Math.tan(c.fov * Math.PI / 360), y = TALL + 6.7 + (back ? 2.7 : 0) - tall / 2; c.aspect = w / h; c.updateProjectionMatrix(); c.position.set(0, y + d * .06, d); c.lookAt(0, y, 0); s.add(g); r.render(s, c); s.remove(g); P.forEach(p => p.userData.dispose()); c.aspect = 1; c.updateProjectionMatrix(); return save(key);
   };
   // 動作遊戲裡跑來跑去的本人：五個方向乘三個動作，左邊用右邊翻過去（衣服或杯子上有字的不能翻，要拍滿八個方向）。一格最多補一張，倒數的時候就先備好。kind：run 跑步、side 從旁邊看的跑步、tub 坐在杯子裡
   const acts = new Map(), DEG = Math.PI / 180; let drawn = -1;
+  f.clearActors = () => { for (const a of acts.values()) a.dispose(); acts.clear(); };
   f.actor = (av, kind = "run") => {
     if (!ready()) return null;
     av = lookOf(av); const key = kind + av.join(); if (acts.has(key)) { const a = acts.get(key); acts.delete(key); acts.set(key, a); return a; } const N = kind === "flee" ? 248 : 176, tub = kind === "tub", flee = kind === "flee", side = kind === "side" || flee, el = (tub ? 34 : side ? 7 : 44) * DEG, bust = kind === "bust", kid = kind === "kid", span = tub ? 8.3 : bust ? 8.4 : kid ? 11.3 : 11.6, mid = tub ? 3.5 : bust ? 3.25 : kid ? 5 : 5.05, F = tub || bust ? 0 : side ? 8 : 2, D = side ? 1 : tub || [5, 6, 9].includes(av[5]) ? 8 : 5, set = [], foot = .5 + mid * Math.cos(el) / span; let g = null, p = null;
     const make = i => { drawn = performance.now(); size(N); if (!g) { g = new T.Group(); p = makePerson(av, { cup: 0, stand: 1, mini: kid || bust ? 2 : 1 }); g.add(p); if (tub) { const v = [0, 1, 4, 5].includes(av[0]) ? av[0] : 0, cu = cupAt(v, av[1]); cu.scale.setScalar(2.5 / (v === 1 ? 1 : .86)); p.userData.legs.visible = false; p.scale.setScalar(.8); p.userData.y0 = cu.userData.h * cu.scale.x - 1.15; p.userData.up = .6; g.add(cu); } else if (bust) { p.userData.legs.visible = false; p.userData.y0 = -.9; } else p.userData.y0 = p.userData.tall; } const u = p.userData, d = i % D, m = i / D | 0; p.rotation.y = flee ? 0 : Math.PI / 2 - (side ? 0 : d - 2) * Math.PI / 4; if (!tub && !bust) { u.run = m ? 1 : 0; u.ph = side ? (m - 1) / 8 * TAU : m === 1 ? Math.PI / 2 : -Math.PI / 2; } u.pitch = side ? -.08 : -.3; if (flee) u.up = .45; u.tick(0, 1); const dist = span / 2 / Math.tan(c.fov * DEG / 2); c.position.set(0, mid + Math.sin(el) * dist, Math.cos(el) * dist); c.lookAt(0, mid, 0); s.add(g); r.render(s, c); s.remove(g); const q = document.createElement("canvas"); q.width = q.height = N; q.getContext("2d").drawImage(r.domElement, 0, 0); set[i] = q; };
     const A = { // 腳踩在 (X, Y)，h 是整張圖的高度。a 朝哪、ph 跑到第幾步、m 有沒有在動
       draw(x, X, Y, h, { a = Math.PI / 2, ph = 0, m = 0 } = {}) { if (!ready()) return; const fl = D === 5 && Math.cos(a) < -.02, b = fl ? Math.PI - a : a, w = Math.round(Math.atan2(Math.sin(b), Math.cos(b)) / (Math.PI / 4)), d = D === 1 ? 0 : D === 5 ? clamp(w, -2, 2) + 2 : w + 10 & 7, n = Math.floor(ph / TAU * 4) & 3, i = tub || bust || !m ? d : side ? 1 + (Math.floor(ph / TAU * 8) & 7) : n % 2 ? d : n ? d + 2 * D : d + D; let q = set[i]; if (!q) { if (performance.now() - drawn > 9 || !set.some(Boolean)) { make(i); q = set[i]; } else q = set[d] || set.find(Boolean); } if (fl) { x.save(); x.translate(X, 0); x.scale(-1, 1); x.drawImage(q, -h / 2, Y - h * foot, h, h); x.restore(); } else x.drawImage(q, X - h / 2, Y - h * foot, h, h); },
-      warm() { if (!ready() || performance.now() - drawn < 9) return false; for (let i = 0; i < D * (F + 1); i++) if (!set[i]) { make(i); return true; } if (g) { p.userData.dispose(); if (tub) g.children[1].userData.dispose(); g = p = null; } return false; },
-    }; acts.set(key, A); if (acts.size > 28) acts.delete(acts.keys().next().value); return A;
+      warm() { if (!ready() || performance.now() - drawn < 9) return false; for (let i = 0; i < D * (F + 1); i++) if (!set[i]) { make(i); return true; } A.dispose(); return false; },
+      dispose() { if (g) { p.userData.dispose(); if (tub) g.children[1].userData.dispose(); g = p = null; } },
+    }; acts.set(key, A); if (acts.size > 28) { const [k, a] = acts.entries().next().value; a.dispose(); acts.delete(k); } return A;
   };
   // 挑外觀時會動的那一個：畫到指定的 2D 畫布上，拖曳可以轉
   f.ready = ready;
@@ -252,7 +272,8 @@ export function portraits(stage) {
     const seat = M.makeStool("#1d6aa8"); seat.position.y = SEAT - .08; box.add(seat);
     const f = t => { raf = requestAnimationFrame(f); if (!ready()) return; const dt = Math.min(.05, (t - (last || t)) / 1000); if (last && t - last < 30) return; last = t; const av = lookOf(get()), k = av.join(); if (k !== sig) { if (p) { box.remove(p); p.userData.dispose(); } const u0 = p?.userData; p = makePerson(av, { seed: 2 }); if (u0) { p.userData.t = u0.t; wav = 1.2; } sig = k; box.add(p); } wav = Math.max(0, wav - dt); p.userData.wave += ((wav > .25 ? 1 : 0) - p.userData.wave) * Math.min(1, dt * 12); if (p.userData.wave < .004) p.userData.wave = 0; if (!down) { yaw += spin * dt; spin *= .05 ** dt; } box.rotation.y = yaw; p.userData.tick(dt, calm); size(n); s.add(box); aim(1.3, 5.9); r.render(s, c); s.remove(box); x.clearRect(0, 0, n, n); x.drawImage(r.domElement, 0, 0); };
     const dn = e => { down = [e.clientX, yaw]; spin = 0; cv.setPointerCapture?.(e.pointerId); }, mv = e => { if (!down) return; const y = down[1] + (e.clientX - down[0]) * .012; spin = clamp((y - yaw) * 30, -9, 9); yaw = y; }, up = () => { down = null; }; cv.addEventListener("pointerdown", dn); cv.addEventListener("pointermove", mv); cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up); raf = requestAnimationFrame(f);
-    return () => { cancelAnimationFrame(raf); p?.userData.dispose(); };
+    return () => { cancelAnimationFrame(raf); p?.userData.dispose(); seat.children[0].material.dispose();
+      cv.removeEventListener("pointerdown", dn); cv.removeEventListener("pointermove", mv); cv.removeEventListener("pointerup", up); cv.removeEventListener("pointercancel", up); };
   }; return f;
 }
 export const HOME = me => [[0, 0], [1, 4], [2, 1], [3, 9], [4, 2]].map(([i, k]) => ({ id: "h" + i, name: "", on: true, sips: i * 2, av: i === 0 && me ? me : cast(k), a: -Math.PI / 2 + [0, -.62, .62, -1.2, 1.2][i] }));

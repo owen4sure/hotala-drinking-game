@@ -3,6 +3,7 @@ import { TAU, clamp, lerp, rng, rr, ell, lg, rg, txt, shade, bottleS, put, sprit
 import { watch, stale } from "./type.js";
 const INK = "#2a1610", out = (x, w = 3, c = INK) => { x.lineWidth = w; x.strokeStyle = c; x.lineJoin = "round"; x.stroke(); };
 const store = new Map();
+export function clearBackdrops() { for (const c of store.values()) c.width = 0; store.clear(); }
 function bake(key, w, h, x, draw) {
   const q = Math.min(2.5, Math.max(1, x.getTransform().a)), k = `${w | 0},${h | 0},${q.toFixed(1)}`; let c = store.get(key);
   if (!c || c.k !== k || stale(c)) { c = document.createElement("canvas"); c.k = k; c.width = Math.ceil(w * q); c.height = Math.ceil(h * q); const m = watch(c.getContext("2d"), c); m.scale(q, q); draw(m, w, h); store.set(key, c); }

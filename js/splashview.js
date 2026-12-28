@@ -1,4 +1,4 @@
-import { TAU, clamp, lerp, sprite, put, shade, rr, ell, lg, rg, label, BODY } from "./fx.js";
+import { freeTag, TAU, clamp, lerp, sprite, put, shade, rr, ell, lg, rg, label, BODY } from "./fx.js";
 import { Playout, between, Walker, Crowd } from "./sync.js";
 import { poseS } from "./arcade.js";
 import { sfx, buzz } from "./audio.js";
@@ -299,7 +299,7 @@ export function splash(e) {
     }
   }
   const names = [];
-  function player(x,p) {
+  function player(x,p,crowded) {
     const q = p.row, id = p.id, mine = id === me, c = team ? COLORS[q[10]] : mine ? GOLD : "#ff5036";
     if (q[19]) return;
     const side = q[6], f = side ? 1 - (p.fall || 0)/.38 : 0;
@@ -308,12 +308,13 @@ export function splash(e) {
     const a = lerp(p.x,edgeX,f), b = lerp(p.y,portrait ? BH+125 : p.y,f) - Math.sin(f*Math.PI)*48;
     const pulse = Math.sin(p.ph), jump = Math.abs(pulse)*p.m*6, hit = Math.sin(p.hit/.26*Math.PI);
     oval(x,a,b+6,25,12,"#30150b77");
-    oval(x,a,b,R,R,mine?"#ffc2248c":c+"77",mine?10:8,INK);
-    oval(x,a,b,R,R,"transparent",mine?7:4,mine?GOLD:c);
+    oval(x,a,b,R,R,mine?"#ffc2248c":c+"77",mine?14:8,INK);
+    oval(x,a,b,R,R,"transparent",mine?10:4,mine?GOLD:c);
     const actor = e.who?.(id, "kid"), moving = p.m > .12 && !q[4] && !side;
     x.save(); x.translate(a,b-jump-(q[4]?9+4*pulse:0));
     const h = 1+hit*.17+pulse*.028;
     x.scale(h,1/h); if (q[7]) x.globalAlpha = .73 + .23*Math.sin(t*21);
+    if (crowded) x.scale(1.09,1.09);
     if (actor) actor.draw(x,0,11,128,{ a:p.a, ph:p.ph, m:moving });
     else { x.translate(0,-15); x.rotate(p.a); x.scale(.77,Math.cos(p.a)<0?-.77:.77); put(x,poseS(q[9],+moving,Math.floor(p.ph*8/TAU)&7),0,0); }
     x.restore();
@@ -328,22 +329,18 @@ export function splash(e) {
   // 名牌最後貼，先留自己的位置。撞到別人的名牌或頭就換邊。
   function badge(x,p,z,people) {
     const q = p.row, id = p.id, mine = id === me, a = p.px, b = p.py, c = COLORS[q[10]];
-    if (q[19] || !mine && (q[6] || !q[4] && !team && !see && people.length>8)) return;
-    const tag = (mine ? "你" : name(id)) + (q[4] ? " "+Math.ceil(q[4]) : "");
-    const s = Math.max(mine?25:21,(mine?14:11)/z), width = s * [...tag].length + 12;
-    const cx = clamp(a, width/2-7,BW-width/2+7);
-    const fits = y => y > 12 && (q[6] || y < BH-4)
-      && !names.some(o => Math.abs(o.tx-cx)<(width+o.width)/2+5 && Math.abs(o.ty-y)<s*1.5+4)
-      && !people.some(o => o!==p && !o.row[6] && !o.row[19] && Math.abs(o.px-cx)<width/2+21 && Math.abs(o.py-19-y)<42);
-    let y = b-p.high;
-    if (!fits(y)) {
-      if (fits(b+44)) y=b+44;
-      else if (!mine) return;
-      else if (y<12) y=b+44;
-    }
-    p.tx=cx; p.ty=y; p.width=width; names.push(p);
+    if (q[19] || q[6]) return;
+    const crowded = people.length >= 8;
+    const tag = (mine ? "你" : crowded ? [...name(id)].slice(0,2).join("") : name(id)) + (q[4] ? " "+Math.ceil(q[4]) : "");
+    const s = Math.max(mine?25:21,(mine?14:crowded?10:11)/z), width = s * [...tag].length + 12;
+    const h = mine ? s*.8+8 : s*.65+4, above = Math.max(p.high,68+h), below = 26+h;
+    const spot = freeTag(names,BW,BH,a,b,width/2+5,h,[-above,below,-above-42,below+42]);
+    if (!spot) return;
+    const {x:cx,y} = spot;
+    x.globalAlpha = crowded && !mine ? .78 : 1;
     box(x,cx-width/2,y-s*.65,width,s*1.3,9,mine?GOLD:team?c:INK,4);
     word(x,tag,cx,y,s,mine||team?INK:CREAM);
+    x.globalAlpha = 1;
     if (mine) {
       x.beginPath(); const d = y < b ? 1 : -1;
       x.moveTo(cx-9,y+d*s*.58); x.lineTo(cx+9,y+d*s*.58); x.lineTo(cx,y+d*(s*.8+6)); fill(x,GOLD);
@@ -351,6 +348,7 @@ export function splash(e) {
     }
   }
   function arena(x,m,z) {
+    names.length = 0;
     put(x,backdrop,BW/2,BH/2);
     const wet = m.flood, warn = wet < 5 && m.l <= G.LIMIT - 28 + wet * -3;
     for (let i=0;i<W*H;i++) {
@@ -366,6 +364,7 @@ export function splash(e) {
     for (const [i,left,range,id,d,rem] of m.balls) {
       const time = Math.max(0,left-(net.fuseAge||0)), k = Math.max(0,(rem-(net.elapsed||0))/.13);
       const a = X(i) - (d%W)*S*k, b = Y(i) - Math.trunc(d/W)*S*k;
+      names.push({ x:a, y:b, w:32, h:32 });
       const pulse = Math.sin(t*(time<.65?27:11))*.08;
       if (time<.8) {
         const warnCell = j => {
@@ -388,16 +387,18 @@ export function splash(e) {
     }
     for (const v of net.jets || []) for (const i of v.cells) put(x,water(false),X(i),Y(i),1,0,Math.min(1,v.life*6));
     const people = Object.values(net.players);
-    for (const p of people) if (p.id!==me) player(x,p);
-    if (net.players[me]) player(x,net.players[me]);
+    for (const p of people) if (p.id!==me) player(x,p,people.length>=8);
+    if (net.players[me]) player(x,net.players[me],people.length>=8);
     for (const [,x0,y0,a,b,l] of m.air) {
       const f = clamp(1-(l-net.elapsed)/G.FLIGHT,0,1);
       oval(x,a,b,S,S,"#8afcff33",4,"#dcfeff");
       const portrait = e.H > e.W;
-      put(x,balloon(),lerp(portrait ? x0 < 0 ? 62 : BW-62 : x0,a,f),lerp(portrait ? BH+125 : y0,b,f)-Math.sin(Math.PI*f)*96,.64);
+      const ax = lerp(portrait ? x0 < 0 ? 62 : BW-62 : x0,a,f), ay = lerp(portrait ? BH+125 : y0,b,f)-Math.sin(Math.PI*f)*96;
+      names.push({ x:ax, y:ay, w:22, h:22 });
+      put(x,balloon(),ax,ay,.64);
     }
     fx.draw(x);
-    names.length = 0;
+    for (const p of people) if (!p.row[19] && !p.row[6]) names.push({ x:p.px, y:p.py-21, w:30, h:46 });
     if (net.players[me]) badge(x,net.players[me],z,people);
     for (const p of people) if (p.id!==me && p.row[4]) badge(x,p,z,people);
     for (const p of people) if (p.id!==me && !p.row[4]) badge(x,p,z,people);
@@ -434,7 +435,7 @@ export function splash(e) {
     const clue = side ? "丟小球讓對手變慢" : trapped ? p[14] ? "按一下戳破水泡" : team ? "靠向隊友求救" : "快連點掙脫" :
       hintT>0 ? hint : (m.rd===2 || !team && m.rd===3) && m.l>G.LIMIT-2.5 ? "加一球，多噴一格" : hot ? "要淹了，往中間跑" : active.some(q=>q[4] && q[10]===mine) ? "快碰隊友救人" : active.some(q=>q[4]) ? "快碰對手的水泡" : "炸箱子，轉彎躲水";
     const info = p && !side ? "水球 "+p[5]+"  射程 "+p[8]+(p[14]?"  針":"")+(p[15]?"  踢":"") : "場上 "+active.length+" 人";
-    const topY = small ? 74 : tall ? top-69 : 20*scale;
+    const topY = small ? 70 : tall ? top-63 : 20*scale;
     function sign(a,b,width,text,size,c=RED) {
       box(x,a-width/2,b-size, width,size*2+4,9,"#300f09",3);
       box(x,a-width/2,b-size-2,width,size*2,9,c,2,"#f5b546");
@@ -443,8 +444,7 @@ export function splash(e) {
     if (small) word(x,title+"  先拿兩分",mid+14,34,18,GOLD,4);
     else if (tall) {
       for (const a of [39,w-39]) { line(x,a,62,a,86,3,GOLD); put(x,lamp(),a,88,.61); }
-      sign(mid,46,206,"水球大戰",25);
-      word(x,title,mid,94,17,GOLD,4);
+      sign(mid,topY-46,220,"水球大戰　"+title,17);
     } else {
       const a = margin/2, b = w-a;
       sign(a,alt(94),Math.min(184*scale,margin-40),"水球大戰",Math.round(20*scale));
@@ -462,7 +462,7 @@ export function splash(e) {
     }
     function alt(v) { return v*h/390; }
     const chips = team ? [0,1] : [mine ?? first, mine===first || mine===undefined ? m.sc.reduce((a,v,i)=>i!==first && (a===first || v>m.sc[a])?i:a, first) : first];
-    const chipW = (tall?112:122)*scale;
+    const chipW = Math.min((tall?112:122)*scale,mid-48*scale);
     chips.forEach((i,j)=>{
       const a = mid+(j?1:-1)*(chipW/2+40*scale), c = team ? (i?"#bd2919":"#1667a2") : mine===i ? "#89410d" : INK;
       box(x,a-chipW/2,topY-15*scale,chipW,31*scale,10,c,2,mine===i?GOLD:CREAM);

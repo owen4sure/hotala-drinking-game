@@ -9,7 +9,7 @@ import { api, store, me, saveMe, Room, Here } from "./net.js";
 import { sfx, isMuted, setMuted, hasMusic, setMusic, buzz } from "./audio.js";
 import { needsTilt, askTilt } from "./mini.js";
 import { Mark } from "./icons.js";
-import { VIEW, SCENE, SIPWAIT, SIPS, views } from "./play.js";
+import { VIEW, SCENE, SIPWAIT, SIPS, views, clearViews } from "./play.js";
 import { sipCanvas } from "./sip.js";
 import * as Mc from "./host.js";
 
@@ -283,6 +283,10 @@ function Late({ c }) {
 }
 function Root() {
   const [, up] = useReducer(x => x + 1, 0); App.up = up; const s = App.sess, old = s?.S && stale(s.S), S = old ? null : s?.S, c = S ? ctx(s) : null;
+  // 同款連玩沿用，換遊戲才釋放
+  useLayoutEffect(() => {
+    if (S?.game) return () => { clearViews(); shot.clearActors(); };
+  }, [S?.game]);
   useLayoutEffect(() => {
     if (!CSS.supports("selector(:has(*))")) {
       const root = document.getElementById("app");

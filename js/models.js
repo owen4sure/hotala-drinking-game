@@ -4,7 +4,7 @@ import { watch, later } from "./type.js";
 
 export const TAU = Math.PI * 2;
 const cv = (w, h, f) => { const c = document.createElement("canvas"); c.width = w; c.height = h; f(watch(c.getContext("2d"), c), w, h); return c; };
-export const tex = (w, h, f, o = {}) => { const t = new T.CanvasTexture(cv(w, h, f)); /* 貼圖上有字的，字型到了再重畫 */ later(t.image, () => { t.image.width = w; f(t.image.getContext("2d"), w, h); t.needsUpdate = true; }); if (!o.data) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; if (o.rep) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(o.rep, o.rep); } return t; };
+export const tex = (w, h, f, o = {}) => { const t = new T.CanvasTexture(cv(w, h, f)); /* 貼圖上有字的，字型到了再重畫 */ const cancel = later(t.image, () => { t.image.width = w; f(t.image.getContext("2d"), w, h); t.needsUpdate = true; }); if (cancel) t.addEventListener("dispose", cancel); if (!o.data) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; if (o.rep) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(o.rep, o.rep); } return t; };
 // 固定亂數，畫面每次都一樣
 export const seeded = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 // 高度圖轉法線圖，讓桌巾皺褶和磨石子有真的凹凸
@@ -60,8 +60,8 @@ export function makeFloor() {
   return m;
 }
 let stoolG; export function makeStool(c = "#d5261c") {
-  stoolG ??= [lathe([[0, .1], [.95, .1], [1.12, .04], [1.2, -.08], [1.2, -.26], [1.12, -.28]], 40), new T.CylinderGeometry(.09, .13, 3.3, 8)];
-  const m = phy({ color: c, roughness: .33, clearcoat: .35, side: T.DoubleSide }), g = new T.Group(); g.add(mesh(stoolG[0], m)); for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + .78, l = mesh(stoolG[1], m, { p: [Math.cos(a) * .98, -1.75, Math.sin(a) * .98] }); l.rotation.set(Math.sin(a) * .1, 0, -Math.cos(a) * .1); g.add(l); } g.add(mesh(new T.TorusGeometry(1.02, .06, 8, 32), m, { p: [0, -2.1, 0], r: [Math.PI / 2, 0, 0] })); return g;
+  stoolG ??= [lathe([[0, .1], [.95, .1], [1.12, .04], [1.2, -.08], [1.2, -.26], [1.12, -.28]], 40), new T.CylinderGeometry(.09, .13, 3.3, 8), new T.TorusGeometry(1.02, .06, 8, 32)];
+  const m = phy({ color: c, roughness: .33, clearcoat: .35, side: T.DoubleSide }), g = new T.Group(); g.add(mesh(stoolG[0], m)); for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + .78, l = mesh(stoolG[1], m, { p: [Math.cos(a) * .98, -1.75, Math.sin(a) * .98] }); l.rotation.set(Math.sin(a) * .1, 0, -Math.cos(a) * .1); g.add(l); } g.add(mesh(stoolG[2], m, { p: [0, -2.1, 0], r: [Math.PI / 2, 0, 0] })); return g;
 }
 
 // ── 酒杯 ──  每種：外輪廓、內壁半徑函式、液面上下界、大小
@@ -79,7 +79,26 @@ const V = {
   tea: { out: [[0, 0], [.36, 0], [.38, .03], [.46, 1.15], [.47, 1.17], [.445, 1.17], [.36, .06], [0, .05]], in: [.355, .435], y: [.06, 1.06], lid: 1, pearls: 1 },
   yakult: { out: [[0, 0], [.27, 0], [.3, .04], [.3, .34], [.25, .44], [.25, .52], [.3, .62], [.3, .84], [.2, .96], [.2, 1.02], [.17, 1.02], [.17, .95], [.26, .8], [.26, .06], [0, .05]], in: [.255, .255], y: [.06, .8], solid: "plastic", straw: 1 },
 };
-const geoC = {}; const gc = (k, f) => geoC[k] ??= f();
+const geoC = {}, shared = new WeakSet();
+const gc = (k, f) => {
+  if (geoC[k]) return geoC[k];
+  const v = geoC[k] = f();
+  for (const a of Array.isArray(v) ? v : [v]) shared.add(a);
+  return v;
+};
+// 只釋放道具自己的資源，共用的模型和貼圖留給下一局
+export function disposeProp(g) {
+  const freed = new Set();
+  const drop = a => { if (a && !shared.has(a) && !freed.has(a)) { freed.add(a); a.dispose(); } };
+  g.traverse(o => {
+    if (o.isInstancedMesh) drop(o);
+    drop(o.geometry);
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (!m || shared.has(m)) continue;
+      drop(m.map); drop(m.normalMap); drop(m);
+    }
+  });
+}
 const bambooT = () => gc("bt", () => tex(256, 256, (x, w, h) => { x.fillStyle = "#b9b35a"; x.fillRect(0, 0, w, h); const r = seeded(3); for (let i = 0; i < 160; i++) { x.fillStyle = `rgba(${r() < .5 ? "86,104,34" : "226,214,130"},${r() * .22})`; x.fillRect(r() * w, 0, 1 + r() * 5, h); } x.fillStyle = "rgba(70,70,20,.5)"; x.fillRect(0, h * .42, w, 5); }));
 const labelT = () => gc("lt", () => tex(512, 128, (x, w, h) => { x.clearRect(0, 0, w, h); x.fillStyle = "#d5261c"; x.textAlign = "center"; x.textBaseline = "middle"; x.font = '700 74px "WDXL Lubrifont TC","PingFang TC",sans-serif'; for (const c of [w * .25, w * .75]) { x.fillText("呼乾啦", c, h * .46); x.fillRect(c - 100, h * .86, 200, 5); } }));
 // 接觸陰影：貼在桌面上的一圈柔和暗影，東西才不會像浮著
@@ -102,7 +121,7 @@ export function makeVessel(kind = "beer", liq = "beer") {
   if (d.ice && liq !== "beer") for (let i = 0; i < 2; i++) { const c = mesh(gc("ice", () => new T.RoundedBoxGeometry(.3, .3, .3, 3, .05)), gc("icem", () => glassM("#eaf6ff", .42)), { p: [i ? .12 : -.13, .45 + i * .08, i ? .1 : -.08], r: [.4 + i, .5, .3], cast: false }); c.renderOrder = 2; shell.add(c); }
   if (d.pearls) { const im = new T.InstancedMesh(gc("prl", () => new T.SphereGeometry(.058, 10, 8)), gc("prlm", () => phy({ color: "#1c0d08", roughness: .2, clearcoat: 1 })), 26), r = seeded(5), M = new T.Matrix4(); for (let i = 0; i < 26; i++) { const a = r() * TAU, q = .3 * Math.sqrt(r()) + .02; M.setPosition(Math.cos(a) * q * 1.13, .12 + (i / 26) * .24, Math.sin(a) * q * 1.13); im.setMatrixAt(i, M); } im.renderOrder = 2; shell.add(im); shell.add(mesh(gc("dome", () => lathe([[.47, 0], [.475, .05], [.44, .09], [.1, .1], [.1, .08]], 40)), gc("domem", () => glassM("#fff", .3)), { p: [0, 1.15, 0], recv: false })); const s = mesh(gc("strw", () => new T.CylinderGeometry(.07, .07, 1.7, 14, 1, true)), gc("strwm", () => phy({ color: "#d5261c", roughness: .3, side: T.DoubleSide })), { p: [.08, .95, 0], r: [0, 0, -.09] }); shell.add(s); }
   if (d.straw) { const s = mesh(gc("ys", () => new T.CylinderGeometry(.025, .025, .8, 8)), std({ color: "#3aa0d8" }), { p: [.03, 1.05, 0], r: [0, 0, -.12] }); shell.add(s); shell.add(mesh(gc("yl", () => new T.CylinderGeometry(.303, .303, .2, 40, 1, true)), std({ color: "#d5261c", roughness: .4 }), { p: [0, .19, 0] })); }
-  g.userData = { set, get level() { return level; }, shell, h: y1, dispose() { liquid.geometry.dispose(); foam.geometry.dispose(); } }; return g;
+  g.userData = { set, get level() { return level; }, shell, h: y1, dispose() { disposeProp(g); } }; return g;
 }
 
 // ── 綠酒瓶 ──
@@ -140,18 +159,18 @@ export function makeBowl() {
 // ── 撲克牌 ──
 const RK = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"], suit = (x, s, X, Y, r, flip) => { x.save(); x.translate(X, Y); if (flip) x.rotate(Math.PI); x.scale(r, r); x.beginPath(); if (s === 1) { x.moveTo(0, .95); x.bezierCurveTo(-1.5, -.1, -.85, -1.05, 0, -.4); x.bezierCurveTo(.85, -1.05, 1.5, -.1, 0, .95); } else if (s === 2) { x.moveTo(0, -1); x.quadraticCurveTo(.3, -.4, .75, 0); x.quadraticCurveTo(.3, .4, 0, 1); x.quadraticCurveTo(-.3, .4, -.75, 0); x.quadraticCurveTo(-.3, -.4, 0, -1); } else if (s === 0) { x.moveTo(0, -1); x.bezierCurveTo(1.5, .1, .8, .95, .12, .38); x.quadraticCurveTo(.14, .8, .4, 1); x.lineTo(-.4, 1); x.quadraticCurveTo(-.14, .8, -.12, .38); x.bezierCurveTo(-.8, .95, -1.5, .1, 0, -1); } else { x.arc(0, -.5, .43, 0, TAU); x.moveTo(-.02, .2); x.arc(-.45, .2, .43, 0, TAU); x.moveTo(.88, .2); x.arc(.45, .2, .43, 0, TAU); x.moveTo(.1, .1); x.quadraticCurveTo(.12, .8, .36, 1); x.lineTo(-.36, 1); x.quadraticCurveTo(-.12, .8, -.1, .1); } x.fill(); x.restore(); };
 const PL = { 2: [[0, -1], [0, 1]], 3: [[0, -1], [0, 0], [0, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]], 7: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1], [0, -.5]], 8: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1], [0, -.5], [0, .5]], 9: [[-1, -1], [1, -1], [-1, -.33], [1, -.33], [-1, .33], [1, .33], [-1, 1], [1, 1], [0, 0]], 10: [[-1, -1], [1, -1], [-1, -.33], [1, -.33], [-1, .33], [1, .33], [-1, 1], [1, 1], [0, -.66], [0, .66]] };
-export const cardFace = c => gc("cf" + c, () => tex(512, 716, (x, w, h) => {
+export const cardFace = c => tex(512, 716, (x, w, h) => {
   const r = c % 13, s = c / 13 | 0, red = s === 1 || s === 2, col = red ? "#c4201a" : "#1b1512"; x.fillStyle = "#fdf9ee"; x.fillRect(0, 0, w, h); x.fillStyle = col; x.textAlign = "center"; x.textBaseline = "middle"; x.font = '900 86px "Chiron GoRound TC",sans-serif';
   for (const f of [0, 1]) { x.save(); if (f) { x.translate(w, h); x.rotate(Math.PI); } x.fillText(RK[r], 58, 72); suit(x, s, 58, 152, 28); x.restore(); }
   if (r === 0) suit(x, s, w / 2, h / 2, 128); else if (r < 10) PL[r + 1].forEach(([a, b]) => suit(x, s, w / 2 + a * 98, h / 2 + b * 212, 44, b > .01));
   else { // 人頭牌：壓一個酒桌人物紋章
     x.strokeStyle = "#c79a3a"; x.lineWidth = 6; x.strokeRect(108, 104, w - 216, h - 208); x.fillStyle = red ? "#f7d9cf" : "#dfe3d6"; x.fillRect(111, 107, w - 222, h - 214); for (const f of [0, 1]) { x.save(); x.beginPath(); x.rect(111, f ? h / 2 : 107, w - 222, h / 2 - 107); x.clip(); if (f) { x.translate(w, h); x.rotate(Math.PI); } const cx = w / 2; x.fillStyle = col; x.beginPath(); x.moveTo(cx - 146, h / 2); x.quadraticCurveTo(cx - 118, 286, cx, 276); x.quadraticCurveTo(cx + 118, 286, cx + 146, h / 2); x.fill(); x.fillStyle = "#e8b23c"; x.beginPath(); x.moveTo(cx - 32, h / 2); x.lineTo(cx, 290); x.lineTo(cx + 32, h / 2); x.fill(); x.fillStyle = "#f3cda5"; x.beginPath(); x.ellipse(cx, 232, 52, 60, 0, 0, TAU); x.fill(); x.fillStyle = "#1b1512"; if (r === 11) { x.beginPath(); x.ellipse(cx, 206, 66, 58, 0, Math.PI, 0); x.lineTo(cx + 66, 290); x.lineTo(cx + 46, 290); x.quadraticCurveTo(cx + 54, 214, cx, 206); x.quadraticCurveTo(cx - 54, 214, cx - 46, 290); x.lineTo(cx - 66, 290); x.fill(); } else { x.beginPath(); x.ellipse(cx, 204, 56, 42, 0, Math.PI, 0); x.fill(); } if (r === 12) { x.beginPath(); x.ellipse(cx, 276, 42, 30, 0, 0, Math.PI); x.fill(); } x.beginPath(); x.arc(cx - 19, 232, 5, 0, TAU); x.arc(cx + 19, 232, 5, 0, TAU); x.fill(); x.strokeStyle = "#a5402a"; x.lineWidth = 4; x.beginPath(); x.arc(cx, 246, 14, .3, 2.84); x.stroke(); x.fillStyle = "#e8b23c"; x.strokeStyle = "#a87820"; x.lineWidth = 3; x.beginPath(); if (r === 10) { x.ellipse(cx, 176, 70, 20, 0, 0, TAU); } else { x.moveTo(cx - 60, 186); x.lineTo(cx - 70, 126); x.lineTo(cx - 32, 158); x.lineTo(cx, 116); x.lineTo(cx + 32, 158); x.lineTo(cx + 70, 126); x.lineTo(cx + 60, 186); x.closePath(); } x.fill(); x.stroke(); x.restore(); } x.fillStyle = col; suit(x, s, 146, 146, 24); suit(x, s, w - 146, h - 146, 24, 1); }
-}));
+});
 const cardBack = () => gc("cb", () => tex(512, 716, (x, w, h) => { x.fillStyle = "#fdf9ee"; x.fillRect(0, 0, w, h); x.fillStyle = "#b51a16"; x.fillRect(26, 26, w - 52, h - 52); x.strokeStyle = "#e9b548"; x.lineWidth = 4; x.strokeRect(44, 44, w - 88, h - 88); x.save(); x.beginPath(); x.rect(48, 48, w - 96, h - 96); x.clip(); x.lineWidth = 2.6; for (let j = 0; j < 19; j++) for (let i = 0; i < 9; i++) { const X = 56 + i * 56 + (j % 2) * 28, Y = 66 + j * 34; for (const r of [28, 19, 10]) { x.beginPath(); x.arc(X, Y + 14, r, Math.PI, 0); x.stroke(); } } x.restore(); x.fillStyle = "#b51a16"; x.beginPath(); x.arc(w / 2, h / 2, 108, 0, TAU); x.fill(); x.lineWidth = 6; x.stroke(); x.fillStyle = "#f3c65c"; x.font = '700 128px "WDXL Lubrifont TC","PingFang TC",sans-serif'; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("乾", w / 2, h / 2 + 8); }));
 export function makeCard() {
   const w = 1.72, h = 2.4, r = .13, sh = gc("csh", () => { const s = new T.Shape(), a = w / 2, b = h / 2; s.moveTo(-a + r, -b); s.lineTo(a - r, -b); s.quadraticCurveTo(a, -b, a, -b + r); s.lineTo(a, b - r); s.quadraticCurveTo(a, b, a - r, b); s.lineTo(-a + r, b); s.quadraticCurveTo(-a, b, -a, b - r); s.lineTo(-a, -b + r); s.quadraticCurveTo(-a, -b, -a + r, -b); return s; });
   const geo = gc("cg", () => { const e = new T.ExtrudeGeometry(sh, { depth: .018, bevelEnabled: false, curveSegments: 8 }); e.translate(0, 0, -.009); const p = e.attributes.position, u = e.attributes.uv; for (let i = 0; i < p.count; i++) u.setXY(i, p.getZ(i) > 0 ? p.getX(i) / w + .5 : .5 - p.getX(i) / w, p.getY(i) / h + .5); const n = e.attributes.normal, idx = [[], [], []]; for (let i = 0; i < p.count; i += 3) { const z = n.getZ(i), k = z > .5 ? 0 : z < -.5 ? 1 : 2; idx[k].push(i, i + 1, i + 2); } e.setIndex([...idx[0], ...idx[1], ...idx[2]]); e.clearGroups(); let o = 0; idx.forEach((a, k) => { e.addGroup(o, a.length, k); o += a.length; }); return e; });
-  const f = phy({ color: "#fff", roughness: .38, clearcoat: .35, clearcoatRoughness: .3, envMapIntensity: .5 }), m = mesh(geo, [f, gc("cbm", () => phy({ map: cardBack(), roughness: .38, clearcoat: .35, envMapIntensity: .5 })), gc("cem", () => std({ color: "#efe7d3" }))]); m.userData.face = c => { f.map = cardFace(c); f.needsUpdate = true; }; return m;
+  const f = phy({ color: "#fff", roughness: .38, clearcoat: .35, clearcoatRoughness: .3, envMapIntensity: .5 }), m = mesh(geo, [f, gc("cbm", () => phy({ map: cardBack(), roughness: .38, clearcoat: .35, envMapIntensity: .5 })), gc("cem", () => std({ color: "#efe7d3" }))]); m.userData.face = c => { f.map?.dispose(); f.map = cardFace(c); f.needsUpdate = true; }; return m;
 }
 
 // ── 炸彈 ──

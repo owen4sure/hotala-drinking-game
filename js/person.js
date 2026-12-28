@@ -53,16 +53,31 @@ function eye(x, s, f, shut, skin) {
   x.beginPath(); x.moveTo(-.09 * w, lid + .04); x.quadraticCurveTo(.02, lid * 1.25 + .055, .125 * w, .068 + slant); x.strokeStyle = shade(PARTS[2].c[skin], -.38); x.lineWidth = .011; x.stroke(); x.beginPath(); x.moveTo(-.05, -.083 * h); x.quadraticCurveTo(.03, -.098 * h, .095, -.055 * h); x.globalAlpha = .55; x.stroke(); x.globalAlpha = 1;
   if (f === 2) for (const [a, b, c, d] of [[.1, .068, .16, .135], [.13, .045, .2, .09], [.15, .018, .215, .04]]) { x.beginPath(); x.moveTo(a, b); x.quadraticCurveTo((a + c) / 2 + .012, (b + d) / 2 - .008, c, d); x.strokeStyle = INK; x.lineWidth = .018; x.stroke(); } x.restore();
 }
-const eyesT = (f, shut, skin, bc) => gc(`eyes${f},${shut},${skin},${bc}`, () => faceT(x => { for (const s of [-1, 1]) { eye(x, s, f, shut, skin); x.save(); x.translate(s * .29, .235 + (f === 2 || f === 4 ? .02 : 0)); x.scale(s, 1); x.rotate(f === 3 ? .1 : f === 5 ? -.2 : -.03); x.beginPath(); x.moveTo(-.155, -.028); x.quadraticCurveTo(-.03, .05, .175, -.012); x.quadraticCurveTo(-.01, .005, -.15, -.062); x.closePath(); x.fillStyle = bc; x.fill(); x.strokeStyle = bc; x.lineWidth = .014; x.stroke(); x.restore(); } }));
-const mouthT = (f, o, skin) => gc(`mo${f},${o},${skin}`, () => faceT(x => {
+const eyesT = (f, shut, skin, bc) => faceT(x => { for (const s of [-1, 1]) { eye(x, s, f, shut, skin); x.save(); x.translate(s * .29, .235 + (f === 2 || f === 4 ? .02 : 0)); x.scale(s, 1); x.rotate(f === 3 ? .1 : f === 5 ? -.2 : -.03); x.beginPath(); x.moveTo(-.155, -.028); x.quadraticCurveTo(-.03, .05, .175, -.012); x.quadraticCurveTo(-.01, .005, -.15, -.062); x.closePath(); x.fillStyle = bc; x.fill(); x.strokeStyle = bc; x.lineWidth = .014; x.stroke(); x.restore(); } });
+const mouthT = (f, o, skin) => faceT(x => {
   const dk = PARTS[2].c[skin], line = skin > 3 ? "#3d150f" : "#7a2c22", lip = "#" + C2.set(dk).lerp(new T.Color("#c23a38"), skin > 3 ? .3 : .42).getHexString(); x.translate(0, -.462); x.strokeStyle = line;
   if (o === 2) { el(x, 0, 0, .062, .058); x.fillStyle = "#5a1714"; x.fill(); x.lineWidth = .026; x.strokeStyle = lip; x.stroke(); return; }
   if (o || f === 4 || f === 1) { const w = o ? .165 : f === 4 ? .185 : .15, d = o ? .13 : f === 4 ? .115 : .09, p = () => { x.beginPath(); x.moveTo(-w, .035); x.quadraticCurveTo(0, -.002, w, .035); x.bezierCurveTo(w * .8, -d, -w * .8, -d, -w, .035); }; p(); x.fillStyle = "#5e1613"; x.fill(); x.save(); p(); x.clip(); x.fillStyle = "#fffaf2"; x.fillRect(-.3, .0, .6, .08); el(x, 0, -d * .95, w * .55, d * .42); x.fillStyle = "#e0635c"; x.fill(); x.restore(); p(); x.lineWidth = .017; x.strokeStyle = lip; x.stroke(); return; }
   const m = f === 3 ? [-.1, -.012, .02, -.03, .135, .035] : f === 5 ? [-.12, 0, 0, 0, .12, 0] : f === 2 ? [-.085, .014, 0, -.04, .085, .014] : [-.14, .03, 0, -.062, .14, .03]; x.beginPath(); x.moveTo(m[0], m[1]); if (f === 5) { x.quadraticCurveTo(-.06, .035, 0, 0); x.quadraticCurveTo(.06, -.035, .12, .008); } else x.quadraticCurveTo(m[2], m[3], m[4], m[5]); x.lineWidth = .024; x.stroke();
   el(x, 0, -.052, f === 2 ? .062 : .05, .016); x.fillStyle = lip; x.globalAlpha = f === 2 ? .9 : .5; x.fill(); if (f === 2) { x.beginPath(); x.moveTo(-.08, .012); x.quadraticCurveTo(-.03, .045, 0, .026); x.quadraticCurveTo(.03, .045, .08, .012); x.quadraticCurveTo(0, -.02, -.08, .012); x.fill(); } x.globalAlpha = 1;
-}));
+});
 const blushT = () => gc("blT", () => faceT(x => { for (const s of [-1, 1]) { const g = x.createRadialGradient(s * .37, -.2, .02, s * .37, -.2, .17); g.addColorStop(0, "rgba(255,74,58,.95)"); g.addColorStop(1, "rgba(255,74,58,0)"); x.fillStyle = g; x.fillRect(s * .37 - .2, -.4, .4, .4); } const g = x.createRadialGradient(0, -.18, .01, 0, -.18, .1); g.addColorStop(0, "rgba(255,74,58,.6)"); g.addColorStop(1, "rgba(255,74,58,0)"); x.fillStyle = g; x.fillRect(-.12, -.3, .24, .24); }));
-const faceM = (t, k, n) => gc(k, () => new T.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: .4, envMapIntensity: .6, polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n }));
+// 桌上和拍照中的人共用材質，只淘汰已經沒人用的
+const skins = new Map(), idle = new Map();
+const take = (used, k, create) => {
+  let a = skins.get(k);
+  if (!a) skins.set(k, a = { k, n: 0, m: create() });
+  idle.delete(k); a.n++; used.push(a); return a.m;
+};
+function release(used) {
+  for (const a of used) if (!--a.n) idle.set(a.k, a);
+  used.length = 0;
+  while (idle.size > 12) {
+    const { k, m } = idle.values().next().value;
+    idle.delete(k); skins.delete(k); m.map.dispose(); m.dispose();
+  }
+}
+const faceM = (used, t, k, n) => take(used, k, () => new T.MeshStandardMaterial({ map: t(), transparent: true, depthWrite: false, roughness: .4, envMapIntensity: .6, polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n }));
 
 // ── 頭髮 ── 底下一層髮帽，上面一束一束蓋出來，像公仔的雕刻頭髮
 function lock(P, w, t, c, seg = 10) { // 一束：扁的，中段最寬，尾端收尖
@@ -135,7 +150,7 @@ const WEAR = [
   [2, "#e79aa4", "#6b4a3e", x => { flat(x, "#e79aa4"); x.strokeStyle = "rgba(150,50,70,.22)"; x.lineWidth = 4; for (let y = 34; y < HT; y += 19) { x.beginPath(); for (let i = 0; i <= W; i += 16) x.lineTo(i, y + (i / 16 % 2 ? 6 : 0)); x.stroke(); } x.fillStyle = "#c96f7d"; x.fillRect(0, HT - 44, W, 44); }, 2, "#d9808d"],
   [1, "#29211f", "#45688c", (x, k) => { flat(x, "#29211f"); neck(x, k, 104, 58); x.fillStyle = "#d5261c"; x.beginPath(); x.arc(W / 2, 262, 118, 0, TAU); x.fill(); x.lineWidth = 9; x.strokeStyle = "#ffcf33"; x.stroke(); x.fillStyle = "#fff6e2"; x.textAlign = "center"; x.textBaseline = "middle"; x.font = '400 170px "WDXL Lubrifont TC","PingFang TC",sans-serif'; x.fillText("乾", W / 2, 268); }],
 ];
-const wearM = (w, sk) => gc(`wear${w},${sk}`, () => { const t = tex(W, HT, x => { x.font = "10px sans-serif"; WEAR[w][3](x, PARTS[2].c[sk]); fold(x); }); t.wrapS = T.RepeatWrapping; return new T.MeshStandardMaterial({ map: t, roughness: w === 4 ? .72 : .88, envMapIntensity: .55 }); });
+const wearM = (used, w, sk) => take(used, `wear${w},${sk}`, () => { const t = tex(W, HT, x => { x.font = "10px sans-serif"; WEAR[w][3](x, PARTS[2].c[sk]); fold(x); }); t.wrapS = T.RepeatWrapping; return new T.MeshStandardMaterial({ map: t, roughness: w === 4 ? .72 : .88, envMapIntensity: .55 }); });
 // 身體：骨盆、腰、胸、斜方肌，前後厚度各不相同
 const torsoG = w => gc("torso" + (w === 3 || w === 6 || w === 8 ? 1 : 0), () => { const k = w === 3 || w === 6 || w === 8 ? .05 : 0, S = smooth([[-.02, .8, .62, 0], [.12, .93 + k, .74 + k, .02], [.45, .92 + k, .72 + k, .04], [.95, .83 + k, .63 + k, .05], [1.5, .87 + k, .63 + k, .04], [2.05, .99 + k, .67 + k, .04], [2.5, 1.07 + k, .64 + k, .0], [2.8, 1.06 + k, .54 + k, -.05], [2.98, .9 + k, .44 + k, -.08], [3.16, .56 + k, .37 + k, -.08], [3.27, .42, .35, -.07]], 30), g = loft(S, 36, 2.35); return warp(g, v => { const f = v.z > 0 ? 1 : 0, y = v.y; v.z += f * .035 * gs(Math.abs(v.x) - .42, .3) * gs(y - 2.15, .4); if (!f) v.z += .05 * gs(v.x, .12) * sm(.3, 1, y) * sm(2.9, 2.3, y); const q = Math.sin(y * 11 + Math.abs(v.x) * 4) * gs(y - .75, .42) * .018; v.x *= 1 + q; v.z *= 1 + q * 1.4; }); });
 const collarG = w => gc("col" + w, () => { const [, , , , k, c] = WEAR[w], y = 3.24, z = -.07; if (!k) return null; if (k === 3) return join([tint(warp(at(new T.TorusGeometry(.5, .15, 12, 36), [0, 0, 0], [PI / 2, 0, 0], [1.05, 1, .95]), v => { v.y += y - .02 - v.z * .32; v.z += z - .06; }), c), tint(warp(new T.SphereGeometry(1, 22, 16), v => { v.set(v.x * .5, v.y * .42 + 2.86, v.z * (v.z > 0 ? .16 : .3) - .62); }), shade(c, -.09)), ...[-1, 1].map(s => rope([[s * .17, y - .2, .36], [s * .19, y - .5, .55], [s * .18, y - .85, .665]], .022, .022, "#fff3dc", 8))]);
@@ -167,10 +182,11 @@ export const SEAT = -2, SIT = 6.75, SOLE = HY - T2 - .42, TALL = T1 + T2 + .42 -
 export function makePerson(av, { cup = 1, stand = 0, seed = 0, mini = 0 } = {}) {
   const [v, d, h, hc, sk, w, f, gr] = lookOf(av), P = new T.Group(), U = new T.Group(), Hd = new T.Group(), legs = new T.Group(), hair = PARTS[1].c[hc], add = (p, g, m, o) => { if (!g) return null; const x = mesh(g, m, o); p.add(x); return x; }, flat = { cast: false, recv: true };
   P.add(U, legs); add(legs, hipG(w), CLOTH()); const leg = [-1, 1].map(s => { const t = new T.Group(), b = new T.Group(); t.position.set(s * HX, HY, 0); b.position.y = -T1; t.add(b); legs.add(t); add(t, thighG(w), CLOTH()); add(b, shinG(w, s), CLOTH()); return [t, b, s]; });
-  add(U, torsoG(w), wearM(w, sk)); add(U, collarG(w), CLOTH()); Hd.position.set(0, 3.2, -.05); U.add(Hd); const F = new T.Group(); F.position.set(0, HC, .1); const lg = mini > 1 ? .66 : .84, hs = mini > 1 ? HS * 1.5 : mini ? HS * 1.24 : HS; F.scale.setScalar(hs); F.position.y = HC + (hs - HS) * (mini > 1 ? 1.05 : .8); if (mini) legs.scale.y = lg; if (mini > 1) { legs.scale.x = .95; legs.scale.z = .7; U.scale.set(1.16, 1, 1.16); F.scale.set(hs / 1.16, hs, hs / 1.16); } Hd.add(F); // F 是頭的中心
+  const used = [], shirt = wearM(used, w, sk);
+  add(U, torsoG(w), shirt); add(U, collarG(w), CLOTH()); Hd.position.set(0, 3.2, -.05); U.add(Hd); const F = new T.Group(); F.position.set(0, HC, .1); const lg = mini > 1 ? .66 : .84, hs = mini > 1 ? HS * 1.5 : mini ? HS * 1.24 : HS; F.scale.setScalar(hs); F.position.y = HC + (hs - HS) * (mini > 1 ? 1.05 : .8); if (mini) legs.scale.y = lg; if (mini > 1) { legs.scale.x = .95; legs.scale.z = .7; U.scale.set(1.16, 1, 1.16); F.scale.set(hs / 1.16, hs, hs / 1.16); } Hd.add(F); // F 是頭的中心
   add(F, headG(sk), SKIN()); add(F, hairG(h, hc, gr), HAIR()); add(F, gearG(gr), gr === 1 || gr === 2 || gr === 5 ? GLOSS() : gr === 7 ? HAIR() : CLOTH());
-  const bc = h === 6 ? "#4a2f22" : shade(hair, hc > 3 ? -.42 : -.12), pg = [patchG("e", 58, 104), patchG("m", 104, 146), patchG("b", 76, 122)], bm = new T.MeshBasicMaterial({ map: blushT(), transparent: true, opacity: .2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), blush = add(F, pg[2], bm, flat), eyM = [0, 1].map(s => faceM(eyesT(f, s, sk, bc), `ey${f},${s},${sk},${bc}`, 2)), moM = [0, 1, 2].map(o => faceM(mouthT(f, o, sk), `mm${f},${o},${sk}`, 2)), eyes = add(F, pg[0], eyM[0], flat), mouth = add(F, pg[1], moM[0], flat); blush.renderOrder = 1; eyes.renderOrder = mouth.renderOrder = 2;
-  const pat = PAT.includes(w), cl = WEAR[w][0] < 2 ? SKIN() : CLOTH(), arms = [0, 1].map(i => { const A = new T.Group(), B = new T.Group(); P.add(A, B); add(A, upperG(w, sk), cl); add(B, lowerG(w, sk, i ? 1 : -1, !i && cup ? 1 : 0), cl); if (pat) { add(A, patUp(w), wearM(w, sk)); if (WEAR[w][0] === 2) add(B, patLo(w), wearM(w, sk)); } return [A, B]; });
+  const bc = h === 6 ? "#4a2f22" : shade(hair, hc > 3 ? -.42 : -.12), pg = [patchG("e", 58, 104), patchG("m", 104, 146), patchG("b", 76, 122)], bm = new T.MeshBasicMaterial({ map: blushT(), transparent: true, opacity: .2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), blush = add(F, pg[2], bm, flat), eyM = [0, 1].map(s => faceM(used, () => eyesT(f, s, sk, bc), `ey${f},${s},${sk},${bc}`, 2)), moM = [0, 1, 2].map(o => faceM(used, () => mouthT(f, o, sk), `mm${f},${o},${sk}`, 2)), eyes = add(F, pg[0], eyM[0], flat), mouth = add(F, pg[1], moM[0], flat); blush.renderOrder = 1; eyes.renderOrder = mouth.renderOrder = 2;
+  const pat = PAT.includes(w), cl = WEAR[w][0] < 2 ? SKIN() : CLOTH(), arms = [0, 1].map(i => { const A = new T.Group(), B = new T.Group(); P.add(A, B); add(A, upperG(w, sk), cl); add(B, lowerG(w, sk, i ? 1 : -1, !i && cup ? 1 : 0), cl); if (pat) { add(A, patUp(w), shirt); if (WEAR[w][0] === 2) add(B, patLo(w), shirt); } return [A, B]; });
   const G = cup ? makeVessel(VESSELS[v], DRINKS[d]) : null, CS = .78, gR = ({ beer: .4, mug: .5, wine: .36, shot: .31, whisky: .46, bamboo: .4, tea: .43, yakult: .3 }[VESSELS[v]] || .4) * CS, gH = (G ? G.userData.h : 1) * CS; if (G) { G.scale.setScalar(CS); P.add(G); }
   const u = P.userData = { y0: stand ? 0 : SEAT, cup: G, legs, tall: mini ? TALL - (TALL + HY) * (1 - lg) + .07 : TALL, look: null, yaw: 0, pitch: 0, sleep: 0, drunk: 0, drink: 0, tip: 0, cheers: 0, wave: 0, jump: 0, up: 0, run: 0, ph: 0, sad: 0, talk: 0, t: seed * 7.3, next: 1 + seed * 3 % 3, bl: 0, gy: 0, head: F, set: G?.userData.set };
   // 兩截手臂的關節：給手腕要去的位置和掌心朝哪，算出手肘。手肘自然往下、往外
@@ -200,5 +216,5 @@ export function makePerson(av, { cup = 1, stand = 0, seed = 0, mini = 0 } = {}) 
     if (stand) arm(1, lerp(1.32, wx, wv), lerp(.28, 5.0, wv), lerp(.22, .35, wv), lerp(-1, -.1, wv), 0, lerp(.1, 1, wv), .5); else arm(1, lerp(.72, wx, wv), lerp(tb + .14, 4.75, wv), lerp(2.3, .7, wv), lerp(-.12, 0, wv), lerp(-1, 0, wv), lerp(.1, 1, wv), lerp(.85, .6, wv));
   };
   u.busy = () => u.drink + u.cheers + u.wave + u.up + Math.abs(u.jump) + u.talk > .001;
-  u.dispose = () => { G?.userData.dispose(); bm.dispose(); }; P.position.y = u.y0; u.tick(0, 1); return P;
+  u.dispose = () => { G?.userData.dispose(); bm.dispose(); release(used); }; P.position.y = u.y0; u.tick(0, 1); return P;
 }

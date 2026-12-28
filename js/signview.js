@@ -66,7 +66,7 @@ export function drawSign(x, s, on = 1) {
 const ALT = s => `招牌：${s.t}`;
 export function Sign({ s, on = 1, w = 960 }) {
   const cv = useRef(), pic = useRef({});
-  useEffect(() => { const el = cv.current, k = s.t + s.d?.length + (s.d?.[0]?.length || 0), go = () => { el.width = w; el.height = w * .625; el.late = null; const x = watch(el.getContext("2d"), el); x.scale(w / 800, w / 800); const o = { ...s, pic: pic.current.k === k ? pic.current.c : undefined }; drawSign(x, o, on); pic.current = { k, c: o.pic }; }; go(); later(el, go); }, [s.t, s.k, s.d, on, w]);
+  useEffect(() => { const el = cv.current, k = s.t + s.d?.length + (s.d?.[0]?.length || 0), go = () => { el.width = w; el.height = w * .625; el.late = null; const x = watch(el.getContext("2d"), el); x.scale(w / 800, w / 800); const o = { ...s, pic: pic.current.k === k ? pic.current.c : undefined }; drawSign(x, o, on); pic.current = { k, c: o.pic }; }; go(); return later(el, go); }, [s.t, s.k, s.d, on, w]);
   return html`<canvas ref=${cv} class="sgn" role="img" aria-label=${ALT(s)}/>`;
 }
 function Ink({ d, n = 240 }) { const cv = useRef(); useEffect(() => { const el = cv.current; el.width = el.height = n; el.getContext("2d").drawImage(sticker(d), 0, 0, n, n); }, [d.length, d[0]?.length]); return html`<canvas ref=${cv}/>`; }
