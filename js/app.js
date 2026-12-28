@@ -364,6 +364,14 @@ function useHold(c) {
 }
 function Play({ c }) {
   c = useHold(c);
+  useLayoutEffect(() => {
+    if (c.g.ph !== "end") return;
+    const root = document.getElementById("app"), live = document.getElementById("roundNotice");
+    root.classList.toggle("split", !!root.querySelector(".splitResult"));
+    const result = root.querySelector(".pan .c[role=status]") || root.querySelector(".pan h2");
+    if (result && live && !live.textContent) live.textContent = result.innerText;
+    return () => { root.classList.remove("split"); if (live) live.textContent = ""; };
+  }, [c.g.ph, c.g.r, innerWidth >= 640 && innerHeight <= 500]);
   const g = c.g, k = c.S.game, V = VIEW[k], sec = c.local && HAND[k]?.includes(g.ph), key = g.r + g.ph + c.me + (k === "letter" ? g.i : ""); if (sec && App.ack !== key) { stage.hide = 1; return html`<${Bar} c=${c} t=${GAMES[k].n}/><${Pass} key=${key} c=${c} ok=${() => { App.ack = key; upd(); }}/>`; }
   const watch = c.S.bench?.includes(c.me);
   const view = watch ? { ...c, sess: Object.assign(Object.create(c.sess), { screen: true }) } : c;
@@ -415,7 +423,7 @@ function Bill({ c }) { const S = c.S, R = S.rcp, d = { at: R.at, code: S.code, a
 const Night = () => { const d = App.night; return html`<div class="bar"><${Ic} n="back" l="回首頁" on=${() => { App.page = "home"; App.night = null; history.replaceState(null, "", location.pathname + location.search); upd(); }}/><h1>那一晚的收據</h1></div>${d === "none" ? html`<div class="gap" data-stage></div><div class="pan c"><h2>找不到這張收據</h2><p>連結可能少複製了幾個字。</p></div>` : !d ? html`<div class="gap" data-stage></div><div class="wait" style="color:var(--cream);padding-bottom:40px"><i><u/></i>翻箱倒櫃中</div>` : html`<${Receipt} d=${d} foot=${html`<div class="home"><button class="b" onClick=${() => { App.page = "home"; App.night = null; history.replaceState(null, "", location.pathname + location.search); upd(); }}>回首頁開桌</button></div>`}/>`}`; };
 
 // ═════ 抽屜 ═════
-const Sheet = ({ t, children, lock: L }) => html`<div class="veil" onClick=${() => !L && sheet()}/><div class="sheet" key=${App.sheet?.n} role="dialog" aria-label=${t}>${App.toast && html`<div class="toast" role="status">${App.toast}</div>`}<div class="hd"><h2>${t}</h2><${Ic} n="close" l="關閉" on=${() => sheet()}/></div>${children}</div>`;
+const Sheet = ({ t, children, lock: L }) => html`<div class="veil" onClick=${() => !L && sheet()}/><div class="sheet" key=${App.sheet?.n} role="dialog" aria-modal="true" tabindex="-1" aria-label=${t}>${App.toast && html`<div class="toast" role="status">${App.toast}</div>`}<div class="hd"><h2>${t}</h2><${Ic} n="close" l="關閉" on=${() => sheet()}/></div>${children}</div>`;
 // 捏人：上面是會動的本人，下面一次改一樣
 const TABS = [...PARTS.map((p, i) => ({ ...p, i: i + 2 })), { k: "drink", n: "喝什麼" }];
 const Thumb = ({ av, k }) => { const [u, set] = useState(""), sig = av.join(); useEffect(() => { let on = 1; const q = Thumb.q = (Thumb.q || Promise.resolve()).then(() => on && new Promise(ok => requestAnimationFrame(() => { on && set(k === "wear" ? shot.body(av, 160) : shot(av, 144)); ok(); }))); void q; return () => { on = 0; }; }, [sig]); return html`<img src=${u || "data:,"} style=${u ? "" : "visibility:hidden"} alt=""/>`; };
@@ -424,7 +432,7 @@ function MeForm({ then, label }) {
   const ok = () => { const v = clean(n, 8); if (!v) return toast("取個名字，朋友才認得你"); me.name = v; me.av = av; saveMe(); seatSig = scene === "home" ? "" : seatSig; sfx("join"); sheet(); then?.(); }, t = TABS[tab], put = (i, v, s = "tap") => { sfx(s); setA(av.map((x, j) => j === i ? v : x)); }, on = (i, v) => av.map((x, j) => j === i ? v : x);
   return html`<div class="fig"><div class="figv">${live ? html`<canvas ref=${cv} aria-label="你現在的樣子，左右拖可以轉"></canvas>` : html`<img src=${shot(av)} alt="你現在的樣子"/>`}<button class="b pap sm dice" onClick=${() => { sfx("dice"); setA(randLook()); }}>隨機換一個</button></div><div class="figo"><label class="lab" for="nm">桌上的人怎麼叫你</label><input id="nm" class="in" maxlength="8" value=${n} placeholder="暱稱，最多八個字" autocomplete="off" onInput=${e => setN(e.target.value)} onKeyDown=${e => e.key === "Enter" && !e.isComposing && ok()}/><div class="figt" role="tablist">${TABS.map((p, i) => html`<button role="tab" aria-selected=${tab === i} onClick=${() => { sfx("tap"); setT(i); }}>${p.n}</button>`)}</div><div class="figg" ref=${box}>${t.k === "drink" ? html`<div class="vs">${VESSELS.map((_, i) => html`<button aria-label=${VN[i]} aria-pressed=${av[0] === i} onClick=${() => put(0, i, "clink")}>${live ? html`<img src=${shot.cup([i, av[1]])} alt=""/>` : VN[i]}</button>`)}</div><div class="seg mt" style="flex-wrap:wrap">${DRINKS.map((_, i) => html`<button style="flex:1 0 22%" aria-pressed=${av[1] === i} onClick=${() => put(1, i, "pour")}>${DN[i]}</button>`)}</div>` : t.c ? html`<div class="sw">${t.o.map((o, i) => html`<button key=${t.k + i} aria-pressed=${av[t.i] === i} onClick=${() => put(t.i, i)}><i style=${`background:${t.c[i]}`}/><span>${o}</span></button>`)}</div>` : html`<div class="vs">${t.o.map((o, i) => html`<button key=${t.k + i} aria-label=${o} aria-pressed=${av[t.i] === i} onClick=${() => put(t.i, i)}><${Thumb} av=${t.k === "hair" ? on(t.i, i).map((x, j) => j === 7 ? 0 : x) : on(t.i, i)} k=${t.k}/><span>${o}</span></button>`)}</div>`}</div><div class="figs"><button class="b" onClick=${ok}>${label || "儲存造型"}</button></div></div></div>`;
 }
-function Names() { const [L, set] = useState([...NAMES]), v = L.map(x => clean(x, 8)).filter(Boolean); return html`<p>輪到誰，畫面就會叫誰接手機。</p><div class="col mt">${L.map((n, i) => html`<div class="join"><input class="in" maxlength="8" placeholder=${`第 ${i + 1} 個人`} aria-label=${`第 ${i + 1} 個人的名字`} value=${n} onInput=${e => set(L.map((x, j) => j === i ? e.target.value : x))}/>${L.length > 2 && html`<${Ic} n="close" l="拿掉這個人" on=${() => set(L.filter((_, j) => j !== i))}/>`}</div>`)}</div>${L.length < MAX && html`<button class="b pap sm mt" onClick=${() => { sfx("tap"); set([...L, ""]); }}>加一個人</button>`}<button class="b mt sheetAction" disabled=${v.length < 2 || new Set(v).size < v.length} onClick=${() => { sfx("ok"); localGo(v); }}>${new Set(v).size < v.length ? "同名的人請換個暱稱" : v.length < 2 ? "至少兩個人" : `${v.length} 個人，去選遊戲`}</button>`; }
+function Names() { const [L, set] = useState([...NAMES]), v = L.map(x => clean(x, 8)).filter(Boolean); return html`<p>輪到誰，畫面就會叫誰接手機。</p><div class="col mt nameFields">${L.map((n, i) => html`<div class="join"><input class="in" maxlength="8" placeholder=${`第 ${i + 1} 個人`} aria-label=${`第 ${i + 1} 個人的名字`} value=${n} onInput=${e => set(L.map((x, j) => j === i ? e.target.value : x))}/>${L.length > 2 && html`<${Ic} n="close" l=${"拿掉第 " + (i + 1) + " 人 " + n} on=${() => set(L.filter((_, j) => j !== i))}/>`}</div>`)}${L.length < MAX && html`<button class="b pap sm mt" onClick=${() => { sfx("tap"); set([...L, ""]); }}>加一個人</button>`}</div><button class="b mt sheetAction" disabled=${v.length < 2 || new Set(v).size < v.length} onClick=${() => { sfx("ok"); localGo(v); }}>${new Set(v).size < v.length ? "同名的人請換個暱稱" : v.length < 2 ? "至少兩個人" : `${v.length} 個人，去選遊戲`}</button>`; }
 function Prof() {
   const [d, set] = useState(null); useEffect(() => { if (me.name) api("/me", {}).then(set, () => set("err")); }, []); if (!me.name) return html`<${MeForm}/>`; const B = d?.best || {}, bests = [["react", "搶杯最快", "毫秒"], ["run", "走最遠", "公尺"], ["stack", "疊最高", "層"], ["rush", "手忙腳亂", "分"], ["roach", "打蟑螂", "分"], ["catch", "接毛豆", "分"], ["bang", "敲碗", "分"], ["brawl", "一場打倒", "人"], ["sumo", "一場撞下", "人"]].filter(x => B[x[0]] !== undefined);
   return html`<div class="row" style="align-items:center"><img src=${pic(me.av)} alt="" style="flex:0 0 84px;height:84px"/><div><h3 style="margin:0;font-size:30px">${me.name}</h3><button class="lk" style="color:var(--red);padding:0" onClick=${() => sheet("me", {})}>換名字或長相</button></div></div>${!d ? html`<${Dots}>翻帳本<//>` : d === "err" ? html`<p class="mt">現在連不上伺服器，紀錄晚點再看。</p>` : html`<div class="stat"><div><strong>${d.nights}</strong><span>晚</span></div><div><strong>${d.wins}</strong><span>贏的局</span></div><div><strong>${d.sips}</strong><span>喝的口</span></div></div>${bests.length > 0 && html`<h3>最佳紀錄</h3><ul class="li">${bests.map(([k, n, u]) => html`<li><span>${n}</span><em>${B[k]} ${u}</em></li>`)}</ul>`}${d.mates.length > 0 && html`<h3>最常同桌</h3><ul class="li">${d.mates.map(m => html`<li><img class="cup" src=${pic(m.av)} alt=""/><span>${m.name}</span><em>${m.n} 晚</em></li>`)}</ul>`}<h3>最近幾晚</h3>${d.log.length ? html`<ul class="li">${d.log.map(n => html`<li><span>${fmt(n.at)}　${n.who.join("、")}</span><button class="lk" style="color:var(--red)" onClick=${() => { sheet(); location.hash = "r/" + n.id; }}>收據</button></li>`)}</ul>` : html`<p>還沒有。玩完按「結帳」，收據就會收在這裡。</p>`}<h3>我的題庫</h3>${d.packs.length ? html`<ul class="li">${d.packs.map(p => html`<li><span>${p.title}</span><em style="letter-spacing:.08em">${p.code}</em><button class="lk" onClick=${() => sheet("delpack", p)}>刪除</button></li>`)}</ul>` : html`<p>寫一份只有你們懂的題目，在桌上輸入代碼就能用。</p>`}<button class="b pap sm mt" onClick=${() => { sfx("tap"); sheet("pack", {}); }}>寫一份題庫</button>`}`;
@@ -463,8 +471,46 @@ function suggest(c, k) {
   c.act("wish", cancel ? null : k); sheet();
   toast(cancel ? `收回「${GAMES[k].n}」的建議` : `向房主建議「${GAMES[k].n}」`);
 }
+// 彈窗切換時保留原本的入口
+function useModal(selector, key, dismiss) {
+  const origin = useRef(null);
+  useLayoutEffect(() => {
+    if (key == null) {
+      if (origin.current?.isConnected) origin.current.focus({ preventScroll: true });
+      origin.current = null;
+      return;
+    }
+    const box = document.querySelector(selector);
+    if (!box) return;
+    if (!origin.current) origin.current = document.activeElement;
+    const items = () => Array.from(box.querySelectorAll("button:enabled,input:enabled,textarea:enabled,select:enabled,a[href],summary,[tabindex='0']")).filter(b => b.getClientRects().length && b.tabIndex >= 0);
+    const active = () => selector === ".sheet" || !App.sheet;
+    const enter = () => (items()[0] || box).focus({ preventScroll: true });
+    const guard = e => { if (active() && !box.contains(e.target)) enter(); };
+    const keydown = e => {
+      if (!active() || e.isComposing || e.defaultPrevented) return;
+      if (e.key === "Escape") { e.preventDefault(); dismiss(); return; }
+      if (e.key !== "Tab") return;
+      const all = items(), i = all.indexOf(document.activeElement);
+      if (i < 0 || (e.shiftKey ? i === 0 : i === all.length - 1)) {
+        e.preventDefault();
+        (all[e.shiftKey ? all.length - 1 : 0] || box).focus();
+      }
+    };
+    if (active()) enter();
+    document.addEventListener("keydown", keydown);
+    document.addEventListener("focusin", guard);
+    return () => {
+      document.removeEventListener("keydown", keydown);
+      document.removeEventListener("focusin", guard);
+      if (selector === ".sip" && origin.current?.isConnected) origin.current.focus({ preventScroll: true });
+    };
+  }, [key]);
+}
 function Sheets({ c }) {
-  const { n, p } = App.sheet || {}; useEffect(() => { const f = e => e.key === "Escape" && sheet(); if (n) addEventListener("keydown", f); return () => removeEventListener("keydown", f); }, [n]); if (!n) return null;
+  const { n, p } = App.sheet || {};
+  useModal(".sheet", n, () => sheet());
+  if (!n) return null;
   if (n === "browser") return html`<${Sheet} t=${`加入 ${p} 桌`}><p>這是通訊軟體的內建瀏覽器，切回聊天可能會斷線。建議從選單用 Safari 或 Chrome 打開，再入座。</p>
     <button class="b mt" onClick=${async () => { const u = out(p); try { await navigator.clipboard.writeText(u); toast("已複製，貼到手機瀏覽器就能入座"); } catch { sheet("link", u); } }}>複製入座連結</button>
     <button class="b pap sm mt" onClick=${() => { sheet(); joinRoom(p); }}>留在這裡入座</button><//>`;
@@ -493,9 +539,10 @@ function Sheets({ c }) {
 // ═════ 喝！ ═════
 function Sip({ c }) {
   const s = App.sip, mine = c.sess.mode !== "local" && s.who.includes(c.me), my = mine ? s.ns?.[c.me] ?? s.n : s.n, mix = !mine && !!s.ns, tot = c.P(c.me)?.sips || 0, dry = c.P(c.me)?.dry, /* 每喝滿八口，提醒喝水 */ thirst = mine && !s.water && !dry && Math.floor(tot / 8) > Math.floor((tot - my) / 8), kind = s.water || dry ? 7 : c.P(c.me)?.av[1], sip1 = SIPS(my) + ((mine ? dry : s.who.every(i => c.P(i)?.dry)) ? "飲料" : ""), cv = useRef(), hold = useRef(false), [dn, setD] = useState(false), out = d => { if (App.sip !== s) return; App.sip = null; setTimeout(nextSip, 0); if (d && !s.water) { if (thirst) App.sip = { water: 1, k: "w" + s.k, who: [c.me], n: 1, why: `今晚已記 ${tot} 口` }; c.sess.send({ t: "drank" }); if (stage.ok) void stage.drink([c.me], my); } upd(); };
+  useModal(".sip", s.k, () => out());
   useEffect(() => { sfx("slam"); if (mine) { buzz([90, 40, 160]); let close; const stop = sipCanvas(cv.current, kind, my, hold, () => { setD(true); sfx("ahh"); close = setTimeout(() => out(true), 1000); }); return () => { stop(); clearTimeout(close); }; } void stage.drink(s.who, s.n); const h = c.local ? 0 : setTimeout(() => out(), 2500); return () => clearTimeout(h); }, []); const L = s.who.map(i => c.raw(i) + (mix ? " " + SIPS(s.ns[i]) : "")), who = mix ? s.who.length > 4 ? `${s.who.length} 個人` : s.who.map(i => c.raw(i) + " " + SIPS(s.ns[i])).join("、") : mine ? L.length > 1 ? `你和${L.length > 3 ? `另外 ${L.length - 1} 人` : s.who.filter(i => i !== c.me).map(c.raw).join("、")}` : "你" : L.length > 4 ? `${L.length} 個人` : L.join("、"), press = v => e => { e.preventDefault(); hold.current = v; };
-  if (mine) return html`<div class=${"sip mine" + ([1, 2, 3, 4].includes(kind) ? " dk" : "")} role="alertdialog" aria-label=${s.water ? "先喝口水" : `你要喝${sip1}`}><canvas ref=${cv}/><div class="roundSign"><small>呼乾啦　·　${GAMES[c.S.game]?.n || "今晚這桌"}</small><span class="why">${s.why}</span>${!s.water && html`<div class=${"who" + (who.length > 5 ? " m" : "")}>${who}</div>`}<div class=${"n" + (s.water || dry ? " sm" : "")}>${s.water ? dn ? "舒服" : "先喝口水" : dn ? "乾！" : "喝" + sip1}</div>${s.soft?.includes(c.me) && !s.water && html`<small class="soft">今晚滿八口了，這次算一口就好</small>`}</div><div class="ft">${!dn && html`<button class="b red" onPointerDown=${press(true)} onPointerUp=${press(false)} onPointerLeave=${press(false)} onPointerCancel=${press(false)} onContextMenu=${e => e.preventDefault()} onKeyDown=${e => (e.key === " " || e.key === "Enter") && (hold.current = true)} onKeyUp=${() => hold.current = false}>${s.water ? "按住，喝水" : "按住，喝下去"}</button><button class="lk" onClick=${() => { if (s.water) return out(); c.act("owe", s.k); toast("已記帳，可從桌邊選單還"); out(); }}>${s.water ? "等一下再喝" : "這次先欠著"}</button>`}</div></div>`;
-  return html`<div class="sip dim" role="alertdialog" aria-label=${`${who} 喝${sip1}`} onClick=${() => !c.local && out()}><div class="roundSign"><small>呼乾啦　·　${GAMES[c.S.game]?.n || "今晚這桌"}</small><span class="why">${s.why}</span><div class=${"who" + (who.length > 4 ? " m" : "")}>${L.length > 4 ? who : L.map((n, i) => html`<span key=${i}>${n}${i < L.length - 1 && "、"}</span>`)}</div><div class=${"n" + (sip1.length > 3 || mix ? " sm" : "")}>${mix ? "各喝各的" : "喝" + sip1}</div></div>${!c.local && html`<p class="sipSkip">輕點回到桌上</p>`}${c.local && html`<div class="ft"><button class="b" style="min-height:64px" onClick=${() => out()}>喝了</button></div>`}</div>`;
+  if (mine) return html`<div class=${"sip mine" + ([1, 2, 3, 4].includes(kind) ? " dk" : "")} role="alertdialog" aria-modal="true" tabindex="-1" aria-label=${s.water ? "先喝口水" : `你要喝${sip1}`}><canvas ref=${cv}/><div class="roundSign"><small>呼乾啦　·　${GAMES[c.S.game]?.n || "今晚這桌"}</small><span class="why">${s.why}</span>${!s.water && html`<div class=${"who" + (who.length > 5 ? " m" : "")}>${who}</div>`}<div class=${"n" + (s.water || dry ? " sm" : "")}>${s.water ? dn ? "舒服" : "先喝口水" : dn ? "乾！" : "喝" + sip1}</div>${s.soft?.includes(c.me) && !s.water && html`<small class="soft">今晚滿八口了，這次算一口就好</small>`}</div><div class="ft">${!dn && html`<button class="b red" onPointerDown=${press(true)} onPointerUp=${press(false)} onPointerLeave=${press(false)} onPointerCancel=${press(false)} onContextMenu=${e => e.preventDefault()} onKeyDown=${e => (e.key === " " || e.key === "Enter") && (hold.current = true)} onKeyUp=${() => hold.current = false}>${s.water ? "按住，喝水" : "按住，喝下去"}</button><button class="lk" onClick=${() => { if (s.water) return out(); c.act("owe", s.k); toast("已記帳，可從桌邊選單還"); out(); }}>${s.water ? "等一下再喝" : "這次先欠著"}</button>`}</div></div>`;
+  return html`<div class="sip dim" role="alertdialog" aria-modal="true" tabindex="-1" aria-label=${`${who} 喝${sip1}`} onClick=${() => !c.local && out()}><div class="roundSign"><small>呼乾啦　·　${GAMES[c.S.game]?.n || "今晚這桌"}</small><span class="why">${s.why}</span><div class=${"who" + (who.length > 4 ? " m" : "")}>${L.length > 4 ? who : L.map((n, i) => html`<span key=${i}>${n}${i < L.length - 1 && "、"}</span>`)}</div><div class=${"n" + (sip1.length > 3 || mix ? " sm" : "")}>${mix ? "各喝各的" : "喝" + sip1}</div></div>${!c.local && html`<p class="sipSkip">輕點回到桌上</p>`}${c.local && html`<div class="ft"><button class="b" style="min-height:64px" onClick=${() => out()}>喝了</button></div>`}</div>`;
 }
 
 // ═════ 主畫面 ═════
@@ -590,7 +637,7 @@ function Root() {
     if (f && g && !hid) { const first = scene !== k; scene = k; f(stage, g, c, first); } else if (stage.mode !== "idle") { scene = "idle"; stage.set("idle"); }
   });
   const body = App.page === "home" ? html`<${Home}/>` : App.page === "night" ? html`<${Night}/>` : old ? html`<${Old}/>` : !S ? html`<div class="bar"><${Ic} n="back" l="回首頁" on=${() => stand()}/><h1>找位子中</h1></div><div class="gap" data-stage></div><div class="wait" style="color:var(--cream);padding-bottom:60px"><i><u/></i>${s.tries > 2 ? "還是連不上，會一直幫你試" : "正在入座"}</div>${s.tries > 2 && html`<div class="nogo"><p>${s.code ? html`桌號是 <b>${s.code}</b>。` : ""}先確認網路有通。如果是從 LINE 或 IG 點進來的，把連結複製到 Safari 或 Chrome 打開試試。</p><button class="b" onClick=${() => { sfx("ok"); s.again?.(); }}>現在再連一次</button><button class="b pap" onClick=${async () => { try { await navigator.clipboard.writeText(s.code ? out((s.fan ? "fan/" : s.screen ? "tv/" : "") + s.code) : location.href); toast("複製好了，貼到瀏覽器打開"); } catch { sheet("link", location.href); } }}>複製連結</button></div>`}` : s.screen && !s.fan ? html`<${Tv} c=${c}/>` : S.rcp ? html`<${Bill} c=${c}/>` : S.g ? html`<${Play} c=${c}/>` : S.lob ? html`<${Intro} c=${c}/>` : S.cup ? html`<${Cup} c=${c}/>` : s.fan ? html`<${Seats} c=${c}/>` : html`<${Lobby} c=${c}/>`;
-  document.documentElement.classList.toggle("fanon", !!(s?.fan && S)); document.documentElement.classList.toggle("fanp", !!(S?.g && !S.rcp && (s.fan || S.bench?.includes(s.me) && !c.boss))); return html`${body}${s?.fan && S && html`<${FanBar} c=${c}/>`}${c && App.sip && html`<${Sip} key=${App.sip.k} c=${c}/>`}${c && s.up && !App.sip && !App.sheet && html`<${Lead} c=${c}/>`}${c?.g?.late && s.up && html`<${Late} c=${c}/>`}${s && S && !s.up && html`<div class="net" role="status">正在重新連線，請留在這頁</div>`}${App.bubs.map(b => html`<div class=${"bub" + (b.f ? " fan" : "")} key=${b.id} style=${`left:${b.x}px;top:${b.y}px`}>${b.t}</div>`)}<${Sheets} c=${c}/>${!App.sheet && (!s || s.up || !S) && App.toast && html`<div class="toast" role="status">${App.toast}</div>`}`;
+  document.documentElement.classList.toggle("fanon", !!(s?.fan && S)); document.documentElement.classList.toggle("fanp", !!(S?.g && !S.rcp && (s.fan || S.bench?.includes(s.me) && !c.boss))); return html`<span id="roundNotice" role="status" aria-live="polite" aria-atomic="true"></span>${body}${s?.fan && S && html`<${FanBar} c=${c}/>`}${c && App.sip && html`<${Sip} key=${App.sip.k} c=${c}/>`}${c && s.up && !App.sip && !App.sheet && html`<${Lead} c=${c}/>`}${c?.g?.late && s.up && html`<${Late} c=${c}/>`}${s && S && !s.up && html`<div class="net" role="status">正在重新連線，請留在這頁</div>`}${App.bubs.map(b => html`<div class=${"bub" + (b.f ? " fan" : "")} key=${b.id} style=${`left:${b.x}px;top:${b.y}px`}>${b.t}</div>`)}<${Sheets} c=${c}/>${!App.sheet && (!s || s.up || !S) && App.toast && html`<div class="toast" role="status">${App.toast}</div>`}`;
 }
 // 手機的返回鍵：先關抽屜，再問要不要離席，不會一按就掉出去
 addEventListener("popstate", () => { const s = App.sess; if (!s || App.page !== "table" || history.state?.t) return; history.pushState({ t: 1 }, "", s.code ? "#" + (s.fan ? "fan/" : s.screen ? "tv/" : "") + s.code : location.pathname + location.search); const kp = document.querySelector(".kp"); if (kp) kp.click(); else if (App.sheet) sheet(); else sheet("bye"); });

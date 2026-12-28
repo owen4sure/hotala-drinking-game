@@ -1345,3 +1345,103 @@ h2.mix{font-size:25px;line-height:1.35}.ltr{display:grid;grid-template-columns:1
 }
 
 .arc .tableLink{overflow:hidden;text-overflow:ellipsis}
+
+/* 共用文字、觸控與鍵盤 */
+:root{--mute:#674c3b;--red:#b91e14;--grn:#176941}
+body{font-size:1rem}
+#roundNotice{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);pointer-events:none}
+#app :focus-visible{outline:3px solid #125581;outline-offset:-4px;box-shadow:inset 0 0 0 6px #fff4c7}
+@supports not selector(:focus-visible){
+ #app :focus{outline:3px solid #125581;outline-offset:-4px;box-shadow:inset 0 0 0 6px #fff4c7}
+}
+#app :is(.sheet,.home,.pan,.lob,.bar,.rc,.sip) :is(button,summary,input,select),#app .ic{min-height:44px;min-width:44px;scroll-margin-block:8px}
+#app :is(.bar,.hd,.findLine,.recentGames,.finder,.seg,.pk,.tms>div,.mnu,.tog,.wall,.vs,.fc,.emo){gap:8px}
+#app .wall{gap:12px 11px}
+#app .dish{transform:none}
+.dish small{opacity:1}
+.dish.f-wit{--dp:#af2018}
+#app .dish.no{filter:none}
+#app .b:disabled,.plan:disabled{opacity:1;filter:none;background:#eadfc7;color:#594331;--e:#cdbb99}
+#app .home .code::placeholder{color:#eddcc8;opacity:1}
+#app .sheet{scroll-padding-block:64px calc(84px + var(--sb))}
+.nameFields{overflow:auto;max-height:calc(100vh - 316px - var(--sb));min-height:112px;padding:2px}
+#app .sheet .join .ic{flex:0 0 44px}
+#app .sheet .join .in{min-width:0}
+#app .li span:not(.dice),#app .rdy b,#app .bar h1{white-space:normal;overflow-wrap:anywhere;overflow:visible}
+#app .li em{white-space:normal;max-width:60%;overflow-wrap:anywhere}
+.rdy small{font:700 13px/1.4 var(--body);color:var(--mute)}
+.rdy .y small{color:var(--grn2)}
+#app button[aria-pressed=true]{outline:3px double currentColor;outline-offset:-5px}
+#app button[aria-pressed=true]:focus-visible{outline:3px solid #125581;outline-offset:-4px}
+#app .tog button[aria-pressed=true] i:before{content:"開";position:absolute;left:5px;top:0;bottom:0;display:grid;place-items:center;font:700 11px/1 var(--body);color:#fff}
+#app :is(.pan,.sheet,.rc,.home,.lob){overflow-wrap:anywhere}
+#app :is(.pan,.sheet,.home,.lob,.rc) .b{font-size:clamp(18px,1.25rem,28px);line-height:1.25}
+#app :is(.pan,.sheet,.home,.lob,.rc) .b.sm,#app .findLine button,#app .in{font-size:clamp(16px,1rem,24px)}
+#app :is(.pan,.sheet) h2{font-size:clamp(27px,1.9rem,39px)}
+#app .home .alt .lk b{font-size:clamp(16px,1rem,20px);white-space:normal}
+#app .home .alt .lk small,.fine{font-size:clamp(13px,.84rem,16px);white-space:normal}
+#app main.home{min-height:0;overflow-x:hidden;overflow-y:auto;flex-shrink:1}
+#app main.home>*{flex-shrink:0}
+#app .rc .billHead{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}
+#app .rc .billStory p,#app .rc .saveBill{font-size:1rem}
+#app .pan{scroll-padding-bottom:calc(90px + var(--sb))}
+#app .pan>.foot.go{gap:8px}
+#app .lob .scr{scroll-padding-top:72px}
+#app .seg,#app .fc{flex-wrap:wrap}
+#app .tms button{height:auto}
+#app .tms span{white-space:normal;overflow:visible;overflow-wrap:anywhere}
+#app .tms button:not(.tn){flex-wrap:wrap}
+#app .tms span{flex-basis:3em}
+#app .tog [aria-pressed=true] i{background:var(--grn2)}
+#app .sheet .nameFields+.sheetAction{position:static}
+#app .sheet .nameFields .b{flex:none}
+#app .verdict .readyDock.linkDock>.b.pap{flex-basis:90px;font-size:18px}
+#app .verdict .readyDock.linkDock>.b{padding-inline:4px}
+#app .verdict .readyDock{order:10}
+#app .li li{flex-wrap:wrap}
+#app .li span:not(.dice){flex-basis:3em}
+#app .b{white-space:normal}
+@media(max-height:500px){
+ #app .logo h1{font-size:60px}
+ #app .logo p{margin-top:4px}
+ #app main.home{gap:8px}
+ #app .home .alt .lk{min-height:44px;padding:4px}
+ #app .home .alt .lk small{font-size:14px}
+ #app .tmh{min-width:0}
+}
+/* 橫向結算 */
+#app.split{width:100%;max-width:960px;margin:auto;padding-inline:var(--sl) var(--sr)}
+#app.split>.gap{display:none}
+#app.split>.splitResult{display:grid;grid-template-columns:minmax(0,46fr) minmax(0,54fr);flex:1;min-height:0;max-height:none;overflow:hidden;padding:0;border-radius:18px 18px 0 0}
+.splitResult>div{min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px 16px calc(10px + var(--sb))}
+.splitResult .verdict{display:flex;flex-direction:column;scroll-padding-bottom:calc(88px + var(--sb));padding-bottom:0}
+.verdict>*{flex:none}
+.verdict>.readyDock{margin-top:auto;padding-top:10px;background:var(--paper)}
+.verdict>.tln{margin-block:8px}
+.verdict>.b.pap{margin:8px 0!important}
+.standings{background:#fffaf0;border-left:1px dashed #bf9c70}
+#app .standings .li{margin:0;max-height:none}
+#app .standings .li li{min-height:29px;padding:2px;line-height:1.3;gap:6px}
+.standings .li .cup{width:24px;height:24px}
+@media(prefers-reduced-motion:reduce){
+ #app *,#app *::before,#app *::after,#tags *{animation-iteration-count:1!important;animation-delay:0s!important;transition:none!important;scroll-behavior:auto!important}
+ #app .bub,#app .wait i *,#app .wait i:before,#app .wait i:after{animation:none!important}
+ #app button:active{transform:none!important}
+}
+#app .sheet>.hd{margin-bottom:10px}
+#app .sheet .li li{gap:8px}
+#app .sheet .li li button{flex:none}
+#app .mec{font-size:clamp(16px,1rem,20px)}
+#app .tmh{flex:none;max-height:48vh;overflow:auto}
+#app .tmb{min-height:96px}
+#app .tmb .brt{min-height:0;max-height:70%}
+#app>.q{font-size:clamp(21px,1.38rem,32px);min-height:64px;max-height:38vh;overflow:auto;overflow-wrap:anywhere}
+#app>.q small{color:var(--mute);line-height:1.2}
+#app .pan .pk>.o{height:auto}
+#app .pan .pk>.o[aria-pressed=true]{border-bottom:4px solid currentColor}
+#app .li li.hi:not(.wt){border-left:4px solid currentColor;padding-left:6px}
+@media(max-height:500px){
+ #app>.q{font-size:clamp(18px,1.2rem,26px);padding:14px}
+ #app .tmh .num{font-size:clamp(38px,7vw,58px)!important}
+ #app .tmh .b{padding-inline:6px}
+}

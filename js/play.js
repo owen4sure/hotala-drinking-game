@@ -52,7 +52,18 @@ const RED = "#d5261c", PIP = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8],
 export const SIPS = n => (+n === 2 ? "兩" : K[n - 1] || n) + "口";
 const dieFace = f => html`<rect x="1.500" y="4" width="57" height="55" rx="14" fill="#cdbb94"/><rect x="1.500" y="1" width="57" height="54" rx="14" fill="#fffaf0" stroke="#dfcda5" stroke-width="1"/>${PIP[f].map(i => html`<circle cx=${15 + i % 3 * 15} cy=${13 + (i / 3 | 0) * 15} r=${f === 1 ? 9 : 5.4} fill=${f === 1 || f === 4 ? RED : "#241009"}/>`)}`;
 export const Die = ({ f, c = "" }) => html`<svg class=${"die " + c} viewBox="0 0 60 60" role="img" aria-label=${f + "點"}>${dieFace(f)}</svg>`;
-export const Pan = ({ children, bare, c }) => html`<div class=${"pan" + (bare ? " bare" : "") + (c ? " c" : "")}>${children}</div>`;
+const shortScreen = () => innerWidth >= 640 && innerHeight <= 500;
+export const Pan = ({ children, bare, c }) => {
+  // 矮螢幕讓名次獨立捲動，保留原本的準備流程
+  if (Array.isArray(children) && shortScreen()) {
+    const next = children.find(v => v?.type === Next);
+    const list = next && children.find(v => v?.type === Awards || v?.type === Board || (v?.type === "ul" && v.props.class === "li"));
+    if (list && next.props.c.g.ph === "end" && !next.props.c.sess.screen) {
+      return html`<div class="pan splitResult"><div class="verdict" tabindex="0" role="region" aria-label="本局結果">${children.filter(v => v !== list)}</div><div class="standings" tabindex="0" role="region" aria-label="本局成績">${list}</div></div>`;
+    }
+  }
+  return html`<div class=${"pan" + (bare ? " bare" : "") + (c ? " c" : "")}>${children}</div>`;
+};
 // 平面桌面只用玩家已收到的局面。動畫隨道具卸載。
 const bowlDice = g => g.last && (g.c?.[g.last] || g.v[g.last]);
 const rollKey = g => {
@@ -194,7 +205,7 @@ const OnTo = ({ c, t, swap }) => {
   // 人多的桌：抓人放在底部固定列，名單多長都按得到
   const side = crowdy(c) && c.S.law && c.S.law.ph !== "pick" && html`<${LawBar} c=${c}/>`;
   // 按完仍保留同一塊位置，連點不會碰到換別款
-  return html`${g.story && html`<p class="nightLine">${g.story}</p>`}${vote && html`<div class="rdy mt" role="status">${L.map(p => html`<i key=${p.id} class=${ok[p.id] ? "y" : ""}><img src=${c.pic(p.av)} alt=""/><b>${c.nm(p.id)}</b></i>`)}</div>`}
+  return html`${g.story && html`<p class="nightLine">${g.story}</p>`}${vote && html`<div class="rdy mt" role="status">${L.map(p => html`<i key=${p.id} class=${ok[p.id] ? "y" : ""}><img src=${c.pic(p.av)} alt=""/><b>${c.nm(p.id)}</b><small>${ok[p.id] ? "已準備" : "等候中"}</small></i>`)}</div>`}
     <div class=${"readyDock" + (side ? " with" : "") + (swap ? " linkDock" : "")}>
       ${!c.S.cup && c.S.law?.ph === "pick" && html`<${LawBar} c=${c}/>`}
       ${force && waiting ? html`<button class="b" onClick=${() => { if (early(c)) return; sfx("ok"); c.sheet("early", g.r); }}>還差 ${miss.length} 人，先開下一局</button>` : waiting ? html`<${Dots}>${!miss.length ? "人數不夠，等斷線的人回來" : "還差"}${!miss.length ? "" : miss.length > 3 ? ` ${miss.length} 個人` : c.names(miss.map(p => p.id))}<//>` : html`<button class="b" disabled=${pause > 0} onClick=${() => { if (early(c)) return; sfx("ok"); c.act("next"); }}>${vote ? "準備，" : ""}${t}</button>`}
@@ -206,7 +217,7 @@ const Sug = ({ c }) => { const n = {}; Object.values(c.S.wish || {}).forEach(k =
   if (c.S.cup || c.S.plan || c.sess.screen || c.sess.fan) return null;
   return c.boss ? L.length > 0 && html`<div class="sug mt"><small>大家想玩</small>${L.map(k => html`<button key=${k} onClick=${() => { if (early(c)) return; sfx("card"); c.act("lob", k); }}>${GAMES[k].n}<b>${n[k]}</b></button>`)}</div>` : html`<button class="b pap sm mt" onClick=${() => { sfx("tap"); c.sheet("sug"); }}>${my ? `已建議「${GAMES[my].n}」，要改嗎` : "建議別款給房主"}</button>`; };
 export const Next = ({ c, t = "再來一局" }) => { if (c.S.cup) return html`<${CupPt} c=${c}/><${OnTo} c=${c} t="下一戰"/>`; const N = c.S.plan, last = N && N.done + 1 >= N.p[N.i][1]; // 人多的桌：換款和今晚規矩並排一列，不會被黏底的主按鈕蓋住
-  const inline = LINK[c.S.game] && !N && c.boss && !c.S.law;
+  const inline = (LINK[c.S.game] || shortScreen()) && !N && c.boss && !c.S.law;
   const swap = !N && c.boss && html`<button class=${inline ? "b pap sm" : "b pap sm mt"} onClick=${() => { if (early(c)) return; sfx("card"); c.act("menu"); }}>換別款</button>`, law = c.S.law?.ph !== "pick" && html`<${LawBar} c=${c}/>`, duo = crowdy(c) && c.S.law;
   return html`<${OnTo} c=${c} t=${last ? "吃下一道" : t} swap=${inline && swap}/>${!inline && swap}<${Sug} c=${c}/>${!N && c.boss && c.g.A && teamMode(c.S, c.S.game) === "pick" && html`<button class="b pap sm mt" onClick=${() => { if (early(c)) return; sfx("tap"); c.act("lob", c.S.game); }}>重新分隊</button>`}${!duo && law}`; };
 // 結算：誰喝、為什麼
@@ -251,11 +262,11 @@ export const Awards = ({ c, kind, v, draw, rows }) => {
   const win = g.podiumWins || [], outcome = !GAMES[kind]?.score && win.length && !race && !group && !g.A && !g.nt;
   const t = group ? {} : titles(kind, tab);
   const tied = ["slide","tank","splash"].includes(kind) && tab.slice(1,4).some((r,i) => r.n === tab[i].n);
-  const pod = !tied && tab.length > 1 && !flat && !race?.tie && !group &&
+  const pod = !(shortScreen() && !c.sess.screen) && !tied && tab.length > 1 && !flat && !race?.tie && !group &&
     !["floor", "seat", "dodge"].includes(kind) && !(g.nt && kind === "gun") &&
     !(g.A && ["tank","splash","brawl","sumo","tag","snake","race2"].includes(kind)) &&
     !(outcome && (win.length > 1 || tab[0].id !== win[0]));
-  const [top, setTop] = useState(pod ? Math.min(3, tab.length) : 0);
+  const [top, setTop] = useState(pod && !matchMedia("(prefers-reduced-motion: reduce)").matches ? Math.min(3, tab.length) : 0);
   // 名單的前三名等頒獎台揭曉才寫出來，不先破梗；萬一動畫沒跑，十秒後全部寫出來
   useEffect(() => { if (!pod) return; const h = setTimeout(() => setTop(0), 10000); return () => clearTimeout(h); }, []);
   return html`${!!outcome && !pod && html`<p class="finishLine">${c.names(win)}勝出</p>`}${race && html`<p class="finishLine">${top ? "正在揭曉名次" : race.text}</p>`}${pod && html`<${Podium} seen=${i => setTop(n => Math.min(n, i))} rows=${tab} draw=${draw} pic=${i => c.pic(c.P(i)?.av)}/>`}<ul class="li aw">${tab.map((r, i) => html`<li key=${r.id} class=${(g.lose?.includes(r.id) ? "hi" : win.includes(r.id) && !pod && !GAMES[kind]?.score ? "winner" : "") + (i < top ? " wt" : "")} data-n=${i < top ? "第" + (i + 1) + " 名" : null}><img class="cup" src=${c.pic(c.P(r.id)?.av)} alt=""/>${side(g, r.id) >= 0 && html`<u class=${"t" + side(g, r.id)} aria-label=${teamName(c.S, side(g, r.id))}></u>`}<span>${c.nm(r.id)}${t[r.id] && html`<small><b>${t[r.id][0]}</b>${t[r.id][1]}</small>`}</span><em>${v(r, i)}</em></li>`)}</ul>`; };
@@ -294,7 +305,9 @@ function Noise({ c }) {
 }
 // 大家停在哪裡：中間是目標，左邊太快、右邊太慢
 // 兩邊各站了誰。w 是贏的那邊
-const Camps = ({ c, S, T, w }) => { const at = k => Object.keys(S || {}).filter(i => S[i] === k); return at("y").length + at("n").length > 0 && html`<div class="gsd">${["y", "n"].map((k, z) => html`<div class=${k + (!w ? "" : w === k ? " ok" : " no")}><b>${T[z]}${c.S.game === "bottle" ? " " + at(k).length + " 票" : ""}</b><i>${at(k).map(i => html`<img key=${i} src=${c.pic(c.P(i)?.av)} alt=${c.raw(i)}/>`)}${!at(k).length && "沒有人"}</i></div>`)}</div>`; };
+const Camps = ({ c, S, T, w }) => {
+  const label = k => !w ? "" : c.S.game === "bottle" ? (w === k ? "結果　" : "") : w === k ? "猜對　" : "猜錯　";
+  const at = k => Object.keys(S || {}).filter(i => S[i] === k); return at("y").length + at("n").length > 0 && html`<div class="gsd">${["y", "n"].map((k, z) => html`<div class=${k + (!w ? "" : w === k ? " ok" : " no")}><b>${label(k)}${T[z]}${c.S.game === "bottle" ? " " + at(k).length + " 票" : ""}</b><i>${at(k).map(i => html`<img key=${i} src=${c.pic(c.P(i)?.av)} alt=${c.raw(i)}/>`)}${!at(k).length && "沒有人"}</i></div>`)}</div>`; };
 // 開票：不管幾個人，都在兩秒左右翻完。照伺服器的時間走，每支手機、電視同時翻。回傳 [翻了幾張, 翻完沒]
 export const OPEN = 2300;
 export function useOpen(c, n, live) {
