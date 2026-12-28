@@ -43,6 +43,12 @@ for (const [k, n, score] of [["tray", 134, "134 元"], ["order", 12, "12 道"]])
   ok(g.ph === "end" && g.top[0][1] === n && g.lose.join() === "p1,p2", k + " 重複送分或並列最低分結算錯誤");
   ok(GAMES[k].fmt(n) === score && titles(k, g.top.map(([id, n]) => ({ id, n }))).p0?.[1].includes(score), k + " 稱號分數格式不對");
 }
+{ // 射的人歪了就離席，唯一押對的人還是點得了名，這局走得完
+  const T = table(5), g0 = () => T.S.g; T.act("p0", "lob", "gate"); T.act("p0", "start"); const t = g0().t, [a, ...rest] = T.ids.filter(i => i !== t);
+  Object.assign(g0(), { ph: "give", bet: 1, out: "miss", n: 1, c: 0, lone: a, ok: rest, side: Object.fromEntries([[a, "n"], ...rest.map(i => [i, "y"])]), v: {}, due: 0 });
+  T.drop(t, true); ok(g0()?.ph === "give" && g0().lone === a, "射的人離席後，點名不該被打斷");
+  T.act(a, "give", rest[0], g0().r); ok(g0().ph === "end" && g0().hot === rest[0], "射的人離席後點不了名");
+}
 const stat = {};
 for (const k in GAMES) for (const n of [2, 3, 5, 8, 12]) {
   if (n < GAMES[k].min) continue; for (let o = 0; o < (GAMES[k].o?.length || 1); o++) {
@@ -61,7 +67,7 @@ for (const k in GAMES) for (const n of [2, 3, 5, 8, 12]) {
 }
 // 玩到一半有人離開，不能卡死或爆掉
 for (const k in GAMES) for (let z = 0; z < 40; z++) {
-  const T = table(6); T.act("p0", "lob", k); T.act("p0", "start"); try { for (let s = 0; s < 260; s++) { const g = T.S.g; if (!g) break; if (s === 5 + z % 20) T.drop("p" + (1 + z % 5), z % 2 === 0); if (s === 60) T.drop("p" + (1 + (z + 2) % 5)); if (!T.S.g) break; if (T.S.g.ph === "end" || GAMES[k].free) { T.here.forEach(i => T.act(i, "next", null, T.S.g.r)); continue; } if (T.S.g.ph === "play" && GAMES[k].live) { if (T.S.g.fs || T.S.g.order || T.S.g.A) { if (GAMES[k].live !== "tug") break; } live(T, k); continue; } const at = T.dueAt(); if (at < Infinity) { clock = Math.max(clock, at); T.pump(); } const h = { ready: "go", set: "light", talk: "tovote", out: "more", show: "more" }[T.S.g?.ph]; if (h) T.act("p0", h, null, T.S.g.r); if (T.S.g?.t && T.S.g.ph !== "recap") ok(T.P(T.S.g.t)?.on || T.S.g.ph === "end", `${k} 輪到已離開的人 ph=${T.S.g.ph}`); } } catch (e) { ok(false, `${k} 有人離開時出錯：${e.stack.split("\n").slice(0, 3).join(" ")}`); }
+  const T = table(6); T.act("p0", "lob", k); T.act("p0", "start"); try { for (let s = 0; s < 260; s++) { const g = T.S.g; if (!g) break; if (s === 5 + z % 20) T.drop("p" + (1 + z % 5), z % 2 === 0); if (s === 60) T.drop("p" + (1 + (z + 2) % 5)); if (!T.S.g) break; if (T.S.g.ph === "end" || GAMES[k].free) { T.here.forEach(i => T.act(i, "next", null, T.S.g.r)); continue; } if (T.S.g.ph === "play" && GAMES[k].live) { if (T.S.g.fs || T.S.g.order || T.S.g.A) { if (GAMES[k].live !== "tug") break; } live(T, k); continue; } const at = T.dueAt(); if (at < Infinity) { clock = Math.max(clock, at); T.pump(); } const h = { ready: "go", set: "light", talk: "tovote", out: "more", show: "more" }[T.S.g?.ph]; if (h) T.act("p0", h, null, T.S.g.r); /* 射龍門唯一押對的人在點名時，輪到的是他，不是射的人 */ const now = T.S.g?.lone || T.S.g?.t; if (now && T.S.g.ph !== "recap") ok(T.P(now)?.on || T.S.g.ph === "end", `${k} 輪到已離開的人 ph=${T.S.g.ph}`); } } catch (e) { ok(false, `${k} 有人離開時出錯：${e.stack.split("\n").slice(0, 3).join(" ")}`); }
 }
 // 桌子停在已經下架的遊戲：要能回到菜單繼續玩
 { const S = freshState("room"); S.game = "fist"; S.g = { ph: "pick", v: {}, due: 1 }; S.lob = null; S.wish = { p0: "truth" }; S.plan = { i: 0, done: 0, p: [["code", 1]] }; const T = new Table(S); T.addPlayer("p0", "甲", [0, 0], true); T.addPlayer("p1", "乙", [0, 0], true); S.host = "p0"; T.pump(); T.viewFor("p0"); ok(!S.game && !S.g && !S.plan && !S.wish.p0, "下架的遊戲沒有清乾淨"); T.act("p0", "lob", "liar"); T.act("p0", "start"); ok(S.g?.ph === "bid", "清掉後不能開新局"); }
