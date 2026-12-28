@@ -115,7 +115,7 @@ export async function makeTable() {
   const top = lathe([[0, 0], [4.86, 0], [4.96, -.03], [5.02, -.1], [5.03, -.2], [5.0, -.36], [5.03, -.52], [4.97, -.56]], 128);
   // 桌面用平面座標貼圖，桌巾花紋才不會變形
   { const p = top.attributes.position, u = top.attributes.uv; for (let i = 0; i < p.count; i++) u.setXY(i, .5 + p.getX(i) / 10.06, .5 - p.getZ(i) / 10.06); }
-  const clothM = phy({ map: cloth, normalMap: nm, normalScale: new T.Vector2(.55, .55), roughness: .36, clearcoat: .5, clearcoatRoughness: .3, clearcoatNormalMap: nm, clearcoatNormalScale: new T.Vector2(.5, .5), envMapIntensity: .55, side: T.DoubleSide });
+  const clothM = phy({ map: cloth, normalMap: nm, normalScale: new T.Vector2(.55, .55), roughness: .32, clearcoat: .58, clearcoatRoughness: .26, clearcoatNormalMap: nm, clearcoatNormalScale: new T.Vector2(.5, .5), envMapIntensity: .55, side: T.DoubleSide });
   g.add(mesh(top, clothM, { cast: true }));
   // 不鏽鋼轉盤
   const brush = tex(1024, 1024, (x, w) => { const c = w / 2, im = x.createRadialGradient(c, c, 0, c, c, c); im.addColorStop(0, "#dfe2e5"); im.addColorStop(1, "#cdd1d6"); x.fillStyle = im; x.fillRect(0, 0, w, w); for (let i = 0; i < 1500; i++) { x.strokeStyle = `rgba(${rnd() < .55 ? "255,255,255" : "70,76,84"},${rnd() * .075})`; x.lineWidth = .4 + rnd() * .7; const a = rnd() * TAU; x.beginPath(); x.arc(c, c, 8 + rnd() * (c - 10), a, a + .6 + rnd() * 3); x.stroke(); } });
@@ -125,9 +125,27 @@ export async function makeTable() {
   spin.add(mesh(disc, steel)); g.add(spin); g.add(mesh(lathe([[2.1, -5.38], [2.05, -5.25], [.9, -5.1], [.42, -4.8], [.36, -1.2], [1.6, -.5]], 32), std({ color: "#3a2a24", roughness: .6, metalness: .3 }))); g.userData = { spin, clothM }; return g;
 }
 export function makeFloor() {
-  const rnd = seeded(21), chips = ["#d8cbb0", "#a88f6c", "#5c6b5e", "#c06b4c", "#efe6d2", "#40443f", "#8b9a86"];
-  const paint = (x, w, h, mono) => { x.fillStyle = mono ? "#888" : "#6f6a58"; x.fillRect(0, 0, w, h); const r = seeded(21); for (let i = 0; i < 2600; i++) { const X = r() * w, Y = r() * h, s = 1.5 + r() * r() * 13, n = 4 + (r() * 3 | 0), a0 = r() * TAU; x.fillStyle = mono ? `rgba(${r() < .5 ? 255 : 90},${r() < .5 ? 255 : 90},160,.25)` : chips[r() * chips.length | 0]; x.globalAlpha = mono ? 1 : .55 + r() * .4; x.beginPath(); for (let k = 0; k < n; k++) { const a = a0 + k / n * TAU, q = s * (.65 + r() * .5); x[k ? "lineTo" : "moveTo"](X + Math.cos(a) * q, Y + Math.sin(a) * q); } x.fill(); } x.globalAlpha = 1; if (!mono) { x.strokeStyle = "#b88a3a"; x.lineWidth = 5; x.strokeRect(0, 0, w, h); } };
-  const m = mesh(new T.PlaneGeometry(70, 70), std({ map: tex(1024, 1024, paint, { rep: 9 }), color: "#8d8474", roughness: .42, metalness: 0, envMapIntensity: .5 }), { cast: false, r: [-Math.PI / 2, 0, 0], p: [0, -5.38, 0] }); void rnd;
+  const map = tex(1024, 1024, x => {
+    const rnd = seeded(21);
+    x.fillStyle = "#594334"; x.fillRect(0, 0, 1024, 1024);
+    for (let i = 0; i < 1024; i += 40) {
+      for (let j = 0; j < 1024; j += 40) {
+        x.fillStyle = rnd() < .5 ? "#aa9277" : "#a38d73";
+        x.fillRect(i, j, 39, 39);
+        x.fillStyle = "#ffe4b933"; x.fillRect(i, j, 39, 1);
+        x.fillStyle = "#72513a";
+        x.beginPath(); x.moveTo(i-4, j); x.lineTo(i, j-4); x.lineTo(i+4, j); x.lineTo(i, j+4); x.fill();
+      }
+    }
+    const shade = x.createRadialGradient(512, 512, 0, 512, 512, 430);
+    shade.addColorStop(0, "#1f100ce8"); shade.addColorStop(.15, "#241009bd");
+    shade.addColorStop(.28, "#24100922"); shade.addColorStop(.55, "#24100999");
+    shade.addColorStop(1, "#241009");
+    x.fillStyle = shade; x.fillRect(0, 0, 1024, 1024);
+  });
+  map.anisotropy = 2;
+  const m = mesh(new T.PlaneGeometry(70, 70), std({ map, roughness: .58, envMapIntensity: .38 }),
+    { cast: false, r: [-Math.PI / 2, 0, 0], p: [0, -5.38, 0] });
   // 霧只看前後距離，橫向時會看到地板左右的盡頭；所以離桌子越遠就越融進背景
   m.material.onBeforeCompile = q => {
     q.vertexShader = q.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vFar;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvFar = position.xy;");
@@ -135,9 +153,150 @@ export function makeFloor() {
   };
   return m;
 }
-let stoolG; export function makeStool(c = "#d5261c") {
-  stoolG ??= [lathe([[0, .1], [.95, .1], [1.12, .04], [1.2, -.08], [1.2, -.26], [1.12, -.28]], 40), new T.CylinderGeometry(.09, .13, 3.3, 8), new T.TorusGeometry(1.02, .06, 8, 32)];
-  const m = phy({ color: c, roughness: .33, clearcoat: .35, side: T.DoubleSide }), g = new T.Group(); g.add(mesh(stoolG[0], m)); for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + .78, l = mesh(stoolG[1], m, { p: [Math.cos(a) * .98, -1.75, Math.sin(a) * .98] }); l.rotation.set(Math.sin(a) * .1, 0, -Math.cos(a) * .1); g.add(l); } g.add(mesh(stoolG[2], m, { p: [0, -2.1, 0], r: [Math.PI / 2, 0, 0] })); return g;
+// 椅腳接地陰影共用一張小圖和一次繪製。
+export function makeSeatShadows(stools) {
+  const map = tex(64, 64, x => {
+    const spot = (a, b, r, c) => {
+      const g = x.createRadialGradient(a, b, 0, a, b, r);
+      g.addColorStop(0, c); g.addColorStop(1, "#18090500");
+      x.fillStyle = g; x.fillRect(a-r, b-r, 2*r, 2*r);
+    };
+    spot(32, 32, 32, "#18090599");
+    for (const a of [22, 42]) for (const b of [22, 42]) spot(a, b, 7, "#180905bc");
+  });
+  const mat = new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false });
+  const m = new T.InstancedMesh(new T.PlaneGeometry(3.8, 3.8).rotateX(-Math.PI/2), mat, stools.length);
+  m.frustumCulled = false;
+  const matrix = new T.Matrix4();
+  m.userData.sync = () => {
+    let n = 0, changed = false;
+    for (const stool of stools) {
+      if (!stool.visible) continue;
+      const { x, z } = stool.position;
+      const i = n++ * 16, a = m.instanceMatrix.array;
+      if (a[i+12] === Math.fround(x) && a[i+14] === Math.fround(z)) continue;
+      m.setMatrixAt(n-1, matrix.makeTranslation(x, -5.36, z));
+      changed = true;
+    }
+    m.count = n;
+    if (changed) m.instanceMatrix.needsUpdate = true;
+  };
+  return m;
+}
+// 店面共用一張圖，兩側延伸暗牆。燈光烘在圖裡，不加光源。
+export function makeShopWall(low) {
+  const map = tex(low ? 512 : 1024, low ? 256 : 512, (x, w) => {
+    x.scale(w / 1024, w / 1024);
+    const box = (a, b, u, v, c) => { x.fillStyle = c; x.fillRect(a, b, u, v); };
+    const glow = (a, b, r, c) => {
+      const g = x.createRadialGradient(a, b, 0, a, b, r);
+      g.addColorStop(0, c); g.addColorStop(1, "#ff781000");
+      box(a-r, b-r, r*2, r*2, g);
+    };
+    const oval = (a, b, u, v, c) => {
+      x.beginPath(); x.ellipse(a, b, u, v, 0, 0, TAU); x.fillStyle = c; x.fill();
+    };
+    x.textAlign = "center"; x.textBaseline = "middle";
+    box(0, 0, 1024, 512, "#311b16");
+    for (let i = 0; i < 1024; i += 32) {
+      for (let j = 142; j < 488; j += 32) {
+        box(i, j, 30, 30, j < 354 ? "#996c4e" : "#375353");
+        box(i, j, 30, 2, "#ffedbc35");
+      }
+    }
+    for (let i = 0; i < 1024; i += 18) box(i, 0, 13, 149, "#533124");
+    box(0, 145, 1024, 19, "#271411"); box(0, 147, 1024, 3, "#9d5226");
+    box(0, 350, 1024, 9, "#201715"); box(0, 487, 1024, 25, "#281612");
+    // 出菜口和爐火
+    box(346, 205, 332, 243, "#51251b"); box(354, 210, 316, 192, "#271919");
+    for (let i = 363; i < 659; i += 24) box(i, 248, 20, 108, "#573229");
+    for (const a of [440, 575]) {
+      glow(a, 375, 110, "#ff6000");
+      for (let i = -4; i <= 4; i++) {
+        const h = 36 + 23 * Math.sin(i*4+a), u = a+i*8;
+        x.fillStyle = "#ff9222"; x.beginPath(); x.moveTo(u-9, 375);
+        x.quadraticCurveTo(u-11, 351, u+6, 375-h);
+        x.quadraticCurveTo(u, 354, u+10, 375); x.fill();
+      }
+      oval(a, 367, 31, 12, "#ffed99"); oval(a, 380, 54, 13, "#321710");
+      box(a+32, 369, 41, 5, "#301913");
+    }
+    box(324, 388, 376, 13, "#dd9460"); box(324, 401, 376, 80, "#673322");
+    for (let i = 330; i < 696; i += 21) box(i, 403, 5, 77, "#381914");
+    // 冰櫃
+    for (const a of [74, 822]) {
+      box(a, 214, 128, 275, "#241f1c"); box(a+6, 219, 116, 28, "#bd3525");
+      box(a+7, 252, 114, 212, "#75aaa1");
+      for (let j = 303; j < 460; j += 51) {
+        for (let i = 0; i < 6; i++) {
+          const b = a+11+i*18;
+          box(b+4, j-41, 7, 15, "#335744"); box(b, j-30, 14, 30, "#224438");
+          box(b, j-24, 14, 15, i % 3 ? "#e5bb63" : "#b84426");
+        }
+        box(a+7, j, 114, 4, "#c5efdc");
+      }
+      box(a+14, 252, 26, 212, "#e2ffff38"); box(a+61, 252, 6, 212, "#203838");
+      box(a+7, 252, 114, 5, "#d8fff2");
+    }
+    for (const [i, dish] of ["炒蛤蜊","三杯雞","炒水蓮","鹽酥蝦","薑絲蚵","煎菜脯"].entries()) {
+      const a = 212 + i*44 + (i >= 3 ? 340 : 0);
+      box(a+3, 194, 39, 161, "#33190f99"); box(a, 185, 37, 159, "#cc8543");
+      box(a+2, 186, 33, 154, "#f2bc71"); oval(a+18, 197, 3, 3, "#643217");
+      x.font = "bold 29px serif"; x.fillStyle = "#512112";
+      [...dish].forEach((c, j) => x.fillText(c, a+18, 227+j*37));
+      box(a+13, 322, 11, 11, "#ac3020");
+    }
+    x.save(); x.translate(0, 11);
+    box(389, 176, 246, 106, "#421713"); box(393, 180, 238, 96, "#f5aa49");
+    box(397, 184, 230, 88, "#a52013");
+    x.font = "900 65px serif"; x.fillStyle = "#ffe29b"; x.fillText("呼乾啦", 512, 232);
+    x.restore();
+    x.save(); x.translate(0, -35);
+    for (const a of [363, 661]) {
+      glow(a, 240, 122, "#ff941cbd");
+      box(a-2, 0, 4, 210, "#1a0e0a");
+      box(a-12, 185, 24, 102, "#471710"); box(a-4, 283, 8, 27, "#ce4622");
+      oval(a, 236, 32, 44, "#c5220c"); oval(a, 236, 25, 43, "#fa4814");
+      oval(a, 236, 15, 42, "#ff9432");
+      for (let j = -3; j <= 3; j++) {
+        const r = Math.sqrt(1-j*j/16)*31;
+        box(a-r, 236+j*11, r*2, 2, "#b8201280");
+      }
+      glow(a, 234, 45, "#ffde73cc");
+    }
+    x.restore();
+    const shade = x.createLinearGradient(0, 0, 0, 512);
+    for (const [k, c] of [[0,"#241009"],[.24,"#241009e6"],[.36,"#24100930"],[.55,"#24100922"],[1,"#160d09aa"]]) shade.addColorStop(k,c);
+    box(0,0,1024,512,shade);
+    for (const a of [0,1024]) {
+      const edge = x.createLinearGradient(a,0,a ? 830 : 194,0);
+      edge.addColorStop(0,"#241009"); edge.addColorStop(1,"#24100900");
+      box(a ? 830 : 0,0,194,512,edge);
+    }
+  });
+  map.anisotropy = 1;
+  const geo = new T.PlaneGeometry(90, 28), uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) - .5) * 90 / 28 + .5, uv.getY(i) * 2);
+  return mesh(geo, new T.MeshBasicMaterial({ map, fog: false, toneMapped: false }),
+    { p: [0, 8.62, -11], cast: false, recv: false });
+}
+// 椅面、四腳和腳踏圈都用同一種塑膠。
+let stoolG;
+export function makeStool(c = "#d5261c") {
+  if (!stoolG) {
+    const parts = [lathe([[0, .1], [.95, .1], [1.12, .04], [1.2, -.08], [1.2, -.26], [1.12, -.28]], 40)];
+    for (let i = 0; i < 4; i++) {
+      const a = i / 4 * TAU + .78, x = Math.cos(a), z = Math.sin(a);
+      const leg = new T.CylinderGeometry(.09, .13, 3.3, 8);
+      leg.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(z*.1, 0, -x*.1)));
+      parts.push(leg.translate(x*.98, -1.75, z*.98));
+    }
+    parts.push(new T.TorusGeometry(1.02, .06, 8, 32).rotateX(Math.PI/2).translate(0, -2.1, 0));
+    stoolG = T.mergeGeometries(parts);
+  }
+  const g = new T.Group();
+  g.add(mesh(stoolG, phy({ color: c, roughness: .33, clearcoat: .35, side: T.DoubleSide })));
+  return g;
 }
 
 // ── 酒杯 ──  每種：外輪廓、內壁半徑函式、液面上下界、大小

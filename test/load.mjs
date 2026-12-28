@@ -7,6 +7,8 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { resolve, extname } from "node:path";
 import { GAMES } from "../shared/games.js";
+import { freePort } from "./lib/port.mjs";
+const PORT = await freePort();
 const mode = process.argv[2] || "wire", dir = process.env.OUT || "/private/tmp/htO", root = resolve(process.env.ROOT || ".");
 mkdirSync(dir,{recursive:true});
 const save = data => writeFileSync(dir+"/"+mode+".json",JSON.stringify(data,null,2));
@@ -22,8 +24,8 @@ const server = createServer((req,res)=>{
 });
 async function browserTest() {
   const { chromium } = createRequire(import.meta.url)(process.env.PW || "playwright");
-  await new Promise(ok=>server.listen(8197,"127.0.0.1",ok));
-  const origin = "http://127.0.0.1:8197";
+  await new Promise(ok=>server.listen(PORT,"127.0.0.1",ok));
+  const origin = `http://127.0.0.1:${PORT}`;
   const browser = await chromium.launch({executablePath:process.env.CHROME,args:[...(process.env.FLAT ? ["--disable-webgl"] : ["--enable-gpu","--use-angle=metal"]),"--enable-precise-memory-info","--mute-audio","--disable-background-networking","--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1","--enable-unsafe-swiftshader"]});
   try {
     const rows=[];

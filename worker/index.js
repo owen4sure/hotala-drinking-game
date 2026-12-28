@@ -8,6 +8,28 @@ import { recordLink } from "../shared/together.js";
 import { okSeen } from "../shared/content.js";
 import { Live, compactFrame } from "../shared/live.js";
 
+// 每連線保留每秒 20 次操作的三倍餘裕，斷線可補兩秒。停手和心跳另計，維持舊上限。
+const MOVE_HZ = 60, CATCHUP_MS = 2000, HALT_HZ = 10, PING_HZ = 5, OTHER_HZ = 60;
+const INK_POINTS = 200, INK_CHUNKS = 1501;
+const WS_CHARS = 16000, POST_CHARS = 20000;
+
+// 舊版題庫與畫筆都用淺層資料，保留八層容器。
+function validValue(v, depth) {
+  if (typeof v === "number") return Number.isFinite(v);
+  if (!v || typeof v !== "object") return true;
+  if (depth >= 8) return false;
+  for (const key in v) {
+    if (key === "__proto__" || key === "constructor" || key === "prototype" ||
+        key === "toString" || key === "valueOf" || !validValue(v[key], depth + 1)) return false;
+  }
+  return true;
+}
+function readMessage(raw) {
+  let m;
+  try { m = JSON.parse(raw); } catch { return null; }
+  return m && typeof m === "object" && !Array.isArray(m) && validValue(m, 0) ? m : null;
+}
+
 const ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const code = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => ABC[x % ABC.length]).join("");
 const ID = /^[0-9a-f]{12}$/, SEC = /^[0-9a-f]{32}$/, ROOM = /^[A-Z]{4}$/, PACK = /^[A-Z]{6}$/;
@@ -18,7 +40,7 @@ const okOrigin = o => o === "https://owen4sure.github.io" || /^http:\/\/(localho
 
 // 驗證身分；第一次出現的就建立
 async function auth(env, b, create) {
-  if (!ID.test(b?.id) || !SEC.test(b?.secret)) return null;
+  if (typeof b?.id !== "string" || typeof b.secret !== "string" || !ID.test(b.id) || !SEC.test(b.secret)) return null;
   const h = await hash(b.secret), row = await env.DB.prepare("SELECT * FROM players WHERE id=?").bind(b.id).first(), now = Date.now();
   if (row) {
     if (row.secret !== h) return null;
@@ -52,8 +74,9 @@ export default {
       if (u.pathname === "/") return send({ ok: 1, name: "hotala" });
       if (req.method !== "POST" || !okOrigin(o)) return send({ e: "none" }, 404);
       if (!(await env.LIMIT.limit({ key: (req.headers.get("CF-Connecting-IP") || "x") + u.pathname })).success) return send({ e: "slow" }, 429);
-      const raw = await req.text(); if (raw.length > 20000) return send({ e: "big" }, 413);
-      const b = JSON.parse(raw), me = await auth(env, b, u.pathname === "/me" || u.pathname === "/room");
+      const raw = await req.text(); if (raw.length > POST_CHARS) return send({ e: "big" }, 413);
+      const b = readMessage(raw); if (!b) return send({ e: "bad" }, 400);
+      const me = await auth(env, b, u.pathname === "/me" || u.pathname === "/room");
       if (!me) return send({ e: "auth" }, 403);
       if (u.pathname === "/room") {
         for (let i = 0; i < 8; i++) { const c = code(4); if (await env.ROOMS.get(env.ROOMS.idFromName(c)).open(c)) return send({ code: c }); }
@@ -75,7 +98,7 @@ export default {
         const c = code(6), r = await env.DB.prepare("INSERT INTO packs (code,owner,title,kind,items,created) SELECT ?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM packs WHERE owner=?)<20").bind(c, me.id, title, b.kind, JSON.stringify(items), Date.now(), me.id).run();
         return r.meta.changes ? send({ code: c }) : send({ e: "limit" }, 409);
       }
-      if (u.pathname === "/pack/delete" && PACK.test(b.code)) { await env.DB.prepare("DELETE FROM packs WHERE code=? AND owner=?").bind(b.code, me.id).run(); return send({ ok: 1 }); }
+      if (u.pathname === "/pack/delete" && typeof b.code === "string" && PACK.test(b.code)) { await env.DB.prepare("DELETE FROM packs WHERE code=? AND owner=?").bind(b.code, me.id).run(); return send({ ok: 1 }); }
       return send({ e: "none" }, 404);
     } catch (e) { console.error(e.stack); return send({ e: "server" }, 500); }
   },
@@ -194,9 +217,11 @@ export class Room extends DurableObject {
     this.plan();
   }
   async webSocketMessage(w, raw) {
-    if (typeof raw !== "string" || raw.length > 16000 || !this.T) return;
-    const at = w.deserializeAttachment() || {}; let m; try { m = JSON.parse(raw); } catch { return; }
-    if (!m || typeof m !== "object") return;
+    if (typeof raw !== "string" || raw.length > WS_CHARS || !this.T) return;
+    let m = readMessage(raw);
+    if (typeof m?.t !== "string" || (m.t === "a" && typeof m.a !== "string")) return;
+    if (m.t === "ping" && m.c != null && !Number.isFinite(m.c)) return;
+    const at = w.deserializeAttachment() || {};
     if ((m.t === "l" || m.t === "pos") && this.T.S.bench?.includes(at.id)) return;
     // 搖桿能補送兩秒，停手和心跳各留額度
     const now = Date.now(), sec = Math.floor(now / 1000), live = at.id && m.t === "l";
@@ -204,21 +229,21 @@ export class Room extends DurableObject {
     if (!q) this.rate.set(w, q = { move: 0 });
     if (q.sec !== sec) Object.assign(q, { sec, halt: 0, ping: 0, other: 0 });
     if (live && m.k === "i") {
-      if (q.move >= now + 2000) {
+      if (q.move >= now + CATCHUP_MS) {
         // 超量只留最後的方向，停手或換局就作廢
         const r = this.T.S.g?.r; if (r === undefined) return;
         if (!q.timer) q.timer = setTimeout(() => {
           q.timer = null;
           if (q.last && this.rate.get(w) === q && w.deserializeAttachment()?.id === at.id && r === this.T?.S.g?.r) {
-            q.move += 1000 / 60; this.L.msg(at.id, q.last); q.last = null;
+            q.move += 1000 / MOVE_HZ; this.L.msg(at.id, q.last); q.last = null;
           }
         }, 33);
         q.last = m; return;
       }
-      q.last = null; q.move = Math.max(q.move, now) + 1000 / 60;
-    } else if (live && m.k === "halt") { q.last = null; if (++q.halt > 10) return; }
-    else if (m.t === "ping") { if (++q.ping > 5) return; }
-    else if (++q.other > 60) return;
+      q.last = null; q.move = Math.max(q.move, now) + 1000 / MOVE_HZ;
+    } else if (live && m.k === "halt") { q.last = null; if (++q.halt > HALT_HZ) return; }
+    else if (m.t === "ping") { if (++q.ping > PING_HZ) return; }
+    else if (++q.other > OTHER_HZ) return;
     (this.heard ??= new Map).set(w, Date.now());
     // 大螢幕：只看不玩，不佔座位、不進資料庫。看到的和沒上場的人一樣
     if (m.t === "tv") {
@@ -271,7 +296,7 @@ export class Room extends DurableObject {
     if (m.t === "a") {
       // 重連補送已入帳的分數，不必再存一次或通知整桌。
       if (m.a === "score" && GAMES[S.game]?.score && g?.ph === "play" && id in g.v) return;
-      if (m.a === "pack") { let x = null; if (m.x) { if (!PACK.test(m.x) || id !== S.host) return; const r = await this.env.DB.prepare("UPDATE packs SET plays=plays+1 WHERE code=? RETURNING title,kind,items").bind(m.x).first(); if (!r) return w.send('{"t":"say","m":"找不到這個題庫代碼"}'); x = { title: r.title, kind: r.kind, items: JSON.parse(r.items) }; } if (this.T.act(id, "pack", x)) this.changed(); return; }
+      if (m.a === "pack") { let x = null; if (m.x) { if (typeof m.x !== "string" || !PACK.test(m.x) || id !== S.host) return; const r = await this.env.DB.prepare("UPDATE packs SET plays=plays+1 WHERE code=? RETURNING title,kind,items").bind(m.x).first(); if (!r) return w.send('{"t":"say","m":"找不到這個題庫代碼"}'); x = { title: r.title, kind: r.kind, items: JSON.parse(r.items) }; } if (this.T.act(id, "pack", x)) this.changed(); return; }
       if (S.game === "likely" && S.g?.ph === "pick" && m.r === S.g.r && m.a === "vote" && S.bench?.includes(m.x))
         return w.send('{"t":"say","m":"他這局在旁觀，這票沒算，換個人投吧"}');
       const kicked = m.a === "kick" ? this.socks(m.x) : [], ok = this.T.act(id, m.a, m.x ?? null, m.r);
@@ -305,8 +330,14 @@ export class Room extends DurableObject {
     }
     if (m.t === "ink" && (S.game === "draw" || S.game === "stroke") && g?.ph === "draw" && g.t === id) {
       if (m.c === "clear") this.T.ink = []; else if (m.c === "undo") { const k = this.T.ink.at(-1)?.k; this.T.ink = this.T.ink.filter(s => s.k !== k); }
-      else { if (!Array.isArray(m.p) || m.p.length > 400 || this.T.ink.length > 1500) return; m = { t: "ink", k: m.k | 0, h: Math.max(0, Math.min(12, m.h | 0)), w: m.w === 0 && m.p.length === 2 ? 0 : Math.max(1, Math.min(44, m.w | 0)), p: m.p.map(x => Math.round(+x || 0)) }; this.T.ink.push(m); }
-      this.cast(m, id); this.keepInk();
+      else {
+        if (!Array.isArray(m.p) || !m.p.length || m.p.length % 2 || m.p.length > INK_POINTS * 2 ||
+            this.T.ink.length >= INK_CHUNKS || !m.p.every(Number.isFinite)) return;
+        m = { t: "ink", k: m.k | 0, h: Math.max(0, Math.min(12, m.h | 0)),
+          w: m.w === 0 && m.p.length === 2 ? 0 : Math.max(1, Math.min(44, m.w | 0)), p: m.p.map(Math.round) };
+        this.T.ink.push(m);
+      }
+      this.cast(m.c ? { t: "ink", c: m.c } : m, id); this.keepInk();
     }
   }
   // 沒電、進電梯、手機睡著時連線不會馬上斷。超過 20 秒沒聲音就當斷線，別讓整桌等他

@@ -13,7 +13,9 @@ export function deal(T, ids, pool, n) { const use = pool.map(() => 0), out = {},
 export function judge(v, fast, champ) { const n = [0, 1].map(k => Object.values(v).filter(x => x === k).length), all = n[0] + n[1]; return { n, w: !all ? champ : n[0] !== n[1] ? +(n[1] > n[0]) : v[fast[0]], tie: all > 0 && n[0] === n[1] ? 1 : 0, pct: n.map(x => all ? Math.round(x / all * 100) : 0) }; }
 export const sign = {
   n: "掛招牌", f: "party", min: 3, keep: 3, phones: 1, mins: 7, clip: 1, cv: 1, d: "你畫圖、他取名、我來拼。打散重組成招牌，看哪一塊最好笑。",
-  how: ["先畫一個圖案，再寫幾個店名，越怪越好。", "全部打散重發。你拿到別人的圖和別人的字，挑一組拼成招牌掛上去。", "招牌兩兩對決，全桌投票，贏的留在台上繼續被挑戰。", "最沒人要的那塊，掛的人喝一口。贏最多場的是招牌王，畫圖、寫字、掛牌的三個人都算贏。"],
+  lead: 3,
+  how: ["拼別人的圖和店名，投票比招牌。", "贏最多場的當招牌王。", "比最高得票率，最低的掛牌人喝一口。",
+    "先畫圖，再取一到三個店名。", "從別人的圖和字各挑一個，拼成招牌。", "兩塊招牌對決，沒上場的人投票。", "平票看第一票，沒票就由擂主守住。", "同勝場比最高得票率，再看誰留到最後。", "冠軍招牌的圖、字和掛牌的人都贏。", "冠軍掛牌人免喝，全桌一樣也免喝。"],
   start(T) { const ids = T.shuf(T.ids); return { ph: "draw", ids, K: {}, W: {}, idea: Object.fromEntries(ids.map(i => [i, [0, 1, 2, 3].map(() => T.draw("idea", IDEAS))])), ...clock(T, 90) }; },
   veil: g => g.ph === "vote", need: (T, g) => g.ph === "show" ? null : g.ph === "vote" ? T.ids.filter(i => !g.s.includes(i)) : g.ids.filter(i => T.on(i)),
   hide(g, id) {

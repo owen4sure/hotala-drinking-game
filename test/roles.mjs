@@ -5,6 +5,8 @@ import { extname, resolve } from "node:path";
 import assert from "node:assert/strict";
 import { Table, freshState } from "../shared/engine.js";
 import { cast } from "../shared/look.js";
+import { freePort } from "./lib/port.mjs";
+const PORT = await freePort();
 
 function snapshot(player, state) {
   const table = new Table(freshState("room"));
@@ -35,8 +37,8 @@ const server = createServer((req, res) => {
 });
 const browser = await chromium.launch({ executablePath: bin, args: ["--mute-audio", "--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost"] });
 try {
-  await new Promise(ok => server.listen(8398, "localhost", ok));
-  const origin = "http://localhost:8398";
+  await new Promise(ok => server.listen(PORT, "localhost", ok));
+  const origin = `http://localhost:${PORT}`;
   for (const [role, hash, width, height] of [["tv", "tv/", 844, 390], ["fan", "fan/", 375, 553], ["hi", "", 390, 760]]) {
     for (let state = 0; state < 5; state++) {
       const page = await browser.newPage({ viewport: { width, height }, hasTouch: true });
@@ -44,7 +46,7 @@ try {
       page.on("pageerror", e => errors.push(e.stack));
       await page.addInitScript(() => localStorage.setItem("ht.mute", "1"));
       await page.route("https://**", route => route.abort());
-      await page.routeWebSocket("ws://localhost:8398/ws**", socket => {
+      await page.routeWebSocket(`ws://localhost:${PORT}/ws**`, socket => {
         socket.onMessage(data => {
           const m = JSON.parse(data);
           if (!["hi", "tv", "fan"].includes(m.t)) return;

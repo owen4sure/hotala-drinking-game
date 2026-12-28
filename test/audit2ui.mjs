@@ -3,6 +3,8 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { resolve, extname } from "node:path";
 import { chromium, bin } from "./lib/browser.mjs";
+import { freePort } from "./lib/port.mjs";
+const PORT = await freePort();
 
 const server = createServer(async (q,r) => {
   try {
@@ -13,7 +15,7 @@ const server = createServer(async (q,r) => {
     r.writeHead(200,{"content-type":mime}).end(data);
   } catch { r.writeHead(404).end(); }
 });
-await new Promise(ok=>server.listen(19293,"127.0.0.1",ok));
+await new Promise(ok=>server.listen(PORT,"127.0.0.1",ok));
 const base = "http://127.0.0.1:"+server.address().port+"/";
 let browser;
 try {
@@ -101,7 +103,7 @@ try {
     });
     await p.waitForTimeout(2300);
     if (await p.locator(".sip button").count()) await p.locator(".sip button").first().click();
-    await p.locator(".pan h2+p").waitFor();
+    await p.locator(".cupPrize").waitFor();
     const line=await p.locator(".pan").innerText();
     await shots("cup");
     assert.match(line,/一口/);

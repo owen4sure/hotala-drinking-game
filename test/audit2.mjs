@@ -2,7 +2,7 @@ import { Table, freshState } from "../shared/engine.js";
 import vm from "node:vm";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -60,6 +60,7 @@ test("環境缺漏或子程序被中止時總結必須失敗", () => {
   const dir = mkdtempSync(join(tmpdir(), "ht-audit-"));
   try {
     writeFileSync(join(dir,"all.mjs"), read("all.mjs"));
+    mkdirSync(join(dir,"lib")); writeFileSync(join(dir,"lib/port.mjs"), read("lib/port.mjs"));
     writeFileSync(join(dir,"mixed.mjs"), read("mixed.mjs").replace(/^import .*from "\.\..*$/gm,""));
     writeFileSync(join(dir,"browser.mjs"), read("lib/browser.mjs").replace("const home = homedir()", 'const home = "/missing"'));
     writeFileSync(join(dir,"stopped.mjs"), 'process.kill(process.pid,"SIGTERM")');

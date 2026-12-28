@@ -237,7 +237,11 @@ function start() {
   }
 }
 
-export function stageFrame(b, wide = innerWidth >= 900 || innerHeight <= 480 && innerWidth > innerHeight) {
+export function stageFrame(b, wide = innerWidth >= 900 || innerHeight <= 480 && innerWidth > innerHeight, round = false) {
+  if (round && b.left > 0) {
+    const pad = Math.min(14, b.left * .025);
+    return { x: pad, y: innerHeight * .08, w: b.left - 2 * pad, h: innerHeight * .93, round };
+  }
   return wide ? { x: innerWidth * .02, y: innerHeight * .06, w: Math.max(200, b.left - innerWidth * .04), h: innerHeight * .88 } :
     { x: b.left, y: b.top, w: b.width, h: Math.max(190, b.height) };
 }

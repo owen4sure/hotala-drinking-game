@@ -10,8 +10,17 @@ import { sfx, buzz } from "./audio.js";
 const { TAU } = M, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, k) => a + (b - a) * k;
 export const ease = { out: t => 1 - (1 - t) ** 3, io: t => t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2, back: t => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2, lin: t => t, in: t => t * t * t, bounce: t => { const n = 7.5625, d = 2.75; return t < 1 / d ? n * t * t : t < 2 / d ? n * (t -= 1.5 / d) * t + .75 : t < 2.5 / d ? n * (t -= 2.25 / d) * t + .9375 : n * (t -= 2.625 / d) * t + .984375; } };
 const TABLE_PROPS = new Set(["bowl", "cup", "cards", "bottle", "bomb", "shop"]);
+// 主光、輪廓光、補光、環境反射、店面色調
+const LIGHTS = {
+  plain:  ["#ffdfae", 560, "#ff6b3d", .5, .85, .5, "#ffffff"],
+  party:  ["#ffe3bb", 550, "#ffa750", 1.25, .95, .52, "#fff0d8"],
+  talk:   ["#ffc489", 445, "#ff9153", 1.05, .84, .43, "#ffcfad"],
+  tense:  ["#c2d9fc", 398, "#70d3ee", 1.42, .76, .39, "#b6c9e6"],
+  night:  ["#8eaef9", 195, "#79c6ff", .94, .46, .21, "#798cb2"],
+  reveal: ["#fff1d2", 620, "#ffc352", 1.6, 1, .55, "#fff6db"],
+};
 const CAM = { // 仰角、看向的高度、要裝進畫面的半徑（橫、直）
-  home: [.36, 1.15, 7.2, 3.7], table: [.78, .9, 8.3, 7.3], bowl: [.93, .7, 2.9, 2.5], cup: [.62, .75, 2.5, 1.9], cards: [1.06, .3, 3.1, 2.3], king: [1.0, .3, 2.7, 2.2], bottle: [.8, .85, 8.2, 7.2], bomb: [.76, .95, 8.2, 7.1], crate: [1.05, 1.7, 2.5, 2.0], race: [.82, .2, 4.1, 2.9], drink: [.3, 1.1, 2.5, 2.35], shop: [.42, 1.12, 2.75, 2.1],
+  home: [.36, 1.15, 7.2, 3.7], table: [.68, 1.12, 8.3, 7.65], bowl: [.93, .7, 2.9, 2.5], cup: [.62, .75, 2.5, 1.9], cards: [1.06, .3, 3.1, 2.3], king: [1.0, .3, 2.7, 2.2], bottle: [.8, .85, 8.2, 7.2], bomb: [.76, .95, 8.2, 7.1], crate: [1.05, 1.7, 2.5, 2.0], race: [.82, .2, 4.1, 2.9], drink: [.3, 1.1, 2.5, 2.35], shop: [.42, 1.12, 2.75, 2.1],
 };
 
 export class Stage {
@@ -25,8 +34,10 @@ export class Stage {
     this.ok = true; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = .98; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap; r.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
     const s = this.s = new T.Scene(); s.background = new T.Color("#241009"); s.fog = new T.Fog("#241009", 17, 40); s.environmentIntensity = .5;
     this.c = new T.PerspectiveCamera(32, 1, .1, 90);
-    const k = this.key = new T.SpotLight("#ffdfae", 560, 40, .4, .85, 1.8); k.position.set(-3.2, 13, 3.4); k.target.position.set(0, 0, 0); k.castShadow = true; k.shadow.mapSize.set(2048, 2048); k.shadow.camera.near = 5; k.shadow.camera.far = 24; k.shadow.bias = -.0004; k.shadow.normalBias = .02; k.shadow.radius = 4; k.shadow.intensity = 1; s.add(k, k.target);
-    const f = new T.DirectionalLight("#ff6b3d", .5); f.position.set(8, 5, -7); const face = new T.DirectionalLight("#ffe9cf", .85); face.position.set(1.5, 4.5, 11); this.face = face; s.add(face); s.add(f, new T.HemisphereLight("#ffe3c0", "#4a140c", .3));
+    this.low = navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 4 || r.capabilities.maxTextureSize < 4096;
+    const size = this.low ? 1024 : 2048;
+    const k = this.key = new T.SpotLight("#ffdfae", 560, 40, .4, .85, 1.8); k.position.set(-3.2, 13, 3.4); k.target.position.set(0, 0, 0); k.castShadow = true; k.shadow.mapSize.set(size, size); k.shadow.camera.near = 5; k.shadow.camera.far = 24; k.shadow.bias = -.0004; k.shadow.normalBias = .02; k.shadow.radius = 4; k.shadow.intensity = 1; s.add(k, k.target);
+    const f = this.rim = new T.DirectionalLight("#ff6b3d", .5); f.position.set(8, 5, -7); const face = new T.DirectionalLight("#ffe9cf", .85); face.position.set(1.5, 4.5, 11); this.face = face; s.add(face); s.add(f, new T.HemisphereLight("#ffe3c0", "#4a140c", .3));
     s.add(this.prop); this.prop.position.y = .16;
     this.stools = [...Array(12)].map((_, i) => { const o = M.makeStool(i % 2 ? "#d5261c" : "#1d6aa8"); o.position.y = SEAT - .08; o.visible = false; s.add(o); return o; });
     this.mark = M.mesh(new T.ConeGeometry(.34, .5, 4), new T.MeshStandardMaterial({ color: "#ffcf33", emissive: "#ff9d00", emissiveIntensity: .55, roughness: .35 }), { r: [Math.PI, 0, 0], recv: false }); this.mark.visible = false; s.add(this.mark);
@@ -124,23 +135,97 @@ export class Stage {
       await M.programs(r);
     } while (this.pending && !this.seating);
   }
-  // 天黑天亮
-  dusk(on) { if (!this.ok || !!on === !!this.dk) return; this.dk = !!on; const a = this.dv || 0, b = on ? 1 : 0, C = new T.Color("#ffdfae"), D = new T.Color("#7f9dff"); this.go(on ? 1.4 : .9, k => { const v = this.dv = lerp(a, b, k); this.key.intensity = lerp(560, 150, v); this.key.color.copy(C).lerp(D, v); this.face.intensity = lerp(.85, .2, v); this.s.environmentIntensity = lerp(.5, .13, v); }, ease.io); }
+  // 只看公開階段，換款沿用同一間店。
+  atmosphere(game, phase) {
+    this.want = phase;
+    if (phase !== "lobby" && this.wallTimer) {
+      clearTimeout(this.wallTimer);
+      this.wallTimer = null;
+    }
+    // 剛入座先讓人物出來，店面晚一拍再畫。
+    if (phase === "lobby" && !this.wall && !this.wallReady) {
+      this.wallTimer ||= setTimeout(() => {
+        this.wallTimer = null;
+        this.wallReady = true;
+        if (!this.lost && this.want === "lobby") this.atmosphere(game, "lobby");
+      }, 900);
+      phase = null;
+    }
+    const mood = !phase ? "plain" : phase === "end" || phase === "show" || phase === "reveal" ? "reveal" :
+      game === "sneak" && phase === "night" ? "night" :
+      ["spy", "sneak", "fib", "cipher", "haunt", "raid", "bomb"].includes(game) ? "tense" :
+      ["letter", "never", "deep", "know", "soup", "wave"].includes(game) ? "talk" : "party";
+    if (this.mood === mood) return;
+    this.mood = mood;
+    if (phase && !this.wall) {
+      this.wall = M.makeShopWall(this.low);
+      this.s.add(this.wall);
+      if (!this.low) {
+        this.shadows = M.makeSeatShadows(this.stools);
+        this.s.add(this.shadows);
+      }
+    }
+    if (this.wall) this.wall.visible = !!phase;
+    if (this.shadows) this.shadows.visible = !!phase;
+    const [key, power, rim, edge, fill, env, tint] = LIGHTS[mood];
+    const k = this.key, r = this.rim, wall = this.wall?.material.color;
+    const a = k.color.clone(), b = new T.Color(key), c = r.color.clone(), d = new T.Color(rim);
+    const from = wall?.clone(), to = new T.Color(tint);
+    const p = k.intensity, e = r.intensity, f = this.face.intensity, h = this.s.environmentIntensity;
+    const apply = t => {
+      if (this.mood !== mood) return;
+      k.color.lerpColors(a, b, t); k.intensity = lerp(p, power, t);
+      r.color.lerpColors(c, d, t); r.intensity = lerp(e, edge, t);
+      this.face.intensity = lerp(f, fill, t); this.s.environmentIntensity = lerp(h, env, t);
+      if (wall) {
+        wall.lerpColors(from, to, t);
+        this.s.background.set("#241009").multiply(wall);
+        this.s.fog.color.copy(this.s.background);
+      }
+    };
+    if (this.calm || !phase) apply(1);
+    else this.go(mood === "reveal" ? .35 : .65, apply, ease.io);
+    this.dirty = 2;
+  }
   // 補間動畫。d 秒數、f 收到 0 到 1、w 延遲
   go(d, f, e = ease.out, w = 0, wall = false) { return new Promise(ok => { if (!this.ok) { f(1); return ok(); } this.an.push({ t: -w, at: wall ? performance.now() + w * 1000 : null, d: this.calm ? Math.min(d, .25) : d, f, e, ok }); }); }
   // 道具揭曉跟真實時間，掉幀時仍和面板同步。
   cue(d, f, e, w) { return this.go(d, f, e, w, true); }
   wait(s) { return this.go(s, () => {}, ease.lin); }
-  resize() { if (!this.ok) return; const w = this.cv.clientWidth || innerWidth, h = this.cv.clientHeight || innerHeight; if (w === this.W && h === this.H) return; this.W = w; this.H = h; this.r.setSize(w, h, false); this.dirty = 3; }
+  resize() { if (!this.ok) return; const w = this.cv.clientWidth || innerWidth, h = this.cv.clientHeight || innerHeight; if (w === this.W && h === this.H) return; this.W = w; this.H = h; this.resizePending = true; this.dirty = 3; }
   // 桌子要出現在畫面的哪一塊
   setFrame(b, home = false) {
     // 首頁轉向時同步對齊標題與桌景。
     if (home && b.h < 250 && b.w > b.h) b = { ...b, y: b.y + 13, h: b.h - 20 };
-    const f = this.frame; if (f && Math.abs(f.x - b.x) + Math.abs(f.y - b.y) + Math.abs(f.w - b.w) + Math.abs(f.h - b.h) < 2) return; if (!f || this.calm || home) { this.fid = (this.fid || 0) + 1; this.frame = { ...b }; this.dirty = 3; return; } const o = { ...f }; const id = this.fid = (this.fid || 0) + 1; this.go(.6, k => { if (this.fid !== id) return; for (const q of ["x", "y", "w", "h"]) this.frame[q] = lerp(o[q], b[q], k); }, ease.io); }
+    const f = this.frame;
+    const rotated = this.frameW !== this.W || this.frameH !== this.H;
+    this.frameW = this.W; this.frameH = this.H;
+    if (!rotated && f && f.round === b.round && Math.abs(f.x - b.x) + Math.abs(f.y - b.y) + Math.abs(f.w - b.w) + Math.abs(f.h - b.h) < 2) return;
+    this.lb?.classList.toggle("compactSeats", !!b.round && b.w < 290);
+    const id = this.fid = (this.fid || 0) + 1;
+    if (!f || rotated || this.calm || home || b.round || f.round) {
+      this.frame = { ...b }; this.dirty = 3; return;
+    }
+    const o = { ...f };
+    this.go(.6, k => {
+      if (this.fid !== id) return;
+      for (const q of ["x", "y", "w", "h"]) this.frame[q] = lerp(o[q], b[q], k);
+    }, ease.io);
+  }
   camTo(name, d = .9, yaw = 0, at = null) { const to = [...CAM[name]], o = [...this.cam], y0 = this.yaw, a0 = this.at || [0, 0], a1 = at || [0, 0], id = this.cid = (this.cid || 0) + 1; this.cn = name; let dy = Math.atan2(Math.sin(yaw - y0), Math.cos(yaw - y0)); return this.go(d, k => { if (this.cid !== id) return; this.cam = o.map((v, i) => lerp(v, to[i], k)); this.yaw = y0 + dy * k; this.at = [lerp(a0[0], a1[0], k), lerp(a0[1], a1[1], k)]; }, ease.io, 0, TABLE_PROPS.has(name)); }
   place() {
     const [el, ty, rx, ry] = this.cam, F = this.frame || { x: 0, y: 0, w: this.W, h: this.H }, c = this.c, tan = Math.tan(c.fov * Math.PI / 360);
-    c.aspect = this.W / this.H; const d = Math.max(rx / (tan * F.w / this.H), ry / (tan * F.h / this.H)), sw = this.cn === "home" && !this.calm ? Math.sin(this.t * .22) * .22 : 0, y = this.yaw + sw, [ax, az] = this.at || [0, 0];
+    if (this.shadows?.visible) this.shadows.userData.sync();
+    if (this.wall?.visible) {
+      // 正後方有人時，利用上方空間讓招牌避開名牌。
+      const room = clamp((F.h - F.w) / F.w * 3, 0, 1);
+      const lift = clamp((el - .68) * 16, 0, 2);
+      this.wall.position.z = F.round ? -16.2 + lift + clamp((F.w / F.h - .96) * 7, 0, 1.45) : -11 + lift - (this.seat.size % 2 ? 0 : 4.6 * room);
+    }
+    // 道具鏡頭較陡，前排名牌也要入鏡。
+    const height = F.round ? Math.max(ry, rx * .96) : ry;
+    c.aspect = this.W / this.H;
+    const d = Math.max(rx / (tan * F.w / this.H), height / (tan * F.h / this.H)), sw = this.cn === "home" && !this.calm ? Math.sin(this.t * .22) * .22 : 0, y = this.yaw + sw, [ax, az] = this.at || [0, 0];
     c.position.set(ax + Math.sin(y) * Math.cos(el) * d, ty + Math.sin(el) * d, az + Math.cos(y) * Math.cos(el) * d); if (!this.calm && this.shake > .002) c.position.add(new T.Vector3(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(this.shake * d * .05)); c.lookAt(ax, ty, az);
     c.near = Math.max(.3, d - 16); c.far = d + 40; this.s.fog.near = d + 4; this.s.fog.far = d + 26; c.setViewOffset(this.W, this.H, this.W / 2 - F.x - F.w / 2, this.H / 2 - F.y - F.h / 2, this.W, this.H); c.updateProjectionMatrix();
   }
@@ -161,6 +246,8 @@ export class Stage {
       return;
     }
     if (this.dirty > 0) {
+      // 改畫布大小會清空內容，等能畫下一幀時一起做。
+      if (this.resizePending) { this.r.setSize(this.W, this.H, false); this.resizePending = false; }
       this.dirty--; this.place(); this.r.render(this.s, this.c); this.tags();
       if (!this.drawn) {
         this.drawn = true;
@@ -188,15 +275,21 @@ export class Stage {
   // 大家圍著桌子坐，自己永遠在靠近畫面的位子。p.a 有給就坐在指定的角度（首頁用）
   seats(list, me) {
     if (!this.ok) return; const i0 = Math.max(0, list.findIndex(p => p.id === me)), n = list.length, keep = new Set, big = n > 9 ? .93 : 1, m = n < 3 ? 6 : n < 5 ? n * 2 : n;
-    this.stools.forEach((o, i) => { const f = list[i]?.a, [x, z] = f === undefined ? this.pos(i, m, SIT) : [Math.cos(f) * SIT, Math.sin(f) * SIT], on = i < (list[0]?.a === undefined ? n ? m : 0 : n), was = o.visible; o.visible = on; if (!on) return; const ox = was ? o.position.x : x, oz = was ? o.position.z : z; if (Math.hypot(ox - x, oz - z) > .01) this.go(.6, q => { o.position.x = lerp(ox, x, q); o.position.z = lerp(oz, z, q); }, ease.io); else o.position.set(x, SEAT - .08, z); });
+    this.stools.forEach((o, i) => {
+      o.children[0].castShadow = n < 11;
+      const f = list[i]?.a, [x, z] = f === undefined ? this.pos(i, m, SIT) : [Math.cos(f) * SIT, Math.sin(f) * SIT], on = i < (list[0]?.a === undefined ? n ? m : 0 : n), was = o.visible; o.visible = on; if (!on) return; const ox = was ? o.position.x : x, oz = was ? o.position.z : z; if (Math.hypot(ox - x, oz - z) > .01) this.go(.6, q => { o.position.x = lerp(ox, x, q); o.position.z = lerp(oz, z, q); }, ease.io); else o.position.set(x, SEAT - .08, z); });
     const batch = this.seating = {};
     const seat = (p, i) => {
       const k = (i - i0 + n) % n, a = p.a ?? Math.PI / 2 - k / Math.max(1, n) * TAU, x = Math.cos(a) * 3.94, z = Math.sin(a) * 3.94, px = Math.cos(a) * SIT, pz = Math.sin(a) * SIT, sig = p.av.join(); let s = this.seat.get(p.id);
       if (!s || s.sig !== sig) {
         const had = s; if (s) { this.s.remove(s.g); s.g.userData.dispose(); s.el?.remove(); } const g = makePerson(p.av, { seed: p.id.length + i * 1.7 }), u = g.userData; g.scale.setScalar(big); g.position.x = px; g.position.z = pz; g.rotation.y = Math.atan2(-px, -pz); this.s.add(g);
         const el = document.createElement("div"); el.className = "tag"; this.lb.append(el); s = { g, u, sig, el, x, z, a, sips: p.sips || 0, lv: 1 - (p.sips || 0) % 5 / 5 }; u.set(s.lv); this.seat.set(p.id, s);
+        s.casters = [];
+        g.traverse(o => { if (o.isMesh && o.castShadow) s.casters.push(o); });
         if (!had && !p.a) { u.y0 = 3.2; g.visible = false; this.go(.55, q => { g.visible = true; u.y0 = lerp(3.2, SEAT, q); }, ease.bounce, i * .06).then(() => { sfx("set"); void this.act(p.id, "wave", 1.1); }); } else if (had) void this.act(p.id, "wave", 1);
       }
+      // 大桌保留桌面道具的投影，避免每個人都再畫一遍。
+      for (const part of s.casters) part.castShadow = n <= 6;
       if (Math.abs(s.a - a) > .001) { const o = s.a, d = Math.atan2(Math.sin(a - o), Math.cos(a - o)); s.a = a; s.x = x; s.z = z; this.go(.6, q => { const w = o + d * q; s.g.position.x = Math.cos(w) * SIT; s.g.position.z = Math.sin(w) * SIT; s.g.rotation.y = Math.atan2(-s.g.position.x, -s.g.position.z); }, ease.io); }
       s.g.scale.setScalar(big); s.el.textContent = p.name; s.el.classList.toggle("me", p.id === me); s.el.classList.toggle("off", !p.on || !!p.off); s.g.visible = p.on !== false; s.u.drunk = clamp((p.sips || 0) / 14, 0, 1); const z0 = s.u.sleep, z1 = p.off ? 1 : 0; if (z0 !== z1) this.go(.5, q => { s.u.sleep = lerp(z0, z1, q); }, ease.io); // 斷線的人趴著睡
     };
@@ -250,7 +343,7 @@ export class Stage {
   // 大家看向正在輪的人
   gaze() { const T0 = this.seat.get(this.tid); for (const [id, s] of this.seat) { if (!T0 || id === this.tid) { s.u.look = T0 ? 0 : null; continue; } const dx = T0.g.position.x - s.g.position.x, dz = T0.g.position.z - s.g.position.z; s.u.look = clamp(Math.atan2(Math.sin(Math.atan2(dx, dz) - s.g.rotation.y), Math.cos(Math.atan2(dx, dz) - s.g.rotation.y)), -1.3, 1.3); } }
   spot(s) { const v = new T.Vector3(-.66, 0, 2.72).applyAxisAngle(new T.Vector3(0, 1, 0), s.g.rotation.y); return [s.g.position.x + v.x, s.g.position.z + v.z]; }
-  clearSeats() { this.seating = null; for (const [, s] of this.seat) { s.el.remove(); this.s?.remove(s.g); s.u.dispose(); } this.seat.clear(); this.stools?.forEach(o => o.visible = false); this.turn(null); }
+  clearSeats() { if (this.wallTimer || this.wall) this.atmosphere(); this.seating = null; for (const [, s] of this.seat) { s.el.remove(); this.s?.remove(s.g); s.u.dispose(); } this.seat.clear(); this.stools?.forEach(o => o.visible = false); this.turn(null); }
   tags() {
     const F = this.frame, R = F && F.x + F.w < this.W * .9 ? F.x + F.w + 8 : this.W, v = new T.Vector3(), hide = this.noTags || this.cn === "home" || this.cn === "drink"; this.lb.classList.toggle("hide", !!hide); if (hide) return;
     for (const [, s] of this.seat) { const { x, z } = s.g.position, near = z > 2.2, k = near ? 1.13 : 1; v.set(x * k, near ? .5 : 4.55, z * k).project(this.c); const X = (v.x * .5 + .5) * this.W, half = (s.el.offsetWidth || 60) / 2 + 4; s.el.style.transform = `translate(-50%,-50%) translate(${clamp(X, half, R - half).toFixed(1)}px,${((-v.y * .5 + .5) * this.H).toFixed(1)}px)`; }

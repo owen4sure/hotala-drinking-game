@@ -1,7 +1,7 @@
 export const VESSELS = ["beer", "mug", "wine", "shot", "whisky", "bamboo", "tea", "yakult"];
 export const DRINKS = ["beer", "stout", "red", "plum", "tea", "milk", "sour", "water"];
 export const uid = (n = 12) => [...crypto.getRandomValues(new Uint8Array(n / 2))].map(x => x.toString(16).padStart(2, "0")).join("");
-export const clean = (s, n) => String(s ?? "").replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e]/g, " ").trim().slice(0, n);
+export const clean = (s, n) => typeof s !== "string" ? "" : s.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u2066-\u2069\u200b-\u200f\u202a-\u202e]/g, " ").trim().slice(0, n).replace(/[\ud800-\udfff]/gu, "");
 // 每個人的長相。av = [杯型, 喝什麼, 髮型, 髮色, 膚色, 衣服, 表情, 配件]。舊資料只有前兩格，後面用編號固定補出來。
 export const PARTS = [
   { k: "hair", n: "髮型", o: ["清爽短髮", "鮑伯頭", "長直髮", "馬尾", "丸子頭", "爆炸頭", "光頭", "平頭", "雙馬尾", "油頭", "鍋蓋頭", "大波浪"] },

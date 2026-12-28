@@ -126,3 +126,89 @@ try {
   z.finish(); assert.match(z.S.rcp.aw.find(x=>x[0]==="今晚最經典")[2],/客人0 救回 客人2/);
 } finally { live.stop(); }
 console.log("PASS 水球救援事件與經典局");
+
+// 換款給久沒上場的人，連玩仍照座次。只在連局時減量
+{
+  const z = table(4), s = z.S;
+  for (let j=0;j<3;j++) {
+    z.begin("stack");
+    z.win(["p0","p1"]); z.drink(["p2"],2); z.end({lose:["p2"], n:2});
+    assert.equal(s.g.n, j ? 1 : 2);
+    assert.equal(z.P("p2").sips, j+2);
+  }
+  assert.equal(s.law.by,"p2");
+  assert(z.act("p2","law",["set",0]));
+  z.begin("know"); assert.equal(s.g.t,"p3");
+  z.begin("wave"); assert.equal(s.g.t,"p3");
+  assert(!("tg" in z.viewFor("p0").g));
+  assert(!z.viewFor("p0").historyBook);
+  z.begin("wave",s.g); assert.equal(s.g.t,"p0");
+  z.end(); z.begin("stack"); assert.equal(z.amount("p2",2),2);
+  z.P("p2").sips=8; assert.equal(z.amount("p2",2),1);
+  assert.deepEqual(dishes({...s,lastDish:"far"},["spy","stack","chain"]),["stack"]);
+  z.finish(); assert(s.rcp.q.includes(GAMES.wave.n));
+}
+console.log("PASS 連局減量、訂規矩、換主角、收尾與私密狀態");
+// 畫家離席重選時，跳過還沒連回來的座位。
+{
+  const t = table(10), s = t.S;
+  t.begin("draw");
+  const a = s.g.t, b = t.next(a), c = t.next(b);
+  t.lost(b); t.drop(a,false,true);
+  assert.equal(s.g.t,c);
+  t.addPlayer(b);
+  assert(t.act(s.host,"host",b));
+  assert.equal(s.host,b);
+  assert.equal(s.g.t,c);
+}
+// 剩一人交分的無效局不應清掉先前的減量。
+{
+  const t = table(2), s = t.S;
+  t.begin("gate");
+  const id = s.g.t, other = t.next(id);
+  t.act(id,"fold",null,s.g.r);
+  t.begin("stack"); now += 3500; t.pump();
+  t.lost(other); now += 8500; t.addPlayer(other);
+  for (const i of t.ids) t.act(i,"score",10,s.g.r);
+  assert.equal(s.g.void,"few");
+  t.begin("stack");
+  assert.equal(t.amount(id,2),1);
+  assert.equal(s.historyBook.cold[other],1);
+}
+
+// 中途入座有選邊，結算及下一局都要算他。
+{
+  const t = table(9), s = t.S;
+  t.begin("gate");
+  t.addPlayer("p9","新來的",[0,0]);
+  t.act("p9","dry",1);
+  const g = s.g;
+  for (const i of t.ids) if (i !== g.t) t.act(i,"stand","y",g.r);
+  const rnd = t.rnd.bind(t);
+  t.rnd = n => n === 52 ? (g.a + 13) % 52 : rnd(n);
+  t.act(g.t,"shoot",1,g.r);
+  now += 2600; t.pump();
+  assert.equal(g.out,"post");
+  assert.equal(t.P("p9").sips,2);
+  assert(t.P("p9").dry);
+  assert.equal(s.historyBook.cold.p9,1);
+  t.begin("stack");
+  t.drink(["p9"],2);
+  assert.equal(t.P("p9").sips,3);
+}
+// 暫離跨過開局，只旁觀，不搶主角。
+{
+  const t = table(10), s = t.S;
+  for (let j=0;j<3;j++) {
+    t.begin("stack"); t.win(t.ids.slice(0,9)); t.end();
+  }
+  t.lost("p9");
+  t.begin("gate");
+  assert.notEqual(s.g.t,"p9");
+  t.addPlayer("p9");
+  assert(!t.ids.includes("p9"));
+  t.act(s.g.t,"fold",null,s.g.r);
+  assert.equal(s.historyBook.cold.p9,undefined);
+  assert(!t.viewFor("p9").historyBook);
+}
+console.log("PASS 離席重選、暫離、重連、無效局與中途入座");

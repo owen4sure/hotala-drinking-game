@@ -1,11 +1,13 @@
 // 說誰壞話：每個人一題只有自己看得到的「你覺得誰…」，點一個在場的人。被點的喝了才看得到題目，不喝就賭會不會被掀開
 import { GOSSIP } from "./content.js";
-export const PICK = 40, THINK = 15, FLIP = 2600, READ = 6500, ASH = 3200;
+export const PICK = 40, THINK = 15, FLIP = 2600, READ = 5000, ASH = 3200;
 // 會被掀開的機率：三成起跳，全部的人都起鬨就是七成
 export const odds = (boo, all) => 30 + Math.round(40 * Math.min(1, boo / Math.max(1, all)));
 export const gossip = {
-  n: "說誰壞話", f: "talk", min: 3, mins: 4, clip: 1, d: "偷偷答一題，點一個在場的人。被點到的想看題目，就得喝。",
-  how: ["每個人拿到不一樣的秘密題目，偷偷點一個在場的人。", "一個一個公布誰點了誰，題目先蓋著。", "被點的人喝一口，題目就掀給全桌看。也可以裝沒事賭一把：沒掀開就永遠是秘密，掀開喝兩口。", "越多人起鬨，題目越容易掀開。沒掀開，起鬨的人各喝一口。", "一局裡，被點的人最多喝三口，起鬨的人最多喝兩口。"], lc: "一支手機不能起鬨，被掀開的機率固定一半。",
+  n: "說誰壞話", f: "talk", min: 3, mins: 4, clip: 1, d: "偷偷點一個人，換他決定要不要掀開題目。",
+  lead: 3,
+  how: ["看秘密題目偷偷點名，不能點自己。", "被點可喝一口公開題目。", "也能裝沒事，掀開才喝兩口。",
+    "公布誰點誰，先不說題目。", "連線十五秒沒選就算裝沒事。", "連線起鬨越多，越容易掀開。", "沒掀開就保密，起鬨的各喝一口。", "被點每局最多三口，起鬨另算兩口。"], lc: "一支手機不能起鬨，被掀開的機率固定一半。",
   start(T) { const ids = [...T.ids]; return { ph: "pick", ids, Q: Object.fromEntries(ids.map(i => [i, T.draw("gossip", GOSSIP)])), to: {}, L: [], i: 0, ...(T.local ? {} : { endAt: T.now() + PICK * 1000, len: PICK, due: T.now() + PICK * 1000 + 700 }) }; },
   need: (T, g) => g.ph === "pick" ? g.ids.filter(i => T.on(i)) : null,
   hide(g, id) {
@@ -35,7 +37,7 @@ export const gossip = {
   },
   // 結果等牌抖完才決定，不會先傳到誰的手機上
   flip(T, g) { T.go({ ph: "flip", bo: Object.keys(g.v).filter(i => i !== g.L[g.i].x), pc: this.pct(T, g), v: {}, endAt: 0, due: T.now() + FLIP }); },
-  show(T, g) { T.go({ ph: "show", v: {}, endAt: 0, due: T.local ? 0 : T.now() + (g.L[g.i].r === "safe" ? ASH : g.L[g.i].r === "buy" ? 5200 : READ) }); },
+  show(T, g) { T.go({ ph: "show", v: {}, endAt: 0, due: T.local ? 0 : T.now() + (g.L[g.i].r === "safe" ? ASH : g.L[g.i].r === "buy" ? 4300 : READ) }); },
   tick(T, g) {
     if (g.ph === "pick") return this.open(T, g); if (g.ph === "name") return this.flip(T, g);
     if (g.ph === "flip") { const e = g.L[g.i]; e.r = T.rnd(100) < g.pc ? "bust" : "safe"; if (e.r === "bust") e.n = this.sip(T, g, [e.x], 2, "被掀開了", 3, "x")[e.x] || 0; else { T.win([e.x]); const L = (g.bo || []).filter(i => T.on(i)); e.bz = Object.keys(this.sip(T, g, L, 1, "起鬨失敗", 2, "b")); } return this.show(T, g); }

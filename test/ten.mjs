@@ -90,6 +90,15 @@ try {
   globalThis.addEventListener = noop;
   globalThis.matchMedia = () => ({ matches: false });
   const { Stage } = await import("../js/stage.js");
+  // 斷線退回首頁時，畫面更新會略過 3D。
+  const lobby = Object.assign(Object.create(Stage.prototype), { mood:"plain", seat:new Map() });
+  lobby.atmosphere(null,"lobby");
+  lobby.lost = true;
+  lobby.clearSeats();
+  let late = false;
+  lobby.atmosphere = () => { late = true; };
+  await new Promise(done => setTimeout(done,950));
+  assert.equal(late,false,"離席後不再建立店面");
   // 首頁轉向當下就要對齊，不能沿用上一個尺寸。
   const home = Object.create(Stage.prototype);
   home.setFrame({x:0,y:106,w:375,h:190}, true);

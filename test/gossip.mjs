@@ -17,12 +17,12 @@ assert.deepEqual([odds(0, 5), odds(5, 5), odds(9, 5), odds(1, 2)], [30, 70, 70, 
   T.act(e.x, "buy", null, g.r); assert.equal(T.S.g.ph, "show"); assert.equal(T.P(e.x).sips, 1); assert.equal(T.viewFor("tv").g.L[0].q, qs[0]); T.act(o, "more", null, T.S.g.r); assert.equal(T.S.g.i, 0, "太快不能跳過"); time(T); assert.equal(T.S.g.i, 1);
 }
 { // 裝沒事：機率跟著起鬨走，掀開兩口、沒掀開整晚不說
-  const T = mk(4); let bust = 0, n = 0; for (let k = 0; k < 400; k++) { T.S.players.forEach(p => p.sips = 0); // 滿八口會減量，這裡只驗機率
+  const T = mk(4); let bust = 0, n = 0; const seen = { 1: 0, 2: 0 }; for (let k = 0; k < 400; k++) { T.S.players.forEach(p => p.sips = 0); // 滿八口和連續被點名都會減量，這裡只驗機率
     if (T.S.g.ph === "end") { const g = T.S.g; assert(!g.Q && !g.to); g.L.forEach(e => assert.equal("q" in e, e.r !== "safe")); assert.equal(g.tab.reduce((a, r) => a + r.n, 0), 4); T.begin("gossip"); }
-    if (T.S.g.ph === "pick") pick(T); const g = T.S.g, e = g.L[g.i], b = T.P(e.x).sips; T.ids.forEach(i => i !== e.x && T.act(i, "boo", null, g.r));
+    if (T.S.g.ph === "pick") pick(T); const g = T.S.g, e = g.L[g.i], b = T.P(e.x).sips, owe = T.amount(e.x, 2); T.ids.forEach(i => i !== e.x && T.act(i, "boo", null, g.r));
     if (k % 2) T.act(e.x, "bet", null, g.r); else time(T); assert.equal(T.S.g.ph, "flip"); assert.equal(T.S.g.pc, 70); assert(!("r" in T.S.g.L[g.i]) && !JSON.stringify(T.viewFor(e.x)).includes(e.q));
-    time(T); n++; const r = T.S.g.L[g.i].r; bust += r === "bust"; assert.equal(T.P(e.x).sips - b, r === "bust" ? 2 : 0); time(T);
-  } assert(Math.abs(bust / n - .7) < .09, "機率不對 " + bust / n);
+    time(T); n++; const r = T.S.g.L[g.i].r; bust += r === "bust"; assert.equal(T.P(e.x).sips - b, r === "bust" ? owe : 0); if (r === "bust") { assert.equal(T.S.g.L[g.i].n, owe, "畫面口數要和實際一致"); seen[owe]++; } time(T);
+  } assert(Math.abs(bust / n - .7) < .09, "機率不對 " + bust / n); assert(seen[1] && seen[2], "一口和兩口都要驗到");
 }
 { // 點的人離開照樣問；被點的人離開就換下一個；選到一半離開要重選；都沒點也會結束
   let T = mk(5), g = T.S.g; T.act("p0", "pick", "p4", g.r); T.drop("p4", true, true); assert(!("p0" in T.S.g.v)); T = mk(5); pick(T); const x = T.S.g.L[0].x, i = T.S.g.i; T.drop(x, true, true); assert(T.S.g.ph === "name" && T.S.g.i > i && T.S.g.L[T.S.g.i].x !== x);

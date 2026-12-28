@@ -28,7 +28,9 @@ export function nod() {
 const good = L => L.filter(x => x === 1).length;
 export const brow = {
   n: "貼額頭", f: "party", min: 2, mins: 6, clip: 1, cv: 1, tm: [0, "rand", "pick"], o: ["兩人一組", "隨機分隊", "自己選隊"], d: "手機貼在額頭上，搭檔用說的、用演的，讓你猜出上面的詞。",
-  how: ["輪到你猜就選一類，把手機橫著貼在額頭上，螢幕朝外。", "搭檔看著詞，用說的、用演的都可以，就是不能講出詞裡的字。", "猜對就低頭，想跳過就抬頭，聽到聲音再回正。搭檔也能按，記錯了最後還能改。", "猜的人和演的人一起拿分，平均最低的喝。分隊玩的話，分數低的那隊喝。八人以上連線玩，每人都當一次主角，每次十五秒。"],
+  lead: 3,
+  how: ["手機橫貼額頭，螢幕朝外猜題。", "猜對低頭，跳過抬頭，再回正。", "最低分各喝一口，全同分免喝。",
+    "搭檔用說的或演的，禁外文和題中字。", "搭檔也能按，記錯了結束時能改。", "猜和演都算分，兩人玩只算自己猜的。", "個人比平均，分隊比總分。", "八人起連線玩快局，每人猜十五秒。", "這時分隊比平均。", "快局個人賽三人以上同墊底免喝。"],
   start(T) {
     const ids = [...T.ids], s = T.split(), fast = !T.local && ids.length >= 8;
     const order = s ? [] : T.shuf(ids);
@@ -44,7 +46,8 @@ export const brow = {
   turn(T, L, k, s) {
     while (k < L.length && !T.on(L[k].t)) k++; if (k >= L.length) return null;
     const t = L[k].t, mate = s?.A ? (s.A.includes(t) ? s.A : s.B) : null; let by = (mate ? mate.filter(i => i !== t) : L[k].by).filter(i => T.on(i)); if (!by.length) by = mate ? [] : [T.next(t)].filter(i => i !== t); if (mate && !by.length) return this.turn(T, L, k + 1, s);
-    return { ph: "ready", k, t, by, cat: null, ops: T.shuf(CATS.map((_, i) => i)).slice(0, 4), q: [], hit: [], fw: {}, fx: null, endAt: 0, due: T.local ? 0 : T.now() + (L.length >= 8 ? 5000 : 40000) };
+    const pickSec = T.local ? 0 : L.length >= 8 ? 5 : 12;
+    return { ph: "ready", k, t, by, pickSec, cat: null, ops: T.shuf(CATS.map((_, i) => i)).slice(0, 4), q: [], hit: [], fw: {}, fx: null, endAt: 0, due: pickSec ? T.now() + pickSec * 1000 : 0 };
   },
   deal(T, g) { while (g.q.length < g.hit.length + 3) g.q.push(T.draw("brow" + g.cat, BROW[g.cat][1])); },
   hide(g, id, T) {

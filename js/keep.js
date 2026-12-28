@@ -33,11 +33,11 @@ async function billPoster({bill:d, group, pic, stars, awards}) {
     const im = new Image(); im.onload = () => resolve(im); im.onerror = () => resolve(null); im.src = src;
   });
   const photo = group && await load(group), people = photo ? d.players : await Promise.all(d.players.map(p => load(pic(p.av))));
-  const words = "呼乾啦今晚這桌喝酒不開車" + d.players.map(p => p.name).join("") + [...stars,...awards].flat().join("");
+  const words = "呼乾啦今晚這桌喝酒不開車打烊前一人留一句" + (d.q || "") + d.players.map(p => p.name).join("") + [...stars,...awards].flat().join("");
   await Promise.all([document.fonts?.load("80px "+SIGN,words),document.fonts?.load("900 36px "+BODY,words)]).catch(() => {});
-  const c = document.createElement("canvas"), rows = Math.ceil(awards.length/2);
-  const cols = Math.min(people.length, 4), high = photo ? 490 : 165*Math.ceil(people.length/cols)+42;
-  c.width = W; c.height = 200 + high + stars.length*164 + rows*144 + 170;
+  const closing = d.q && "打烊前，一人留一句", c = document.createElement("canvas"), rows = Math.ceil(awards.length/2);
+  const cols = people.length === 10 ? 5 : Math.min(people.length, 4), high = photo ? 490 : 165*Math.ceil(people.length/cols)+42;
+  c.width = W; c.height = 200 + high + stars.length*164 + rows*144 + 170 + (closing ? 142 : 0);
   const x = c.getContext("2d"), red = "#ac2116", cream = "#fff5df", gold = "#ffce36";
   const fill = (color,l,t,w,h) => { x.fillStyle=color; x.fillRect(l,t,w,h); };
   const print = (t,l,y,size,color,w,sign=false,align="left") => {
@@ -54,7 +54,7 @@ async function billPoster({bill:d, group, pic, stars, awards}) {
   else people.forEach((im,i) => {
     const n = Math.min(cols,people.length-cols*Math.floor(i/cols)), l = W/2+(i%cols-(n-1)/2)*Math.min(248,980/cols), y = 202+Math.floor(i/cols)*165;
     if (im) x.drawImage(im,l-61,y,122,122);
-    print(d.players[i].name,l,y+143,27,INK,232,false,"center");
+    print(d.players[i].name,l,y+143,27,INK,Math.min(232,960/cols),false,"center");
   });
   let y = high + 208;
   for (const [t,n,v] of stars) {
@@ -70,9 +70,15 @@ async function billPoster({bill:d, group, pic, stars, awards}) {
     const l=M+i%2*490, top=y+Math.floor(i/2)*144;
     fill("#d3a66d",l,top,465,2);
     print(n,l,top+48,30,INK,240); print(t,l+462,top+48,36,red,208,true,"right");
-    const p = played[i], entry = p?.name === n && p.sips ? " · 記 "+Math.max(0,p.sips-(p.owe||0))+" 口" : "";
+    const p = played[i], entry = p?.name === n && p.sips ? (p.dry ? " · 飲料 " : " · 記 ")+Math.max(0,p.sips-(p.owe||0))+" 口" : "";
     print(v+entry,l,top+104,31,"#795338",459);
   });
+  if (closing) {
+    const top = y + rows * 144;
+    fill("#f9d78d",32,top,W-64,142);
+    print(closing,M,top+37,33,red,900,true);
+    print(d.q,M,top+94,36,INK,W-2*M);
+  }
   print("這桌，下次還要坐一起",M,c.height-60,50,gold,570,true);
   print("多喝水，喝酒不開車",W-M,c.height-60,32,cream,380,false,"right");
   return c;

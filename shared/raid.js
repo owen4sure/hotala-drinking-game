@@ -25,9 +25,11 @@ export function settle({ on, v, mv, k, who, ch, hp, max, hearts }) {
 }
 const act = (T, g) => g.ids.filter(i => T.on(i) && i !== g.out);
 export const raid = {
-  n: "酒桶魔王", f: "wit", min: 2, phones: 1, mins: 4, clip: 1, cv: 1, o: ["一般", "魔王生氣"], oh: ["", "血比較厚，每回合只有十秒。"],
+  n: "酒桶魔王", f: "wit", min: 2, phones: 1, mins: 4, clip: 1, cv: 1, o: ["一般", "魔王生氣"], oh: ["", "血比較厚，每回合十秒，放慢時十五秒。"],
   d: "全桌聯手打魔王。打、擋、集氣，邊喊邊分工，就怕有人搶功。",
-  how: ["每回合每個人選一個：打、擋，或集氣。集過氣，下一拳三倍，集兩次五倍。", "魔王會先預告這一招，像「至少兩個人擋」。沒做到就會扣心、散氣，或讓他補血。", "有時候只有一個人看得到預告，他要趕快喊給大家聽。要不要信他，自己決定。", "三顆心扣完，或八回合打不倒，全桌喝一口。打倒了，傷害最高的人指定一個人喝。"],
+  lead: 3,
+  how: ["看預告，分工打、擋或集氣。", "沒打倒魔王，全桌各喝一口。", "打贏由傷害最高的點人喝一口。",
+    "集氣一次下拳三倍，兩次五倍。", "沒守住會扣心、散氣或讓他補血。", "被抓就停一回合，兩人玩不抓人。", "第三回合起可能只有你看到，快喊。", "三顆心用完，全桌各喝一口。", "八回合沒打倒，全桌也各喝一口。", "打贏由傷害最高的點一人喝一口。", "同分比誰擋得多，再平就抽籤。", "二十秒沒點名就隨機抽。"],
   start(T) { const ids = [...T.ids], max = Math.round(hpOf(ids.length) * (T.opt === 1 ? 1.2 : 1)); T.rmv = []; return { ph: "count", ids, seed: T.rnd(1e9), n: 0, hp: max, max, hearts: HEARTS, ch: {}, tot: {}, cnt: {}, out: null, mv: null, due: T.now() + INTRO }; },
   ask(T, g) {
     const n = g.n + 1; g.n = n; const A = act(T, g), H = T.rmv ||= [];

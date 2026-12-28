@@ -11,10 +11,14 @@ export const FOLLOW = ["你最先想到哪個畫面？", "你怎麼會先想到�
   "你會拿哪張貼圖替這段收尾？", "要把這段講給小學生聽，你會怎麼講？"];
 C.BANK.follow = FOLLOW;
 
+const lead = (T, prev) => T.spotlight ? T.spotlight(prev) : prev.t ? T.next(prev.t) : T.any;
+
 export const know = {
   n: "知己", f: "talk", min: 2, mins: 3, d: "主角選真心話，其他人猜。很有把握就拍胸脯。",
-  how: ["每題換一位主角。主角照實選，其他人猜他的答案。", "猜錯的喝。全部猜錯，換主角喝，誰叫你藏這麼深。兩人玩時，猜錯由猜的人喝。", "很有把握就先拍胸脯再選。猜對了，主角陪喝一口。", "拍了胸脯還猜錯，只有你喝兩口，其他人都不用喝，主角也不用。"],
-  start(T, prev) { return { ph: "pick", q: T.draw("know", C.KNOW), t: prev.t ? T.next(prev.t) : T.any, bd: {} }; }, need: T => T.ids,
+  lead: 3,
+  how: ["主角照實選，其他人猜他的答案。", "猜錯各喝一口，兩人玩也一樣。", "有人拍胸脯猜錯，只罰拍錯的人各喝兩口。",
+    "至少兩人猜卻全錯，只罰主角一口。", "有把握就先拍胸脯再選。", "拍胸脯猜對，主角也喝一口。"],
+  start(T, prev) { return { ph: "pick", q: T.draw("know", C.KNOW), t: lead(T, prev), bd: {} }; }, need: T => T.ids,
   act(T, g, p, a, x) { if (a !== "vote") return; const [i, b] = Array.isArray(x) ? x : [+x, 0]; if (![0, 1, 2, 3].includes(i)) return; g.v[p] = i; (g.bd ||= {})[p] = b && p !== g.t ? 1 : 0; },
   // 等不到主角選，就換下一個人當主角
   fillIn(T, g) { if (!(g.t in g.v)) T.begin("know", g); },
@@ -198,8 +202,10 @@ function waveHint(T, g) {
 }
 export const wave = {
   n: "心電感應", f: "wit", min: 2, mins: 3, d: "出題人看目標給提示，其他人照提示轉指針。",
-  how: ["出題的人看得到目標位置，想一個剛好落在那裡的東西當提示。題目不順手可以換一次。", "例如從「冷」到「熱」，紅點靠近熱，就說「剛出爐的地瓜」。不能說數字。", "大家的指針攤開後，再猜目標在平均的左邊還是右邊，猜對的人保命。", "沒保住命的人裡面，差最遠的喝。每個人都差很多，出題的人喝。"], lc: "一支手機猜完位置就直接比，沒有猜左右。",
-  start(T, prev) { return { ph: "clue", q: T.draw("wave", C.WAVE), tg: 8 + T.rnd(85), t: prev.t ? T.next(prev.t) : T.any, clue: "" }; },
+  lead: 3,
+  how: ["出題人看紅點給提示，別說數字。", "轉指針猜位置，差十格內免喝。", "剩下比距離，差最遠各喝一口。",
+    "像偏熱就說烤地瓜，可換題一次。", "連線有兩人以上猜，平均取整數。", "再猜紅點在平均的左邊還是右邊。", "剛好在平均兩邊都算。", "猜對邊就免喝，剩下的人比距離。", "並列最遠一起喝。", "全都差超過二十五格，只罰出題人。"], lc: "一支手機猜完位置就直接比，沒有猜左右。",
+  start(T, prev) { return { ph: "clue", q: T.draw("wave", C.WAVE), tg: 8 + T.rnd(85), t: lead(T, prev), clue: "" }; },
   hide(g, id) { if (id !== g.t) delete g.tg; }, need: (T, g) => g.ph === "guess" ? T.ids.filter(i => i !== g.t) : g.ph === "side" ? T.ids.filter(i => i in g.no) : null,
   act(T, g, p, a, x) {
     if (g.ph === "clue" && p === g.t) { if (a === "clue" && !C.hasNum(x)) T.go({ ph: "guess", clue: C.text(x, 24) }); if (a === "swap" && !g.sw) T.go({ q: T.draw("wave", C.WAVE), tg: 8 + T.rnd(85), sw: 1 }); }
@@ -222,14 +228,19 @@ export const wave = {
 };
 
 export const deep = {
-  n: "深聊到打烊", f: "talk", min: 1, mins: 10, free: 1, d: "抽到題目先回答，聽的人有同感就按「我也是」。",
-  how: ["抽到題目的人先回答，其他人只聽。有同感就按「我也是」。", "不知道怎麼接話？按「幫我追問」抽一句問題。", "不想答就換一題，不用說理由。", "四杯是四種深度，聊開了再往下一杯走。"],
+  n: "深聊到打烊", f: "talk", min: 1, mins: 10, free: 1, d: "輪流聊一題，有同感就接著說。",
+  localHow: ["輪到你就先說，全場題輪流聊。", "不想答就換題或換人。", "隨時能換杯，這款不罰喝。",
+    "按「幫我追問」就有話題。"],
+  lead: 3,
+  how: ["輪到你就先說，全場題輪流聊。", "不想聊可換題或換人，不用解釋。", "沒有輸贏，誰都不用喝。",
+    "按「我也是」，再按「換我答」。", "想接話就按「幫我追問」。", "四杯是四種深度，連線由房主換杯。"],
   // 講過最少次的人先講，合菜分三段也不會一直輪到同一批
   who(T, prev) { const n = T.S.dt ??= {}, c = i => n[i] || 0, m = Math.min(...T.ids.map(c)), L = T.ids.filter(i => c(i) === m), x = prev.t && L.includes(T.next(prev.t)) ? T.next(prev.t) : T.pick(L); n[x] = c(x) + 1; return x; },
   remember(g) {
     const recap = g.recap ||= { total: 0, counts: {}, last: [] };
     recap.total++;
-    recap.counts[g.t] = (recap.counts[g.t] || 0) + 1;
+    const first = g.startedBy || g.t;
+    recap.counts[first] = (recap.counts[first] || 0) + 1;
     const item = { q: g.q.replace("【全場】", ""), n: Object.keys(g.m2 || {}).length };
     if (item.n > (recap.best?.n || 0)) recap.best = item;
     recap.last = [...recap.last.slice(-2), item];
@@ -240,9 +251,16 @@ export const deep = {
       this.remember(g);
       return T.end({ lose: [], m2: {}, fu: null });
     }
-    const fresh = { m2: {}, fu: null };
+    const fresh = { m2: {}, fu: null, startedBy: null };
     if (a === "swap") T.go({ q: T.draw("deep" + g.lv, C.DEEP[g.lv]), ...fresh });
-    if (a === "pass") { const o = T.ids.filter(i => i !== g.t); if (o.length) { const t = T.pick(o); T.go({ t, fu: null, m2: Object.fromEntries(Object.entries(g.m2 || {}).filter(([i]) => i !== t)) }); } }
+    if (a === "joinTalk" && p !== g.t && g.m2?.[p] && T.on(p)) T.go({ t: p, startedBy: g.startedBy || g.t, fu: null });
+    if (a === "pass") {
+      const others = T.ids.filter(i => i !== g.t);
+      if (others.length) {
+        const t = T.pick(others);
+        T.go({ t, fu: null, m2: Object.fromEntries(Object.entries(g.m2 || {}).filter(([i]) => i !== t)) });
+      }
+    }
     if (a === "lv" && [0, 1, 2, 3].includes(x) && (T.S.mode !== "room" || p === T.S.host)) { T.S.lv = x; T.go({ lv: x, q: T.draw("deep" + x, C.DEEP[x]), ...fresh }); }
     if (a === "me2" && p !== g.t) { g.m2 ||= {}; if (x === 0) delete g.m2[p]; else g.m2[p] = 1; }
     if (a === "ask") g.fu = [p, T.draw("follow", FOLLOW)];

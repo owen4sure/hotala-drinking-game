@@ -14,4 +14,13 @@ let steps = 0; for (let z = 0; z < 200; z++) { const T = mk(2 + z % 6, "king"); 
 { const T = mk(3, "timer"); const E = [0, 0, 0]; for (let r = 0; r < 3; r++) { const g = T.S.g; ok(g.ph === "play" && g.rd === r, "回合"); const go = g.goal; T.ids.forEach((p, i) => { A(T, p, "score", go + i * 10); E[i] += i * 10 * (r === 2 ? 2 : 1); }); if (r < 2) { ok(T.S.g.ph === "show", "看結果"); clock += 5100; T.pump(); } } const g = T.S.g; ok(g.ph === "end" && g.lose.join() === "p2" && g.fin.map(x => x[1]).join() === E.join(), "累計誤差 " + JSON.stringify(g.fin)); }
 { const T = mk(3, "timer"); T.ids.slice(0, 2).forEach(p => A(T, p, "score", T.S.g.goal)); clock += 45100; T.pump(); ok(T.S.g.ph === "show" && T.S.g.sum.p2 > 0, "沒按的時間到"); clock += 5100; T.pump(); T.drop("p2"); T.ids.forEach(p => A(T, p, "score", 700)); ok(T.S.g.ph === "show", "有人走也能繼續"); }
 { const T = mk(3, "king"), r = T.S.g.r; T.act("p1", "dry"); ok(T.P("p1").dry && T.viewFor("p2").players.find(p => p.id === "p1").dry && !T.P("p2").dry && T.S.g.r === r, "不喝酒只改自己，大家看得到，不打斷遊戲"); T.act("p1", "dry"); ok(!T.P("p1").dry, "可以關掉"); }
+{
+  const T = mk(10, "king"), p = T.next(T.S.g.t), key = T.viewFor(p).g.cheer.key;
+  A(T, p, "cheer", key); A(T, p, "cheer", key);
+  ok(!T.viewFor(p).g.deck && !T.S.g.lastBetsK, "押牌不洩底");
+  card(T, 3);
+  ok(T.S.g.lastBetsK === 1 && !T.S.g.hitsK, "重按只算一次");
+  card(T, 3);
+  ok(T.S.g.lastBetsK === 0 && T.S.g.betsK === 1, "不沿用上張押注");
+}
 console.log(bad ? `國王牌憋八秒：${bad} 個問題` : "國王牌憋八秒 ok"); process.exit(bad ? 1 : 0);

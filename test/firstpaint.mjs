@@ -4,6 +4,8 @@ import { gzipSync } from "node:zlib";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { extname, resolve } from "node:path";
 import assert from "node:assert/strict";
+import { freePort } from "./lib/port.mjs";
+const PORT = await freePort();
 
 async function main() {
   const label = process.argv[2] || "after", dir = "/private/tmp/ht25-X/";
@@ -18,7 +20,7 @@ async function main() {
       res.writeHead(200, { "Content-Type": type, "Content-Encoding": "gzip", "Content-Length": data.length, "Cache-Control": "max-age=600" }).end(data);
     } catch { res.writeHead(404).end(); }
   });
-  const origin = "http://127.0.0.1:8296";
+  const origin = `http://127.0.0.1:${PORT}`;
   const browser = await chromium.launch({ executablePath: bin, args: ["--mute-audio", "--disable-background-networking", "--enable-unsafe-swiftshader", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost"] });
   const rows = [], errors = [], actions = {};
   const source = readFileSync("index.html","utf8");
@@ -46,7 +48,7 @@ async function main() {
     return { page, cd };
   }
   try {
-    await new Promise(ok => server.listen(8296, "127.0.0.1", ok));
+    await new Promise(ok => server.listen(PORT, "127.0.0.1", ok));
     if (label !== "check") for (const [rate, latency] of [[400,400],[1600,150],[10000,70]]) {
       const { page, cd } = await setup();
       await cd.send("Network.emulateNetworkConditions", { offline:false, latency, downloadThroughput:rate*125, uploadThroughput:rate*125 });
@@ -83,11 +85,11 @@ async function main() {
     for (const action of ["open", "join", "link"]) {
       const { page, cd } = await setup();
       let opens = 0, joins = 0;
-      await page.route("http://localhost:8296/room", async route => {
+      await page.route(`http://localhost:${PORT}/room`, async route => {
         if (route.request().method() === "POST") opens++;
         await route.fulfill({ json:{ code:"ABCD" }, headers:{ "access-control-allow-origin":origin } });
       });
-      await page.routeWebSocket("ws://localhost:8296/ws**", socket => {
+      await page.routeWebSocket(`ws://localhost:${PORT}/ws**`, socket => {
         socket.onMessage(data => {
           const m = JSON.parse(data);
           if (m.t !== "hi") return;
@@ -99,7 +101,7 @@ async function main() {
         });
       });
       await cd.send("Network.emulateNetworkConditions",{offline:false, latency:400, downloadThroughput:50000, uploadThroughput:50000});
-      const url = origin + "/?api=http://localhost:8296" + (action === "link" ? "#ABCD" : "&guest=小明");
+      const url = origin + `/?api=http://localhost:${PORT}` + (action === "link" ? "#ABCD" : "&guest=小明");
       await page.goto(url, { waitUntil:"commit" });
       if (action === "open") {
         await page.locator("#open").evaluate(b => { b.click(); b.click(); });

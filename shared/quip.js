@@ -16,8 +16,10 @@ export function score(d) {
 export function order(v, n) { const L = Array.from({ length: n }, (_, k) => Object.keys(v).filter(i => v[i] === k)).sort((a, b) => a.length - b.length), o = []; for (let i = 0; L.some(x => x.length); i++) { const x = L[i % n]; if (x.length > (x === L[n - 1] && L.slice(0, -1).some(y => y.length) ? 1 : 0)) o.push(x.shift()); } return o; }
 const left = (g, id) => g.D.map((d, i) => i).filter(i => { const k = g.D[i].p.indexOf(id); return k >= 0 && !g.D[i].a[k]; });
 export const quip = {
-  n: "神回覆", f: "party", min: 3, mins: 4, clip: 1, cv: 1, d: "兩人答同一題，全桌票選哪句好笑。",
-  how: ["填空比誰好笑。想不出來就請老闆代答，分數砍半。", "同一題的兩個答案攤開對決，其他人投給好笑的那個。先不說是誰寫的。", "得票越多分數越高，拿到全票再加五十分。平手時，先拿到票的加二十分。", "全部比完，總分最低的喝一口。七、九、十一個人玩時，會有一個人多答一題，他的分數算平均。"],
+  n: "神回覆", f: "party", min: 3, mins: 4, clip: 1, cv: 1, d: "兩人答同一題，其他人選哪句好笑。",
+  lead: 3,
+  how: ["寫笑話對決，大家投票打分。", "請老闆代答或來不及寫，分數砍半。", "最低分各喝一口，全同分免喝。",
+    "其他人投票，得票率換成百分制。", "連線全票至少兩票才加五十分。", "平票先拿到票的加二十分。", "五人以下各答兩題，六人起各答一題。", "六人起若是單數，多答的那位算平均。"],
   start(T) {
     const ids = [...T.ids], one = T.local, D = pairs(T.shuf(ids)).map(p => ({ q: T.draw("quip", QUIP), p: T.shuf(p), a: p.map(() => ""), s: p.map(() => 0), v: {} })), s = ids.length <= 5 ? 100 : ids.length % 2 ? 80 : 65;
     return { ph: "write", ids, D, i: 0, pt: Object.fromEntries(ids.map(i => [i, 0])), ...(one ? {} : { endAt: T.now() + s * 1000, len: s, due: T.now() + s * 1000 + 900 }) };

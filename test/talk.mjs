@@ -25,4 +25,14 @@ for (const k of ["know", "wave"]) for (let z = 0; z < 300; z++) { const T = mk(2
   clock += 15001; A(T, "p0", "next", "all");
   ok(T.S.g.ph === "talk" && !T.S.g.recap && T.S.cnt.deep === 2, "房主先開，新一輪不重算");
 }
+{
+  const T = mk(10, "deep"), first = T.S.g.t, other = T.next(first), q = T.S.g.q;
+  A(T, other, "joinTalk");
+  ok(T.S.g.t === first, "要先按我也是");
+  A(T, other, "me2", 1); A(T, other, "joinTalk");
+  ok(T.S.g.t === other && T.S.g.q === q, "有同感的人接著答同一題");
+  A(T, "p0", "closeTalk");
+  const g = T.viewFor("tv").g;
+  ok(g.recap.counts[first] === 1 && g.recap.best?.n === 1 && !Object.keys(g.m2).length, "接話保留帶頭者與共鳴次數，收尾清名單");
+}
 console.log(bad ? `聊天遊戲：${bad} 個問題` : "聊天遊戲 ok"); process.exit(bad ? 1 : 0);

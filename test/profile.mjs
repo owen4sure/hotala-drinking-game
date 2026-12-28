@@ -5,6 +5,8 @@ import { extname, resolve } from "node:path";
 import assert from "node:assert/strict";
 import { Table, freshState } from "../shared/engine.js";
 import { cast } from "../shared/look.js";
+import { freePort } from "./lib/port.mjs";
+const PORT = await freePort();
 
 // 每次 launch 使用獨立暫存目錄。參數為輸出目錄、CPU 倍率、home 或 room、cold 或 plain。
 const [dir = "/private/tmp/ht27-Y", rate = "1", action = "home", mode = "cold"] = process.argv.slice(2);
@@ -18,15 +20,15 @@ const server = createServer((req, res) => {
   catch { res.writeHead(404).end(); }
 });
 const browser = await chromium.launch({ executablePath: bin, args: ["--mute-audio", "--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost"] });
-const origin = "http://localhost:8397", errors = [];
+const origin = `http://localhost:${PORT}`, errors = [];
 try {
-  await new Promise(ok => server.listen(8397, "localhost", ok));
+  await new Promise(ok => server.listen(PORT, "localhost", ok));
   const page = await browser.newPage({ viewport: { width: 390, height: 760 }, hasTouch: true, reducedMotion: process.argv[6] || "reduce" });
   page.on("pageerror", e => { console.error(e.message); errors.push(e.message); });
   await page.route("https://**", route => route.abort());
   await page.route(origin + "/room", route => route.fulfill({ json: { code: "ABCD" } }));
   let bill;
-  await page.routeWebSocket("ws://localhost:8397/ws**", socket => socket.onMessage(data => {
+  await page.routeWebSocket(`ws://localhost:${PORT}/ws**`, socket => socket.onMessage(data => {
     const m = JSON.parse(data);
     if (m.t !== "hi") return;
     const table = new Table(freshState("room"));

@@ -33,9 +33,11 @@ export function judge({ ids, pos, dead, A, B, n = 1e9 }) {
 
 const secs = T => LIMIT[T.S.cup || T.S.opt.haunt !== 1 ? 0 : 1];
 export const haunt = {
-  n: "抓交替", f: "wit", min: 2, phones: 1, mins: 4, clip: 1, cv: 1, fmt: n => n + " 格", tm: [0, 0, "rand", "pick"], o: ["一般", "八秒快答", "隨機分隊", "自己選隊"], oh: ["", "每題只有八秒，沒時間討論。"],
+  n: "抓交替", f: "wit", min: 2, phones: 1, mins: 4, clip: 1, cv: 1, fmt: n => n + " 格", tm: [0, 0, "rand", "pick"], o: ["一般", "八秒快答", "隨機分隊", "自己選隊"], oh: ["", "快答八秒，特殊題再加三秒，放慢會延長。"],
   d: "鬧鬼的老旅社，答對才跑得掉。被抓到就換你當鬼，再抓別人來替。",
-  how: ["每題四選一。答對往前跑兩格，最快答對的多跑一格，答錯就跌倒。", "鬼一直在後面追，而且越走越快。被追上，你就變成鬼。", "當鬼也要答題。你答對、又有人答錯，就抓他來替你，換你活過來。", "有人衝出大門就結束，還在當鬼的喝一口。沒有人是鬼，就跑最後的喝，每題都答對的免喝。"],
+  lead: 3,
+  how: ["搶答往前跑，被追上就變鬼。", "結束時鬼各喝一口，沒鬼就最後的喝。", "分隊平均低的各喝一口。",
+    "搶答四選一，答對跑兩格。", "活人最快答對再跑一格。", "鬼答對能抓答錯的對手替身。", "快的鬼先抓，落後的先被抓。", "跑滿十三格、全變鬼或十二題就停。", "個人賽還是鬼的各喝一口。", "沒鬼就最後的喝，同距離全平免喝。", "最後也跑滿題數兩倍格就免喝。", "分隊比平均，鬼算零，最多十三格。", "平均低的整隊喝，平手免喝。"],
   start(T) { const t = T.split(), ids = [...T.ids]; T.hz = []; return { ph: "count", ids, seed: T.rnd(1e9), n: 0, pos: Object.fromEntries(ids.map(i => [i, 0])), dead: {}, gp: START, A: null, B: null, ...t, cnt: {}, due: T.now() + 3400 }; },
   ask(T, g) {
     const [q, a, ...w] = T.draw("quiz", QUIZ), o = T.shuf([a, ...w]), n = g.n + 1; let hx = null;

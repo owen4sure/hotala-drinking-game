@@ -36,7 +36,7 @@ for(const k in GAMES)for(let it=0;it<ITER;it++){
     if(!T.S.g){ if(T.S.cup){Tr("cup",()=>{if(T.S.cup.ph==="over")T.act(boss(),"cup",["again"]);else if(T.S.cup.ph==="set")T.act(boss(),"cup",["ready"]);T.act(boss(),"cup",["go"]);changed();});}else if(T.ids.length>=GAMES[k].min&&T.on(boss()))Tr("restart",()=>{T.act(boss(),"lob",k);T.act(boss(),"start");changed();}); }
   }
   // 收尾：現在大家都不再進出，能不能自然玩到下一局
-  if(T.S.g&&T.S.game===k&&T.ids.length>=2){ const r0=T.S.cnt[k]||0; let s=0; for(;s<6000&&T.S.g&&(T.S.cnt[k]||0)===r0;s++){coop(); if((!loop||L.pre)&&s%20===19){const d=T.dueAt();if(d<Infinity)clock=Math.max(clock,d);Tr("pump",()=>{if(T.pump())changed();});}} if(T.S.g&&T.ids.length&&(T.S.cnt[k]||0)===r0)/* 收尾時斷線的人可能全部逾時離席，沒人就不算卡住 */note(`STUCK ${k} ph=${T.S.g.ph}`,JSON.stringify({on:T.ids,g:T.S.g}).slice(0,500)); }
+  if(T.S.g&&T.S.game===k&&T.ids.length>=2){ const r0=T.S.cnt[k]||0; let s=0; for(;s<6000&&T.S.g&&(T.S.cnt[k]||0)===r0;s++){coop(); if(T.S.g?.ph==="end")clock+=100; /* 結算要停滿兩秒才能續戰 */ if((!loop||L.pre)&&s%20===19){const d=T.dueAt();if(d<Infinity)clock=Math.max(clock,d);Tr("pump",()=>{if(T.pump())changed();});}} if(T.S.g&&T.ids.length&&(T.S.cnt[k]||0)===r0)/* 收尾時斷線的人可能全部逾時離席，沒人就不算卡住 */note(`STUCK ${k} ph=${T.S.g.ph}`,JSON.stringify({on:T.ids,g:T.S.g}).slice(0,500)); }
   L.stop();
 }
 for(const k of Object.keys(issues).sort())console.log(issues[k].n,k,"\n     ",issues[k].ex);

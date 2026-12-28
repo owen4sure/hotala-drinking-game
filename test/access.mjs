@@ -3,6 +3,8 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import { chromium, bin } from "./lib/browser.mjs";
+import { freePort } from "./lib/port.mjs";
+const PORT = await freePort();
 const server = createServer(async (req, res) => {
   try {
     const path = resolve("." + new URL(req.url, "http://localhost").pathname.replace(/^\/$/, "/index.html"));
@@ -12,7 +14,7 @@ const server = createServer(async (req, res) => {
     res.end(data);
   } catch { res.writeHead(404).end(); }
 });
-await new Promise(done => server.listen(8197, "127.0.0.1", done));
+await new Promise(done => server.listen(PORT, "127.0.0.1", done));
 const base = "http://127.0.0.1:" + server.address().port, dir = process.env.SHOTS;
 let browser;
 try {
@@ -62,11 +64,11 @@ try {
         if(r.width<43.99 || r.height<43.99) errors.add("size "+id);
         if(e.matches("button") && !(e.innerText.trim() || e.getAttribute("aria-label") || e.querySelector("[aria-label],img[alt]:not([alt=''])"))) errors.add("name "+id);
         for(const [a,b] of buttons) {
-          if(e.closest(".scr,.nameFields") !== b[1]) continue;
+          if(e.closest(".scr,.nameFields,.cupBody") !== b[1]) continue;
           if(e.closest(".findBar") !== b[2] || !!e.closest(".stk,.foot,.readyDock") !== b[3]) continue;
           if(Math.max(r.left-a.right,a.left-r.right,r.top-a.bottom,a.top-r.bottom)<7.99) errors.add("gap "+id+" "+b[0]);
         }
-        buttons.push([r,[id,e.closest(".scr,.nameFields"),e.closest(".findBar"),!!e.closest(".stk,.foot,.readyDock")]]);
+        buttons.push([r,[id,e.closest(".scr,.nameFields,.cupBody"),e.closest(".findBar"),!!e.closest(".stk,.foot,.readyDock")]]);
       }
       if(e.matches(".b.stk,.home>.b,.foot.go>.b,.readyDock>.b,.sheetAction,.home>.row>.b,.tmb") && (r.bottom>innerHeight+.5 || r.top<0 || !e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))) errors.add("covered "+id);
       if(e.matches(".li li") && r.bottom<=(e.closest(".standings") ? innerHeight : Math.min(innerHeight,document.querySelector(".readyDock")?.getBoundingClientRect().top || Infinity)) && r.top>=0) ranks++;
@@ -188,9 +190,113 @@ try {
     await p.setViewportSize({width,height});
     await shot("result"+width);
   }
+  // 同一桌切到多人準備，驗證倒數、名單、換向及房主先開。
+  await p.evaluate(()=>{
+    const s=App.sess, t=s.T;
+    s.mode=t.S.mode="room";
+    t.S.host=s.me;
+    t.S.g.since=s.now();
+    s.changed();
+  });
+  const ready=p.locator(".readyDock>.b:not(.pap)");
+  await p.locator(".needReady").waitFor();
+  if(!await ready.isDisabled()) failures.push("結算兩秒");
+  const pending=async n=>{
+    const box=p.locator(".needReady");
+    if(await box.locator("span").count()!==n || !(await box.innerText()).includes("還差 "+n+" 人")) failures.push("待準備 "+n);
+  };
+  await pending(10);
+  for(const [width,height] of [[360,640],[375,553],[844,390],[1280,720]]) {
+    await p.setViewportSize({width,height});
+    await p.waitForTimeout(160);
+    if(await p.locator("#app.split>.splitResult").count()!==(width===844 ? 1 : 0)) failures.push("結算換向 "+width);
+    if(!await p.locator(".needReady").evaluate(e=>e.scrollHeight<=e.clientHeight+1)) failures.push("名單截斷 "+width);
+    for(const el of await p.locator(".pan button:visible,.pan summary:visible").all()){
+      await el.evaluate(e=>e.scrollIntoView({block:"center"}));
+      if(!await el.evaluate(e=>{
+        const r=e.getBoundingClientRect();
+        return [r.top+2,r.bottom-2].every(y=>e.contains(document.elementFromPoint(r.left+r.width/2,y)));
+      })) failures.push("結算遮擋 "+width+" "+await el.innerText());
+    }
+  }
+  await ready.click();
+  await pending(9);
+  if(await p.locator(".needReady").getByText("你",{exact:true}).count()) failures.push("已按仍列名");
+  await p.evaluate(()=>{
+    const s=App.sess,t=s.T;
+    for(const id of t.ids.filter(i=>i!==s.me).slice(0,7)) t.act(id,"next",null,t.S.g.r);
+    t.S.g.since=s.now()-15001;
+    s.changed();
+  });
+  await pending(2);
+  if(!(await ready.innerText()).includes("先開")) failures.push("房主先開");
+  await p.evaluate(()=>{ App.sess.mode=App.sess.T.S.mode="local"; });
   await act("bill");
   await p.setViewportSize({width:375,height:553});
   await matrix("receipt");
+  // 長名字、放大字級、等人定規矩，不能遮住存圖和換款。
+  await p.evaluate(()=>{
+    const s=App.sess,t=s.T;
+    s.mode=t.S.mode="room";
+    t.S.rcp=null;
+    t.S.players.forEach((q,i)=>q.name="熱炒店老闆娘"+i);
+    t.S.law=null; t.S.lawN=2;
+    t.begin("draw");
+    const g=t.S.g;
+    t.act(g.t,"word",0,g.r);
+    s.changed();
+    s.send({t:"ink",k:1,h:0,w:19,p:[100,100,900,900,120,700,100,100]});
+    for(const i of t.ids) if(i!==g.t) t.act(i,"say",g.word,g.r);
+    t.S.law.by=t.ids.find(i=>i!==s.me);
+    g.since-=3000;
+    s.changed();
+  });
+  await p.locator(".needReady").waitFor();
+  for(const [width,height] of [[375,553],[360,640],[390,760],[844,390]]) {
+    await p.setViewportSize({width,height});
+    await p.waitForTimeout(180);
+    await p.evaluate(()=>{
+      const els=[...document.querySelectorAll(".pan,.pan *")];
+      els.forEach(e=>e.style.fontSize="");
+      const sizes=els.map(e=>parseFloat(getComputedStyle(e).fontSize));
+      els.forEach((e,i)=>e.style.fontSize=sizes[i]*1.6+"px");
+    });
+    if(!await p.locator(".lawb").evaluate(e=>e.scrollWidth<=e.clientWidth+1)) failures.push("定規矩溢出 "+width);
+    for(const el of await p.locator(".pan button:visible").all()){
+      if(!await el.evaluate(e=>{
+        e.scrollIntoView({block:"center",behavior:"instant"});
+        const r=e.getBoundingClientRect();
+        return [r.top+2,r.bottom-2].every(y=>e.contains(document.elementFromPoint(r.left+r.width/2,y)));
+      })) failures.push("畫家結算遮擋 "+width+" "+await el.innerText());
+    }
+  }
+  // 用題庫最長的湯底，從第一行捲到最後一行。
+  await p.evaluate(async()=>{
+    const s=App.sess,t=s.T,{SOUP}=await import("/shared/content.js");
+    const draw=t.draw;
+    t.draw=()=>SOUP.reduce((a,b)=>a[2].length>b[2].length?a:b);
+    t.begin("soup");
+    t.draw=draw;
+    const g=t.S.g;
+    t.act(g.t,"serve",null,g.r);
+    t.act(g.t,"give",null,g.r);
+    t.act(t.S.law.by,"law",["set",0]);
+    s.changed();
+  });
+  await p.setViewportSize({width:360,height:640});
+  await p.locator(".roomDock .lawb b").evaluate(e=>{
+    e.style.fontSize=parseFloat(getComputedStyle(e).fontSize)*1.6+"px";
+    if(e.getBoundingClientRect().width>e.parentElement.clientWidth+1) throw Error("今晚規矩超出抓人鈕");
+  });
+  await p.locator(".sup.end .spq").evaluate(e=>{
+    const p=e.lastElementChild;
+    p.style.fontSize=parseFloat(getComputedStyle(p).fontSize)*1.6+"px";
+    const r=e.getBoundingClientRect();
+    e.scrollTop=0;
+    if(e.firstElementChild.getBoundingClientRect().top<r.top-1) throw Error("湯底開頭被裁掉");
+    e.scrollTop=e.scrollHeight;
+    if(p.getBoundingClientRect().bottom>r.bottom+1) throw Error("湯底結尾被裁掉");
+  });
   // 練習桌走實際射龍門流程，兩邊都有人選
   await p.goto(base + "/?guest=小林");
   await p.getByText("跟電腦練",{exact:true}).click();

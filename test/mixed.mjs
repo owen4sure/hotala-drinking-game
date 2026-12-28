@@ -7,6 +7,8 @@ import { pathToFileURL } from "node:url";
 import { createServer } from "node:http";
 import { GAMES } from "../shared/games.js";
 import { expandFrame } from "../shared/live.js";
+import { freePort } from "./lib/port.mjs";
+const PORT = await freePort();
 
 const git = (...args) => execFileSync("git", args, { maxBuffer: 32*1024*1024, stdio: ["ignore","pipe","ignore"] });
 const old = resolve("../v88"), rev = "39d4a7e";
@@ -211,9 +213,9 @@ async function replay(rows) {
     res.writeHead(200,{"Content-Type":mime+"; charset=utf-8"}).end(readFileSync(f));
   });
   const browser = await chromium.launch({executablePath:bin,args:["--mute-audio","--disable-webgl","--disable-background-networking","--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"]});
-  const sent=new Map(), errors=[], origin="http://127.0.0.1:8298";
+  const sent=new Map(), errors=[], origin=`http://127.0.0.1:${PORT}`;
   try {
-    await new Promise(ok=>server.listen(8298,"127.0.0.1",ok));
+    await new Promise(ok=>server.listen(PORT,"127.0.0.1",ok));
     for(let i=0;i<8;i++){
       root=i<4?old:resolve(".");
       const [width,height]=[[375,553],[360,640],[390,760],[844,390]][i%4];
@@ -228,7 +230,7 @@ async function replay(rows) {
           close(){}
         };
       });
-      await page.goto(origin+"/?guest=客人"+i+"&api=http://localhost:8298#TEST");
+      await page.goto(origin+"/?guest=客人"+i+`&api=http://localhost:${PORT}#TEST`);
       await page.waitForFunction(()=>window.hello && window.App?.sess);
       await page.evaluate(async i=>{
         if(!!hello.delta !== (i>=4)) throw Error("握手版本");
