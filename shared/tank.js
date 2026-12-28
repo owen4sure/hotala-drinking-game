@@ -154,7 +154,7 @@ function hit(w, b, by, s, why) {
   w.ev.push(event);
   if (guard) { b.shield = 0; return; }
   b.down = b.dead = 1; b.bean = 3; b.d++; b.vx = b.vy = b.mx = b.my = 0;
-  if (k === b) b.self++; else if (k) { k.k++; if (s?.hops) k.bank++; }
+  if (k === b) b.self++; else if (k) { b.rival = k.id; b.rematch = w.rd + 1; k.k++; if (s?.hops) k.bank++; }
 }
 function drop(w) {
   w.nextDrop += 1.9;
@@ -294,10 +294,11 @@ export function bot(w, id, dt, skill = .5) {
   const b = w.b[id], rnd = w.rnd;
   if (!b || b.out || w.end || w.pause || (b.th -= dt) > 0) return;
   b.th = .14 + rnd() * .15;
+  const rival = w.rd <= b.rematch ? b.rival : null;
   let foe, d = Infinity;
   for (const o of w.all) if (!o.down && b.tm !== o.tm) {
     const dist = Math.hypot(o.x - b.x, o.y - b.y);
-    if (dist < d) { d = dist; foe = o; }
+    if (dist < d + (o.id === rival ? 105 : 0) - (foe?.id === rival ? 105 : 0)) { d = dist; foe = o; }
   }
   if (!foe) return;
   if (b.down) { if (b.dead && !b.bean && rnd() < .12) bean(w, id, (foe.x + rnd() * 120 - 60) / W, (foe.y + rnd() * 120 - 60) / W); return; }
@@ -314,7 +315,7 @@ export function bot(w, id, dt, skill = .5) {
   let item, near = Math.min(slow ? 470 : 250, d);
   for (const c of w.items) {
     const l = Math.hypot(c.x - b.x, c.y - b.y);
-    if (l < near && edge(c) > w.fire + 40) { item = c; near = l; }
+    if (l < near && !(c.k === 3 && b.shield) && edge(c) > w.fire + 40) { item = c; near = l; }
   }
   if (hot) a = steer(w, b, mid, mid);
   else if (item) a = steer(w, b, item.x, item.y);

@@ -7,7 +7,7 @@ import { MEAT } from "../shared/sheep.js";
 import { FIGHTERS, FK, MAPS, GMAPS } from "../shared/arena.js";
 import { MODES } from "../shared/gun.js";
 import { LawBar } from "./law.js";
-import { sfx, startTick, stopTick, buzz } from "./audio.js";
+import { sfx, pauseBand, startTick, stopTick, buzz } from "./audio.js";
 import { Podium } from "./podium.js";
 import { INKS, Keep } from "./keep.js";
 import { clearInk, paint, one, usePen, Tools } from "./ink.js";
@@ -136,6 +136,18 @@ function Flat({ c, dice }) {
     case "gate": return html`<div class="feltGate">${[g.a,g.c,g.b].map((v,i)=>html`<${PaperCard} value=${v} shot=${i===1 && g.ph==="flip"}/>`)}</div>`;
   }
 }
+// 骰子聲和停頓：只有聲音，不畫東西
+function RollFx({ roll, flat }) {
+  useEffect(() => {
+    if (!roll) return;
+    pauseBand(1630);
+    if (!flat) return;
+    sfx("dice");
+    const h = setTimeout(() => { sfx("settle"); buzz("hit"); }, 1400);
+    return () => clearTimeout(h);
+  }, [roll, flat]);
+  return null;
+}
 function TableSpace({ c }) {
   const { g, S, me } = c, flat = document.documentElement.classList.contains("no3d"), dice = flat && S.game === "liar" ? g.d[me] : null;
   let label, delay = 0, key = g.r;
@@ -146,6 +158,7 @@ function TableSpace({ c }) {
   return html`<div class=${"gap felt "+S.game} data-stage>
     ${flat && html`<div class="feltArt"><${Flat} c=${c} dice=${dice}/></div>`}
     ${label && html`<strong class="feltCall" key=${key} style=${`animation-delay:${delay}s`}>${label}</strong>`}
+    ${S.game==="bowl" && html`<${RollFx} roll=${rollKey(g)} flat=${flat}/>`}
   </div>`;
 }
 
@@ -246,10 +259,15 @@ export const Dial = ({ tg, pins = [], val }) => { const pt = (x, r) => { const a
 // ── 各遊戲 ──
 const SIM = (t, body) => c => body(c);
 // 憋八秒：數字消失以後，同桌的人在旁邊亂數
-const NUM = "一二三四五六七八九十".split("");
 function Noise({ c }) {
-  const [L, set] = useState([]); useEffect(() => { let n = 0, h; const who = c.g.ids.filter(i => i !== c.me).map(c.raw), f = () => { const k = n++; set(o => [...o.slice(-3), { k, t: NUM[Math.random() * 10 | 0] + (Math.random() < .3 ? "點五" : "") + "！", w: who[Math.random() * who.length | 0] || "老闆", x: [8, 56, 30, 64, 14][k % 5] + Math.random() * 8, y: [10, 20, 5, 62, 70][k % 5] + Math.random() * 6, r: Math.random() * 16 - 8 }]); sfx("tick"); h = setTimeout(f, 380 + Math.random() * 900); }; h = setTimeout(f, 300); return () => clearTimeout(h); }, []);
-  return html`<span class="nz" aria-hidden="true">${L.map(q => html`<i key=${q.k} style=${`left:${q.x}%;top:${q.y}%;rotate:${q.r}deg`}><small>${q.w}</small>${q.t}</i>`)}</span>`;
+  const calls = Object.entries(c.g.calls || {}), [call, set] = useState(null);
+  useEffect(() => {
+    if (!calls.length) return;
+    set(calls[calls.length - 1]); sfx("tick");
+    const t = setTimeout(() => set(null), 1400);
+    return () => clearTimeout(t);
+  }, [calls.length]);
+  return call && html`<span class="nz" aria-hidden="true"><i key=${call[0]} style="top:12%;left:8%"><small>${c.nm(call[0])} 喊</small>${call[1]} 秒！</i></span>`;
 }
 // 大家停在哪裡：中間是目標，左邊太快、右邊太慢
 // 兩邊各站了誰。w 是贏的那邊
@@ -258,7 +276,23 @@ const Camps = ({ c, S, T, w }) => { const at = k => Object.keys(S || {}).filter(
 export const OPEN = 2300;
 export function useOpen(c, n, live) {
   const on = live || c.g.ph === "end", [k, set] = useState(0);
-  useEffect(() => { if (!on) { set(0); return; } let p = -1; const f = () => { const t = c.sess.now() - c.g.since, v = t >= OPEN ? n + 1 : Math.max(0, Math.min(n, Math.floor((t - 250) / (1750 / Math.max(1, n))) + 1)); if (v === p) return; const late = p < 0 && v > n; p = v; set(v); if (late) return; if (v > n) sfx(c.g.lose?.length ? "slam" : "win"); else if (v) sfx("clink"); }, h = setInterval(f, 40); f(); return () => clearInterval(h); }, [c.g.r, on]);
+  useEffect(() => {
+    if (!on) { set(0); return; }
+    let p = -1, timer;
+    const step = () => {
+      const t = c.sess.now() - c.g.since;
+      const v = t >= OPEN ? n + 1 : Math.min(n, Math.max(0, Math.floor((t - 180) / (1510 / Math.max(1, n))) + 1));
+      if (v !== p) {
+        const late = p < 0 && v > n;
+        p = v; set(v);
+        if (!late && v > n) { sfx("seal"); if (!c.sess.screen) buzz("result"); }
+        else if (v && !late) { sfx(v === n ? "settle" : "ballot"); if (v === n) pauseBand(OPEN - t + 180); }
+      }
+      if (v <= n) timer = setTimeout(step, 40);
+    };
+    step();
+    return () => clearTimeout(timer);
+  }, [c.g.r, on, n]);
   return [Math.min(k, n), k > n];
 }
 const Line = ({ c }) => { const g = c.g, m = Math.max(60, ...g.tab.map(r => Math.min(400, r[2]))), at = x => 50 + Math.max(-1, Math.min(1, (x - g.goal) / m)) * 43; return html`<div class="tln" aria-hidden="true"><b></b><small>太快</small><small>太慢</small>${[...g.tab].reverse().map(([i, x], k) => html`<img key=${i} class=${g.lose?.includes(i) ? "hi" : ""} src=${c.pic(c.P(i)?.av)} alt="" style=${`left:${at(x)}%;--h:${k % 3 * 15}px;animation-delay:${k * .09}s`}/>`)}</div>`; };
@@ -303,7 +337,7 @@ export const VIEW = {
   },
   bottle(c) {
     const { g, me } = c, left = useLeft(c);
-    if (g.ph === "ready") return html`<${Gap} c=${c}/><${Pan} c><h2>${me === g.from ? "換你轉" : `等 ${c.nm(g.from)} 轉`}</h2>${me === g.from ? html`<button class="b mt" onClick=${() => c.act("spin")}>轉動酒瓶</button>` : html`<${Dots}>瓶口指到誰就是誰<//>`}<//>`;
+    if (g.ph === "ready") return html`<${Gap} c=${c}/><${Pan} c><h2>${me === g.from ? "換你轉，這次不會轉到你" : `等 ${c.nm(g.from)} 轉`}</h2>${me === g.from ? html`<button class="b mt" onClick=${() => c.act("spin")}>轉動酒瓶</button>` : html`<${Dots}>還沒被點過的人優先<//>`}<//>`;
     if (g.ph === "spin") return html`<${Gap} c=${c}/><${Pan} bare c><h2 class="feltTurning">轉啊轉</h2><//>`;
     if (g.ph === "choose") return html`<${Gap} c=${c}/><${Pan} c><h2>${me === g.t ? "就是你！選一個" : `${c.nm(g.t)} 被指到了`}</h2>${me === g.t ? html`<div class="pk two mt"><button class="o big n" onClick=${() => { sfx("card"); c.act("kind", "ask"); }}>真心話</button><button class="o big y" onClick=${() => { sfx("card"); c.act("kind", "dare"); }}>大冒險</button></div>` : html`<${Dots}>他正在選<//>`}<//>`;
     return html`<${Gap} c=${c}/><${Q} k=${g.q} t=${g.kind === "ask" ? "真心話" : "大冒險"} col=${g.kind === "ask" ? RED : "#1f8a5b"}>${g.q}<//><${Pan} c>${g.ph === "end" ? html`<${Res} c=${c} n=${g.n || 2} h=${g.ok ? `${c.nm(g.t)}過關！` : null} p=${g.ok ? "" : g.n === 1 ? "過半的人覺得太敷衍。" : "放棄挑戰，喝兩口。"}/><${Camps} c=${c} S=${g.side} T=${["過關", "太敷衍"]} w=${g.ok ? "y" : "n"}/><${Next} c=${c} t="再轉一次"/>`
@@ -313,7 +347,7 @@ export const VIEW = {
   draw(c) {
     const { g, me } = c, my = me === g.t, [t, set] = useState(""), box = useRef(null), [left, setL] = useState(80); useEffect(() => set(""), [g.r]);
     useEffect(() => { if (g.ph !== "draw") return; const f = () => setL(Math.max(0, Math.ceil((g.endAt - c.sess.now()) / 1000))), h = setInterval(f, 250); f(); return () => clearInterval(h); }, [g.r]);
-    const say = () => { if (t.trim()) { c.act("say", t); set(""); } };
+    const say = () => { if (t.trim()) { sfx("tap"); c.act("say", t); set(""); } };
     if (g.ph === "choose") return html`<${Gap}/><${Pan} c>${my ? html`<h2>挑一個詞來畫</h2><div class="pk w mt">${g.w2.map((w, i) => html`<button class="o big" onClick=${() => { sfx("ok"); c.act("word", i); }}>${w}</button>`)}</div>` : html`<h2>${c.nm(g.t)} 正在挑題目</h2><${Dots}>準備搶答<//>`}<//>`;
     return html`<div class="two2"><div class="dwh" style="padding:0 16px 8px;display:flex;justify-content:space-between;align-items:baseline"><strong style="font:400 27px var(--sign)">${g.ph === "end" ? `答案是${g.word}` : my ? `畫「${g.word}」` : html`<span class="gwd" aria-label=${`${g.len} 個字` + (g.tip?.some(Boolean) ? "，提示 " + g.tip.map(x => x || "空").join("") : "")}>${(g.tip || Array(g.len).fill("")).map((x, i) => html`<i key=${i + x} class=${x ? "on" : ""}>${x}</i>`)}</span>`}</strong>${g.ph === "draw" && html`<strong style=${`font:400 32px var(--sign);color:${left < 11 ? "#ff7a5c" : "var(--yel)"}`}>${left}</strong>`}</div>${g.ph === "end" && c.sess.ink?.length > 0 ? html`<${Pic} key="pic" d=${c.sess.ink.map(m => [m.h, m.w, ...m.p])} play/>` : html`<${Pad} c=${c} my=${my && g.ph === "draw"} md=${g.md} key="pad"/>`}${html`<${Pan}>${g.ph === "end" ? html`<${Res} c=${c} n=${g.lose[0] === g.t ? 2 : 1} p=${g.lose[0] === g.t ? "沒人看得懂，畫家負責。" : g.lose.length ? "沒猜出來。" : "全部猜中，畫得真好。"}/><${Next} c=${c} t="換下一位畫"/>${c.sess.ink?.length > 0 && html`<${Keep} c=${c} o=${() => ({ t: "酒後畫家", s: `這是「${g.word}」`, L: [{ who: `${c.raw(g.t)} 畫的`, d: c.sess.ink.map(s => [s.h, s.w, ...s.p]) }] })}/>`}` : html`<div class=${"log" + (my ? " dr" : "")} ref=${box} style=${my ? "height:118px;justify-content:flex-end;overflow:hidden" : "height:88px;justify-content:flex-end;overflow:hidden;margin-bottom:10px"}>${!g.log.length && html`<p>${my ? "大家的答案會出現在這裡" : "邊看邊猜，猜幾次都行"}</p>`}${g.log.slice(my ? -4 : -3).map(([i, s, k]) => html`<span class=${s === null ? "g" : k ? "k" : ""}>${c.nm(i)} ${s === null ? "猜中了！" : s}${k ? html`<em>很接近！</em>` : ""}</span>`)}</div>${my ? null : me in g.v ? html`<${Dots}>你猜中了，等其他人<//>` : html`<div class="join mt"><input class="in" maxlength="24" placeholder="打字搶答" aria-label="你的答案" value=${t} onInput=${e => set(e.target.value)} onKeyDown=${e => e.key === "Enter" && !e.isComposing && say()}/><button class="b" style="flex-basis:88px" onClick=${say}>猜</button></div>`}`}<//>`}</div>`;
   },
@@ -349,7 +383,7 @@ export const VIEW = {
     if (g.ph === "end") return html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : g.hit?.length ? "全部賭中，沒人喝" : "一樣準，沒人喝"} n=${g.n || 1} p=${(g.lose.length ? g.hit?.length ? "賭中的免喝，其他人裡總誤差最大的喝兩口。" : g.fin?.[0]?.[1] === g.fin?.at(-1)?.[1] ? "" : "總誤差最大的喝。" : "") + ([g.hit?.length ? `${c.names(g.hit)}賭中了。` : "", g.flop?.length ? `${c.names(g.flop)}沒賭中，多喝一口。` : ""].join("") || (g.rs > 1 ? "三回合誤差加起來" : `目標 ${z(g.goal)} 秒`))}/>${!(g.rs > 1) && html`<${Line} c=${c}/>`}<${Board} c=${c} rows=${(g.fin || g.tab.map(r => [r[0], r[2]])).map(([i, d]) => [i, `差 ${z(d)} 秒`])}/><${Next} c=${c} t="再憋一次"/><//>`;
     if (!g.ids.includes(me)) return html`<${Watch} c=${c}/>`; const hold = rd === 2, fin = rd + 1 >= (g.rs || 1), bet = g.dr?.[me], dares = Object.keys(g.dr || {}).filter(i => g.dr[i] && i !== me), end = () => { sfx("ding"); c.act("score", (performance.now() - t0) / 10); };
     const go = e => { e.preventDefault(); if (sent || performance.now() - from.current < 700) return; if (!t0) { sfx("go"); if (hold) fg.current = e.pointerId; if (hold) try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} set(performance.now()); } else if (!hold && now > 400) end(); }, up = e => { if (hold && t0 && !sent && e.pointerId === fg.current) end(); }, lost = e => { /* 系統打斷的不算放手，重新按住再來 */ if (hold && t0 && !sent && e.pointerId === fg.current) { set(0); setN(0); from.current = 0; } };
-    return html`<div class="c tmh"><p>${c.local ? c.nm(me) + "，" : ""}${g.rs > 1 ? R[rd] : "停在"}</p><div class="num" style="font-size:96px;line-height:1.1;color:var(--yel)">${z(g.goal)}</div>${fin && !t0 && !sent ? html`<button class=${"b sm" + (bet ? " red" : " pap")} aria-pressed=${!!bet} onClick=${() => { sfx(bet ? "tap" : "slam"); buzz(20); c.act("dare", bet ? 0 : 1); }}>${bet ? "賭了：差不到 0.30 秒" : "敢不敢賭差不到 0.30 秒？"}</button><p>賭中免喝，輸家喝兩口。沒中自己多喝一口</p>` : bet ? html`<p><b>你賭了差不到 0.30 秒</b></p>` : ""}${dares.length > 0 && html`<p>${c.names(dares)}下了賭注</p>`}</div><button class=${"slab tmb " + (sent ? "dn" : t0 ? "ho" : "")} style="touch-action:none;-webkit-touch-callout:none" onPointerDown=${go} onPointerUp=${up} onPointerCancel=${lost} onContextMenu=${e => e.preventDefault()}><${Breath} s=${sent ? "out" : t0 ? "hold" : "idle"}/>${!!t0 && !sent && now > 2000 && html`<${Noise} c=${c} key=${g.r + me}/>`}${sent ? html`<strong>${z(g.v[me])}</strong><${Wait} c=${c} open=${false}/>` : html`<strong>${!t0 ? hold ? "按住開始" : "吸一口氣，開始" : rd === 1 && now > 1200 ? (fk.current[0] / 1000).toFixed(2) : now < 2000 ? (now / 1000).toFixed(2) : hold ? "到了就放開" : "到了就按"}</strong>${rd === 1 && !!t0 && now > 1200 && html`<small class="tfk">假的，別看</small>`}`}</button>`;
+    return html`<div class="c tmh"><p>${c.local ? c.nm(me) + "，" : ""}${g.rs > 1 ? R[rd] + "，目標秒數" : "停在"}</p><div class="num" style="font-size:96px;line-height:1.1;color:var(--yel)">${z(g.goal)}</div>${fin && !t0 && !sent ? html`<button class=${"b sm" + (bet ? " red" : " pap")} aria-pressed=${!!bet} onClick=${() => { sfx(bet ? "tap" : "slam"); buzz(20); c.act("dare", bet ? 0 : 1); }}>${bet ? "賭了：差不到 0.30 秒" : "敢不敢賭差不到 0.30 秒？"}</button><p>賭中免喝，輸家喝兩口。沒中自己多喝一口</p>` : bet ? html`<p><b>你賭了差不到 0.30 秒</b></p>` : ""}${dares.length > 0 && html`<p>${c.names(dares)}下了賭注</p>`}</div><button class=${"slab tmb " + (sent ? "dn" : t0 ? "ho" : "")} style="touch-action:none;-webkit-touch-callout:none" onPointerDown=${e => { if (sent && !c.local && !g.calls?.[me]) c.act("heckle"); else go(e); }} onPointerUp=${up} onPointerCancel=${lost} onContextMenu=${e => e.preventDefault()}><${Breath} s=${sent ? "out" : t0 ? "hold" : "idle"}/>${!!t0 && !sent && now > 2000 && html`<${Noise} c=${c} key=${g.r + me}/>`}${sent ? html`<strong>${z(g.v[me])}</strong>${!c.local && html`<span class="timerCall">${g.calls?.[me] ? "你喊了 " + g.calls[me] + " 秒" : "點一下喊假秒數鬧大家"}</span>` }<${Wait} c=${c} open=${false}/>` : html`<strong>${!t0 ? hold ? "按住開始" : "點開始，再點停" : rd === 1 && now > 1200 ? (fk.current[0] / 1000).toFixed(2) : now < 2000 ? (now / 1000).toFixed(2) : hold ? "到了就放開" : "到了就按"}</strong>${rd === 1 && !!t0 && now > 1200 && html`<small class="tfk">假的，別看</small>`}`}</button>`;
   },
   brawl(c) {
     const { g, me } = c;
@@ -467,7 +501,7 @@ export const SCENE = {
   gate(s, g) { s.set("cards"); s.flipCard(0, g.a); s.flipCard(2, g.b); g.ph === "flip" ? s.shootCard(g.c, g.out) : s.flipCard(1, g.c); },
   king(s, g, c, first) { s.set("king"); s.deckLeft(g.left ?? g.deck?.length ?? 52); if (g.c !== null) s.drawCard(g.c, first); },
   bottle(s, g, c, first) { s.set("bottle"); if (g.ph === "spin" && s.P.k !== g.r) { s.P.k = g.r; s.spinTo(g.t, g.turns); } else if (first && g.t) s.pointAt(g.t); },
-  bomb(s, g, c, first) { if (g.ph === "set" && s.P?.gone) s.mode = ""; s.set("bomb"); s.bombLit(g.ph === "run"); if (g.ph === "end") { if (!s.P.gone) { s.P.gone = 1; if (!first) s.boom(); } } else s.bombTo(g.t); },
+  bomb(s, g, c, first) { if (g.ph === "set" && s.P?.gone) s.mode = ""; s.set("bomb"); s.bombLit(g.ph === "run"); if (g.ph === "end") { if (!s.P.gone) { s.P.gone = 1; if (!first) { const prop = s.P; pauseBand(680); s.cue(.12, () => {}).then(() => { if (s.P === prop) s.boom(); }); } } } else s.bombTo(g.t); },
   sheep(s, g, c, first) {
     s.set("shop"); const P = s.P; if (!P?.d) return; s.front(1); s.shopSign(MEAT[g.d], first); s.onPick = i => dish.on?.(i);
     if (["cup", "safe", "end"].includes(g.ph)) { s.shopCups(g.tr.map((v, i) => g.x === i && g.ph !== "cup" ? 0 : v), first); if (g.ph !== "cup") s.shopSip(g.x, g.ph === "end", first); return; }

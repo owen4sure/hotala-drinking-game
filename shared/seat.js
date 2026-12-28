@@ -18,6 +18,7 @@ function play(w) { w.ph = "go"; w.round++; w.pt = 2.6 + w.rnd() * 3.6; w.fake = 
 function drop(w) {
   const L = alive(w), n = Math.max(1, L.length - cut(L.length)), bad = w.round < 2 ? 0 : L.length >= 7 ? 2 : 1, far = n > 5 ? 560 : 420; w.ph = "sit"; w.pt = GRAB; w.first = 0;
   for (let i = 0; i < n + bad; i++) { let best = null, bs = -1; for (let k = 0; k < 40; k++) { const a = w.rnd() * 6.283, q = Math.sqrt(w.rnd()) * far, x = W / 2 + Math.cos(a) * q, y = H / 2 + Math.sin(a) * q; if (inWall(x, y, R + 22) || x < 90 || y < 90 || x > W - 90 || y > H - 90) continue; const s = Math.min(170, ...w.st.map(t => Math.hypot(t.x - x, t.y - y))) + Math.min(130, ...L.map(b => Math.hypot(b.x - x, b.y - y))); if (s > bs) { bs = s; best = [x, y]; } if (s >= 300) break; } best ||= [W / 2, H / 2]; w.st.push({ i: w.seq++, x: best[0], y: best[1], bad: i >= n ? 1 : 0, by: null, z: FALL + i * .04 }); }
+  for (const b of Object.values(w.b)) if (!up(b)) b.dc = 0;
   w.ev.push(["stop", n]);
 }
 export function dash(w, id, a) { const b = w.b[id]; if (!b || b.dc > 0 || b.stun > 0 || b.sit || !Number.isFinite(a) || w.end) return false; b.dash = DASH; b.da = a; b.dc = up(b) ? DASH_CD : GHOST_CD; b.hit = up(b) ? .24 : 0; b.boo = up(b) ? 0 : .4; w.ev.push(["dash", id, r2(a)]); return true; }
@@ -30,8 +31,8 @@ export function step(w, dt) {
   const L = alive(w), order = [...L].sort(() => w.rnd() - .5);
   for (const b of Object.values(w.b)) { b.nt += dt; b.dc = Math.max(0, b.dc - dt); if (b.sit) continue; if (b.stun > 0) b.stun = Math.max(0, b.stun - dt); walk(b, dt); if (Math.hypot(b.vx, b.vy) > 30) b.a = Math.atan2(b.vy, b.vx); }
   // 衝刺撞到人會把他推開；坐著的人推不動
-  for (const b of L) { if (!(b.hit > 0)) continue; b.hit -= dt; const o = L.find(o => o !== b && o.tm !== b.tm && !o.sit && !(o.stun > 0) && footDistance(o, b) < TOUCH); if (o) { const d = Math.atan2(o.y - b.y, o.x - b.x); b.hit = 0; b.dash = 0; b.bonk++; o.hurt++; o.stun = .5; o.dash = 0; o.kx = Math.cos(d) * 640; o.ky = Math.sin(d) * 640; w.ev.push(["bonk", b.id, o.id, b.x, b.y, o.x, o.y]); } }
-  for (const b of Object.values(w.b)) { if (up(b) || !(b.boo > 0)) continue; b.boo -= dt; const o = L.find(o => !o.sit && !(o.stun > 0) && footDistance(o, b) < TOUCH); if (o) { o.stun = .55; b.boo = 0; b.scare++; w.ev.push(["boo", b.id, o.id]); } }
+  for (const b of L) { if (!(b.hit > 0)) continue; b.hit -= dt; const o = L.find(o => o !== b && o.tm !== b.tm && !o.sit && !(o.stun > 0) && footDistance(o, b) < TOUCH); if (o) { const d = Math.atan2(o.y - b.y, o.x - b.x); b.hit = 0; b.dash = 0; b.bonk++; o.hurt++; o.rival = b.id; o.stun = .5; o.dash = 0; o.kx = Math.cos(d) * 640; o.ky = Math.sin(d) * 640; w.ev.push(["bonk", b.id, o.id, b.x, b.y, o.x, o.y]); } }
+  for (const b of Object.values(w.b)) { if (up(b) || !(b.boo > 0)) continue; b.boo -= dt; const o = L.find(o => o.tm !== b.tm && !o.sit && !(o.stun > 0) && footDistance(o, b) < TOUCH); if (o) { o.stun = .55; b.boo = 0; b.scare++; w.ev.push(["boo", b.id, o.id]); } }
   w.pt -= dt;
   if (w.ph === "go") { if (w.fake && w.pt < w.fake) { w.fake = 0; w.ev.push(["fake"]); } if (w.pt <= 0) drop(w); }
   else if (w.ph === "sit") {
@@ -57,7 +58,7 @@ export function bot(w, id, dt, skill = .55) {
     if (b.go !== w.round) { b.go = w.round; b.th = .25 + w.rnd() * .55; b.blind = w.rnd() < .22; return; }
     let t = null, d = 1e9; for (const s of w.st) { if (s.by || s.bad && !b.blind) continue; const q = Math.hypot(s.x - b.x, s.y - b.y); if (q < d) { d = q; t = s; } } if (!t) { const o = foes[0]; tx = o ? o.x - b.x : 0; ty = o ? o.y - b.y : 0; } else { tx = t.x - b.x; ty = t.y - b.y; v = Math.min(.95, d / 60 + .2); if (d > 120 && d < 330 && b.dc <= 0 && w.rnd() < skill * .35) dash(w, id, Math.atan2(ty, tx) + (w.rnd() - .5) * .25); }
   }
-  if (tx === undefined || !up(b) || w.ph === "go") { const o = foes[Math.floor(b.sd * 7) % (foes.length || 1)], d = o ? Math.hypot(o.x - b.x, o.y - b.y) : 1e9; if (!up(b) && o && b.dc <= 1) { tx = o.x - b.x; ty = o.y - b.y; } tx ??= W / 2 - b.x; ty ??= H / 2 - b.y; if (d < 160 && b.dc <= 0 && w.rnd() < (up(b) ? .1 : .25)) dash(w, id, Math.atan2(o.y - b.y, o.x - b.x)); }
+  if (tx === undefined || !up(b) || w.ph === "go") { const o = foes.find(o => o.id === b.rival) || foes[Math.floor(b.sd * 7) % (foes.length || 1)], d = o ? Math.hypot(o.x - b.x, o.y - b.y) : 1e9; if (!up(b) && o && b.dc <= 1) { tx = o.x - b.x; ty = o.y - b.y; } tx ??= W / 2 - b.x; ty ??= H / 2 - b.y; if (d < 160 && b.dc <= 0 && w.rnd() < (up(b) ? .1 : .25)) dash(w, id, Math.atan2(o.y - b.y, o.x - b.x)); }
   const A0 = Math.atan2(ty, tx) + (w.rnd() - .5) * .25; let a = A0; for (const o of [0, .55, -.55, 1.1, -1.1, 1.7, -1.7, 2.4, -2.4]) { const x = b.x + Math.cos(A0 + o) * 90, y = b.y + Math.sin(A0 + o) * 90; if (!inWall(x, y, R * .8) && x > R && y > R && x < W - R && y < H - R) { a = A0 + o; break; } }
   setInput(w, id, Math.cos(a) * v, Math.sin(a) * v);
 }

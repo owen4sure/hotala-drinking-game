@@ -75,7 +75,7 @@ const ctx = new Proxy({ clearRect: () => draws++, createLinearGradient: () => ({
 const canvas = { getContext: () => ctx, clientWidth:375, clientHeight:553 };
 const sipCanvas = vm.runInNewContext(sip.slice(sip.indexOf("const L =")).replace("export function","function") + "\nsipCanvas", {
   matchMedia: () => ({ matches:true }), performance:{ now:()=>0 }, devicePixelRatio:1.25,
-  requestAnimationFrame: fn => (frame = fn), cancelAnimationFrame: () => { frame = null; }, sfx:noop, navigator:{}
+  requestAnimationFrame: fn => (frame = fn), cancelAnimationFrame: () => { frame = null; }, sfx:noop, buzz:noop, navigator:{}
 });
 const hold = { current:false }, stop = sipCanvas(canvas, 0, 1, hold, () => done++);
 frame(16); frame(32); assert.equal(draws,1);

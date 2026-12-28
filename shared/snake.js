@@ -1,8 +1,8 @@
 // 酒蟲大戰的核心：伺服器每秒算 30 次，鍋子慢慢縮小，頭撞到身體或鍋邊就出局。
 export const SZ = 1700, SPD = 190, TURN = 7.2, GAP = 15, HR = 17, START = 13, LIMIT = 75;
 const C0 = SZ / 2;
-// 六個人以上，開場十五秒內出局都能重生，不會一秒就坐著看
-export const CROWD = 6, EARLY = 15, BACK = 1.6, GHOST = 1.3;
+// 三隻以上，開場十五秒內出局都能重生，不會一秒就坐著看
+export const CROWD = 3, EARLY = 15, BACK = 1.6, GHOST = 1.3;
 // 原地繞圈躲著不動太久，那裡會冒滾泡。先冒泡提醒，還不走就煮熟。鍋子縮到很小以後大家本來就擠，不算
 export const BOIL = 125, SIT = 3, WARN = 1.8, TIGHT = 330;
 export const inPit = s => s.alive || s.back > 0;
@@ -32,7 +32,7 @@ export function crash(w, id, by, X, Y) {
   else { const o = Object.hasOwn(w.s, by) && w.s[by]; if (!o || o === s) return false; if (o.alive && Math.min(Math.hypot(o.x - X, o.y - Y), ...o.b.map(p => Math.hypot(p[0] - X, p[1] - Y))) > 130) return false; }
   s.x = X; s.y = Y; s.say = by;
   // 頭對頭又一樣長：兩個一起出局，不看誰的網路快
-  const o = by !== "pot" && w.s[by]; if (o?.alive && !(o.gh > 0) && Math.abs(o.len - s.len) < .5 && Math.hypot(o.x - X, o.y - Y) < HIT + 30) o.say ||= id; return true;
+  const o = by !== "pot" && w.s[by]; if (o?.alive && !(o.gh > 0) && Math.abs(o.len - s.len) < .5 && Math.hypot(o.x - X, o.y - Y) < HR * 2) o.say ||= id; return true;
 }
 export function stepPit(w, dt) {
   w.t += dt; const L = Object.values(w.s).filter(s => s.alive), R = radiusAt(w.t);

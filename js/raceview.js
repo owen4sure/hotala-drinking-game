@@ -408,7 +408,8 @@ export function race2(e) {
     }
     if(k==="finish") {
       fx.burst(p.x,p.y,85,{k:"bit",c:[GOLD,RED,CREAM,"#7bdddb"],s:16,l:1.5,v:320,g:400,up:170});
-      if(own){say("送到啦！",1.8);slow=.84;fx.stop=.09;sfx("race");buzz([35,25,65]);}
+      if(!own && e.see) sfx("goal");
+      if(own){say("送到啦！",1.8);slow=.84;fx.stop=.09;sfx("goal");buzz([35,25,65]);}
     }
     if(!own) return;
     if(k==="lap"){ say("最後一圈！",1.5);sfx("go");buzz(30); }

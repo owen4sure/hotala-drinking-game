@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { chart, LEAD, BARS, PERFECT, GOOD } from "../shared/bang.js";
+import { chart, LEAD, BARS, PERFECT, GOOD, recoverBeat } from "../shared/bang.js";
 const read = f => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 const app = read("js/app.js"), css = read("css/app.css"), sw = read("sw.js");
 const part = (s, a, b) => s.slice(s.indexOf(a), s.indexOf(b, s.indexOf(a)));
@@ -106,7 +106,7 @@ await check("6 主舞台中斷與恢復", () => {
 function game(late) {
   let dj = false, now = 20000, stops = 0, misses = 0; const starts = [], keys = {};
   const src = read("js/bangview.js").replace(/^import .*$/gm, "").replace("export function bang", "function bang");
-  const bang = vm.runInNewContext(src + "\nbang", { chart, LEAD, BARS, PERFECT, GOOD, performance: { now: () => now }, sessionStorage,
+  const bang = vm.runInNewContext(src + "\nbang", { chart, LEAD, BARS, PERFECT, GOOD, recoverBeat, performance: { now: () => now }, sessionStorage,
     clamp: (v, a, b) => Math.max(a, Math.min(b, v)), lerp: a => a, removeEventListener: noop, addEventListener: (k, f) => keys[k] = f,
     jam: (_, b, clock) => { starts.push(clock()); return () => stops++; }, isMuted: () => false, hasMusic: () => true, sfx: noop, buzz: noop, mult: () => 1 });
   const g = bang({ seed: 2, me: "a", c: {}, g: { ph: "play", since: 1000, v: {} }, live: () => true, dj: () => dj, on: noop,

@@ -1,6 +1,6 @@
 // 搶杯：規則、翻牌、拍、每回合的名次
 import { html, useState, useEffect, useRef } from "../vendor/preact.js";
-import { RULES, ROUNDS, TINT, HITW } from "../shared/react.js";
+import { RULES, ROUNDS, TINT, HITW, chase } from "../shared/react.js";
 import { rng } from "./fx.js";
 import { Snatch } from "./art.js";
 import { Pan, Gap, Res, Next, Awards } from "./play.js";
@@ -31,8 +31,10 @@ export function react(c) {
     const p = tie ? "五回合總分最低的喝。最低分有好幾人就比總反應時間，最慢的喝，一樣慢就一起喝。" : "五回合總分最低的喝。";
     return html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : "一樣快，沒人喝"} p=${g.lose.length ? p : tie ? "大家總分和總反應時間都一樣。" : ""}/><${Awards} c=${c} kind="react" rows=${g.top.map(([id, n]) => ({ id, n, ms: g.ms[id], bad: g.bad[id] || 0 }))} v=${r => tie ? `${r.n} 分，${r.ms} 毫秒` : r.n + " 分"}/><${Next} c=${c}/><//>`;
   }
-  if (g.ph === "rule") return html`<div class="slab snb rx rule"><${Head} g=${g}/><div class="rxe" key=${g.i}><div><${Card} c=${EX[g.k][0]} s=1/><em class="y">拍</em></div><div><${Card} c=${EX[g.k][1]} s=1/><em>別拍</em></div></div></div>`;
-  if (g.ph === "res") return html`<div class="slab snb rx res"><${Head} g=${g}/><div class="rxa"><span>答案</span><${Card} c=${g.card} s=1/></div><${Tot} c=${c}/></div>`;
+  const target = chase(g.rv || {}, me), rival = chase(g.previous || {}, me);
+  const beat = rival && g.rv?.[me] > 0 && g.rv[me] < HITW && (g.rv[rival] < 0 || g.rv[me] < g.rv[rival]);
+  if (g.ph === "rule") return html`<div class="slab snb rx rule"><div><${Head} g=${g}/>${target && c.P(target) && html`<p class="cupRace">這拍追 ${c.nm(target)}${g.rv[me] > 0 && g.rv[me] < HITW ? "，上拍差 " + (g.rv[me] - g.rv[target]) + " 毫秒" : ""}</p>`}</div><div class="rxe" key=${g.i}><div><${Card} c=${EX[g.k][0]} s=1/><em class="y">拍</em></div><div><${Card} c=${EX[g.k][1]} s=1/><em>別拍</em></div></div></div>`;
+  if (g.ph === "res") return html`<div class="slab snb rx res"><${Head} g=${g}/><div class="rxa"><span>${beat && c.P(rival) ? "超過 " + [...c.nm(rival)].slice(0, 3).join("") : "答案"}</span><${Card} c=${g.card} s=1/></div><${Tot} c=${c}/></div>`;
   const see = !g.ids.includes(me) || c.sess.screen, done = !see && (hit !== null || me in g.v), tap = e => { e.preventDefault(); if (done || see || !g.card) return; const ms = go ? performance.now() - t0.current : -1; set(ms); sfx(go ? "clink" : "bad"); buzz(go ? 40 : [60, 40, 60]); c.act("slap", ms); };
   const oth = g.ids.filter(i => i !== me).slice(0, 11).map(i => ({ id: i, hit: i in g.v })), ok = done && hit !== null && hit >= 0;
   return html`<button class=${"slab snb rx" + (done ? ok ? " go" : " no" : "")} onPointerDown=${tap} aria-label="拍"><${Snatch} go=${ok} mine=${see ? null : done} others=${oth}/><${Head} g=${g}/><div class="rxw" key=${ck}>${g.card ? html`<${Card} c=${g.card}/>` : html`<p>準備</p>`}</div>${done && html`<strong class="rxd">${hit !== null && hit < 0 || wait ? "拍錯了" : ok ? `${Math.round(hit)} 毫秒` : "拍到了"}</strong>`}</button>`;

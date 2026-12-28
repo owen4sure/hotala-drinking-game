@@ -27,3 +27,24 @@ export const LIMIT = Math.ceil((LEAD + Math.max(...TUNES.map(t => (BARS + 1) * 2
 export const mult = c => 1 + Math.min(3, Math.floor(c / 10));
 // 全部完美能拿幾分，測試和電腦對手用
 export const best = c => c.notes.reduce((s, _, i) => s + 3 * mult(i + 1), 0);
+
+export const recoverBeat = (combo, broken, perfect) => 1 + (perfect && broken ? broken : combo);
+
+export function bangBot(T, g) {
+  const c = chart(g.seed), skill = 73 + T.rnd(22), steps = [];
+  let score = 0, combo = 0, broken = 0;
+  for (const note of c.notes) {
+    const hit = T.rnd(100);
+    if (hit >= skill) { broken = combo; combo = 0; }
+    else {
+      const perfect = hit < skill / 2;
+      combo = recoverBeat(combo, broken, perfect);
+      broken = 0;
+      score += (perfect ? 3 : 1) * mult(combo);
+    }
+    steps.push([Math.round((note.t + LEAD) * 1000), score, combo, 0]);
+  }
+  const pace = 90 + T.rnd(130);
+  for (let at = c.roll * 1000 + pace; at < c.end * 1000; at += pace) steps.push([Math.round(at + LEAD * 1000), ++score, combo, 0]);
+  return ["score", score, Math.ceil((LEAD + c.end + .35) * 1000), steps];
+}

@@ -20,7 +20,7 @@ export const know = {
 // 電腦想不出好比喻，就老實說偏哪邊、偏多少
 const HINT = [["完全倒向「{l}」，沒得商量", "幾乎就是「{l}」"], ["靠「{l}」，但還有更誇張的", "大部分的人會選「{l}」"], ["只比中間偏「{l}」一點點", "硬要選的話是「{l}」"], ["剛好卡在正中間", "兩邊各半，吵不出結果"], ["只比中間偏「{r}」一點點", "硬要選的話是「{r}」"], ["靠「{r}」，但還有更誇張的", "大部分的人會選「{r}」"], ["完全倒向「{r}」，沒得商量", "幾乎就是「{r}」"]];
 export const wave = {
-  n: "心電感應", f: "wit", min: 2, mins: 3, d: "給一個提示，看朋友能不能把指針轉到你心裡的位置。",
+  n: "心電感應", f: "wit", min: 2, mins: 3, d: "出題人看目標給提示，其他人照提示轉指針。",
   how: ["出題的人看得到目標位置，想一個剛好落在那裡的東西當提示。題目不順手可以換一次。", "例如「冷」到「熱」之間偏右，可以說「剛買的紅茶」。不能說數字。", "大家的指針攤開後，再猜目標在平均的左邊還是右邊，猜對的人保命。", "沒保住命的人裡面，差最遠的喝。每個人都差很多，出題的人喝。"], lc: "一支手機猜完位置就直接比，沒有猜左右。",
   start(T, prev) { return { ph: "clue", q: T.draw("wave", C.WAVE), tg: 8 + T.rnd(85), t: prev.t ? T.next(prev.t) : T.any, clue: "" }; },
   hide(g, id) { if (id !== g.t) delete g.tg; }, need: (T, g) => g.ph === "guess" ? T.ids.filter(i => i !== g.t) : g.ph === "side" ? T.ids.filter(i => i in g.no) : null,
@@ -45,7 +45,7 @@ export const wave = {
 };
 
 export const deep = {
-  n: "深聊到打烊", f: "talk", min: 1, mins: 10, free: 1, d: "四杯酒，從暖場聊到打烊後。",
+  n: "深聊到打烊", f: "talk", min: 1, mins: 10, free: 1, d: "抽到題目先回答，聽的人有同感就按「我也是」。",
   how: ["抽到題目的人先回答，其他人只聽。有同感就按「我也是」。", "不知道怎麼接話，按「幫我追問」，會給一句可以問的話。", "不想答就換一題，不用說理由。", "四杯是四種深度，聊開了再往下一杯走。"],
   // 講過最少次的人先講，合菜分三段也不會一直輪到同一批
   who(T, prev) { const n = T.S.dt ??= {}, c = i => n[i] || 0, m = Math.min(...T.ids.map(c)), L = T.ids.filter(i => c(i) === m), x = prev.t && L.includes(T.next(prev.t)) ? T.next(prev.t) : T.pick(L); n[x] = c(x) + 1; return x; },

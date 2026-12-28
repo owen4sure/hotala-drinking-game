@@ -41,7 +41,7 @@ export function step(w, dt, live = true) {
     a.by = b.id; b.by = a.id; a.byT = b.byT = 2.6; if (live && v < -60) a.hits++, b.hits++, w.ev.push(["hit", a.id, b.id, Math.round((a.x + b.x) / 2), Math.round((a.y + b.y) / 2), Math.round(-v)]);
   }
   if (!live) return;
-  for (const b of L) if (!(b.down > 0) && (Math.hypot(b.x, b.y) > T + 6 || K.hole && !(b.safe > 0) && Math.hypot(b.x, b.y) < HOLE - 8)) { const k = b.byT > 0 && w.b[b.by] && w.b[b.by].tm !== b.tm ? w.b[b.by] : null; b.down = DOWN; b.big = 0; b.pt--; b.out++; if (k) { k.pt += 2; k.ko++; } else b.self++; w.ev.push(["out", b.id, k?.id || null, Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy)]); }
+  for (const b of L) if (!(b.down > 0) && (Math.hypot(b.x, b.y) > T + 6 || K.hole && !(b.safe > 0) && Math.hypot(b.x, b.y) < HOLE - 8)) { const k = b.byT > 0 && w.b[b.by] && w.b[b.by].tm !== b.tm ? w.b[b.by] : null; b.down = DOWN; b.big = 0; b.pt--; b.out++; if (k) { b.rival = k.id; b.until = w.left - 6; k.pt += 2; k.ko++; } else b.self++; w.ev.push(["out", b.id, k?.id || null, Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy)]); }
   if (w.item) { const q = w.item; if (Math.hypot(q[0], q[1]) > T - 20) w.item = null; else for (const b of L) if (!(b.down > 0) && Math.hypot(b.x - q[0], b.y - q[1]) < size(b) + 22) { b.big = 6; b.bigs++; w.item = null; w.ev.push(["big", b.id]); break; } } else if ((w.next -= dt) <= 0) { w.next = DROP; const a = w.rnd() * 6.283, r = POT + 60 + w.rnd() * Math.max(10, T - POT - 130); w.item = [Math.round(Math.cos(a) * r), Math.round(Math.sin(a) * r)]; }
 }
 const q1 = v => Math.round(v * 10) / 10;
@@ -53,7 +53,7 @@ export const result = w => Object.values(w.b).map(b => ({ id: b.id, pt: b.pt, ko
 // 電腦：太靠邊就先回來，不然找一個在外側的人撞過去
 export function bot(w, id, dt) {
   const b = w.b[id]; if (!b || b.down > 0 || (b.th -= dt) > 0) return; b.th = .75 + w.rnd() * 1.1; const T = tableR(w.n, w.left), me = Math.hypot(b.x, b.y);
-  let t = null, bs = -1e9; for (const o of Object.values(w.b)) { if (o === b || o.down > 0 || o.safe > .3 || o.tm === b.tm) continue; const d = Math.hypot(o.x - b.x, o.y - b.y), s = Math.hypot(o.x, o.y) * .8 - d * .9 - me * .2; if (s > bs) { bs = s; t = o; } }
+  let t = null, bs = -1e9; for (const o of Object.values(w.b)) { if (o === b || o.down > 0 || o.safe > .3 || o.tm === b.tm) continue; const d = Math.hypot(o.x - b.x, o.y - b.y), s = Math.hypot(o.x, o.y) * .8 - d * .9 - me * .2 + (o.id === b.rival && w.left > b.until ? 75 : 0); if (s > bs) { bs = s; t = o; } }
   let x, y, p; if (me > T * .72 || !t) { x = -b.x; y = -b.y; const s = w.rnd() < .5 ? 1 : -1; x += -b.y * .5 * s; y += b.x * .5 * s; p = .15 + w.rnd() * .25; } else { x = t.x + t.vx * .15 - b.x; y = t.y + t.vy * .15 - b.y; const d = Math.hypot(x, y); p = Math.min(.9, .16 + d / 520); }
   let a = Math.atan2(y, x) + (w.rnd() - .5) * .34; if (kind(w).hole) { const c0 = Math.atan2(-b.y, -b.x), d = Math.atan2(Math.sin(a - c0), Math.cos(a - c0)), clear = Math.asin(Math.min(1, (HOLE + 34) / Math.max(me, 1))) + .06; if (Math.abs(d) < clear && slide(kind(w), p) > me - HOLE - 24) { a = c0 + (d < 0 ? -clear : clear); p = Math.min(p, .45); } } if (kind(w).fr) p *= .72;
   dash(w, id, a, p);

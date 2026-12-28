@@ -2,7 +2,7 @@
 import { TAU, clamp, lerp, rng, sprite, put, shade, rr, ell, lg, rg, txt, label, BODY } from "./fx.js";
 import { Playout, between, Walker, Crowd, Shots } from "./sync.js";
 import { poseS } from "./arcade.js";
-import { sfx, buzz } from "./audio.js";
+import { sfx, buzz, pauseBand } from "./audio.js";
 import { teamName } from "../shared/engine.js";
 import * as D from "../shared/dodge.js";
 
@@ -440,7 +440,8 @@ function matchView(e) {
     else if (hurt === me) buzz(net.players[me].hp ? 36 : [48,25,75]);
     else if (hurt && (what === "catch" ? id : from) === me) e.feel?.score();
     else if (from === me || id === me) buzz(fire ? [18,22,32] : 14);
-    sfx(what === "catch" ? "perfect" : what === "pass" ? "ding" : what === "ice" ? "clink" : fire ? "smash" : "hit");
+    if (hurt && !net.players[hurt].hp) { pauseBand(480); sfx("knockout"); }
+    else sfx(what === "catch" ? "perfect" : what === "pass" ? "ding" : what === "ice" ? "clink" : fire ? "smash" : "hit");
     fx.shake(fire ? 12 : 5); if (fire || hurt && !net.players[hurt].hp) fx.stop = fire ? .085 : .05;
   }
   function player(x, p, now) {

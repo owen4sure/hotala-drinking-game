@@ -158,7 +158,7 @@ function hit(w, s, b, at) {
   }
   if (ice) { b.ice = 1.1; b.vx = s.vx * .48; b.vy = s.vy * .48; }
   else if (!pass && active(victim)) {
-    hurt = victim.id; victim.hp--; victim.safe = w.team ? .95 : 2.8; score.k++;
+    hurt = victim.id; victim.rival = score.id; victim.until = w.t + 9; victim.hp--; victim.safe = w.team ? .95 : 2.8; score.k++;
     if (w.team) w.points[score.tm]++;
     if (s.fire && !caught) a.fire++;
     if (s.side && !caught) a.side++;
@@ -310,7 +310,9 @@ export function bot(w, id, dt) {
   const b = w.b[id];
   if (!b || b.away || w.phase !== "play" || (b.th -= dt) > 0) return;
   const rnd = w.rnd; b.th = .13 + rnd() * .1;
-  const foe = nearest(w, b); if (!foe) return;
+  let foe = nearest(w, b); if (!foe) return;
+  const rival = w.b[b.rival];
+  if (rival && w.t < b.until && active(rival) && rnd() < .6) foe = rival;
   const free = !w.team, small = w.team && w.list.length <= 4;
   if (b.hp && !b.guard && !b.dash && !b.stun) for (const s of w.shots) {
     if (s.tm === b.tm || b.saw === s.i) continue;

@@ -40,7 +40,7 @@ export const tagAt = (q, n) => q.n.length === 3 ? [[-88, -78], [88, -78], [0, 92
 
 function end(w, ok) {
   const q = cur(w); if (q.ok !== null) return; q.ok = ok; q.when = w.t;
-  if (ok) { const left = q.k === "freeze" ? 1 : clamp((q.at + q.len - w.t) / q.len, 0, 1); q.pts = (10 + Math.ceil(left * 10)) * (q.i >= DOUBLE ? 2 : 1); w.score += q.pts; }
+  if (ok) { const left = q.k === "freeze" ? 1 : clamp((q.at + q.len - w.t) / q.len, 0, 1); q.pts = rushPoints(q.i, left, w.T[q.i - 1]?.ok === false); w.score += q.pts; }
 }
 // 把時間推到 t。手機卡住再醒來也會跳到正確的那一關
 export function tick(w, t) {
@@ -81,3 +81,18 @@ export function lift(w) {
   if (q.k === "pour" && q.p >= q.lo) end(w, q.p <= q.hi);
 }
 export const RUSH_LIMIT = 78000, RUSH_MAX = 360;
+
+export const rushPoints = (i, left, retry) => (10 + Math.ceil(left * 10)) * (i >= DOUBLE ? 2 : 1) + (retry ? 5 : 0);
+
+export function rushBot(T, g) {
+  const w = newRush(g.seed), steps = [], skill = 62 + T.rnd(28);
+  let score = 0, retry = false;
+  for (const q of w.T) {
+    const ok = T.rnd(100) < skill - q.hard * 18, left = q.k === "freeze" ? 1 : .15 + T.rnd(65) / 100;
+    if (ok) score += rushPoints(q.i, left, retry);
+    const time = q.at + q.len * (ok && q.k !== "freeze" ? 1 - left : 1);
+    steps.push([Math.round(time * 1000), score, 0, 0, q.i, ok ? 1 : -1]);
+    retry = !ok;
+  }
+  return ["score", score, Math.ceil(w.len * 1000), steps];
+}

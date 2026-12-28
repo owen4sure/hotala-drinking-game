@@ -59,3 +59,20 @@ const L = {
 };
 export const Mark = ({ k }) => html`<svg class="mk" viewBox="0 0 48 48" aria-hidden="true" dangerouslySetInnerHTML=${{ __html: L[k] || "" }}/>`;
 export const MARKS = Object.keys(L);
+
+// 沿用菜單的圖樣，掛在桌邊燈籠之間
+export function hanging(k) {
+  if (!L[k]) return "";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 174" stroke-linecap="round" stroke-linejoin="round" fill="none">
+  <style>.a{fill:#a42317}.b{fill:#fff0cc}.l,.m{stroke:#a42317;stroke-width:3}.m{stroke:#fff0cc}.w{stroke-width:4}.x{stroke-width:8}</style>
+  <defs><g id="lamp" stroke="#ffce70" stroke-width="2">
+  <path d="M0 0v29m0 56v19m-4-9v9m8-9v9M-9 29H9M-9 85H9"/>
+  <rect x="-21" y="33" width="42" height="48" rx="18" fill="#cd3721"/>
+  <path d="M-5 34q-14 24 0 46M5 34q14 24 0 46M-20 51h40m0 12h-40"/></g></defs>
+  <path stroke="#df9451" stroke-width="2" d="M5 9q155 52 310 0M32 137h41m174 0h41M61 146h21m156 0h21"/>
+  <use href="#lamp" x="43" y="20"/><use href="#lamp" x="277" y="20"/>
+  <circle cx="160" cy="92" r="74" fill="#ad2b19" stroke="#ffca57" stroke-width="3"/>
+  <circle cx="160" cy="92" r="65" fill="#fff0cc"/>
+  <g transform="translate(112 44) scale(2)">${L[k]}</g></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}

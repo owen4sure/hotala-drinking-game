@@ -25,7 +25,8 @@ export const label = (x, t, X, Y, s, c, o = {}, z = 1) => {
 };
 // 只讀畫面事件，不送出操作。
 export class Feedback {
-  constructor(buzz, calm) {
+  constructor(buzz, calm, onSecond) {
+    this.onSecond = onSecond;
     this.buzz = buzz;
     this.calm = calm;
     this.chain = this.ttl = this.flash = this.hint = 0;
@@ -33,7 +34,7 @@ export class Feedback {
   clock(seconds) {
     const s = Math.ceil(seconds);
     if (s === this.seconds) return;
-    this.seconds = s;
+    this.seconds = s; this.onSecond?.(s);
     if (s === 10 || s === 3 || s === 2 || s === 1) this.buzz(s === 10 ? [12, 70, 12] : 10);
   }
   get hintAlpha() {

@@ -101,7 +101,7 @@ function release(w, b, who) {
 }
 function out(w, b, by) {
   b.d++; b.bubble = 0; b.down = 1; b.cd = 0; b.mx = b.my = 0;
-  if (by && by.tm !== b.tm) { by.k++; by.pts++; }
+  if (by && by.tm !== b.tm) { by.k++; by.pts++; b.rival = by.id; b.until = w.t + 12; }
   w.ev.push(["out", b.id, b.x, b.y, by?.id || ""]);
 }
 export function input(w, id, m) {
@@ -326,7 +326,7 @@ export function bot(w, id, dt) {
     if (o === b || o.down || o.away || o.tm === b.tm && !(o.bubble || b.bubble)) continue;
     const i = at(o), d = distance(start, i);
     if (d <= 4 && !o.bubble && o.tm !== b.tm) close = true;
-    const cost = d - (o.bubble && !b.bubble || b.bubble && o.tm === b.tm ? 10 : 0);
+    const cost = d - (o.id === b.rival && w.t < b.until ? 2 : 0) - (o.bubble && !b.bubble || b.bubble && o.tm === b.tm ? 10 : 0);
     if (cost < best) { best = cost; target = i; }
   }
   risk(w);

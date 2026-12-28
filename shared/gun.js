@@ -5,7 +5,7 @@ export const HP = 100, DOWN = 3.2, CD = .2, NADE_CD = 7, NADE = { T: .75, rad: 1
 // 走到地上的槍就換上，打完自動換回瓶蓋槍
 export const GUNS = [
   { k: "cap", n: "瓶蓋槍", cd: .17, am: 14, rl: 1.05, dmg: 10, spd: 820, range: 620, rad: 9, push: 20 },
-  { k: "soda", n: "汽水散彈", cd: .68, am: 9, dmg: 10, n: 7, fan: .075, spd: 780, range: 350, rad: 6, push: 60 },
+  { k: "soda", n: "汽水散彈", cd: .68, am: 9, dmg: 10, pellets: 7, fan: .075, spd: 780, range: 350, rad: 6, push: 60 },
   { k: "stick", n: "竹籤狙擊", cd: 1.6, am: 6, dmg: 34, spd: 1500, range: 1050, rad: 2.6, push: 170 },
   { k: "rocket", n: "沖天炮", cd: 1.25, am: 5, dmg: 44, spd: 520, range: 760, rad: 15, blast: 115, push: 420 },
   { k: "foam", n: "泡沫噴槍", cd: .12, am: 55, dmg: 11.5, spd: 680, range: 430, rad: 20, push: 14 },
@@ -54,7 +54,7 @@ function spot(w, b, i = 0) {
 }
 // 一次射出去的子彈。手機和伺服器用同一個算法，所以手機可以先畫
 export function volley(g, x, y, a) {
-  const G = GUNS[g], c = G.n > 1 && G.fan ? G.n : 1; return Array.from({ length: c }, (_, i) => { const q = a + (i - (c - 1) / 2) * (G.fan || 0), v = G.spd * (c > 1 ? 1 - Math.abs(i - (c - 1) / 2) * .03 : 1); return { k: G.k, g, x: x + Math.cos(q) * 34, y: y + Math.sin(q) * 34, vx: Math.cos(q) * v, vy: Math.sin(q) * v, d: 0, range: G.range, rad: G.rad, dmg: G.dmg, push: G.push, blast: G.blast || 0 }; });
+  const G = GUNS[g], c = G.pellets || 1; return Array.from({ length: c }, (_, i) => { const q = a + (i - (c - 1) / 2) * (G.fan || 0), v = G.spd * (c > 1 ? 1 - Math.abs(i - (c - 1) / 2) * .03 : 1); return { k: G.k, g, x: x + Math.cos(q) * 34, y: y + Math.sin(q) * 34, vx: Math.cos(q) * v, vy: Math.sin(q) * v, d: 0, range: G.range, rad: G.rad, dmg: G.dmg, push: G.push, blast: G.blast || 0 }; });
 }
 export const lob = (x, y, a, d) => { d = clamp(+d || NADE.range, 60, NADE.range); return { k: "nade", x0: x, y0: y, x: clamp(x + Math.cos(a) * d, 20, W - 20), y: clamp(y + Math.sin(a) * d, 20, H - 20), t: 0, T: NADE.T, rad: NADE.rad, dmg: NADE.dmg, push: 300 }; };
 export const fly = (s, dt) => { s.x += s.vx * dt; s.y += s.vy * dt; s.d += Math.hypot(s.vx, s.vy) * dt; return s.d > s.range || inWall(s.x, s.y) || s.x < 0 || s.y < 0 || s.x > W || s.y > H; };
@@ -81,7 +81,7 @@ function hit(w, o, dmg, by, ang, push, si, g) {
 }
 function kill(w, o, k, g) {
   o.hp = 0; o.down = w.md === 2 ? DOWN + 1 + Math.max(0, w.big - 2) * .7 : DOWN; o.d++; o.st = 0; o.kx = o.ky = o.vx = o.vy = 0; if (w.m?.id === o.id) Object.assign(w.m, { id: null, x: o.x, y: o.y, p: 0, idle: 0 });
-  if (k) { k.k++; k.st++; k.bst = Math.max(k.bst, k.st); if (g === 2) k.sn++; for (const i in o.by) if (i !== k.id && w.t - o.by[i] < 5 && w.b[i]) w.b[i].as++; if (w.md === 0) point(w, k.tm, w.n && w.left < RUSH ? 2 : 1); }
+  if (k) { o.rival = k.id; o.until = w.t + o.down + 4; k.k++; k.st++; k.bst = Math.max(k.bst, k.st); if (g === 2) k.sn++; for (const i in o.by) if (i !== k.id && w.t - o.by[i] < 5 && w.b[i]) w.b[i].as++; if (w.md === 0) point(w, k.tm, w.n && w.left < RUSH ? 2 : 1); }
   o.by = {}; w.ev.push(["ko", o.id, k?.id || "", k?.st || 0, g]);
 }
 // 斷線超過四秒或離席：先離場，不佔圈、不擋子彈。回來就馬上復活
@@ -166,7 +166,12 @@ function toward(w, b, tx, ty) {
 function clear(x1, y1, x2, y2) { const n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 28); for (let i = 1; i <= n; i++) if (inWall(x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n, 26)) return false; return true; }
 export function bot(w, id, dt, skill = .5) {
   use(w.map); const b = w.b[id]; if (!b || !ok(b) || (b.th -= dt) > 0) return; b.th = .12 + w.rnd() * .1; const G = GUNS[b.g], B = Object.values(w.b), foes = B.filter(o => o.tm !== b.tm && ok(o) && o.safe <= 0); let see = null, sd = 1e9, near = null, nd = 1e9;
-  for (const o of foes) { const d = Math.hypot(o.x - b.x, o.y - b.y); if (d < nd) { nd = d; near = o; } if (d < sd && d < 760 && sees(b.x, b.y, o.x, o.y)) { sd = d; see = o; } }
+  const rival = w.t < b.until && b.hp > HP / 2 ? b.rival : null;
+  let priority = Infinity;
+  for (const o of foes) { const d = Math.hypot(o.x - b.x, o.y - b.y); if (d < nd) { nd = d; near = o; }
+    const cost = d - (o.id === rival && d < G.range * .95 ? 65 : 0);
+    if (cost < priority && d < 760 && sees(b.x, b.y, o.x, o.y)) { priority = cost; sd = d; see = o; }
+  }
   const mates = B.filter(o => o.tm === b.tm).map(o => o.id).sort(), role = mates.indexOf(id), m = w.m; let tx = near?.x ?? W / 2, ty = near?.y ?? H / 2, go = 0; // go 為 1 時要一路走到目標
   if (w.z) { const [x, y] = zoneAt(w); if (Math.hypot(b.x - x, b.y - y) > ZONE_R - 45 && (role < 2 || w.z.own !== b.tm)) { tx = x + Math.cos(b.sd * 7) * 60; ty = y + Math.sin(b.sd * 7) * 60; go = 1; } }
   if (m && !(m.wait > 0)) {

@@ -6,9 +6,9 @@ import { dishes, pace, course, PLANS, VESSELS, DRINKS, MAX, uid, clean, sides, t
 import { Stage, portraits, HOME } from "./stage.js";
 import { PARTS, cast, randLook, lookOf } from "../shared/look.js";
 import { api, store, me, saveMe, Room, Here } from "./net.js";
-import { sfx, isMuted, setMuted, hasMusic, setMusic, buzz } from "./audio.js";
+import { sfx, isMuted, setMuted, hasMusic, setMusic, buzz, music, countdown, pauseBand } from "./audio.js";
 import { needsTilt, askTilt } from "./mini.js";
-import { Mark } from "./icons.js";
+import { Mark, hanging } from "./icons.js";
 import { VIEW, SCENE, SIPWAIT, SIPS, views, clearViews } from "./play.js";
 import { sipCanvas } from "./sip.js";
 import * as Mc from "./host.js";
@@ -64,7 +64,7 @@ function sit(s, hash) {
 function stand(say = true) { const s = App.sess; if (s) { say ? s.leave() : s.close(); } sipOff(); Mc.reset(); App.sess = null; App.page = "home"; App.sheet = null; stage.clearSeats(); stage.hidden = false; try { lock?.release(); } catch {} lock = null; history.replaceState(null, "", location.pathname + location.search); upd(); }
 // 觀眾丟的話：從畫面兩側冒出來。動作遊戲打到一半不顯示，免得擋到
 const jeer = (n, t) => { const S = App.sess?.S, g = S?.g; if (!App.sess?.fan && g && GAMES[S.game].cv && g.ph !== "end") return; const o = { id: ++bid, x: innerWidth * (.24 + Math.random() * .52), y: innerHeight * (.2 + Math.random() * .16), t: `${n}：${t}`, f: 1 }; App.bubs = [...App.bubs.slice(-5), o]; sfx("emote"); upd(); setTimeout(() => { App.bubs = App.bubs.filter(b => b !== o); upd(); }, 2100); };
-let bid = 0; function bubble(p, t, e) { const s = stage.seat?.get(p); let x = innerWidth / 2, y = innerHeight * .3; if (s?.el && !stage.lb.classList.contains("hide")) { const b = s.el.getBoundingClientRect(); x = Math.max(70, Math.min(innerWidth - 70, b.left + b.width / 2)); y = Math.max(100, b.top - 26); } else t = `${App.sess?.S?.players.find(q => q.id === p)?.name || ""}：${t}`; const o = { id: ++bid, x, y, t }; App.bubs = [...App.bubs.slice(-5), o]; sfx("emote"); stage.say(p); if (e === 0) stage.clink(); upd(); setTimeout(() => { App.bubs = App.bubs.filter(b => b !== o); upd(); }, 2100); }
+let bid = 0; function bubble(p, t, e) { const s = stage.seat?.get(p); let x = innerWidth / 2, y = innerHeight * .3; if (s?.el && !stage.lb.classList.contains("hide")) { const b = s.el.getBoundingClientRect(); x = Math.max(70, Math.min(innerWidth - 70, b.left + b.width / 2)); y = Math.max(100, b.top - 26); } else t = `${App.sess?.S?.players.find(q => q.id === p)?.name || ""}：${t}`; const o = { id: ++bid, x, y, t }; App.bubs = [...App.bubs.slice(-5), o]; sfx("emote"); stage.say(p); if (e === 4 && stage.ok && !stage.calm) void stage.act(p, "laugh"); if (e === 0) stage.clink(); upd(); setTimeout(() => { App.bubs = App.bubs.filter(b => b !== o); upd(); }, 2100); }
 
 // 每次局面更新：有人要喝就排「喝！」的畫面
 let sipNow = null; const flushSip = () => { if (!sipNow) return false; const f = sipNow; sipNow = null; f(); return !!App.sip; }; // 急著按下一局：先把誰要喝的畫面拿出來
@@ -197,16 +197,86 @@ const Pass = ({ c, ok }) => html`<div class="gap" data-stage></div><div class="p
 // 對戰和比分數的遊戲，結束時先停在場上兩秒，看清楚最後發生什麼事，再換結算頁
 const HOLD = 2200, holds = k => GAMES[k]?.f === "arcade" && !["timer", "react"].includes(k);
 const FINISH = { brawl: "時間到，數瓶蓋", gun: "分出勝負", tank: "分出勝負", sumo: "時間到，算分數", splash: "分出勝負", floor: "分出勝負", dodge: "分出勝負", race2: "看看誰先到", tag: "分出勝負", seat: "分出勝負", snake: "分出勝負", tug: "分出勝負", shout: "廚房打烊" };
+// 只在公開階段配音，隱藏動作不依答案選音色
+const reveal = { fib: "seal", spy: "card", stroke: "seal", draw: "settle", cipher: "seal", chain: "card", letter: "card", know: "ding", wave: "settle", timer: "settle" };
+const resultDelay = { far: 1500, fib: 1650, bowl: 1450, spy: 740, liar: 430, sheep: 950, mine: 660 };
+function useShow(c, stay) {
+  const { S, g, sess } = c, k = S.game, end = g.ph === "end";
+  const flat = document.documentElement.classList.contains("no3d");
+  const last = useRef(null);
+  useEffect(() => {
+    const before = last.current;
+    last.current = { k, op: g.op?.length, card: g.c, cup: g.k };
+    if (g.void || stay || sess.now() - g.since > (holds(k) ? HOLD + 700 : 850)) return;
+    const timers = [], at = (ms, name, pulse) => {
+      timers.push(setTimeout(() => {
+        if (name) sfx(name);
+        if (pulse && !sess.screen) buzz(pulse);
+      }, ms));
+    };
+    if (g.ph === "show" && (k === "chain" || k === "letter")) at(0, "card");
+    if (k === "stroke" && g.ph === "guess") at(150, "seal");
+    if (k === "spy" && g.ph === "out") {
+      pauseBand(920); at(90, "card"); at(740, "seal", "result");
+    }
+    if (flat && k === "mine" && before?.k === k && g.op?.length > before.op) {
+      const bad = g.hit?.includes(g.op[g.op.length - 1]);
+      pauseBand(680); at(0, "cap"); if (bad) at(230, "spray", "burst");
+    }
+    if (k === "king" && g.c != null && g.c !== before?.card) {
+      pauseBand(560);
+      if (flat) at(60, "card");
+    }
+    if (flat && k === "liar" && !end && before?.cup !== g.k && g.d?.[c.me]) {
+      const shake = before?.k === k;
+      if (shake) at(0, "shake");
+      at(shake ? 1250 : 300, "cup");
+    }
+    if (k === "gate" && g.ph === "flip") {
+      pauseBand(2050);
+      if (flat) { at(70, "card"); at(1620, "whoosh"); at(1790, g.out === "in" ? "goal" : "slam", "result"); }
+    }
+    if (k === "bottle" && g.ph === "spin") {
+      if (flat) { at(0, "whoosh"); at(3900, "ding", "call"); }
+      timers.push(setTimeout(() => pauseBand(740), 3420));
+    }
+    if (k === "sheep" && g.ph === "flip" && g.last) {
+      const t = 700 + g.last.n * 620;
+      pauseBand(t + 180);
+      if (flat) {
+        for (let i = 0; i < g.last.n; i++) at(550 + i * 620, "dish");
+        at(t, g.lie ? "slam" : "seal", "result");
+      }
+    }
+    if (k === "shrimp" && g.ph === "race") {
+      if (!flat && g.hands?.some(a => a[1] < 0)) at(520, "splash");
+      if (g.leg >= g.legs) timers.push(setTimeout(() => pauseBand(920), 3120));
+    }
+    if (end) {
+      const votes = k === "never" || k === "minor" || k === "likely" && (!g.vd || g.vd === "tie" || Object.keys(g.jr || {}).length);
+      const delay = votes ? 2300 : k === "sneak" ? SIPWAIT.sneak(g) - 1000 : resultDelay[k] || 250;
+      pauseBand(delay + 540);
+      if (flat && k === "bomb") at(120, "boom", "burst");
+      if (flat && k === "sheep") at(870, "gulp", "result");
+      if (k === "sneak") at(delay, "seal", "result");
+      if (flat && k === "liar") at(0, "cup");
+      if (reveal[k]) at(k === "spy" ? 60 : delay, reveal[k], "hit");
+      timers.push(setTimeout(() => {
+        stage.result(g);
+        if (votes || k === "bomb" || c.local) return;
+        if (g.lose?.includes(c.me)) sfx("loss");
+        else if (g.podiumWins?.includes(c.me)) sfx("win");
+      }, delay + (reveal[k] ? 220 : 0)));
+    }
+    return () => timers.forEach(h => clearTimeout(h));
+  }, [k, g.r, stay, flat]);
+}
 function useHold(c) {
   const keep = useRef(null), K0 = c.S.game, G0 = c.g || {};
   if (holds(K0)) { if (G0.ph === "play" || G0.ph === "aim" || G0.ph === "roll") keep.current = { c, k: K0 }; else if (G0.ph !== "end") keep.current = null; } else keep.current = null;
   const z = keep.current, stay = !!z && G0.ph === "end" && !G0.void && z.k === K0 && z.done !== G0.r;
-  useEffect(() => { if (!stay) return; sfx("finish"); const h = setTimeout(() => { z.done = G0.r; upd(); /* 整頁重算，桌子才會回來 */ }, HOLD); return () => clearTimeout(h); }, [stay && G0.r]);
-  useEffect(() => {
-    if (stay || G0.ph !== "end" || G0.void || c.local || c.sess.now() - G0.since > HOLD + 700) return;
-    if (G0.lose?.includes(c.me)) sfx("loss");
-    else if (G0.podiumWins?.includes(c.me)) sfx("win");
-  }, [stay,G0.r]);
+  useEffect(() => { if (!stay) return; pauseBand(HOLD + 500); sfx("finish"); const h = setTimeout(() => { z.done = G0.r; upd(); /* 整頁重算，桌子才會回來 */ }, HOLD); return () => clearTimeout(h); }, [stay && G0.r]);
+  useShow(c, stay);
   if (stay) c = { ...z.c, over: FINISH[K0] || "大家都玩完了，算成績", sess: c.sess };
   return c;
 }
@@ -357,8 +427,29 @@ function Root() {
   useLayoutEffect(() => {
     const root = document.getElementById("app");
     root.dataset.dish = S?.game || S?.lob || "";
+    if (document.documentElement.classList.contains("no3d")) root.style.setProperty("--hanging", hanging(root.dataset.dish));
     root.classList.toggle("intro", !!S?.lob && !S.game);
-  }, [S?.game, S?.lob]);
+  }, [S?.game, S?.lob, stage.ok, stage.lost]);
+  // 場內音樂由動作遊戲自己接管
+  const k = S?.game, dj = S && (s.mode !== "room" || !s.fan && (s.tv ? s.screen : c.boss));
+  const tune = !dj ? null : S.rcp ? "bill" : !k ? "menu" : GAMES[k]?.f === "arcade" || k === "haunt" || k === "raid" ? null : k === "deep" ? "talk" : ["bomb", "shrimp", "mine"].includes(k) ? "party" : "puzzle";
+  useLayoutEffect(() => {
+    if (!tune) return;
+    music(tune);
+    return () => music(null);
+  }, [tune]);
+  const until = S?.g?.ph !== "end" && (S?.g?.endAt || S?.g?.late?.[1]);
+  useEffect(() => {
+    if (!tune || !until || until <= s.now()) return;
+    let h;
+    const beat = () => {
+      const left = until - s.now();
+      countdown(Math.ceil(left / 1000));
+      if (left > 0) h = setTimeout(beat, Math.max(250, left - 10000));
+    };
+    beat();
+    return () => { clearTimeout(h); countdown(0); };
+  }, [until, tune]);
   // 同款連玩沿用，換遊戲才釋放
   useLayoutEffect(() => {
     if (S?.game) return () => { clearViews(); shot.clearActors(); };
@@ -371,7 +462,7 @@ function Root() {
       root.classList.toggle("dimmed", !!root.querySelector(".sip.dim"));
     }
     const wide = innerWidth >= 900 || s?.screen && !s.fan || innerHeight <= 480 && innerWidth > innerHeight, el = document.querySelector("[data-stage]") || (wide && !document.querySelector(".arc") ? document.querySelector("#app .bar") : null), b = el?.getBoundingClientRect(); stage.hidden = !el; stage.cv.style.visibility = stage.lb.style.visibility = el ? "" : "hidden"; if (b) { const h = Math.max(b.height, 190); stage.setFrame(wide ? { x: innerWidth * .02, y: innerHeight * .06, w: Math.max(200, b.left - innerWidth * .04), h: innerHeight * .88 } : { x: b.left, y: b.top, w: b.width, h }); }
-    if (!stage.ok) return; if (!c) { stage.dusk(0); if (scene !== "home") { scene = "home"; seatSig = ""; stage.mode = ""; stage.set("home"); } if (!seatSig) { seatSig = "home"; stage.seats(HOME(me.name ? me.av : null), "h0"); } return; }
+    if (!stage.ok || stage.lost || document.documentElement.classList.contains("no3d")) return; if (!c) { stage.dusk(0); if (scene !== "home") { scene = "home"; seatSig = ""; stage.mode = ""; stage.set("home"); } if (!seatSig) { seatSig = "home"; stage.seats(HOME(me.name ? me.av : null), "h0"); } return; }
     const L = S.players.filter(p => p.on), sig = c.me + "|" + L.map(p => [p.id, p.name, p.av, !!p.off, p.sips].join()).join("|"); if (sig !== seatSig) { if (seatSig && seatSig !== "home" && L.length > stage.seat.size) sfx("join"); seatSig = sig; stage.seats(L, c.local ? L[0]?.id : c.me); }
     const g = S.g, k = S.game, f = SCENE[k]; stage.dusk(k === "sneak" && g?.ph === "night"); stage.marks(g && g.ph !== "end" ? (g.need || []).filter(i => i in g.v) : [], g && g.ph !== "end" && !(k === "bottle" && g.ph === "spin") ? g.t || (g.ph === "ready" ? g.from : null) || null : null); const hid = c.local && g && HAND[k]?.includes(g.ph) && App.ack !== g.r + g.ph + c.me + (k === "letter" ? g.i : "");
     if (f && g && !hid) { const first = scene !== k; scene = k; f(stage, g, c, first); } else if (stage.mode !== "idle") { scene = "idle"; stage.set("idle"); }

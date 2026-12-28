@@ -95,6 +95,13 @@ export class Here extends Bus {
   ghosts() { const S = this.T.S, g = S.g; if (g?.ph !== "play") return; const s = (Date.now() - g.since) / 1000; if (S.game === "catch" && s > 5 && Math.random() < .05) { const b = S.players.filter(p => p.bot && !(p.id in g.v)); if (b.length && this.T.act(b[Math.floor(Math.random() * b.length)].id, "hot", null, g.r)) this.changed(); } for (const p of S.players) { const w = p.bot && this.T.bw?.[p.id];
     if (p.bot && (S.game === "tray" || S.game === "order") && p.id in g.v) { this.emit("pos", { p: p.id, d: [g.v[p.id], 0, 1] }); continue; }
     if (!w?.a || w.a[0] !== "score") continue; const n = w.a[1], k = Math.min(1, s * 1000 / w.a[2]), run = S.game === "run", px = run ? Math.min(n * 50, 300 / .021 * (Math.exp(.021 * s) - 1)) : 0, end = k >= 1;
+    if ((S.game === "rush" || S.game === "bang") && w.a[3]) {
+      const steps = w.a[3];
+      w.next ??= 0;
+      while (w.next < steps.length && steps[w.next][0] <= s * 1000) w.next++;
+      if (w.next) this.emit("pos", { p: p.id, d: steps[w.next - 1].slice(1) });
+      continue;
+    }
     if (S.game === "order" && w.a[3]) { this.emit("pos", { p: p.id, d: [w.a[3].filter(t => t <= s * 1000).length, 0, +end] }); continue; }
     this.emit("pos", { p: p.id, d: run ? [Math.floor(px / 50), end ? 0 : Math.round(Math.max(0, Math.sin(s * 2.4 + p.id.charCodeAt(3))) * 90), end ? 1 : 0, Math.round(px)] : [Math.floor(n * k), 0, end ? 1 : 0] }); } }
   close() { this.dead = true; clearTimeout(this.tm); this.L.stop(); } leave() { store.set(this.mode === "local" ? "table" : "solo", null); this.close(); }

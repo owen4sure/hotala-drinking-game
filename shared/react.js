@@ -21,5 +21,10 @@ const eval10 = t => { const [a, b] = t.split("＋"); return +a + +b === 10; };
 export const plan = T => { const K = Object.keys(RULES), last = T.pick(K.filter(k => RULES[k].hard)); return ["gan", ...T.shuf(K.filter(k => k !== "gan" && k !== last)).slice(0, ROUNDS - 2), last]; };
 // 先出幾張假的，再出真的。同一張不會連著出現，不然看不出換了
 export const deal = (T, k) => { const n = k === "gan" ? T.rnd(4) : 1 + T.rnd(4), L = []; for (let i = 0; i < n; i++) { let c, g = 0; do c = RULES[k].no(T); while (g++ < 9 && L.length && same(c, L.at(-1))); L.push(c); } return [L, RULES[k].yes(T)]; };
-// 一回合的分數：最快三名拿 3、2、1 分，搶拍扣 2 分
+export function chase(times, me) {
+  if (!(me in times)) return null;
+  const faster = Object.keys(times).filter(id => times[id] > 0 && times[id] < HITW && (times[me] < 0 || times[id] < times[me]));
+  return faster.sort((a, b) => times[b] - times[a])[0] || null;
+}
+// 最快三名拿 3、2、1 分，搶拍扣 2 分。
 export const score = v => { const o = {}, ok = Object.entries(v).filter(x => x[1] > 0 && x[1] < HITW).sort((a, b) => a[1] - b[1]); for (const i in v) o[i] = v[i] < 0 ? -OOPS : 0; ok.forEach(([i, ms]) => { const r = ok.findIndex(x => x[1] === ms); o[i] = PTS[r] || 0; }); return o; };

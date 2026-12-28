@@ -56,7 +56,7 @@ export const sees = (x1, y1, x2, y2) => { const n = Math.ceil(Math.hypot(x2 - x1
 
 export function newWorld(list, teams, map = 0) { use(map);
   // list: [{id, f}]
-  const w = { t: 0, left: MATCH, seq: 1, b: {}, shots: [], caps: [], ev: [], capT: 0, capV: 1, map, items: [], pud: [], itT: 7, itV: 1, teams: !!teams, duel: list.length === 2, many: list.length > 6 };
+  const w = { t: 0, left: MATCH, seq: 1, b: {}, shots: [], caps: [], ev: [], capT: 0, capV: 1, map, items: [], pud: [], itT: 7, itV: 1, teams: !!teams, pairs: teams && list.length === 4, duel: list.length === 2, many: list.length > 6 };
   list.forEach((p, i) => { const [x, y] = (list.length <= 4 ? NEAR : SPAWN)[i % (list.length <= 4 ? 4 : SPAWN.length)]; w.b[p.id] = { id: p.id, f: FIGHTERS[p.f] ? p.f : "shrimp", tm: teams ? p.tm ?? i % 2 : i, x, y, hp: HP, am: AMMO, rl: 0, cd: 0, hurt: 9, down: 0, safe: 2, cap: 0, ko: 0, dmg: 0, it: 0, out: 0, bst: 0, mx: 0, my: 0, vx: 0, vy: 0, kx: 0, ky: 0, dash: 0, da: 0, spin: 0, fast: 0, sh: 0, sc: 0, kc: 0, gd: 0, wet: 0, st: 0, n: 0, nt: 0, a: 0, sp: i % SPAWN.length }; });
   for (let i = 0; i < 6; i++) dropCap(w, W / 2 + (Math.random() - .5) * 300, H / 2 + (Math.random() - .5) * 300);
   return w;
@@ -129,9 +129,11 @@ export function swing(w, id, ang, arc, range, dmg, push, lag = 0) {
 // 七個人以上會擠在一起，掃一大片的鍋鏟太佔便宜、直線打的蝦兵太吃虧，所以調一下挨打的份量
 // 單挑少了混戰的掩護，近身角色要撐得到貼身。
 const DUEL = { wok: .49, chop: .80, bottle: .86 };
+// 小隊戰少了混戰掩護，近戰要能撐到貼身。
+const PAIR = { wok: .52, bottle: .9 };
 const MANY = { wok: 1.2, shrimp: .88 };
 function hit(w, o, dmg, by, ang, push = 0, si = 0) {
-  if (o.safe > 0 || o.down > 0) return; const raw = dmg; if (o.gd > 0) { dmg *= .3; push *= .3; } dmg *= ((w.duel && DUEL[o.f]) || FIGHTERS[o.f].tough || 1) * (w.many ? MANY[o.f] || 1 : 1); if (o.sh > 0) { const s = Math.min(o.sh, dmg); o.sh -= s; dmg -= s; if (o.sh <= 0) w.ev.push(["brk", o.id]); } o.hp -= dmg; o.hurt = 0; const k = w.b[by]; if (k && k !== o) k.dmg += Math.min(dmg, dmg + o.hp); w.ev.push(["hit", o.id, Math.round(dmg), r2(ang), by, si]);
+  if (o.safe > 0 || o.down > 0) return; const raw = dmg; if (o.gd > 0) { dmg *= .3; push *= .3; } dmg *= ((w.duel && DUEL[o.f]) || (w.pairs && PAIR[o.f]) || FIGHTERS[o.f].tough || 1) * (w.many ? MANY[o.f] || 1 : 1); if (o.sh > 0) { const s = Math.min(o.sh, dmg); o.sh -= s; dmg -= s; if (o.sh <= 0) w.ev.push(["brk", o.id]); } o.hp -= dmg; o.hurt = 0; o.rival = by; o.until = w.t + 6; const k = w.b[by]; if (k && k !== o) k.dmg += Math.min(dmg, dmg + o.hp); w.ev.push(["hit", o.id, Math.round(dmg), r2(ang), by, si]);
   o.kx = Math.cos(ang) * push; o.ky = Math.sin(ang) * push; if (k && k !== o) k.sc = Math.min(1, k.sc + raw / 150);
   if (o.hp <= 0) {
     o.hp = 0; o.down = DOWN; o.st = 0; o.kx = o.ky = o.vx = o.vy = o.dash = o.spin = o.fast = o.sh = o.gd = o.wet = 0; o.out++; if (k) { k.ko++; k.st++; k.bst = Math.max(k.bst, k.st); }
@@ -186,13 +188,14 @@ export function snap(w) {
 // 電腦玩家：撿瓶蓋、保持自己武器的距離、有角度就打
 export function botThink(w, id, dt, skill = .6) {
   use(w.map); const b = w.b[id]; if (!b || b.down > 0) return; const F = FIGHTERS[b.f]; b.th = (b.th || 0) - dt; if (b.th > 0) return; b.th = .16 + Math.random() * .14;
-  let foe = null, fd = 1e9; for (const o of Object.values(w.b)) { if (o.tm === b.tm || o.down > 0 || o.safe > 0) continue; const d = Math.hypot(o.x - b.x, o.y - b.y); if (d < fd) { fd = d; foe = o; } }
+  const rival = w.t < b.until ? b.rival : null;
+  let foe = null, fd = 1e9; for (const o of Object.values(w.b)) { if (o.tm === b.tm || o.down > 0 || o.safe > 0) continue; const d = Math.hypot(o.x - b.x, o.y - b.y); if (d < fd + (o.id === rival ? 85 : 0) - (foe?.id === rival ? 85 : 0)) { fd = d; foe = o; } }
   let cap = null, cd = 1e9; for (const c of w.caps) { const d = Math.hypot(c.x - b.x, c.y - b.y); if (d < cd) { cd = d; cap = c; } }
   const want = F.range * (F.arc ? .7 : .72); let tx = W / 2, ty = H / 2;
   if (b.hp < 38 && foe && fd < 520) { tx = b.x * 2 - foe.x; ty = b.y * 2 - foe.y; }
   else if (w.items.length && Math.min(...w.items.map(c => Math.hypot(c.x - b.x, c.y - b.y))) < 330) { const c = w.items.reduce((a, c) => Math.hypot(c.x - b.x, c.y - b.y) < Math.hypot(a.x - b.x, a.y - b.y) ? c : a); tx = c.x; ty = c.y; }
-  else if (cap && (cd < 260 || !foe || fd > 700)) { tx = cap.x; ty = cap.y; }
-  else if (foe) { const k = fd > want ? 1 : -1, s = Math.sin(w.t * 1.3 + b.sp) * 1.1, a = Math.atan2(foe.y - b.y, foe.x - b.x) + s; tx = b.x + Math.cos(a) * 200 * k; ty = b.y + Math.sin(a) * 200 * k; }
+  else if (cap && (cd < (w.pairs && F.arc ? 460 : 260) || !foe || fd > 700)) { tx = cap.x; ty = cap.y; }
+  else if (foe) { const k = fd > want ? 1 : -1, s = Math.sin(w.t * 1.3 + b.sp) * (w.pairs && F.arc ? .5 : 1.1), a = Math.atan2(foe.y - b.y, foe.x - b.x) + s; tx = b.x + Math.cos(a) * 200 * k; ty = b.y + Math.sin(a) * 200 * k; }
   if (b.f === "wok" && b.spin > 0 && foe) { tx = foe.x; ty = foe.y; }
   const lob = w.shots.find(s => s.k === "l" && w.b[s.o]?.tm !== b.tm && Math.hypot(s.x - b.x, s.y - b.y) < 130); if (lob && Math.random() < .7) { tx = b.x * 2 - lob.x + 1; ty = b.y * 2 - lob.y; }
   let a = Math.atan2(ty - b.y, tx - b.x);
