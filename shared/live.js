@@ -42,7 +42,7 @@ export class Live {
     if (this.kind === "floor") this.w = FL.fromGame(g);
     if (this.kind === "dodge") this.w = DG.fromGame(g);
     if (this.kind === "gun") this.w = GN.newGun([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: g.tms[id] ?? 0 })), { md: g.md, n: g.nt, map: g.map || 0 });
-    if (this.kind === "tug") { this.w = TU.newTug(g.A, g.B); this.w.t = Math.max(0, Date.now() - g.since) / 1000; }
+    if (this.kind === "tug") { this.w = TU.newTug(g.A, g.B, g.boost); this.w.t = Math.max(0, Date.now() - g.since) / 1000; }
     if (this.kind === "shout") this.w = SH.newShout(g.A ? [g.A, g.B] : [g.order], g.pan, g.hard);
     this.last = Date.now(); this.n = 0; this.tm = setInterval(() => this.loop(), 1000 / HZ);
   }
@@ -84,7 +84,9 @@ export class Live {
         if (b.cpu || p?.bot && p.on) SP.bot(w, b.id, dt);
         else SP.away(w, b.id, !p?.on || p.off, p?.on ? dt : 4);
       }
-      SP.step(w, dt); this.out({ t: "w", k: "splash", at: now, r: T.S.g.r, ...SP.snap(w) });
+      SP.step(w, dt);
+      for (const e of w.ev) if (e[0] === "save" && T.P(e[4]) && T.P(e[1])) T.S.rescue = [e[4],e[1]];
+      this.out({ t: "w", k: "splash", at: now, r: T.S.g.r, ...SP.snap(w) });
       if (SP.done(w)) this.done(SP.result(w));
     } else if (this.kind === "race2") {
       for (const b of w.list) {
@@ -100,7 +102,9 @@ export class Live {
       if (FL.done(w)) this.done(FL.result(w));
     } else if (this.kind === "dodge") {
       for (const b of w.list) { const p = T.P(b.id); if (this.cpu.includes(b.id) || p?.bot && p.on) DG.bot(w, b.id, dt); else DG.away(w, b.id, !p?.on || p.off, p?.on ? dt : 4); }
-      DG.step(w, dt); this.out({ t: "w", k: "dodge", at: now, r: T.S.g.r, ...DG.snap(w) });
+      DG.step(w, dt);
+      for (const e of w.ev) if (e[0] === "hit" && T.P(e[3]) && T.P(e[1])) T.S.rescue = [e[1],e[3]];
+      this.out({ t: "w", k: "dodge", at: now, r: T.S.g.r, ...DG.snap(w) });
       if (DG.done(w)) this.done(DG.result(w, this.cpu));
     } else if (this.kind === "gun") {
       for (const id in w.b) { const p = T.P(id); if (this.cpu.includes(id) || p?.bot) GN.bot(w, id, dt); else { const gone = !p?.on || p.off; if (gone) A.setInput(w, id, 0, 0); GN.away(w, id, gone, p ? dt : 9); } }

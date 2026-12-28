@@ -1,5 +1,6 @@
 // 主持人：把題目唸出來、報誰喝、順便虧一句。
 // 只唸全桌都看得到的東西，誰的祕密都不唸。只用裝置自己的離線語音，名字和大家寫的內容不會送出去。
+import { pace } from "../shared/engine.js";
 import { MEAT } from "../shared/sheep.js";
 import { GAMES } from "../shared/games.js";
 import { REVEAL } from "../shared/quip.js";
@@ -79,8 +80,20 @@ const crowd = (S, who) => { const on = S.players.filter(p => p.on).map(p => p.id
 export function cue(S) {
   const g = S.g, k = S.game, N = i => nameOf(S, i);
   if (S.rcp) return ["rcp" + S.rcp.id, `打烊了，今晚的收據印好了。${S.rcp.aw?.length ? `${say(S.rcp.aw[0][0])}，${say(S.rcp.aw[0][1])}。` : ""}喝酒不開車，回家路上小心。`];
+  if (!g && S.lob && S.lob !== "water" && S.at) {
+    const stage = pace(S), last = Math.max(0,...Object.values(S.last || {}));
+    const intro = ["先來一道", "熱起來了，換道菜，", "全桌一起來，", "先喝水，慢慢來，", "收桌前再聊一下，"][stage];
+    if (!last || pace(S,last) !== stage) return ["lob"+S.lob, intro+GAMES[S.lob].n+"。"+say(GAMES[S.lob].d)];
+  }
   if (!g) return S.lob === "water" ? ["water", "中場休息。先喝一杯水，吃點東西，人齊了再繼續。"] : S.lob ? ["lob" + S.lob, () => pick("open", OPEN).replace("{g}", GAMES[S.lob].n) + say(GAMES[S.lob].d)] : null;
   const at = (k === "soup" ? [k, g.ph, g.ti, g.n, g.by] : [k, g.r, g.ph, g.i, g.n]).join(), T = {
+    run: () => g.ph === "count" && "單跳過關，存一次第三跳！",
+    stack: () => g.ph === "count" && "疊出完美，落空能重放一次！",
+    roach: () => g.ph === "count" && "打中金的，點空一次不斷連擊！",
+    catch: () => g.ph === "count" && "搶第一隻蝦，擋一次辣椒！",
+    tray: () => g.ph === "count" && "掉到剩一杯，守住金圈賺雙倍！",
+    order: () => g.ph === "count" && "剩一命，整輪全對能補命！",
+    tug: () => g.ph === "count" && g.boost !== undefined && "注意鼓面，雙倍拍要拉準！",
     never: () => g.ph === "pick" && `我從來沒有，${g.q}。｜做過的，老實承認。`,
     likely: () => g.ph === "pick" ? `誰最有可能，${g.q}？` : g.ph === "plea" || g.ph === "pal" ? "開票了，看看最高票是誰。" : g.ph === "jury" && `${N(g.t)}不服。證人請舉證，其他人來判。`,
     minor: () => g.ph === "pick" ? `二選一。${g.q[0]}，還是，${g.q[1]}？` : g.ph === "swap" && `${num(g.cnt[0]).replace("兩", "二")}比${num(g.cnt[1]).replace("兩", "二")}。要不要偷偷換邊？`,
@@ -115,6 +128,7 @@ export function cue(S) {
 }
 let last = "", row = 0;
 export function drinks(S, o) {
+  if (o.who.some(i => S.players.find(p => p.id === i)?.sips >= 8)) return "這回看手機，換水或飲料就好。";
   const one = o.who.length === 1, id = o.who.join(); row = id === last ? row + 1 : 0; last = id; const all = S.players.filter(p => p.on).every(p => o.who.includes(p.id)) && o.who.length > 2, W = WHY[o.why] || (/^整隊/.test(o.why) ? TEAM : []);
   const dry = o.who.filter(i => S.players.find(p => p.id === i)?.dry).length, j = dry ? pick("soft", SOFT) : one && row > 0 ? pick("again", AGAIN) : all ? pick("all", ALL) : W.length && Math.random() < .75 ? pick("w" + o.why, W) : pick("r", ROAST), who = crowd(S, o.who);
   if (o.ns) return `${o.who.slice(0, 3).map(i => nameOf(S, i) + num(o.ns[i]) + "口").join("，")}${o.who.length > 3 ? "，其他人看手機" : ""}。${j.startsWith("{n}，") ? j.replace("{n}，", "") : ""}`;

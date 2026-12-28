@@ -10,7 +10,7 @@ for (let seed = 0; seed < 150; seed++) {
     assert.ok(a.next - last >= 300 && a.next - last <= 500); const next = a.next, p = [a.dx * a.push, a.dy * a.push];
     while (a.tick < next && !a.done) {
       const far = w => w.c.filter(q => q.on).sort((p, q) => Math.hypot(q.x, q.y) - Math.hypot(p.x, p.y))[0] || { x: 0, y: 0 }, f = far(b), ix = -1.6 * f.x, iy = -1.6 * f.y;
-      trayTick(a, 0, 0); if (!b.done) trayTick(b, ix, iy); if (!c.done) trayTick(c, ix, iy); sum += a.n;
+      trayTick(a, 0, 0); if (!b.done) trayTick(b, ix, iy); if (!c.done) trayTick(c, ix, iy); sum += a.n + (a.n === 1 && a.lost > 0 && a.c.some(q => q.on && Math.hypot(q.x, q.y) <= .3) ? 1 : 0);
       if (a.tick === next - 60 && !b.done) assert.deepEqual([b.next, b.dx * b.push, b.dy * b.push], [next, ...p], "撞擊不能受操作影響");
       assert.equal(a.c.length, CUPS.filter(k => k < a.tick).length, "加杯的時間"); const on = a.c.filter(q => q.on); assert.ok(on.every(q => Number.isFinite(q.x + q.y + q.vx + q.vy) && q.x * q.x + q.y * q.y < 1), "還在盤上的位置"); for (const q of on) for (const r of on) if (q.i < r.i) assert.ok(Math.hypot(q.x - r.x, q.y - r.y) > CR * 1.2, "杯子疊在一起");
     }

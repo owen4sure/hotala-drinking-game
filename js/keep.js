@@ -27,11 +27,58 @@ async function poster(o) {
   label(x, "呼乾啦", M + 100, H - 88, 62, "#ffcf33", { o: INK, lw: 12 }); txt(x, new Date().toLocaleDateString("zh-TW", { year: "numeric", month: "long", day: "numeric" }), W - M, H - 104, 30, "#ffe9c4", { a: "right", w: 900, f: BODY }); txt(x, "手機打開就能玩，不用下載", W - M, H - 62, 28, "#d9b48c", { a: "right", w: 700, f: BODY });
   return c;
 }
+// 合照直接畫進收據，沒有 3D 時改用每個人的平面頭像
+async function billPoster({bill:d, group, pic, stars, awards}) {
+  const load = src => new Promise(resolve => {
+    const im = new Image(); im.onload = () => resolve(im); im.onerror = () => resolve(null); im.src = src;
+  });
+  const photo = group && await load(group), people = photo ? d.players : await Promise.all(d.players.map(p => load(pic(p.av))));
+  const words = "呼乾啦今晚這桌喝酒不開車" + [...stars,...awards].flat().join("");
+  await Promise.all([document.fonts?.load("80px "+SIGN,words),document.fonts?.load("900 36px "+BODY,words)]).catch(() => {});
+  const c = document.createElement("canvas"), rows = Math.ceil(awards.length/2);
+  const cols = Math.min(people.length > 6 ? Math.ceil(people.length/2) : 6, people.length, 6), high = photo ? 490 : 165*Math.ceil(people.length/cols)+42;
+  c.width = W; c.height = 200 + high + stars.length*164 + rows*144 + 170;
+  const x = c.getContext("2d"), red = "#ac2116", cream = "#fff5df", gold = "#ffce36";
+  const fill = (color,l,t,w,h) => { x.fillStyle=color; x.fillRect(l,t,w,h); };
+  const print = (t,l,y,size,color,w,sign=false,align="left") => {
+    x.font = sign ? size+"px "+SIGN : "900 "+size+"px "+BODY;
+    x.textAlign=align; x.textBaseline="middle"; x.fillStyle=color; x.fillText(t,l,y,w);
+  };
+  fill(red,0,0,W,c.height); fill(cream,32,186,W-64,c.height-304);
+  print("呼乾啦",M,96,106,gold,470,true);
+  print(new Date(d.at).toLocaleDateString("zh-TW"),W-M,68,36,cream,440,false,"right");
+  const total = d.games?.reduce((n,g) => n+g[1],0);
+  print("今晚這桌  ·  "+people.length+" 人"+(total ? "  ·  "+total+" 局" : ""),W-M,126,39,gold,530,false,"right");
+  fill("#f9d78d",32,186,W-64,high);
+  if (photo) x.drawImage(photo,100,186,880,482);
+  else people.forEach((im,i) => {
+    const n = Math.min(cols,people.length-cols*Math.floor(i/cols)), l = W/2+(i%cols-(n-1)/2)*Math.min(218,970/cols), y = 202+Math.floor(i/cols)*165;
+    if (im) x.drawImage(im,l-61,y,122,122);
+    print(d.players[i].name,l,y+143,29,INK,150,false,"center");
+  });
+  let y = high + 208;
+  for (const [t,n,v] of stars) {
+    fill(red,M,y+12,225,60); print(t,M+112,y+43,40,cream,205,true,"center");
+    print(n,311,y+44,51,red,695,true);
+    print(v,M,y+114,37,INK,960); y+=164;
+  }
+  const played = d.players.filter(p => p.rounds);
+  awards.forEach(([t,n,v],i) => {
+    const l=M+i%2*490, top=y+Math.floor(i/2)*144;
+    fill("#d3a66d",l,top,465,2);
+    print(n,l,top+48,37,INK,196); print(t,l+462,top+48,43,red,255,true,"right");
+    const p = played[i], entry = p?.name === n && p.sips ? " · 記 "+Math.max(0,p.sips-(p.owe||0))+" 口" : "";
+    print(v+entry,l,top+104,31,"#795338",459);
+  });
+  print("這桌，下次還要坐一起",M,c.height-60,50,gold,570,true);
+  print("多喝水，喝酒不開車",W-M,c.height-60,32,cream,380,false,"right");
+  return c;
+}
 let box; const shut = () => { box?.remove(); box = null; removeEventListener("keydown", esc, true); }, esc = e => { if (e.key === "Escape") { e.stopPropagation(); shut(); } };
 export async function keep(o, el) {
   if (box || el?.disabled) return; if (el) el.disabled = true;
   try {
-    const c = await poster(o), src = c.toDataURL("image/jpeg", .9), blob = await (await fetch(src)).blob(), name = `呼乾啦-${o.t}.jpg`, f = typeof File === "function" ? new File([blob], name, { type: "image/jpeg" }) : null, can = f && navigator.canShare?.({ files: [f] }) && matchMedia("(pointer:coarse)").matches;
+    const c = await (o.bill ? billPoster(o) : poster(o)), src = c.toDataURL("image/jpeg", .9), blob = await (await fetch(src)).blob(), name = `呼乾啦-${o.t}.jpg`, f = typeof File === "function" ? new File([blob], name, { type: "image/jpeg" }) : null, can = f && navigator.canShare?.({ files: [f] }) && matchMedia("(pointer:coarse)").matches;
     box = document.createElement("div"); box.className = "kp"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "存下來"); box.innerHTML = `<div class="kpi"><img alt=""/></div><p></p><div class="row"><button class="b pap">關掉</button><button class="b"></button></div>`;
     box.querySelector("img").src = src; box.querySelector("img").alt = `${o.t}的長圖`; box.querySelector("p").textContent = matchMedia("(pointer:coarse)").matches ? "按住圖片也能存到手機" : "存下來，傳到群組";
     const [no, go] = box.querySelectorAll("button"); go.textContent = can ? "傳給朋友" : "下載圖片"; no.onclick = () => { sfx("back"); shut(); }; box.onclick = e => { if (e.target === box) shut(); };

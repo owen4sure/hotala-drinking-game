@@ -14,11 +14,11 @@ import { sfx, buzz } from "./audio.js";
 // ── 畫一塊招牌，座標 800 × 500 ──
 const LOOK = [
   { n: "黃底紅字", bg: ["#ffe45c", "#ffc81a"], ink: "#c4161a", edge: "#fff8e0", bar: "#c4161a" },
-  { n: "紅底黃字", bg: ["#e0302a", "#a8120f"], ink: "#ffde4d", edge: "#5c0906", bar: "#ffd23a" },
+  { n: "紅底黃字", bg: ["#ba2119", "#a8120f"], ink: "#ffde4d", edge: "#5c0906", bar: "#ffd23a" },
   { n: "白底藍字", bg: ["#ffffff", "#f1ead6"], ink: "#1b4da6", edge: "#ffffff", bar: "#d5261c" },
-  { n: "綠底白字", bg: ["#1f9460", "#0c5a37"], ink: "#fffdf0", edge: "#07301d", bar: "#ffd23a" },
+  { n: "綠底白字", bg: ["#147347", "#0c5a37"], ink: "#fffdf0", edge: "#07301d", bar: "#ffd23a" },
   { n: "霓虹燈", bg: ["#231a45", "#100b22"], ink: "#ff7fb8", edge: "#3a0f2c", bar: "#4fe3f0", neon: 1 },
-  { n: "老木匾", bg: ["#a8693a", "#7a4522"], ink: "#fff0c8", edge: "#3a1c0c", bar: "#3a1c0c", wood: 1 },
+  { n: "老木匾", bg: ["#90562c", "#7a4522"], ink: "#fff0c8", edge: "#3a1c0c", bar: "#3a1c0c", wood: 1 },
 ];
 export const BOARD_NAMES = LOOK.map(b => b.n);
 // 被線圍住的地方補成奶油色，像整張剪下來的貼紙：從外面往裡灌水，灌不到的就是裡面

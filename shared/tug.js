@@ -4,12 +4,13 @@ export const MASH = +(BEATS[17] + 1.1).toFixed(3), END = MASH + 5, FIN = 2.4, PE
 const HOLD = .25, GIVE = [-.12, .62, 1], PULL = 10.5, TAP = 1.5;
 // 這一下算哪一拍、拉得準不準
 export const judge = t => { let i = 0; while (i < 17 && Math.abs(BEATS[i + 1] - t) < Math.abs(BEATS[i] - t)) i++; const d = t - BEATS[i], a = Math.abs(d); return { i, q: a <= PERFECT ? 2 : a <= GOOD ? 1 : 0, d }; };
-export const newTug = (A, B) => ({ t: 0, pos: 0, A: [...A], B: [...B], p: Object.fromEntries([...A, ...B].map(i => [i, { b: {}, n: 0, m: 0, c: 0, on: true }])), ev: [], win: null, fin: 0, at: {} });
+export const doubleBeat = (boost, i) => i >= 0 && i < 18 && i % 6 === [2, 3, 4][boost];
+export const newTug = (A, B, boost) => ({ boost, t: 0, pos: 0, A: [...A], B: [...B], p: Object.fromEntries([...A, ...B].map(i => [i, { b: {}, n: 0, m: 0, c: 0, on: true }])), ev: [], win: null, fin: 0, at: {} });
 const team = (w, id) => w.A.includes(id) ? -1 : w.B.includes(id) ? 1 : 0, live = (w, s) => (s < 0 ? w.A : w.B).filter(i => w.p[i].on);
 const push = (w, id, f) => { const s = team(w, id); w.pos += s * f / Math.max(1, live(w, s).length); };
 export function hit(w, id, i, q) {
   const p = Object.hasOwn(w.p, id) && w.p[id]; if (!p || w.win !== null || !Number.isInteger(i) || i < 0 || i > 17 || ![0, 1, 2].includes(q) || i in p.b || Math.abs(w.t - BEATS[i]) > 1 || q && w.t < BEATS[i] - .4) return false; // 拍子還沒到，不可能已經拉中
-  p.b[i] = q; p.n += q ? q + 1 : 0; p.c += q > 0; push(w, id, GIVE[q] * PULL); w.ev.push(["h", id, q]);
+  p.b[i] = q; p.n += q ? q + 1 : 0; p.c += q > 0; push(w, id, GIVE[q] * PULL * (q && doubleBeat(w.boost, i) ? 2 : 1)); w.ev.push(["h", id, q]);
   // 全隊同一拍都拉中，多一股力，人越多越難對齊所以給越多。兩隊人數不一樣就不給，不然人少的那隊太好拿
   const s = team(w, id), L = live(w, s); if (q && L.length === live(w, -s).length && L.every(k => w.p[k].b[i] > 0)) { w.pos += s * PULL * Math.min(.5, .24 / .8 ** (L.length - 1)); if (L.length > 1) w.ev.push(["all", s]); } return true;
 }

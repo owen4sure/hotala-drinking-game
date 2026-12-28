@@ -132,6 +132,7 @@ function Flat({ c, dice }) {
     case "bomb": return html`<${Fuse} c=${c}/>`;
     case "sheep": return html`<${Counter} c=${c}/>`;
     case "liar": return html`<${CupDice} dice=${dice} round=${g.k+me}/>`;
+    case "king": return html`<div class="feltGate"><${PaperCard} key=${g.c} value=${g.c}/></div>`;
     case "gate": return html`<div class="feltGate">${[g.a,g.c,g.b].map((v,i)=>html`<${PaperCard} value=${v} shot=${i===1 && g.ph==="flip"}/>`)}</div>`;
   }
 }
@@ -167,19 +168,19 @@ function Watch({ c }) {
   return html`<${Gap}/><${Pan} c><p>${c.sess.screen ? "大家在自己的手機上拚分數" : c.S.only ? "觀戰中" : "這局已經開始，下一局就換你加入"}</p>${g.hl && html`<p><b>${c.nm(g.hl[1])}送一把辣椒給${c.nm(g.hl[2])}！</b></p>`}${g.zl && html`<p><b>${c.nm(g.zl[1])}把抹布丟到${c.nm(g.zl[2])}臉上！</b></p>`}<div class="vs2 mt">${L.slice(0, 12).map(i => html`<div key=${i}><img src=${c.pic(c.P(i)?.av)} alt=""/><b>${c.nm(i)}</b><strong style=${fmt && "font-size:24px"}>${fmt && i in pos ? fmt(pos[i]) : i in g.v ? "好了" : pos[i] ?? "　"}</strong></div>`)}</div><//>`;
 }
 // 下一局：每個人都要按，全到齊才開始。畫面會說還差誰；一直沒人按，房主可以先開
-const early = c => c.g.ph === "end" && (c.sess.now() - c.g.since < 900 || c.flush?.()); // 剛結束，手指還在點遊戲，先不收
+const early = c => c.g.ph === "end" && (c.sess.now() - c.g.since < 2000 || c.flush?.()); // 剛結束，手指還在點遊戲，先不收
 const OnTo = ({ c, t }) => {
-  const g = c.g, room = c.sess.mode === "room", [, up] = useState(0), ok = g.rdy || {}, L = c.S.players.filter(p => p.on && !p.bot && !p.off), miss = L.filter(p => !ok[p.id]), left = g.since + 15000 - c.sess.now();
-  useEffect(() => { if (!room || left <= 0) return; const h = setTimeout(() => up(n => n + 1), left + 80); return () => clearTimeout(h); }, [g.r]);
+  const g = c.g, room = c.sess.mode === "room", [, up] = useState(0), ok = g.rdy || {}, L = c.S.players.filter(p => p.on && !p.bot && !p.off), miss = L.filter(p => !ok[p.id]), now = c.sess.now(), left = g.since + 15000 - now, pause = g.ph === "end" ? g.since + 2000 - now : 0;
+  useEffect(() => { const L = [pause, room ? left : 0].filter(t => t > 0).map(t => setTimeout(() => up(n => n + 1), t + 60)); return () => L.forEach(clearTimeout); }, [g.r, g.ph]);
   const vote = room && g.ph === "end", waiting = vote && ok[c.me];
   if (vote && (c.sess.screen || c.sess.fan)) return html`<p class="c mt">等大家按準備好</p>`;
   const force = vote && c.boss && left <= 0 && miss.length > 0 && (waiting || miss.length < L.length);
   // 按完仍保留同一塊位置，連點不會碰到換別款
-  return html`${vote && html`<div class="rdy mt" role="status">${L.map(p => html`<i key=${p.id} class=${ok[p.id] ? "y" : ""}><img src=${c.pic(p.av)} alt=""/><b>${c.nm(p.id)}</b></i>`)}</div>`}
+  return html`${g.story && html`<p class="nightLine">${g.story}</p>`}${vote && html`<div class="rdy mt" role="status">${L.map(p => html`<i key=${p.id} class=${ok[p.id] ? "y" : ""}><img src=${c.pic(p.av)} alt=""/><b>${c.nm(p.id)}</b></i>`)}</div>`}
     ${force && html`<button class="b pap sm mt" onClick=${() => { sfx("ok"); c.act("next", "all"); }}>不等了，直接開始</button>`}
     <div class="readyDock">
       ${!c.S.cup && c.S.law?.ph === "pick" && html`<${LawBar} c=${c}/>`}
-      ${waiting ? html`<div class="wait"><i><u/></i>${!miss.length ? "人數不夠，等斷線的人回來" : "還差"}${!miss.length ? "" : miss.length > 3 ? ` ${miss.length} 個人` : c.names(miss.map(p => p.id))}</div>` : html`<button class="b" onClick=${() => { if (early(c)) return; sfx("ok"); c.act("next"); }}>${vote ? "準備好了，" : ""}${t}</button>`}
+      ${waiting ? html`<div class="wait"><i><u/></i>${!miss.length ? "人數不夠，等斷線的人回來" : "還差"}${!miss.length ? "" : miss.length > 3 ? ` ${miss.length} 個人` : c.names(miss.map(p => p.id))}</div>` : html`<button class="b" disabled=${pause > 0} onClick=${() => { if (early(c)) return; sfx("ok"); c.act("next"); }}>${vote ? "準備好了，" : ""}${t}</button>`}
     </div>`;
 };
 // 房主換遊戲，其他人只能建議
@@ -200,6 +201,7 @@ const Free = c => html`${c.g.nap?.length ? html`<p>${c.names(c.g.nap)}發呆沒�
 export const Res = ({ c, h, p, lose = c.g.lose, n = 1 }) => {
   const { g, S } = c;
   if (g.void === "few") return html`<div class="c" role="status"><h2>這局不算，沒人喝</h2><p>${g.ex.length ? c.names(g.ex) + "斷線了，" : "有人中途離開，"}能比成績的不到兩個人。</p></div>`;
+  if (g.eased && g.ns) return html`<div class="c" role="status"><h2 class="mix">${each(c,g.ns)}</h2><p>滿八口就減量，也可以換水。</p>${Free(c)}</div>`;
   if (lose?.length) {
     let why = "";
     switch (S.game) {

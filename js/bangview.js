@@ -68,7 +68,7 @@ export function bang(e) {
         t = clock(); e.feel?.clock(C.end-t);
         if (e.dj() && !stop) { heard = false; stop = jam(C.tune, BARS + 1, () => { heard = true; return clock(); }); }
         while (from < N.length && (N[from].done || t - N[from].t > GOOD)) { const n = N[from++]; if (!n.done) { n.lost = 1; if (combo > 9) sfx("back"); combo = 0; miss = 1; say("漏了", n.l, "#ff9a86", 24); } }
-        if (!fin && t > C.end + .35) { fin = .001; e.lab = `${sc} 分`; sfx("win"); e.finish(sc); }
+        if (!fin && t > C.end + .35) { fin = .001; e.lab = `${sc} 分`; sfx("finish"); e.finish(sc); }
         if (performance.now() - sent > 300) { sent = performance.now(); e.sess.send({ t: "pos", d: [sc, combo, fin ? 1 : 0] }); }
       } if (fin) fin += dt;
       const o = fx.off(), pulse = t > -LEAD ? Math.max(0, 1 - (((t % beat) + beat) % beat) / beat * 1.7) : 0, hot = Math.min(1, combo / 30), roll = t >= C.roll - .1 && t <= C.end;

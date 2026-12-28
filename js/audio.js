@@ -5,7 +5,7 @@ export const isMuted = () => muted;
 export function setMuted(v) { muted = v; try { localStorage.setItem("ht.mute", v ? "1" : "0"); } catch {} if (v) stopTick(); }
 // 接完電話或從別的 App 回來，iPhone 會把聲音停掉，有時叫也叫不醒：先叫醒，半秒後還是不動就整個重開
 let wk; const rebuild = () => { try { ac.close(); } catch {} ac = out = mg = mb = dl = null; nt = 0; unlock(); };
-export function unlock(e) { if (ac) { if (ac.state !== "running") { try { ac.resume()?.catch?.(() => {}); } catch {} if (e) { if (wk && Date.now() - wk > 600) { wk = 0; rebuild(); } else wk ||= Date.now(); } } else wk = 0; return; } try { ac = new (window.AudioContext || window.webkitAudioContext)(); const c = ac.createDynamicsCompressor(); c.threshold.value = -16; c.ratio.value = 5; const m = ac.createDynamicsCompressor(); m.threshold.value = -5; m.knee.value = 2; m.ratio.value = 20; m.attack.value = .001; m.release.value = .08; out = ac.createGain(); out.gain.value = .85; out.connect(c).connect(m).connect(ac.destination); } catch {} }
+export function unlock(e) { if (ac) { if (ac.state !== "running") { try { ac.resume()?.catch?.(() => {}); } catch {} if (e) { if (wk && Date.now() - wk > 600) { wk = 0; rebuild(); } else wk ||= Date.now(); } } else wk = 0; return; } try { ac = new (window.AudioContext || window.webkitAudioContext)(); const c = ac.createDynamicsCompressor(); c.threshold.value = -16; c.ratio.value = 5; const m = ac.createDynamicsCompressor(); m.threshold.value = -7; m.knee.value = 2; m.ratio.value = 20; m.attack.value = .001; m.release.value = .08; out = ac.createGain(); out.gain.value = .85; out.connect(c).connect(m).connect(ac.destination); } catch {} }
 ["pointerdown", "touchend", "click", "keydown"].forEach(e => addEventListener(e, unlock, { passive: true }));
 ["visibilitychange", "pageshow", "focus"].forEach(e => addEventListener(e, () => { if (ac && !document.hidden) unlock(); }));
 // iPhone 側邊的靜音鍵會把網頁聲音關掉。敲碗沒有歌玩不下去，只有那時候改成播歌模式；平常不動，才不會打斷你在放的音樂
@@ -18,6 +18,8 @@ let nb; function noise(d, v, f, w = 0, ty = "lowpass", q = 1, f2, to = out) { if
 const glass = (f, v, w = 0) => { tone(f, .75, v, w); tone(f * 2.76, .5, v * .5, w); tone(f * 5.4, .22, v * .28, w); noise(.02, v * .6, 6000, w, "highpass"); };
 const S = {
   tap() { noise(.035, .3, 2800, 0, "bandpass", 1); tone(620, .07, .13, 0, "triangle", 460); }, back() { tone(500, .09, .13, 0, "triangle", 320); }, ok() { tone(660, .09, .12, 0, "triangle"); tone(990, .16, .12, .07, "triangle"); },
+  finish() { tone(740,.16,.2); tone(740,.22,.2,.19); },
+  loss() { tone(440,.22,.16,0,"triangle",330); tone(294,.36,.19,.18,"triangle",165); },
   bad() { tone(196, .22, .13, 0, "square", 130); }, join() { [523, 659, 784].forEach((f, i) => tone(f, .16, .1, i * .07, "triangle")); }, set() { noise(.05, .34, 900); glass(1500 + R() * 300, .035); },
   clink() { glass(2100, .13); glass(2540, .1, .05); glass(1890, .07, .11); }, gulp() { [0, .2, .4].forEach((w, i) => { tone(170 - i * 12, .12, .07, w, "sine", 100); tone(330 - i * 25, .09, .26, w + .02, "triangle", 690 - i * 60); noise(.05, .2, 520, w, "bandpass", 3); }); }, ahh() { noise(.5, .1, 1500, 0, "bandpass", 2, 600); },
   dice() { for (let i = 0; i < 12; i++) { const w = i * .065 + R() * .05, k = 1 - i / 15; noise(.035, .55 * k, 3400 + R() * 2200, w, "bandpass", 2); tone(1700 + R() * 1200, .06, .06 * k, w); } }, shake() { for (let i = 0; i < 13; i++) noise(.04, .4, 1500 + R() * 1200, i * .06, "bandpass", 1.6); }, cup() { noise(.1, .5, 1000, 0, "bandpass", 1.2, 600); tone(460, .09, .16, 0, "triangle", 320); },
@@ -38,10 +40,32 @@ const S = {
   hit() { noise(.11, .8, 1900, 0, "bandpass", .7, 900); tone(420, .12, .3, 0, "square", 140); }, shoot() { noise(.09, .34, 2600, 0, "bandpass", 1, 900); tone(820, .1, .2, 0, "triangle", 340); }, swing() { noise(.17, .32, 900, 0, "bandpass", 1.2, 2800); }, throw() { noise(.2, .4, 900, 0, "bandpass", 1.2, 2000); }, smash() { noise(.22, .5, 3600, 0, "bandpass", .7, 900); glass(1650, .1); }, ko() { tone(520, .42, .22, 0, "square", 70); noise(.3, .4, 1200, 0, "lowpass", 1, 200); }, coin() { tone(1319, .06, .1, 0, "square"); tone(1760, .16, .1, .055, "square"); }, plate(n = 0) { glass(720 + n * 24, .13); noise(.05, .3, 1400); }, perfect(n = 1) { glass(900 * 2 ** (Math.min(n, 12) / 12), .16); tone(1200 * 2 ** (Math.min(n, 12) / 12), .2, .07, .05, "triangle"); }, squish() { noise(.12, .3, 700, 0, "lowpass", 2, 200); noise(.12, .6, 1700, 0, "bandpass", 2.5, 600); tone(300, .1, .16, 0, "sawtooth", 110); }, meow() { tone(620, .28, .12, 0, "sawtooth", 430); }, spicy() { tone(880, .3, .13, 0, "sawtooth", 220); }, emote() { tone(780, .1, .16, 0, "triangle", 1180); },
 };
 // 每個聲音的音量倍率：照手機喇叭放得出來的頻率量過，打中要蓋過配樂、按鈕輕輕的就好
-const VOL = { bomb: 1.3, foam: 4.5, cheer: 2, glass: 1.1, ghost: 1.7, scream: 1.4, grab: 1.3, boom: 2.9, ko: 3.4, smash: 2.3, spray: 0.99, slam: 8.5, crash: 1.2, hit: 7.2, snipe: 6.6, cap: 4.1, win: 1.6, clink: 1.1, go: 1.7, rocket: 7.2, scratch: 3.4, race: 1.1, perfect: 1.2, ding: 1.2, mug: 1.1, dish: 1.4, bowl: 9, squish: 9, coin: 2.3, count: 5.3, shake: 2.1, dice: 1.7, join: 2.1, ok: 2.2, gulp: 6.5, plate: 1.3, spicy: 4.2, cup: 9, meow: 5.1, bad: 8.7, land: 9, shoot: 7.5, swing: 7.5, jump: 6.7, hop2: 7.5, eat: 7.5, combo: 9, card: 5.6, set: 3, throw: 5.1, emote: 5.8, pour: 7.1, ahh: 7.2, whoosh: 7.2, tick: 9, tap: 9, back: 9, step: 9 };
+const VOL = { finish: 1.8, loss: 1.65, bomb: 1.3, foam: 4.5, cheer: 2, glass: 1.1, ghost: 1.7, scream: 1.4, grab: 1.3, boom: 2.9, ko: 3.4, smash: 2.3, spray: 0.99, slam: 8.5, crash: 1.2, hit: 7.2, snipe: 6.6, cap: 4.1, win: 1.6, clink: 1.1, go: 1.7, rocket: 7.2, scratch: 3.4, race: 1.1, perfect: 1.2, ding: 1.2, mug: 1.1, dish: 1.4, bowl: 9, squish: 9, coin: 2.3, count: 5.3, shake: 2.1, dice: 1.7, join: 2.1, ok: 2.2, gulp: 6.5, plate: 1.3, spicy: 4.2, cup: 9, meow: 5.1, bad: 8.7, land: 9, shoot: 7.5, swing: 7.5, jump: 6.7, hop2: 7.5, eat: 7.5, combo: 9, card: 5.6, set: 3, throw: 5.1, emote: 5.8, pour: 7.1, ahh: 7.2, whoosh: 7.2, tick: 9, tap: 9, back: 9, step: 9 };
 // 同一種聲音連著響就越來越小聲，十二個人一起開槍才不會吵成一片
 const busy = {}, CROWD = new Set("shoot foam hit throw swing step rocket snipe smash ko coin eat land crash boom cap".split(" "));
-export function sfx(n, ...a) { if (muted || !ac || ac.state !== "running" || document.hidden) return; let k = 1; if (CROWD.has(n)) { const t = ac.currentTime, q = busy[n] || (busy[n] = [-1, 0]); if (t - q[0] < .035 && q[0] >= 0) return; q[1] = Math.max(0, q[1] - (t - q[0]) * 5) + 1; q[0] = t; k = Math.max(.3, 1.12 - q[1] * .12); } try { lv = (VOL[n] || 1) * k; S[n]?.(...a); } catch {} lv = 1; }
+let bank = 3, stamp = -1, resultAt = -1;
+export function sfx(n, ...a) {
+  if (muted || !ac || ac.state !== "running" || document.hidden) return;
+  const t = ac.currentTime;
+  let k = 1;
+  if (n === "finish" || n === "loss" || n === "win") {
+    if (t >= resultAt && t - resultAt < .35) return;
+    resultAt = t;
+  }
+  if (CROWD.has(n)) {
+    // 所有戰鬥聲共用額度，保留收尾提示
+    bank = t < stamp ? 3 : Math.min(3, bank + (t - stamp) * 14);
+    stamp = t;
+    if (bank < 1 || t >= resultAt && t - resultAt < .4) return;
+    const q = busy[n] || (busy[n] = [-1, 0]);
+    if (t < q[0]) { q[0] = -1; q[1] = 0; }
+    if (t - q[0] < .055 && q[0] >= 0) return;
+    q[1] = Math.max(0, q[1] - (t - q[0]) * 5) + 1; q[0] = t;
+    k = Math.max(.3, 1.12 - q[1] * .12) * (.08 + .92 * (bank / 3) ** 2);
+    bank--;
+  }
+  try { lv = (VOL[n] || 1) * k; S[n]?.(...a); } catch {} lv = 1;
+}
 let tk; export function startTick(rate) { stopTick(); const t0 = Date.now(), f = () => { sfx("tick"); tk = setTimeout(f, Math.max(150, 640 - (Date.now() - t0) * .013 * (rate || 1))); }; f(); }
 export function stopTick() { clearTimeout(tk); tk = null; }
 // ── 配樂 ── 也是即時合成。比音效小聲，只在動作遊戲時響

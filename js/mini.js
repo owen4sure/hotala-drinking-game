@@ -225,7 +225,7 @@ export function tray(e) {
           for (const c of w.c) if (c.end === w.tick) fx.burst(c.x * 143, c.y * 130 - 10, w.n ? 26 : 44, { c: [WHITE, WHITE, "#ffd43c"], v: 235, up: 64, s: 5, g: 420, l: .65 });
           fx.shake(w.n ? 10 : 16); sfx("crash"); buzz(w.n ? [40, 20, 40] : [65, 30, 85]); say = w.n ? `掉了，剩 ${w.n} 杯` : ""; sayT = 1.3;
         }
-        if (w.done && w.n) { sfx("win"); buzz([30, 30, 60]); }
+        if (w.done && w.n) { sfx("finish"); buzz([30, 30, 60]); }
       }
     }
     const on = w.c.filter(c => c.on), spill = w.done && !w.n, edge = Math.max(0, ...on.map(c => Math.hypot(c.x, c.y))), warn = w.next - w.tick <= 60 && !w.done;
@@ -236,6 +236,7 @@ export function tray(e) {
     for (let s = -1; s <= 1; s += 2) line(x, cx + s * (strip / 2 - 9), 0, cx + s * (strip / 2 - 9), H, 3, "#ee9235");
     x.save(); x.translate(cx + o[0], cy + o[1]); x.scale(k, k);
     x.save(); x.scale(1, .91); put(x, platter(), 0, 0);
+    if (w.lost && w.n === 1) oval(x, 0, 0, 43, 43, w.center ? "#ffe269aa" : "#77250066", 5, GOLD);
     if (edge > .65) { ell(x, 0, 0, 157, 157); stroke(x, 19, "rgba(216,30,6," + Math.min(.85, (edge - .65) * 2.4) + ")"); }
     x.restore();
     // 遠的先畫，近的蓋在上面。剛端上來的杯子從上面落下，掉出去的翻倒滑走
@@ -261,7 +262,7 @@ export function tray(e) {
     sign(x, a, sy, 156 * u, 68 * u);
     label(x, score + " 元", a, sy, Math.round((38 + pop * 20) * u), GOLD, outline);
     label(x, `剩 ${Math.max(0, Math.ceil(TRAY_LIMIT - w.tick / 100))} 秒`, a, sy + 46 * u, Math.round(18 * u), PAPER, hintStyle);
-    const msg = sayT > 0 && say ? say : warn ? w.msg : edge > .65 ? "快拉回來" : w.n > 1 ? `每秒賺 ${w.n} 元` : "穩住喔";
+    const msg = sayT > 0 && say ? say : warn ? w.msg : edge > .65 ? "快拉回來" : w.center ? "守住了，雙倍" : w.lost && w.n === 1 ? "進金圈賺雙倍" : w.n > 1 ? `每秒賺 ${w.n} 元` : "穩住第一杯";
     label(x, msg, b, iy, Math.round(29 * u), warn ? GOLD : PAPER, outline);
     // 水平珠跟著實際輸入跑，手指離開後會回正。
     const by = iy + 52 * u;
@@ -463,7 +464,7 @@ export function order(e) {
     const mid = W / 2, y = (wide ? 34 : 94) * u;
     const msg = calling ? (cancel ? "取消 " : "") + DISH[w.list[w.call]] :
       answering ? (w.back ? "倒著點" : "換你點") + "  " + w.at + " / " + w.answer.length :
-      ph === "retry" ? mistake + "，剩一命" : ph === "clear" ? "這桌齊了" : ph === "move" ? "換位子囉" : w.back ? "這輪倒著點" : "看老闆報菜";
+      ph === "retry" ? mistake + "，剩一命" : ph === "clear" ? w.saved ? "全對，補一命" : "這桌齊了" : ph === "move" ? "換位子囉" : w.round === 1 ? "看老闆報菜" : w.back ? "這輪倒著點" : w.lives === 1 && !w.used ? "全對補一命" : "看老闆報菜";
     const sw = (wide ? 258 : 316) * u, sh = (wide ? 52 : 62) * u;
     sign(x, mid, y, sw, sh, cancel || ph === "retry" ? "#87170f" : RED);
     label(x, msg, mid, y + u, Math.round((wide ? 26 : 30) * u), answering || ph === "clear" ? GOLD : PAPER, outline, calling ? 1 + .06 * pulse : 1);

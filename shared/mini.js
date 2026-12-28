@@ -1,5 +1,20 @@
 // 每局只有題目共用亂數。手抖、記錯菜和畫面特效都不能消耗這串數字。
 const random = s => () => ((s = Math.imul(1664525, s) + 1013904223 | 0) >>> 0) / 4294967296;
+// 轉回盤子的座標，食物中心到達盤緣才算接住。
+export function onPlate(dx, dy, hw, tilt) {
+  const c = Math.cos(tilt), s = Math.sin(tilt), y = (dy * c - dx * s) * 68 / hw;
+  return Math.abs(dx * c + dy * s) <= hw * .95 && y >= -4 && y <= 12;
+}
+
+// 每局只能存一張，觸發後用掉。
+export function savePlay() {
+  let state = 0;
+  return {
+    ready: () => state === 1,
+    earn(ok) { if (!ok || state) return false; state = 1; return true; },
+    spend() { if (state !== 1) return false; state = 2; return true; },
+  };
+}
 export const TRAY_LIMIT = 60, ORDER_LIMIT = 180;
 
 // 距離以托盤可滑半徑為單位，每步 10 毫秒。撞擊時間也是整數步。
@@ -7,14 +22,14 @@ export const CUPS = [0, 800, 1700, 2700, 3800], CR = .235; // 第幾步加一杯
 // 有人丟抹布過來，托盤馬上被撞一下。不動到原本排好的撞擊
 export function knock(w, a = Math.random() * 6.28) { const p = (1.05 + w.tick * .00027) * .8; for (const c of w.c) if (c.on) { c.vx += Math.cos(a) * p * c.wt; c.vy += Math.sin(a) * p * c.wt; } }
 function bump(w) {
-  const a = w.r() * Math.PI * 2;
+  const a = (w.next ? w.r() : (w.sector + w.r()) / 3) * Math.PI * 2;
   w.next += 300 + Math.floor(w.r() * 201);
   w.dx = Math.cos(a); w.dy = Math.sin(a);
   w.push = (1.05 + w.next * .00027) * (.85 + .3 * w.r());
   w.msg = w.r() < .5 ? "有人經過" : "小心被撞";
 }
 export function newTray(seed) {
-  const w = { r: random(seed), tick: 0, next: 0, ax: 0, ay: 0, done: false, sum: 0, c: [], lost: 0 };
+  const w = { r: random(seed), sector: seed % 3, tick: 0, next: 0, ax: 0, ay: 0, done: false, sum: 0, c: [], lost: 0 };
   // 每杯裝的量不一樣，滑起來快慢差一點。先抽好，之後不會動到撞擊的亂數
   w.wt = CUPS.map(() => .88 + w.r() * .24); bump(w); return w;
 }
@@ -44,7 +59,9 @@ export function trayTick(w, x, y) {
     if (v < 0) { const q = v * .72; a.vx += nx * q; a.vy += ny * q; b.vx -= nx * q; b.vy -= ny * q; if (-v > w.hit) w.hit = -v; }
   }
   let n = 0; for (const c of on) { if (c.x * c.x + c.y * c.y >= 1) { c.on = false; c.end = w.tick; w.lost++; } else n++; }
-  w.sum += n; w.n = n; w.done = !n || w.tick >= TRAY_LIMIT * 100;
+  // 掉杯後把獨杯拉回盤心，補回一杯的小費。
+  w.center = n === 1 && w.lost > 0 && on.some(c => c.on && c.x * c.x + c.y * c.y <= .09);
+  w.sum += n + (w.center ? 1 : 0); w.n = n; w.done = !n || w.tick >= TRAY_LIMIT * 100;
 }
 export const trayScore = w => Math.floor(w.sum / 100);
 
@@ -73,7 +90,7 @@ export function trayBot(T, g) {
 // 菜色編號固定，slot[菜色] 是它現在的位置。取消只刪那一次報菜。
 export const DISH = ["三杯雞", "炒海瓜子", "空心菜", "鳳梨蝦球", "肉燥飯", "啤酒"];
 export function newOrder(seed) {
-  const w = { r: random(seed), round: 0, slot: [0, 1, 2, 3, 4, 5], lives: 2, score: 0, time: 0 };
+  const w = { r: random(seed), first: seed % 3, round: 0, slot: [0, 1, 2, 3, 4, 5], lives: 2, score: 0, time: 0 };
   nextRound(w); return w;
 }
 function phase(w, ph, seconds) {
@@ -81,7 +98,7 @@ function phase(w, ph, seconds) {
 }
 function nextRound(w) {
   const n = ++w.round, r = w.r;
-  w.old = w.slot; w.at = w.call = 0;
+  w.clean = true; w.saved = false; w.old = w.slot; w.at = w.call = 0;
   if (n > 1 && n % 3 === 1) {
     w.slot = w.old.slice();
     // 每個盤子都要換位置
@@ -91,6 +108,7 @@ function nextRound(w) {
     }
   }
   w.list = Array.from({ length: n + 1 }, () => Math.floor(r() * 6));
+  if (n === 1) w.list[0] = w.first * 2 + w.list[0] % 2;
   w.cancel = n === 5 || n > 5 && r() < .35 ? Math.floor(r() * w.list.length) : -1;
   w.back = n === 8 || n > 8 && r() < .35;
   w.answer = w.list.filter((_, i) => i !== w.cancel);
@@ -100,6 +118,7 @@ function nextRound(w) {
   phase(w, "intro", w.notice ? 1.65 : w.back ? 1.1 : .8);
 }
 function miss(w) {
+  w.clean = false;
   if (!--w.lives) phase(w, "end", 0);
   else phase(w, "retry", .75);
 }
@@ -107,7 +126,10 @@ export function pickDish(w, id) {
   if (w.ph !== "answer") return;
   if (id !== w.answer[w.at]) { miss(w); return false; }
   w.score++;
-  if (++w.at === w.answer.length) phase(w, "clear", .64);
+  if (++w.at === w.answer.length) {
+    if (w.lives === 1 && w.clean && !w.used) { w.saved = w.used = true; w.lives++; }
+    phase(w, "clear", .64);
+  }
   return true;
 }
 export function orderStep(w, dt) {

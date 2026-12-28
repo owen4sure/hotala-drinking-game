@@ -95,7 +95,7 @@ export function rush(e) {
       const q = cur(w); if (q.i !== seen) { seen = q.i; done = -1; last = 9; sfx(q.i === DOUBLE ? "perfect" : "whoosh", 3); if (q.i === DOUBLE && !e.see) fx.pop("最後三關，雙倍", W / 2, CY + 150 * K, GOLD, 40); }
       if (q.ok !== null && done !== q.i) { done = q.i; hit(q); sent = 0; }
       const left = q.at + q.len - w.t; if (q.ok === null && left < 1.2 && Math.ceil(left / .3) < last) { last = Math.ceil(left / .3); if (left > 0) sfx("tick"); }
-      if (w.over) { fin = .001; e.lab = `${w.score} 分`; if (!e.see) { sfx("win"); e.finish(w.score); } }
+      if (w.over) { fin = .001; e.lab = `${w.score} 分`; if (!e.see) { sfx("finish"); e.finish(w.score); } }
       if (!e.see && performance.now() - sent > 300) { sent = performance.now(); e.sess.send({ t: "pos", d: [w.score, 0, fin ? 1 : 0, q.i, q.ok === null ? 0 : q.ok ? 1 : -1] }); }
     } else if (fin) fin += dt;
     const q = cur(w), t = w.t - q.at, L = LOOK[q.k], [big, small] = say(q), d = q.ok === null ? 0 : (w.over ? 1 : Math.max(0, w.t - q.when)), o = fx.off(), wait = e.g.ph === "count" || !play && !fin;

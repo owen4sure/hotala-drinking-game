@@ -2,7 +2,7 @@ import { LawBar, LawSheet } from "./law.js";
 import { html, render, useState, useEffect, useLayoutEffect, useRef, useReducer } from "../vendor/preact.js";
 import qrcode from "../vendor/qrcode.js";
 import { GAMES, CATS, has } from "../shared/games.js";
-import { PLANS, VESSELS, DRINKS, MAX, uid, clean, sides, teamMode, teamMin, sideMin, teamName, CUP, cupPool, NOBOT, canMerge, playing, available, LEAD, NAP } from "../shared/engine.js";
+import { dishes, pace, course, PLANS, VESSELS, DRINKS, MAX, uid, clean, sides, teamMode, teamMin, sideMin, teamName, CUP, cupPool, NOBOT, canMerge, playing, available, LEAD, NAP } from "../shared/engine.js";
 import { Stage, portraits, HOME } from "./stage.js";
 import { PARTS, cast, randLook, lookOf } from "../shared/look.js";
 import { api, store, me, saveMe, Room, Here } from "./net.js";
@@ -80,7 +80,7 @@ const RUSH = k => GAMES[k].f === "arcade" || ["draw", "bomb", "chain", "cipher",
 const stale = S => [S.game, S.lob === "water" ? null : S.lob, S.cup?.k].some(k => k && !GAMES[k]);
 const Old = () => html`<div class="bar"><${Ic} n="back" l="回首頁" on=${() => stand()}/><h1>要更新</h1></div><div class="gap" data-stage></div><div class="pan c"><h2>這款是新遊戲</h2><p>你的版本比較舊，更新一下就能一起玩。座位會幫你留著。</p><button class="b mt" onClick=${() => location.reload()}>更新，回到這桌</button></div>`;
 // 自己還沒喝完就先排隊，不會被下一個人的蓋掉
-const later = S => { const f = SIPWAIT[S.game], w = typeof f === "function" ? f(S.g || {}) : f ?? 350; return S.g?.ph !== "end" ? w : holds(S.game) && !S.g.void ? HOLD + 1700 : Math.max(w, 1700); }; // 先看懂為什麼，再跳喝酒畫面
+const later = S => { const f = SIPWAIT[S.game], w = typeof f === "function" ? f(S.g || {}) : f ?? 350; return S.g?.ph !== "end" ? w : holds(S.game) && !S.g.void ? HOLD + 1700 : Math.max(w, 2000); }; // 先看懂為什麼，再跳喝酒畫面
 function nextSip() { const s = App.sess; if (!s || !sipQ.length) return; const c = App.sip; if (c && (s.mode === "local" || c.who.includes(s.me))) return; App.sip = sipQ.shift(); upd(); }
 function onState(s) {
   if (s.fan && s.my) { const l = s.my.last, id = l?.id || null; if (App.fanL === undefined || App.fanS !== s) { App.fanS = s; App.fanL = id; } else if (id !== App.fanL) { App.fanL = id; setTimeout(() => { if (App.sess !== s) return; sfx(l.n ? "win" : "bad"); toast(l.n ? `猜中了，加 ${l.n} 分` : "沒猜中，再猜下一個"); }, 900); } }
@@ -123,7 +123,8 @@ function lucky(c, keys) {
   return choices[Math.floor(Math.random() * choices.length)];
 }
 function drawDish(c, keys) {
-  const k = lucky(c, keys);
+  if (!c.boss) return;
+  const k = lucky(c, dishes(c.S, keys.filter(k => !whyNot(c,k)), c.sess.now()));
   if (!k || !c.boss) return;
   sfx("dice"); App.drawn = k; c.act("lob", k);
 }
@@ -145,11 +146,12 @@ function Lobby({ c }) {
   const tip = filters[2] && ready.length < keys.length ? `目前能玩 ${ready.length} 款` : !c.boss ? "點一款推薦給房主" : room && n < 2 ? "按揪人分享連結，或讓朋友掃碼入座" : "點一款先看玩法";
   const role = room && H && html`<div class=${"hst" + (c.boss ? " me" : "")}><img src=${pic(H.av)} alt=""/><p><b>${c.boss ? "你是房主" : `房主是${c.raw(S.host)}`}</b><span>${c.boss ? "挑遊戲、按開始" : "等房主選，也可以推薦"}</span></p>${c.boss && n > 1 && html`<button class="lk" onClick=${() => { sfx("tap"); sheet("hostto"); }}>換人當</button>`}</div>${c.boss && sug.length > 0 && html`<div class="sug"><small>大家想玩</small>${sug.map(k => html`<button key=${k} onClick=${() => { sfx("card"); c.act("lob", k); }}>${GAMES[k].n}<b>${w[k]}</b></button>`)}</div>`}`;
   return html`<${Bar} c=${c} t="今晚玩什麼"/><div class="gap" data-stage></div><section class="lob"><${LawBar} c=${c}/>${c.sess.mode === "room" && html`<div class="inv"><div class="cd"><small>桌號，朋友輸入就能入座</small><strong>${S.code}</strong></div><${Ic} n="qr" l="顯示掃碼" on=${() => sheet("qr")}/><button class=${n > 1 ? "b pap sm" : "b sm"} style="width:auto;flex:0 0 auto" onClick=${() => { sfx("tap"); share(`來呼乾啦，桌號 ${S.code}`, out(S.code)); }}>揪人</button></div>`}
-  <div class="scr" ref=${scroll}><${Owe} c=${c}/>${role}<${Filters} n=${n} filters=${filters} change=${value => { change(value); scroll.current.scrollTop = 0; }}/>
-  ${c.boss && n > 1 && ready.length > 0 && html`<button class="b rnd" onClick=${() => drawDish(c, ready)}>幫我挑一款<small>${ready.some(k => !plays(c, k)) ? "沒玩過的優先" : "少玩的優先"}</small></button>`}
+  <div class="scr" ref=${scroll}><${Owe} c=${c}/>${role}<${Regulars} c=${c}/><${Filters} n=${n} filters=${filters} change=${value => { change(value); scroll.current.scrollTop = 0; }}/>
+  ${c.boss && n > 1 && ready.length > 0 && html`<button class="b rnd" onClick=${() => drawDish(c, ready)}>幫我挑一款<small>${course[pace(S,c.sess.now())]}</small></button>`}
+  ${pace(S,c.sess.now()) >= 3 && html`<p class="nightLine">${pace(S,c.sess.now()) === 4 ? "最後聊一題？從桌邊選單結帳、存合照。" : "先喝水，吃兩口菜。等大家回來再挑。"}</p>`}
   <div class="menuNote">${keys.length} 款 · ${tip}</div>
   ${!keys.length && html`<button class="b pap sm" onClick=${() => change([0, "", -1])}>沒有符合的，查看全部 ${menuKeys.length} 款</button>`}
-  <details class="sets" hidden=${!c.boss && !S.tame && !S.slow}><summary>${c.boss ? "合菜、團隊賽與作答設定" : "本桌設定"}</summary>${c.boss && html`<button class="cupb" disabled=${!c.boss || n < 2} onClick=${() => { sfx("ok"); c.act("cup", ["new"]); }}><b>團隊對抗賽</b><span>${n < 2 ? "要兩個人以上。" : c.boss ? "分兩隊、自己取隊名，用單挑和團體戰搶積分。" : "分兩隊搶積分，房主可以開賽。"}</span></button>`}${c.boss && html`<div class="sec"><h2>合菜</h2><p>${c.boss ? "幫你排好順序，一路玩到收據" : "房主可以一次點一套"}</p></div><div class="plans">${PLANS.map((p, i) => html`<button class="plan" disabled=${!c.boss || n < p.min} onClick=${() => { sfx("ok"); c.act("plan", i); }}><b>${p.n}</b><span>${p.d}${n < p.min ? `要 ${p.min} 個人。` : ""}</span></button>`)}</div>`}
+  <details class="sets" hidden=${!c.boss && !S.tame && !S.slow}><summary>${c.boss ? "合菜、團隊賽與作答設定" : "本桌設定"}</summary>${c.boss && html`<button class="cupb" disabled=${!c.boss || n < 2} onClick=${() => { sfx("ok"); c.act("cup", ["new"]); }}><b>團隊對抗賽</b><span>${n < 2 ? "要兩個人以上。" : c.boss ? "分兩隊、自己取隊名，用單挑和團體戰搶積分。" : "分兩隊搶積分，房主可以開賽。"}</span></button>`}${c.boss && html`<div class="sec"><h2>合菜</h2><p>${c.boss ? "幫你排好順序，一路玩到收據" : "房主可以一次點一套"}</p></div><div class="plans">${PLANS.map((p, i) => html`<button class="plan" disabled=${!c.boss || n < p.min} onClick=${() => { sfx("ok"); c.act("plan", i); }}><b>${p.n}</b><span>${pace(S,c.sess.now()) >= 3 ? pace(S,c.sess.now()) === 4 ? "只留最後兩道輕鬆的，吃完結帳。" : "今晚慢慢玩，只上猜心和聊天的菜。" : p.d}${n < p.min ? `要 ${p.min} 個人。` : ""}</span></button>`)}</div>`}
   ${(c.boss || S.tame || S.slow) && html`<div class="tog">${[["tame", "同事長輩在", "不抽感情、薪水、主管的題目"], ["slow", "慢慢來", "作答時間多一半，對戰不變"]].map(([k, t, d]) => html`<button key=${k} aria-pressed=${!!S[k]} disabled=${!c.boss} onClick=${() => { sfx("tap"); c.act(k, S[k] ? 0 : 1); }}><i></i><b>${t}</b><small>${d}</small></button>`)}</div>`}
   </details>${CATS.filter(q => keys.some(k => catOf(k) === q.id)).map(q => html`<div class="sec" id=${"cat-" + q.id}><h2>${q.n}</h2><p>${q.d}</p></div><div class="wall">${keys.filter(k => catOf(k) === q.id).map(k => { const d = GAMES[k], no = why(k); return html`<button key=${k} class=${`dish f-${q.id}${no ? " no" : ""}${S.wish[c.me] === k && !c.boss ? " want" : ""}`} style=${`--r:${dishW[k]}deg`} aria-label=${`${d.n}，${d.d}`} onClick=${() => { sfx("card"); if (no || !c.boss) return sheet("how", { k, pick: 1 }); c.act("lob", k); }}><${Mark} k=${k}/><b class=${[...d.n].length > 4 ? "l" : ""}>${d.n}</b><small>${no ? d.min > n ? d.min + " 人起" : "限其他模式" : d.mins + " 分鐘"}</small>${w[k] && html`<i>${w[k]}</i>`}</button>`; })}</div>`)}</div></section>`;
 }
@@ -189,7 +191,7 @@ const howSteps = (d, c) => (d === GAMES.deep && c.local ? ["輪到的人先說�
 function Intro({ c }) {
   const k = c.S.lob, d = GAMES[k], N = c.S.plan, n = available(c.S).length;
   if (k === "water") return html`<${Bar} c=${c} t="中場休息"/><div class="gap" data-stage></div><div class="pan c"><h2>先喝一杯水</h2><p>吃點東西，去一下洗手間。人齊了再繼續。</p>${c.boss ? html`<button class="b blu mt" onClick=${() => { sfx("ok"); c.act("start"); }}>喝完了，上下一道</button>` : html`<div class="wait"><i><u/></i>等房主上菜</div>`}</div>`;
-  return html`<${Bar} c=${c} t=${d.n}/><div class="gap" data-stage></div><div class="pan" key=${k}><${Clip} k=${k}/><p class="dishTime">${App.drawn === k && c.boss && n >= d.min ? `${n} 人能玩，今晚${plays(c, k) ? "玩得最少" : "還沒玩過"}` : `${d.min} 人起`}　約 ${d.mins} 分鐘</p><p style="font-weight:700">${d.d}</p>${d.wide && html`<p class="rot"><svg viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="10.500" rx="2.200"/><path d="M8 5.500a7 7 0 0 1 7.500-1.200M15.800 1.800v2.700h-2.700"/></svg>${["brawl", "gun", "tag", "seat", "race2"].includes(k) ? "這款打橫玩，開打後畫面會自己轉過去" : "手機橫著拿，看得更遠"}</p>`}${c.local && d.lc && html`<p class="tip dk">${d.lc}</p>`}<ol class="how">${howSteps(d, c).map(h => html`<li>${h}</li>`)}</ol>${k === "tray" && html`<${TiltButton} c=${c}/>`}${d.o && html`<div class="seg mt">${d.o.map((o, i) => html`<button aria-pressed=${(c.S.opt[k] || 0) === i} disabled=${!c.boss} onClick=${() => { sfx("tick"); c.act("opt", i); }}>${o}</button>`)}</div>`}${d.oh?.[c.S.opt[k] || 0] && html`<${Oh} key=${c.S.opt[k]} t=${d.oh[c.S.opt[k]]}/>`}${d.fill && c.S.opt[k] === 3 && n < 4 ? html`<p class="c mt">電腦上場當對手，不佔名次也不用喝。</p>` : ""}<${Teams} c=${c} k=${k}/>${n < d.min ? html`<p class="tip dk mt">還差 ${d.min - n} 個人才能開始。</p>` : ""}<div class="foot go">${c.boss ? html`<button class="b" disabled=${n < d.min || lone(c, k)} onClick=${() => { sfx("ok"); c.act("start"); }}>${N ? `上菜，${N.p[N.i][1]} 回合` : "開始"}</button>${!N && menuKeys.some(x => x !== k && !whyNot(c, x, n)) && html`<button class="b pap" onClick=${() => { drawDish(c, menuKeys); }}>抽別款</button>`}` : html`<div class="wait"><i><u/></i>先看玩法，等${c.raw(c.S.host)}按開始</div>`}</div></div>`;
+  return html`<${Bar} c=${c} t=${d.n}/><div class="gap" data-stage></div><div class="pan" key=${k}><${Clip} k=${k}/><p class="dishTime">${App.drawn === k && c.boss && n >= d.min ? `${n} 人能玩，今晚${plays(c, k) ? "玩過" : "還沒玩過"}` : `${d.min} 人起`}　約 ${d.mins} 分鐘</p><p style="font-weight:700">${d.d}</p>${d.wide && html`<p class="rot"><svg viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="10.500" rx="2.200"/><path d="M8 5.500a7 7 0 0 1 7.500-1.200M15.800 1.800v2.700h-2.700"/></svg>${["brawl", "gun", "tag", "seat", "race2"].includes(k) ? "這款打橫玩，開打後畫面會自己轉過去" : "手機橫著拿，看得更遠"}</p>`}${c.local && d.lc && html`<p class="tip dk">${d.lc}</p>`}<ol class="how">${howSteps(d, c).map(h => html`<li>${h}</li>`)}</ol>${k === "tray" && html`<${TiltButton} c=${c}/>`}${d.o && html`<div class="seg mt">${d.o.map((o, i) => html`<button aria-pressed=${(c.S.opt[k] || 0) === i} disabled=${!c.boss} onClick=${() => { sfx("tick"); c.act("opt", i); }}>${o}</button>`)}</div>`}${d.oh?.[c.S.opt[k] || 0] && html`<${Oh} key=${c.S.opt[k]} t=${d.oh[c.S.opt[k]]}/>`}${d.fill && c.S.opt[k] === 3 && n < 4 ? html`<p class="c mt">電腦上場當對手，不佔名次也不用喝。</p>` : ""}<${Teams} c=${c} k=${k}/>${n < d.min ? html`<p class="tip dk mt">還差 ${d.min - n} 個人才能開始。</p>` : ""}<div class="foot go">${c.boss ? html`<button class="b" disabled=${n < d.min || lone(c, k)} onClick=${() => { sfx("ok"); c.act("start"); }}>${N ? `上菜，${N.p[N.i][1]} 回合` : "開始"}</button>${!N && menuKeys.some(x => x !== k && !whyNot(c, x, n)) && html`<button class="b pap" onClick=${() => { drawDish(c, menuKeys); }}>抽別款</button>`}` : html`<div class="wait"><i><u/></i>先看玩法，等${c.raw(c.S.host)}按開始</div>`}</div></div>`;
 }
 const Pass = ({ c, ok }) => html`<div class="gap" data-stage></div><div class="pan c"><img src=${pic(c.P(c.me)?.av)} alt="" style="width:92px;height:92px"/><p>手機交給</p><h2 style="font-size:50px">${c.raw(c.me)}</h2><p>其他人先不要偷看</p><button class="b mt" onClick=${() => { sfx("card"); ok(); }}>我是${c.raw(c.me)}，打開</button></div>`;
 // 對戰和比分數的遊戲，結束時先停在場上兩秒，看清楚最後發生什麼事，再換結算頁
@@ -199,7 +201,12 @@ function useHold(c) {
   const keep = useRef(null), K0 = c.S.game, G0 = c.g || {};
   if (holds(K0)) { if (G0.ph === "play" || G0.ph === "aim" || G0.ph === "roll") keep.current = { c, k: K0 }; else if (G0.ph !== "end") keep.current = null; } else keep.current = null;
   const z = keep.current, stay = !!z && G0.ph === "end" && !G0.void && z.k === K0 && z.done !== G0.r;
-  useEffect(() => { if (!stay) return; sfx("win"); const h = setTimeout(() => { z.done = G0.r; upd(); /* 整頁重算，桌子才會回來 */ }, HOLD); return () => clearTimeout(h); }, [stay && G0.r]);
+  useEffect(() => { if (!stay) return; sfx("finish"); const h = setTimeout(() => { z.done = G0.r; upd(); /* 整頁重算，桌子才會回來 */ }, HOLD); return () => clearTimeout(h); }, [stay && G0.r]);
+  useEffect(() => {
+    if (stay || G0.ph !== "end" || G0.void || c.local || c.sess.now() - G0.since > HOLD + 700) return;
+    if (G0.lose?.includes(c.me)) sfx("loss");
+    else if (G0.podiumWins?.includes(c.me)) sfx("win");
+  }, [stay,G0.r]);
   if (stay) c = { ...z.c, over: FINISH[K0] || "大家都玩完了，算成績", sess: c.sess };
   return c;
 }
@@ -211,9 +218,49 @@ function Play({ c }) {
   const slim = GAMES[k].cv ? g.ph !== "end" : (GAMES[k].live || GAMES[k].score) && (g.ph === "play" || g.ph === "count"); return html`<${Bar} c=${c} t=${GAMES[k].n} slim=${slim}/>${watch && html`<p class="tip c">這局先觀戰，下一局一起玩</p>`}<${V} key=${k} ...${view}/>`;
 }
 const drank = p => Math.max(0, p.sips - (p.owe || 0)); // 欠著的還沒喝，不算
-const Receipt = ({ d, foot }) => html`<article class="rc"><header class="billHead"><h2>呼乾啦</h2><b>今晚共 ${d.players.length} 人</b></header>${d.players.length > 0 && html`<figure class="souvenir">${stage.ok && shot.ready() ? html`<img class="gp" src=${shot.group(d.players.map(p => p.av))} alt="今晚的合照"/>` : html`<div class="lineup">${d.players.map(p => html`<img src=${pic(p.av)} alt=${p.name}/>`)}</div>`}<figcaption>這桌，下次還要坐一起</figcaption></figure>`}<p class="c">${fmt(d.at)}${d.code ? `　桌號 ${d.code}` : ""}</p><hr/>${d.games?.length > 0 && html`${d.games.map(([n, x]) => html`<div class="ln"><span>${n}</span><span>${x} 局</span></div>`)}<hr/>`}${[...d.players].sort((a, b) => b.sips - a.sips).map(p => html`<div class="ln"><b class="wh"><img src=${pic(p.av)} alt=""/>${p.name}</b><span>贏 ${p.wins}　喝 ${drank(p)} 口${p.owe > 0 ? `，欠 ${p.owe} 口` : ""}</span></div>`)}${d.cups?.length > 0 && html`<hr/>${d.cups.map(x => html`<div class="ln"><b>${x.name[0]} 對 ${x.name[1]}</b><span>${x.pt[0]} 比 ${x.pt[1]}</span></div>`)}`}${d.aw?.length > 0 && html`<hr/>${d.aw.map(([t, n, x]) => html`<div class="aw"><small>${t}</small><strong>${n}</strong><small>${x}</small></div>`)}`}${d.q && html`<hr/><p class="c" style="font-size:14px;color:#7d6553;margin-bottom:6px">散會前，每個人回答這一題</p><p class="tq">${d.q}</p>`}<hr/><p class="c" style="font-size:14px;color:#7d6553">回家前多喝水。喝酒不開車。</p></article>${foot}`;
-function Bill({ c }) { const S = c.S, R = S.rcp, d = { at: R.at, code: S.code, aw: R.aw, cups: R.cups, q: R.q, players: S.players.filter(p => p.rounds || p.on), games: Object.entries(S.cnt).filter(([k]) => has(k)).map(([k, x]) => [GAMES[k].n, x]) }; useEffect(() => { sfx("card"); if (matchMedia("(prefers-reduced-motion: reduce)").matches) return; const h = setTimeout(() => stage.cheer(), 700); return () => clearTimeout(h); }, []);
-  return html`<${Bar} c=${c} t="今晚的收據"/><${Receipt} d=${d} foot=${html`<div class="home" style="padding-top:4px"><div class="row">${c.sess.mode === "room" && html`<button class="b pap" onClick=${() => share("我們今晚的收據", out("r/" + R.id))}>分享收據</button>`}${c.boss ? html`<button class="b" onClick=${() => { sfx("ok"); c.act("fresh"); }}>再開新的一晚</button>` : html`<button class="b drk" onClick=${() => stand()}>離席</button>`}</div></div>`}/>`; }
+const groupKey = ps => {
+  const names = ps.map(p => p.name).sort();
+  return names.length >= 3 && new Set(names).size === names.length ? JSON.stringify(names) : "";
+};
+function remember(c, d) {
+  if (c.sess.mode === "solo" || c.sess.fan || c.sess.screen) return;
+  const key = groupKey(d.players.filter(p => p.rounds)), rival = d.aw?.find(a => a[0] === "今晚宿敵");
+  const title = d.aw?.find(a => a[0] !== "今晚最經典");
+  if (!key || !title) return;
+  const line = rival ? "上回宿敵 " + rival[1] + "，今天坐對面？" : "上回「" + title[0] + "」" + title[1] + " 也來了";
+  const old = store.get("regulars", []);
+  store.set("regulars", [{key,line,at:d.at}, ...old.filter(x => x.key !== key)].slice(0,6));
+}
+function Regulars({ c }) {
+  if (c.sess.mode === "solo" || c.sess.fan || c.sess.screen || Object.keys(c.S.cnt).length) return null;
+  const key = groupKey(c.S.players.filter(p => p.on));
+  const match = key && store.get("regulars", []).find(x => x.key === key && x.at <= c.S.at);
+  return match ? html`<p class="nightLine">${match.line}</p>` : null;
+}
+function Receipt({ d, foot, screen }) {
+  const ps = d.players, notes = d.aw || [], feature = a => ["今晚最經典","今晚宿敵"].includes(a[0]);
+  const stars = notes.filter(feature), awards = notes.filter(a => !feature(a));
+  const group = ps.length && ps.length <= 12 && stage.ok && shot.ready() ? shot.group(ps.map(p => p.av)) : "";
+  const save = async e => {
+    const el = e.currentTarget, { keep } = await import("./keep.js");
+    if (!el.isConnected) return;
+    keep({t:"今晚這桌", bill:d, group, pic, stars, awards}, el);
+  };
+  return html`<article class="rc">
+    <header class="billHead"><h2>呼乾啦</h2><b>今晚共 ${ps.length} 人</b></header>
+    ${ps.length > 0 && html`<figure class="souvenir">${group ? html`<img class="gp" src=${group} alt="今晚的合照"/>` : html`<div class="lineup">${ps.map(p => html`<img src=${pic(p.av)} alt=${p.name}/> `)}</div>`}<figcaption>這桌，下次還要坐一起</figcaption></figure>`}
+    <p class="c">${fmt(d.at)}${d.code ? "　桌號 " + d.code : ""}</p>
+    ${stars.map(([t,n,x]) => html`<section class="billStory"><small>${t}</small><b>${n}</b><p>${x}</p></section>`)}
+    ${!screen && ps.length > 0 && html`<button class="b pap sm mt" onClick=${save}>合照和收據存成圖片</button>`}
+    ${awards.length > 0 && html`<hr/>${awards.map(([t,n,x]) => html`<div class="billAward"><b>${n}</b><strong>${t}</strong><small>${x}</small></div>`)}`}
+    ${d.games?.length > 0 && html`<hr/>${d.games.map(([n,x]) => html`<div class="ln"><span>${n}</span><span>${x} 局</span></div>`)}`}
+    <hr/>${ps.filter(p => p.rounds || p.sips || p.wins).map(p => html`<div class="ln"><b class="wh"><img src=${pic(p.av)} alt=""/>${p.name}</b><span>贏 ${p.wins}　記 ${drank(p)} 口${p.owe > 0 ? "，欠 " + p.owe + " 口" : ""}</span></div>`)}
+    ${d.cups?.length > 0 && html`<hr/>${d.cups.map(x => html`<div class="ln"><b>${x.name[0]} 對 ${x.name[1]}</b><span>${x.pt[0]} 比 ${x.pt[1]}</span></div>`)}`}
+    ${d.q && html`<hr/><p class="c">散會前，每個人回答這一題</p><p class="tq">${d.q}</p>`}
+    <hr/><p class="c">回家前多喝水。喝酒不開車。</p></article>${foot}`;
+}
+function Bill({ c }) { const S = c.S, R = S.rcp, d = { at: R.at, code: S.code, aw: R.aw, cups: R.cups, q: R.q, players: S.players.filter(p => p.rounds || p.on), games: Object.entries(S.cnt).filter(([k]) => has(k)).map(([k, x]) => [GAMES[k].n, x]) }; useEffect(() => { remember(c,d); sfx("card"); if (matchMedia("(prefers-reduced-motion: reduce)").matches) return; const h = setTimeout(() => stage.cheer(), 700); return () => clearTimeout(h); }, []);
+  return html`<${Bar} c=${c} t="今晚的收據"/><${Receipt} screen=${c.sess.screen} d=${d} foot=${html`<div class="home" style="padding-top:4px"><div class="row">${c.sess.mode === "room" && html`<button class="b pap" onClick=${() => share("我們今晚的收據", out("r/" + R.id))}>分享收據</button>`}${c.boss ? html`<button class="b" onClick=${() => { sfx("ok"); c.act("fresh"); }}>再開新的一晚</button>` : html`<button class="b drk" onClick=${() => stand()}>離席</button>`}</div></div>`}/>`; }
 const Night = () => { const d = App.night; return html`<div class="bar"><${Ic} n="back" l="回首頁" on=${() => { App.page = "home"; App.night = null; history.replaceState(null, "", location.pathname + location.search); upd(); }}/><h1>那一晚的收據</h1></div>${d === "none" ? html`<div class="gap" data-stage></div><div class="pan c"><h2>找不到這張收據</h2><p>連結可能少複製了幾個字。</p></div>` : !d ? html`<div class="gap" data-stage></div><div class="wait" style="color:var(--cream);padding-bottom:40px"><i><u/></i>翻箱倒櫃中</div>` : html`<${Receipt} d=${d} foot=${html`<div class="home"><button class="b" onClick=${() => { App.page = "home"; App.night = null; history.replaceState(null, "", location.pathname + location.search); upd(); }}>我們也來開一桌</button></div>`}/>`}`; };
 
 // ═════ 抽屜 ═════
@@ -253,16 +300,16 @@ function Sheets({ c }) {
   if (n === "law") return html`<${Sheet} t="今晚規矩"><${LawSheet} c=${c} close=${() => sheet()}/><//>`; if (n === "guess") return html`<${Sheet} t="下一個誰會喝"><p>猜中加一分，只有他一個人喝就加兩分。喝之前三秒內才改的，留到下一次算。</p><div class="fgx mt">${c.ids.map(i => html`<button class="o" key=${i} aria-pressed=${c.sess.my?.pick === i} onClick=${() => { sfx("ok"); c.sess.send({ t: "pick", p: i }); sheet(); }}><img src=${pic(c.P(i)?.av)} alt=""/><span>${c.raw(i)}</span></button>`)}</div><${Ranks} F=${c.sess.fans}/><//>`;
   if (n === "hostto") return html`<${Sheet} t="換誰當房主"><p>交出去以後，遊戲和設定就由他決定。</p><div class="sgl mt">${c.S.players.filter(p => p.on && !p.bot && !p.off && p.id !== c.me).map(p => html`<button key=${p.id} class="o" onClick=${() => { sfx("ok"); c.act("host", p.id); sheet(); toast(`現在${p.name}是房主`); }}>${p.name}</button>`)}</div><//>`;
   if (n === "sug") return html`<${Sheet} t="想玩哪一款"><p>選一款，房主會看到有幾個人想玩。</p>${CATS.map(q => html`<div class="sec"><h2>${q.n}</h2></div><div class="sgl">${Object.keys(GAMES).filter(k => catOf(k) === q.id && !whyNot(c, k)).map(k => html`<button key=${k} class="o" aria-pressed=${c.S.wish[c.me] === k} onClick=${() => { const w = c.S.wish[c.me] === k; c.act("wish", w ? null : k); sheet(); toast(w ? `收回「${GAMES[k].n}」` : `跟房主建議了「${GAMES[k].n}」`); }}>${GAMES[k].n}</button>`)}</div>`)}<//>`;
-  if (n === "emo") return html`<${Sheet} t="喊話"><div class="emo mt">${SAY.map((s, i) => html`<button class="o" onClick=${() => { c.sess.send({ t: "e", e: i }); sheet(); }}>${s}</button>`)}</div><//>`; if (n === "cast") return html`<${Sheet} t="投到電視"><ol class="how"><li>用電視或電腦的瀏覽器打開呼乾啦</li><li>按「當大螢幕」，輸入桌號 <b>${c.S.code}</b></li><li>大家看著電視玩，手機當遙控器</li></ol>${c.sess.tv > 0 && html`<p class="c mt"><b>大螢幕已經連上了</b></p>`}<button class="b mt" onClick=${() => { sfx("tap"); share("用電視或電腦打開這個連結，就能轉播這一桌", tvUrl(c.S.code)); }}>傳連結到那台</button><//>`; if (n === "menu") return html`<${Sheet} t="桌邊選單"><${Menu} c=${c}/><//>`;
+  if (n === "emo") return html`<${Sheet} t="喊話"><div class="emo mt">${SAY.map((s, i) => html`<button class="o" onClick=${() => { c.sess.send({ t: "e", e: i }); sheet(); }}>${s}</button>`)}</div><//>`; if (n === "cast") return html`<${Sheet} t="投到電視"><ol class="how"><li>用電視或電腦的瀏覽器打開呼乾啦</li><li>按「當大螢幕」，輸入桌號 ${c.S.code}</li><li>大家看著電視玩，手機當遙控器</li></ol>${c.sess.tv > 0 && html`<p class="c mt"><b>大螢幕已經連上了</b></p>`}<button class="b mt" onClick=${() => { sfx("tap"); share("用電視或電腦打開這個連結，就能轉播這一桌", tvUrl(c.S.code)); }}>傳連結到那台</button><//>`; if (n === "menu") return html`<${Sheet} t="桌邊選單"><${Menu} c=${c}/><//>`;
   if (n === "qr") { const q = qrcode(0, "M"); q.addData(url(c.S.code)); q.make(); return html`<${Sheet} t="掃碼入座"><div class="qr" dangerouslySetInnerHTML=${{ __html: q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }) }}/><div class="c num" style="letter-spacing:.14em;text-indent:.14em;color:var(--red)">${c.S.code}</div><p class="c">用手機相機掃，或在首頁輸入桌號</p><//>`; }
   if (n === "bye") return html`<${Ask} t="要離席嗎" p=${c.sess.fan ? "分數會留著，用同一個連結可以再回來看。" : c.sess.mode === "room" ? "這桌會留著，用同一個桌號可以再坐回來。" : c.local ? "這桌的紀錄不會留下來。" : "練習的成績不會記錄。"} y="離席" on=${() => stand()}/>`; if (n === "skipq") return html`<${Ask} t="跳過這道菜？" p="直接吃下一道。已經喝掉的口數會留著。" y="跳過" on=${() => c.act("skip", p.i)}/>`; if (n === "billq") return html`<${Ask} t="今晚就到這裡？" p="會印出今晚的收據，玩到一半的這局不算。" y="結帳" on=${() => c.act("bill")}/>`; if (n === "stop") return html`<${Ask} t=${c.S.cup ? "這一戰不打了？" : "回到菜單？"} p=${c.S.cup ? "這一戰不算分，回到比分板。" : c.S.plan ? "這套合菜會停在這裡。" : "這局不算輸贏。已經喝掉的口數會留著。"} y=${c.S.cup ? "回比分板" : "回菜單"} on=${() => c.act("menu")}/>`; if (n === "kick") return html`<${Ask} t=${`請 ${p.name} 離席？`} p="今晚的紀錄會留著，他還是可以用桌號再坐回來。" y="請離席" on=${() => c.act("kick", p.id)}/>`; return null;
 }
 
 // ═════ 喝！ ═════
 function Sip({ c }) {
-  const s = App.sip, mine = c.sess.mode !== "local" && s.who.includes(c.me), my = mine ? s.ns?.[c.me] ?? s.n : s.n, mix = !mine && !!s.ns, tot = c.P(c.me)?.sips || 0, dry = c.P(c.me)?.dry, /* 每喝滿八口，提醒喝水 */ thirst = mine && !s.water && !dry && Math.floor(tot / 8) > Math.floor((tot - my) / 8), kind = s.water || dry ? 7 : c.P(c.me)?.av[1], sip1 = SIPS(my) + ((mine ? dry : s.who.every(i => c.P(i)?.dry)) ? "飲料" : ""), cv = useRef(), hold = useRef(false), [dn, setD] = useState(false), out = d => { if (App.sip !== s) return; App.sip = null; setTimeout(nextSip, 0); if (d && !s.water) { if (thirst) App.sip = { water: 1, k: "w" + s.k, who: [c.me], n: 1, why: `今晚喝 ${tot} 口了` }; c.sess.send({ t: "drank" }); if (stage.ok) void stage.drink([c.me], my); } upd(); };
+  const s = App.sip, mine = c.sess.mode !== "local" && s.who.includes(c.me), my = mine ? s.ns?.[c.me] ?? s.n : s.n, mix = !mine && !!s.ns, tot = c.P(c.me)?.sips || 0, dry = c.P(c.me)?.dry, /* 每喝滿八口，提醒喝水 */ thirst = mine && !s.water && !dry && Math.floor(tot / 8) > Math.floor((tot - my) / 8), kind = s.water || dry ? 7 : c.P(c.me)?.av[1], sip1 = SIPS(my) + ((mine ? dry : s.who.every(i => c.P(i)?.dry)) ? "飲料" : ""), cv = useRef(), hold = useRef(false), [dn, setD] = useState(false), out = d => { if (App.sip !== s) return; App.sip = null; setTimeout(nextSip, 0); if (d && !s.water) { if (thirst) App.sip = { water: 1, k: "w" + s.k, who: [c.me], n: 1, why: `今晚已記 ${tot} 口` }; c.sess.send({ t: "drank" }); if (stage.ok) void stage.drink([c.me], my); } upd(); };
   useEffect(() => { sfx("slam"); if (mine) { buzz([90, 40, 160]); let close; const stop = sipCanvas(cv.current, kind, my, hold, () => { setD(true); sfx("ahh"); close = setTimeout(() => out(true), 1000); }); return () => { stop(); clearTimeout(close); }; } void stage.drink(s.who, s.n); const h = c.local ? 0 : setTimeout(() => out(), 2500); return () => clearTimeout(h); }, []); const L = s.who.map(i => c.raw(i) + (mix ? " " + SIPS(s.ns[i]) : "")), who = mix ? s.who.length > 4 ? `${s.who.length} 個人` : s.who.map(i => c.raw(i) + " " + SIPS(s.ns[i])).join("、") : mine ? L.length > 1 ? `你和${L.length > 3 ? `另外 ${L.length - 1} 人` : s.who.filter(i => i !== c.me).map(c.raw).join("、")}` : "你" : L.length > 4 ? `${L.length} 個人` : L.join("、"), press = v => e => { e.preventDefault(); hold.current = v; };
-  if (mine) return html`<div class=${"sip mine" + ([1, 2, 3, 4].includes(kind) ? " dk" : "")} role="alertdialog" aria-label=${s.water ? "先喝口水" : `你要喝${sip1}`}><canvas ref=${cv}/><div class="roundSign"><small>呼乾啦　·　${GAMES[c.S.game]?.n || "今晚這桌"}</small><span class="why">${s.why}</span>${!s.water && html`<div class=${"who" + (who.length > 5 ? " m" : "")}>${who}</div>`}<div class=${"n" + (s.water || dry ? " sm" : "")}>${s.water ? dn ? "舒服" : "先喝口水" : dn ? "乾！" : "喝" + sip1}</div></div><div class="ft">${!dn && html`<button class="b red" onPointerDown=${press(true)} onPointerUp=${press(false)} onPointerLeave=${press(false)} onPointerCancel=${press(false)} onContextMenu=${e => e.preventDefault()} onKeyDown=${e => (e.key === " " || e.key === "Enter") && (hold.current = true)} onKeyUp=${() => hold.current = false}>${s.water ? "按住，喝水" : "按住，喝下去"}</button><button class="lk" onClick=${() => { if (s.water) return out(); c.act("owe", s.k); toast("已記帳，可從桌邊選單還"); out(); }}>${s.water ? "等一下再喝" : "這次先欠著"}</button>`}</div></div>`;
+  if (mine) return html`<div class=${"sip mine" + ([1, 2, 3, 4].includes(kind) ? " dk" : "")} role="alertdialog" aria-label=${s.water ? "先喝口水" : `你要喝${sip1}`}><canvas ref=${cv}/><div class="roundSign"><small>呼乾啦　·　${GAMES[c.S.game]?.n || "今晚這桌"}</small><span class="why">${s.why}</span>${!s.water && html`<div class=${"who" + (who.length > 5 ? " m" : "")}>${who}</div>`}<div class=${"n" + (s.water || dry ? " sm" : "")}>${s.water ? dn ? "舒服" : "先喝口水" : dn ? "乾！" : "喝" + sip1}</div>${s.soft?.includes(c.me) && !s.water && html`<small class="soft">今晚滿八口了，這次算一口就好</small>`}</div><div class="ft">${!dn && html`<button class="b red" onPointerDown=${press(true)} onPointerUp=${press(false)} onPointerLeave=${press(false)} onPointerCancel=${press(false)} onContextMenu=${e => e.preventDefault()} onKeyDown=${e => (e.key === " " || e.key === "Enter") && (hold.current = true)} onKeyUp=${() => hold.current = false}>${s.water ? "按住，喝水" : "按住，喝下去"}</button><button class="lk" onClick=${() => { if (s.water) return out(); c.act("owe", s.k); toast("已記帳，可從桌邊選單還"); out(); }}>${s.water ? "等一下再喝" : "這次先欠著"}</button>`}</div></div>`;
   return html`<div class="sip dim" role="alertdialog" aria-label=${`${who} 喝${sip1}`} onClick=${() => !c.local && out()}><div class="roundSign"><small>呼乾啦　·　${GAMES[c.S.game]?.n || "今晚這桌"}</small><span class="why">${s.why}</span><div class=${"who" + (who.length > 4 ? " m" : "")}>${L.length > 4 ? who : L.map((n, i) => html`<span key=${i}>${n}${i < L.length - 1 && "、"}</span>`)}</div><div class=${"n" + (sip1.length > 3 || mix ? " sm" : "")}>${mix ? "各喝各的" : "喝" + sip1}</div></div>${!c.local && html`<p class="sipSkip">輕點回到桌上</p>`}${c.local && html`<div class="ft"><button class="b" style="min-height:64px" onClick=${() => out()}>喝了</button></div>`}</div>`;
 }
 
@@ -307,6 +354,11 @@ function Late({ c }) {
 }
 function Root() {
   const [, up] = useReducer(x => x + 1, 0); App.up = up; const s = App.sess, old = s?.S && stale(s.S), S = old ? null : s?.S, c = S ? ctx(s) : null;
+  useLayoutEffect(() => {
+    const root = document.getElementById("app");
+    root.dataset.dish = S?.game || S?.lob || "";
+    root.classList.toggle("intro", !!S?.lob && !S.game);
+  }, [S?.game, S?.lob]);
   // 同款連玩沿用，換遊戲才釋放
   useLayoutEffect(() => {
     if (S?.game) return () => { clearViews(); shot.clearActors(); };

@@ -84,14 +84,26 @@ function hot(T, g, p) {
 // 比分數的動作遊戲共用同一套流程：倒數、開打、收分數、最低分喝
 // 走得再快也有極限：分數不能超過這段時間做得到的
 const fair = (T, g, d, cap, x) => Math.max(0, Math.min(cap, d.top && !T.local ? Math.floor(d.top(Math.max(0, T.now() - g.since) / 1000)) : cap, Math.floor(+x) || 0));
+// 電腦沿用成績模擬，依表現取得一次補救，失手才消耗。
+function recoverScore(T, key, score) {
+  const chance = { run: 80, stack: 4, roach: 6, catch: 10 }[key];
+  if (!chance) return score;
+  if (T.rnd(score + chance) >= score) return score;
+  if (key === "run") return score + 4 + T.rnd(14);
+  if (key === "stack") return score + 1 + T.rnd(3);
+  return score + (key === "roach" ? 2 : 3);
+}
 const arcade = (key, d, cap, bot) => ({
   f: "arcade", min: 2, score: key, tm: [0, "rand", "pick"], o: ["各打各的", "隨機分隊", "自己選隊"], ...d,
-  start(T) { return { ph: T.local ? "play" : "count", ids: T.ids, seed: T.rnd(1e9), due: T.local ? 0 : T.now() + 3400, ...T.split() }; },
+  start(T, prev = {}) {
+    // 保留整數種子，連玩時輪換開場。
+    const r = T.rnd(999999996), part = prev.seed === undefined ? r % 3 : (prev.seed + 1) % 3;
+    return { ph: T.local ? "play" : "count", ids: T.ids, seed: r - r % 3 + part + 3, due: T.local ? 0 : T.now() + 3400, ...T.split() }; },
   need(T, g) { return g.ph === "play" ? g.ids.filter(i => T.on(i)) : null; },
   tick(T, g) { if (g.ph === "count") T.go({ ph: "play", due: T.now() + d.limit }); else { /* 手機睡著沒交分的，用最後看到的分數 */ g.ids.filter(i => T.on(i)).forEach(i => { const h = T.hint?.[i]; if (T.P(i).off && !(i in g.v)) (g.cut ||= {})[i] = 1; g.v[i] ??= h && h[0] === g.seed ? fair(T, g, d, cap, h[1]) : 0; }); } },
   act(T, g, p, a, x) { if (a === "zap") return zap(T, g, p, x); if (a === "hot") return hot(T, g, p); if (a === "score" && g.ph === "play" && g.ids.includes(p) && !(p in g.v)) { g.v[p] = fair(T, g, d, cap, x); const z = g.zv?.[p]; if (z && T.now() - z[1] < 4500) (g.zk ||= []).push([z[0], p]); } },
   open(T, g) { const all = Object.entries(g.v), e = all.filter(([i]) => !T.spare(i)); /* 斷線的不排名。剩不到兩個人能比，這局就不算 */ if (e.length < 2 && g.ids.some(i => T.spare(i))) return T.end({ void: "few", lose: [], ex: all.map(x => x[0]).filter(i => T.on(i) && T.spare(i)), top: all.sort((a, b) => b[1] - a[1]) }); const lo = Math.min(...e.map(x => x[1])), hi = Math.max(...e.map(x => x[1])); e.forEach(([i, s]) => T.best(i, key, s)); if (g.A) return beat(T, g, avg(g, i => T.spare(i) ? undefined : g.v[i]), "整隊" + d.why, { top: e.sort((a, b) => b[1] - a[1]) }); const lose = lo === hi ? [] : e.filter(x => x[1] === lo).map(x => x[0]); if (lose.length) { T.drink(lose, 1, d.why); T.win(e.filter(x => x[1] === hi).map(x => x[0])); } T.end({ lose, top: e.sort((a, b) => b[1] - a[1]) }); },
-  gone() {}, bk: (g, id) => (g.zc?.[id] || 0) + ":" + (id in g.v ? prey(g, id).length : ""), bot: (T, g, id) => { if (g.ph !== "play") return null; if (id in g.v) { const L = ZAP.includes(key) ? prey(g, id) : []; return L.length ? ["zap", T.pick(L), 5200 + T.rnd(5000)] : null; } if (d.bot) return id && (!g.ids.includes(id) || id in g.v) ? null : d.bot(T, g); const s = bot(T); return ["score", s, key === "run" ? Math.log(1 + s * 50 * .021 / 300) / .021 * 1000 : key === "stack" ? 1500 + s * 1100 : d.limit - 11500]; },
+  gone() {}, bk: (g, id) => (g.zc?.[id] || 0) + ":" + (id in g.v ? prey(g, id).length : ""), bot: (T, g, id) => { if (g.ph !== "play") return null; if (id in g.v) { const L = ZAP.includes(key) ? prey(g, id) : []; return L.length ? ["zap", T.pick(L), 5200 + T.rnd(5000)] : null; } if (d.bot) return id && (!g.ids.includes(id) || id in g.v) ? null : d.bot(T, g); const s = recoverScore(T, key, bot(T)); return ["score", s, key === "run" ? Math.log(1 + s * 50 * .021 / 300) / .021 * 1000 : key === "stack" ? 1500 + s * 1100 : d.limit - 11500]; },
 });
 // 兩隊各自的平均，補位的電腦也算
 const side2 = (g, r, k) => { const m = [0, 1].map(t => { const v = r.filter(x => sideOf(g, x.id) === t).map(x => x[k]); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; }); return m.includes(null) ? null : m; };
@@ -191,7 +203,7 @@ export const GAMES = {
     n: "酒桶坦克", d: "彈珠撞牆彈兩次，小心轟到自己。先拿三分就贏。", mins: 2, live: "tank",
     how: ["左手拖著開車，右手拖著瞄，放開就射。點一下自動瞄，場上最多三顆。", "木箱打得破，道具開過去就撿。外圈起火快往裡跑。爆車三秒後點一下場地，能丟毛豆搗亂。", "撐到最後得一分，先拿三分就贏。分數最低的人喝，分隊就整隊喝。"],
     tm: [0, "rand", "pick"], o: SOLO4, fill: 1,
-    start(T) { return { ph: "count", map: T.rnd(3), seed: T.rnd(1e9), due: T.now() + 3400, ...tankSeats(T) }; },
+    start(T, prev = {}) { return { ph: "count", map: prev.map === undefined ? T.rnd(3) : (prev.map + 1) % 3, seed: T.rnd(1e9), due: T.now() + 3400, ...tankSeats(T) }; },
     seats: tankSeats,
     over(T, g, tab) {
       const hi = tab[0].n, lo = tab[tab.length - 1].n, ids = n => tab.filter(b => b.n === n && T.P(b.id)).map(b => b.id);
@@ -297,37 +309,37 @@ export const GAMES = {
     over(T, g, r) { if (g.A) { const w = 1 - sideOf(g, r[0].id); const z = [0, 1].map(k => Math.max(-1, ...r.filter(x => sideOf(g, x.id) === k).map(x => x.z))); return beat(T, g, r.every(x => x.z >= 0) && z[0] === z[1] ? [0, 0] : [w, 1 - w], "整隊先被清光", { tab: human(g, r) }); } /* 同一刻出局、分數又一樣，就一起算 */ const same = q => r.filter(x => x.z === q.z && x.n === q.n).map(x => x.id), last = same(r[r.length - 1]), lose = last.length === r.length ? [] : last; T.drink(lose, 1, "最早出局"); if (lose.length) T.win(same(r[0])); T.end({ lose, tab: r }); },
   }),
   run: arcade("run", {
-    n: "醉步回家", wide: 1, d: "點一下跳，連點兩下跳更高，看誰走最遠。", mins: 1, limit: 95000, unit: "公尺", top: s => 30 + s * 12.6, why: "走得最近",
-    how: ["醉漢會自己往前走，越走越快。", "點畫面跳過路障，在空中可以再跳一次。", "每個人的路都一樣，看得到朋友的影子。走最近的人喝。", "先出局別走開：按朋友的頭像，把抹布丟到他的畫面上。"],
+    n: "醉步回家", wide: 1, d: "跳過路障，只跳一下就過能存一次第三跳。", mins: 1, limit: 95000, unit: "公尺", top: s => 30 + s * 12.6, why: "走得最近",
+    how: ["醉漢會自己往前走，越走越快。", "點畫面跳過路障，在空中可以再跳一次。只跳一下就越過路障並落地，這局能多用一次第三跳。", "每個人的路都一樣，看得到朋友的影子。走最近的人喝。", "先出局別走開：按朋友的頭像，把抹布丟到他的畫面上。"],
   }, 5000, T => 60 + T.rnd(260)),
   rush: arcade("rush", {
     n: "手忙腳亂", tv: 1, d: "十五關迷你任務，一關兩三秒，看到口令馬上動手。", mins: 2, limit: 78000, unit: "分", why: "分數最低",
     how: ["畫面跳出口令就照做：開瓶往上滑、打蚊子、倒酒到線、按鈕別碰。", "全桌同一秒看到同一題。過關十分，越快加越多，沒過不扣分。", "一關比一關快，最後三關雙倍。分數最低的人喝。"],
   }, 360, T => 110 + T.rnd(170)),
   roach: arcade("roach", {
-    n: "打蟑螂", d: "二十秒，蟑螂照打，店貓不能碰。", mins: 1, limit: 32000, unit: "分", why: "打最少",
-    how: ["蟑螂冒出來就點下去，一隻一分，金色的三分。每連打五隻加兩分，點空就重算。", "店貓也會探頭。打到貓扣兩分。", "每個人看到的順序都一樣。分數最低的人喝。"],
+    n: "打蟑螂", d: "打金蟑螂保連擊，別拍到店貓。", mins: 1, limit: 32000, unit: "分", why: "打最少",
+    how: ["蟑螂冒出來就點下去，一隻一分，金色的三分。每連打五隻加兩分，點空就重算。", "打中金蟑螂，這局點空一次不斷連擊。店貓也會探頭。打到貓扣兩分。", "每個人看到的順序都一樣。分數最低的人喝。"],
   }, 200, T => 10 + T.rnd(22)),
   catch: arcade("catch", {
-    n: "接毛豆", d: "拖著盤子接菜，辣椒別接。", mins: 1, limit: 42000, unit: "分", why: "接最少",
-    how: ["左右拖動盤子，接住從天上掉下來的毛豆，一個一分。", "連續接到會加倍。鹹酥蝦五分，接到辣椒扣三分，連擊歸零。", "連續接到十個，一把辣椒會自動飛去對手裡分數最高的人那邊。", "三十秒後，分數最低的人喝。"], lc: "一支手機輪流接，不會送辣椒。",
+    n: "接毛豆", d: "拖盤接毛豆，搶蝦就能擋一次辣椒。", mins: 1, limit: 42000, unit: "分", why: "接最少",
+    how: ["左右拖動盤子，接住從天上掉下來的毛豆，一個一分。", "連續接到會加倍。鹹酥蝦五分，第一隻還能擋一次辣椒。沒擋住就扣三分，連擊歸零。", "連續接到十個，一把辣椒會自動飛去對手裡分數最高的人那邊。", "三十秒後，分數最低的人喝。"], lc: "一支手機輪流接，不會送辣椒。",
   }, 600, T => 20 + T.rnd(50)),
   stack: arcade("stack", {
-    n: "疊蒸籠", d: "蒸籠左右晃，點一下放，歪了就變小。", mins: 1, limit: 95000, unit: "層", why: "疊最矮",
-    how: ["蒸籠會左右滑，點一下放下去。", "沒對齊的部分會掉下去，下一籠就變小。連續對準三次會長回來。", "完全沒疊到就結束。疊最矮的人喝。", "先出局別走開：按朋友的頭像，把抹布丟到他的畫面上。"],
+    n: "疊蒸籠", d: "對齊點一下，疊出完美就能救一次落空。", mins: 1, limit: 95000, unit: "層", why: "疊最矮",
+    how: ["蒸籠會左右滑，點一下放下去。", "沒對齊的部分會掉下去，下一籠就變小。連續對準三次會長回來。", "完美對齊可救一次落空，重放那一層。沒救到就結束。疊最矮的人喝。", "先出局別走開：按朋友的頭像，把抹布丟到他的畫面上。"],
   }, 200, T => 5 + T.rnd(14)),
   bang: arcade("bang", {
     n: "敲碗", d: "跟著歌敲碗、敲杯、敲盤子，越準分越高。", mins: 1, limit: BANG_LIMIT, unit: "分", why: "拍子最歪", bot: (T, g) => ["score", 150 + T.rnd(420), BANG_LIMIT - 9500],
     how: ["歌從房主的手機放，音量開大。東西滑過來碰到圈圈的那一刻，敲那一格。", "敲得剛好三分，差一點一分。連敲十下開始加倍，最多四倍，漏掉或敲歪就重算。", "最後一小節隨便敲，越快越多分。分數最低的人喝。"],
   }, BANG_CAP),
   tray: arcade("tray", {
-    n: "端酒不灑", d: "手機當托盤，酒越端越多杯，掉一杯少賺一杯。", mins: 1, limit: TRAY_LIMIT * 1000 + 2000, unit: "元", top: s => 10 + s * CUPS.length, why: "小費最少", fmt: n => n + " 元",
-    how: ["開始前拿穩手機，輕輕傾斜把杯子移回中間。沒感應就用手拖，電腦也能按方向鍵。", "每一杯每秒賺一塊小費。越晚越多杯，最多五杯，還會互相碰。", `箭頭指哪，杯子就往哪滑，滑出去就少一杯。端 ${TRAY_LIMIT} 秒，小費最少的喝。`, "先出局別走開：按朋友的頭像，把抹布丟到他的畫面上。"], bot: trayBot,
+    n: "端酒不灑", d: "手機當托盤，掉到剩一杯，守住盤心賺雙倍。", mins: 1, limit: TRAY_LIMIT * 1000 + 2000, unit: "元", top: s => 10 + s * CUPS.length, why: "小費最少", fmt: n => n + " 元",
+    how: ["開始前拿穩手機，輕輕傾斜把杯子移回中間。沒感應就用手拖，電腦也能按方向鍵。", "每杯每秒一元，掉到剩一杯時，守在金圈裡每秒兩元。越晚越多杯，最多五杯，還會互相碰。", `箭頭指哪，杯子就往哪滑，滑出去就少一杯。端 ${TRAY_LIMIT} 秒，小費最少的喝。`, "先出局別走開：按朋友的頭像，把抹布丟到他的畫面上。"], bot: trayBot,
   }, TRAY_LIMIT * CUPS.length),
   order: arcade("order", {
-    n: "老闆點菜", d: "記住老闆報的菜，換你照順序點。", mins: 2, limit: ORDER_LIMIT * 1000 + 2000, unit: "道", why: "點對最少",
+    n: "老闆點菜", d: "照順序點菜，剩一命時整輪全對能補一次命。", mins: 2, limit: ORDER_LIMIT * 1000 + 2000, unit: "道", why: "點對最少",
     fmt: n => n + " 道", bot: orderBot,
-    how: ["從兩道菜開始，每輪多一道。老闆報完再點，三輪換一次位置。", "劃掉的菜別點。喊倒著點，就從最後一道開始。", `點錯或超時扣一條命，兩條用完就結束。最多玩 ${ORDER_LIMIT / 60} 分鐘，點對最少的人喝。`, "先出局別走開：按朋友的頭像，把抹布丟到他的畫面上。"],
+    how: ["從兩道菜開始，每輪多一道。老闆報完再點，三輪換一次位置。", "劃掉的菜別點。喊倒著點，就從最後一道開始。", `點錯或超時扣一命，兩命用完就結束。剩一命時，下一輪起整輪全對可補一命，每局限一次。最多玩 ${ORDER_LIMIT / 60} 分鐘，點對最少的人喝。`, "先出局別走開：按朋友的頭像，把抹布丟到他的畫面上。"],
   }, 600),
   react: {
     n: "搶杯", f: "arcade", min: 2, phones: 1, mins: 2, clip: 1, d: "五回合，每回合規則都不一樣，看準了再拍。",
@@ -366,9 +378,9 @@ export const GAMES = {
   }),
   tug: versus({
     n: "拔河", wide: 1, d: "跟著鼓聲一起拉，輸的整隊掉進麻辣鍋。", mins: 1, live: "tug",
-    how: ["大家分成兩隊，隨機分或自己選。人數不同會自動換算，不吃虧。", "圈圈縮到鼓邊的瞬間點一下，越準越有力。兩隊人數一樣時，全隊同一拍都拉中再多一股力。", "打完十八拍，最後五秒狂點。輸的整隊掉進麻辣鍋，一起喝。"],
+    how: ["大家分成兩隊，隨機分或自己選。人數不同會自動換算，不吃虧。", "圈圈縮到鼓邊的瞬間點一下，越準越有力。兩隊人數一樣時，全隊同一拍都拉中再多一股力。", "鼓面寫「雙倍」時拉中算兩倍。打完十八拍，最後五秒狂點。輸的整隊掉進麻辣鍋，一起喝。"],
     tm: ["rand", "pick"], o: ["隨機分隊", "自己選隊"],
-    start(T) { return { ph: "count", seed: T.rnd(1e9), ...T.split(), due: T.now() + 4200 }; },
+    start(T, prev = {}) { return { ph: "count", boost: prev.boost === undefined ? T.rnd(3) : (prev.boost + 1) % 3, seed: T.rnd(1e9), ...T.split(), due: T.now() + 4200 }; },
     over(T, g, r) { const w = r.pos === 0 ? null : +(r.pos > 0), lose = w === null ? [] : (w ? g.A : g.B).filter(i => T.P(i)); T.drink(lose, 1, "掉進麻辣鍋"); if (w !== null) T.win(w ? g.B : g.A); T.end({ lose, winner: w, pos: r.pos, taps: r.taps }); },
   }),
   timer: {
@@ -466,7 +478,7 @@ export const GAMES = {
       const y = Object.keys(g.side).filter(i => g.side[i] === "y" && T.on(i)), n = Object.keys(g.side).filter(i => g.side[i] === "n" && T.on(i));
       const solo = y.length + n.length > 2 && (g.out === "in" ? y : n).length === 1 ? (g.out === "in" ? y : n)[0] : null;
       if (g.out === "in") { T.win([g.t, ...y]); if (solo) return T.go({ ph: "give", lone: solo, ok: n }); const ok = this.who(T, g); if (!ok.length) return T.end({ lose: [] }); return T.go({ ph: "give", ok }); }
-      const k = g.out === "post" ? Math.min(4, g.bet * 2) : g.bet; T.win(n); if (solo) { T.drink([g.t], k, g.out === "post" ? "撞到門柱" : "射歪了"); return T.go({ ph: "give", lone: solo, ok: y, n: k }); } T.drink([g.t, ...y], k, g.out === "post" ? "撞到門柱" : "射歪了"); T.end({ lose: [g.t, ...y], n: k });
+      const k = g.out === "post" ? Math.min(4, g.bet * 2) : g.bet; T.win(n); if (solo) { T.drink([g.t], k, g.out === "post" ? "撞到門柱" : "射歪了"); return T.go({ ph: "give", lone: solo, ok: y, n: T.S.light?.[g.t] || k }); } T.drink([g.t, ...y], k, g.out === "post" ? "撞到門柱" : "射歪了"); T.end({ lose: [g.t, ...y], n: k });
     },
     gone(T, g, id, nx) { delete g.v[id]; if (g.lone) { if (id === g.lone) return T.end({ lose: g.out === "in" ? [] : [g.t] }); g.ok = g.ok.filter(i => i !== id); if (!g.ok.length) T.end({ lose: g.out === "in" ? [] : [g.t] }); return; } if (id === g.t) return T.begin("gate", { t: id }); if (g.ph === "give") { g.ok = this.who(T, g); if (!g.ok.length) T.end({ lose: [] }); } },
     bot(T, g, id) { if (g.lone) return id === g.lone ? ["give", T.pick(g.ok), 2600] : null; if (id !== g.t) return g.ph === "bet" && !(id in g.v) ? ["stand", T.rnd(13) < g.b % 13 - g.a % 13 - 1 ? "y" : "n", 900 + T.rnd(2600)] : null; if (g.ph === "give") return ["give", T.pick(this.who(T, g)), 2600]; if (g.ph !== "bet" || g.bet) return null; const gap = g.b % 13 - g.a % 13 - 1; return gap < 3 ? ["fold", null, 3600] : ["shoot", gap > 8 ? 3 : gap > 5 ? 2 : 1, 3200]; },
@@ -660,7 +672,7 @@ export const GAMES = {
     // e＝還能偷聽幾次、t2＝還能請客幾次、ear＝誰聽過哪幾瓶（全桌都看得到）、hit＝已經爆的、sc＝這箱各喝幾口
     start(T, prev) { const q = T.ids.length > 4 ? 1 : 2; return { ph: "play", bad: T.shuf([...Array(12).keys()]).slice(0, 3), op: [], hit: [], q, e: {}, t2: {}, ear: {}, sc: {}, log: [], t: T.ids.includes(prev.t) ? prev.ph === "end" && T.ids.length > 4 ? T.next(prev.t) : prev.t : T.any, run: 0, by: null, b: null, last: null, lap: T.ids.length > 4 ? [] : null }; },
     hide(g, id) { const bad = [].concat(g.bad ?? []); delete g.bad; g.hit ||= []; g.log ||= []; g.ear ||= {}; g.e ||= {}; g.t2 ||= {}; g.sc ||= {}; g.q ||= 1; g.mine = Object.fromEntries((g.ear[id] || []).map(i => [i, bad.includes(i) ? 1 : 0])); },
-    sip(T, g, id, n, why) { if (T.spare(id)) return; g.sc = { ...g.sc, [id]: (g.sc[id] || 0) + n }; T.drink([id], n, why); },
+    sip(T, g, id, n, why) { if (T.spare(id)) return; g.sc = { ...g.sc, [id]: (g.sc[id] || 0) + T.amount(id,n) }; T.drink([id], n, why); },
     // 開一瓶。回傳 true 表示整局結束了
     pop(T, g, id, b, why) {
       const bad = g.bad.includes(b); g.op = [...g.op, b]; if (bad) { g.hit = [...g.hit, b]; this.sip(T, g, id, 2, why); }

@@ -56,7 +56,7 @@ export const sees = (x1, y1, x2, y2) => { const n = Math.ceil(Math.hypot(x2 - x1
 
 export function newWorld(list, teams, map = 0) { use(map);
   // list: [{id, f}]
-  const w = { t: 0, left: MATCH, seq: 1, b: {}, shots: [], caps: [], ev: [], capT: 0, capV: 1, map, items: [], pud: [], itT: 7, itV: 1, teams: !!teams, many: list.length > 6 };
+  const w = { t: 0, left: MATCH, seq: 1, b: {}, shots: [], caps: [], ev: [], capT: 0, capV: 1, map, items: [], pud: [], itT: 7, itV: 1, teams: !!teams, duel: list.length === 2, many: list.length > 6 };
   list.forEach((p, i) => { const [x, y] = (list.length <= 4 ? NEAR : SPAWN)[i % (list.length <= 4 ? 4 : SPAWN.length)]; w.b[p.id] = { id: p.id, f: FIGHTERS[p.f] ? p.f : "shrimp", tm: teams ? p.tm ?? i % 2 : i, x, y, hp: HP, am: AMMO, rl: 0, cd: 0, hurt: 9, down: 0, safe: 2, cap: 0, ko: 0, dmg: 0, it: 0, out: 0, bst: 0, mx: 0, my: 0, vx: 0, vy: 0, kx: 0, ky: 0, dash: 0, da: 0, spin: 0, fast: 0, sh: 0, sc: 0, kc: 0, gd: 0, wet: 0, st: 0, n: 0, nt: 0, a: 0, sp: i % SPAWN.length }; });
   for (let i = 0; i < 6; i++) dropCap(w, W / 2 + (Math.random() - .5) * 300, H / 2 + (Math.random() - .5) * 300);
   return w;
@@ -127,9 +127,11 @@ export function swing(w, id, ang, arc, range, dmg, push, lag = 0) {
   }
 }
 // 七個人以上會擠在一起，掃一大片的鍋鏟太佔便宜、直線打的蝦兵太吃虧，所以調一下挨打的份量
+// 單挑少了混戰的掩護，近身角色要撐得到貼身。
+const DUEL = { wok: .49, chop: .80, bottle: .86 };
 const MANY = { wok: 1.2, shrimp: .88 };
 function hit(w, o, dmg, by, ang, push = 0, si = 0) {
-  if (o.safe > 0 || o.down > 0) return; const raw = dmg; if (o.gd > 0) { dmg *= .3; push *= .3; } dmg *= (FIGHTERS[o.f].tough || 1) * (w.many ? MANY[o.f] || 1 : 1); if (o.sh > 0) { const s = Math.min(o.sh, dmg); o.sh -= s; dmg -= s; if (o.sh <= 0) w.ev.push(["brk", o.id]); } o.hp -= dmg; o.hurt = 0; const k = w.b[by]; if (k && k !== o) k.dmg += Math.min(dmg, dmg + o.hp); w.ev.push(["hit", o.id, Math.round(dmg), r2(ang), by, si]);
+  if (o.safe > 0 || o.down > 0) return; const raw = dmg; if (o.gd > 0) { dmg *= .3; push *= .3; } dmg *= ((w.duel && DUEL[o.f]) || FIGHTERS[o.f].tough || 1) * (w.many ? MANY[o.f] || 1 : 1); if (o.sh > 0) { const s = Math.min(o.sh, dmg); o.sh -= s; dmg -= s; if (o.sh <= 0) w.ev.push(["brk", o.id]); } o.hp -= dmg; o.hurt = 0; const k = w.b[by]; if (k && k !== o) k.dmg += Math.min(dmg, dmg + o.hp); w.ev.push(["hit", o.id, Math.round(dmg), r2(ang), by, si]);
   o.kx = Math.cos(ang) * push; o.ky = Math.sin(ang) * push; if (k && k !== o) k.sc = Math.min(1, k.sc + raw / 150);
   if (o.hp <= 0) {
     o.hp = 0; o.down = DOWN; o.st = 0; o.kx = o.ky = o.vx = o.vy = o.dash = o.spin = o.fast = o.sh = o.gd = o.wet = 0; o.out++; if (k) { k.ko++; k.st++; k.bst = Math.max(k.bst, k.st); }

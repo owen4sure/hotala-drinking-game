@@ -3,7 +3,7 @@ import { TAU, clamp, lerp, rr, ell, lg, rg, txt, label, put, bottleS, sprite, sh
 import { sky } from "./backdrop.js";
 import { sfx, buzz } from "./audio.js";
 import { teamName } from "../shared/engine.js";
-import { BEATS, MASH, END, judge } from "../shared/tug.js";
+import { doubleBeat, BEATS, MASH, END, judge } from "../shared/tug.js";
 
 const INK = "#2a1610", CREAM = "#fff3dc", GOLD = "#ffcf33", TC = ["#2f7fd0", "#e0321f"], TL = ["#bcdcff", "#ffc4b4"], PW = 50;
 const out = (x, w = 3, c = INK) => { x.strokeStyle = c; x.lineWidth = w; x.lineJoin = x.lineCap = "round"; x.stroke(); }, fil = (x, c) => { x.fillStyle = c; x.fill(); };
@@ -82,7 +82,7 @@ export function tug(e) {
     if (win === null) {
       if (go && !mash) { const C2 = mine < 0 ? TC[0] : mine > 0 ? TC[1] : GOLD; for (let i = nb; i < Math.min(18, nb + 3); i++) { const k = (BEATS[i] - t) / .95; if (k > 1.5 || k < 0) continue; const r = R * (1 + k * 1.25); x.globalAlpha = clamp(1.35 - k, 0, 1); ell(x, cx, dy, r, r); x.lineWidth = (i === nb ? 9 : 5) * (tv ? 1.3 : 1); x.strokeStyle = INK; x.stroke(); ell(x, cx, dy, r, r); x.lineWidth = (i === nb ? 5.5 : 2.5) * (tv ? 1.3 : 1); x.strokeStyle = i === nb ? GOLD : CREAM; x.stroke(); x.globalAlpha = 1; } }
       if (mash) { x.save(); x.translate(cx, dy); x.rotate(T * 2); for (let i = 0; i < 14; i++) { x.rotate(TAU / 14); x.beginPath(); x.moveTo(R * .9, -R * .12); x.lineTo(R * (1.35 + Math.sin(T * 20 + i * 2) * .1), 0); x.lineTo(R * .9, R * .12); fil(x, i % 2 ? GOLD : "#ff7a2a"); } x.restore(); }
-      put(x, D, cx, dy + thump * 5, R / 106 * (1 - thump * .06)); const wd = !go ? "準備" : mash ? mine || e.see ? "狂點" : "加油" : "拉"; txt(x, wd, cx, dy + thump * 5 + 2, R * (wd.length > 1 ? .52 : .86), mash ? "#c4201a" : INK);
+      put(x, D, cx, dy + thump * 5, R / 106 * (1 - thump * .06)); const wd = !go ? "準備" : mash ? mine || e.see ? "狂點" : "加油" : doubleBeat(g.boost, nb) ? "雙倍" : "拉"; txt(x, wd, cx, dy + thump * 5 + 2, R * (wd.length > 1 ? .52 : .86), mash ? "#c4201a" : INK);
       const tx = low ? cx + R + 30 : cx, ty = low ? dy : dy + R + 30, al = low ? "left" : "center", sm = tv ? 26 : 18;
       if (saidT > 0 && go && !mash) { const a = 1 + Math.max(0, saidT - .4) * 1.6; label(x, said[0], low ? cx - R - 30 : cx, low ? dy : Math.max(G + 62 * Z, dy - R - 34), low ? 28 : 34, said[1], { o: INK, lw: 8, a: low ? "right" : "center" }, a); }
       txt(x, !go ? "圈圈縮到鼓邊的瞬間，點一下" : mash ? mine ? `最後 ${Math.max(0, Math.ceil(END - t))} 秒，越快越好` : `最後 ${Math.max(0, Math.ceil(END - t))} 秒` : e.see || !mine ? tv ? "圈圈縮到鼓邊，全隊一起拉" : "這局幫他們打拍子" : combo > 2 ? `連中 ${combo} 拍` : `第 ${Math.min(18, Math.max(1, nb + (nb < 18 ? 1 : 0)))} 拍，共 18 拍`, tx, ty, sm, combo > 2 && !mash ? GOLD : CREAM, { w: 900, f: BODY, o: INK, lw: 5, a: al });

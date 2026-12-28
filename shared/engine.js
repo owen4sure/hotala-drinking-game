@@ -14,11 +14,112 @@ export const clean = (s, n) => String(s ?? "").replace(/[\u0000-\u001f\u007f\u20
 
 export const LAWMAX = 2, LEAD = 90000, WAIT = 15000;
 const HURRY = ["liar", "mine", "king", "bomb", "wave", "bottle"]; // 輪到誰就等誰、又沒有倒數的遊戲
+const setMenu = list => list.split(" ").map(k => [k, 1]);
 export const PLANS = [
-  { n: "熱身小菜", d: "約 20 分鐘，兩個人就能開。", min: 2, p: [["bottle", 2], ["never", 3], ["far", 3], ["mine", 1], ["stack", 1], ["bang", 1], ["tray", 1], ["order", 1], ["slide", 1]] },
-  { n: "招牌合菜", d: "約 60 分鐘，四個人以上最熱鬧。", min: 3, p: [["rush", 1], ["react", 1], ["haunt", 1], ["raid", 1], ["likely", 3], ["mine", 1], ["shout", 1], ["gun", 1], ["splash", 1], ["race2", 1], ["dodge", 1], ["floor", 1], ["sumo", 1], ["liar", 2], ["water", 1], ["sheep", 1], ["draw", 2], ["stroke", 2], ["sneak", 1], ["fib", 2], ["shrimp", 2], ["quip", 2], ["sign", 1], ["brow", 1], ["tug", 1], ["bomb", 2]] },
-  { n: "打烊不走", d: "約 50 分鐘，越玩越慢，越聊越深。", min: 3, p: [["never", 3], ["know", 3], ["deep", 3, 1], ["gossip", 1], ["soup", 1], ["letter", 1], ["water", 1], ["wave", 2], ["deep", 3, 2], ["deep", 3, 3]] },
+  { n: "熱身小菜", d: "兩個人就能開，從轉瓶子玩到滑杯。", min: 2, p: setMenu("bottle stack far bang never tray mine order slide") },
+  { n: "招牌合菜", d: "先猜心，再開戰。中場喝水，最後留一封信。", min: 3, p: setMenu("likely rush mine react haunt gun raid splash liar race2 draw floor fib sumo water sheep shout quip dodge stroke tug shrimp sneak sign wave brow letter") },
+  { n: "打烊不走", d: "吃口菜，猜猜心，最後聊一題再散會。", min: 3, p: [...setMenu("never wave know water soup letter far"), ["deep", 1, 1]] },
 ];
+
+// 只記已結算的公開結果，不留題目和選票
+const minutes = (S, now) => (now - S.at) / 60000;
+export function pace(S, now = Date.now()) {
+  const m = minutes(S, now);
+  return m >= 160 ? 4 : m >= 110 || S.slow ? 3 : m >= 55 ? 2 : m >= 20 ? 1 : 0;
+}
+export const course = ["先來盤開胃菜", "人熟了，換個口味", "全桌一起上", "歇歇手，聊兩句", "最後一道，慢慢聊"];
+const type = k => GAMES[k]?.live || k === "slide" ? "vs" : GAMES[k]?.f;
+export function dishes(S, keys, now) {
+  const last = S.lastDish || Object.keys(S.last || {}).sort((a,b) => S.last[b] - S.last[a])[0];
+  const stage = pace(S, now);
+  let pool = keys.filter(k => k !== S.lob);
+  const prefer = f => { const a = pool.filter(f); if (a.length) pool = a; };
+  prefer(k => k !== last);
+  prefer(k => type(k) !== type(last));
+  if (stage >= 3) {
+    prefer(k => ["deep","letter","likely","minor","know","wave","soup","quip","far"].includes(k));
+    if (stage === 4) prefer(k => ["deep","letter","wave","soup"].includes(k));
+  } else if (stage === 2) prefer(k => ["vs","arcade","party"].includes(type(k)));
+  else if (!stage) prefer(k => ["minor","likely","bottle","far","react","stack","bowl"].includes(k));
+  else prefer(k => k !== "deep");
+  return pool;
+}
+// 小回合拿分不算整局連勝
+function record(S, g, now) {
+  const h = S.historyBook ||= { run:{}, best:{}, pairs:{}, saves:{}, prev:[], said:0, rest:0 };
+  const count = Object.values(S.cnt).reduce((a,b) => a+b, 0), name = i => S.players.find(p => p.id === i)?.name;
+  const wins = g.void || ["mine","gossip","quip","brow"].includes(S.game) ? [] : S.roundWins || [], losses = g.void ? [] : g.lose || [];
+  const run = {};
+  let score = 0, line = "";
+  const offer = (n, t) => { if (n > score) { score = n; line = t; } };
+  for (const i of wins) {
+    if (!name(i)) continue;
+    const n = run[i] = (h.run[i] || 0) + 1;
+    h.best[i] = Math.max(n, h.best[i] || 0);
+    if (h.prev.includes(i)) offer(5, name(i) + " 上局落敗，這局贏回來了");
+    if (n >= 2) offer(3 + Math.min(n, 4), name(i) + " 連贏 " + n + " 局，筷子都沒放下");
+    offer(1, name(i) + (wins.length > 1 ? " 和其他人一起贏了" : " 拿下這局"));
+  }
+  if (wins.length === 1 && losses.length === 1) {
+    const i = wins[0], j = losses[0];
+    if (i !== j && name(i) && name(j)) {
+      const [a,b] = [i,j].sort(), pair = h.pairs[JSON.stringify([a,b])] ||= { a,b,x:0,y:0 };
+      if (i === a) pair.x++; else pair.y++;
+      if (pair.x && pair.y) {
+        if (!h.rival || pair.x + pair.y >= h.rival.x + h.rival.y) h.rival = {...pair};
+        offer(4, name(i) + " 和 " + name(j) + " 又對上了，這次換誰洗碗？");
+      }
+    }
+  }
+  if (S.game === "bomb" && losses.length === 1 && name(losses[0])) {
+    offer(2, "傳了 " + S.g.n + " 次，炸彈在 " + name(losses[0]) + " 手上開花");
+  }
+  const [a,b] = S.rescue || [];
+  if (a && b && a !== b && name(a) && name(b) && !g.void) {
+    h.saves[a] = (h.saves[a] || 0) + 1;
+    offer(8, name(a) + " 救回 " + name(b) + "，雞腿留給救命恩人");
+  }
+  h.run = run; h.prev = [...losses];
+  if (score && (!h.star || score > h.star.score)) h.star = {score, line, label:"第 " + count + " 局 · " + GAMES[S.game].n};
+  if (count - h.said < 3) return;
+  const m = minutes(S, now);
+  if (m - h.rest >= 35) {
+    h.rest = m; h.said = count;
+    return m >= 160 ? "喝口水，想收桌就從選單結帳，留張合照。" : "筷子拿起來，手機放一下。喝水、吃菜，等大家回來。";
+  }
+  if (score < 3) {
+    const most = Math.max(...S.players.map(p => p.hits)), top = S.players.filter(p => p.hits === most);
+    const clear = S.players.find(p => p.rounds >= 3 && !p.sips);
+    line = "";
+    if (most >= 3 && top.length === 1 && !h.top) {
+      h.top = true; line = top[0].name + " 最常被點名，這回先喝水";
+    } else if (clear && most && !h.clear) {
+      h.clear = true; line = clear.name + " 玩了 " + clear.rounds + " 局，帳上還是零口";
+    }
+  }
+  if (line && h.line !== line) { h.line = line; h.said = count; return line; }
+}
+function nightAwards(S) {
+  const h = S.historyBook || {}, out = [], used = new Set(), players = S.players.filter(p => p.rounds);
+  const high = Math.max(...players.map(p => p.hits)), special = awards(S);
+  for (const p of players) {
+    const n = h.best?.[p.id], saved = h.saves?.[p.id];
+    const give = (t, d) => { if (used.has(t)) return false; used.add(t); out.push([t,p.name,d]); return true; };
+    if (saved && give("雞腿優先挑", "曾經救回隊友")) continue;
+    if (n >= 2 && give("贏到菜都涼了", "最長連勝 " + n + " 局")) continue;
+    if (p.hits >= 3 && p.hits === high && give("老闆記得你", "被點名 " + p.hits + " 次，歇一下喝水")) continue;
+    const feat = special.find(([t,name]) => name === p.name && !used.has(t) && !["最常被點名","最有默契","今晚贏最多"].includes(t));
+    if (feat && give(feat[0],feat[2])) continue;
+    const cups = p.sips;
+    const titles = !cups ? ["杯底還很乾","閃得比店貓快","專心夾菜","湯匙比杯子忙","杯墊沒放假","沾醬不沾杯","閃杯達人","全身滑溜溜","杯子顧得好","零口掌櫃","筷子沒停過","杯中靜悄悄"] : p.wins ? ["偷練沒揪","扮豬吃三杯雞","笑著收下","低調加菜","贏得很順手","筷子藏一手","笑裡藏招","夾走勝利","手氣有加蒜","專撿好菜","勝利加辣","贏完裝忙"] : ["氣氛股東","讓得很自然","友誼擺第一","深藏不露","勝負隨緣","留招到下次","和平大使","笑聲贊助商","暖桌高手","實力先打包","陪玩有情義","晚點再發威"];
+    const detail = !cups ? p.rounds + " 局，帳上零口" : p.rounds + " 局，贏 " + p.wins + " 次";
+    if (!titles.some(t => give(t,detail))) give("第 " + (players.indexOf(p)+1) + " 號筷子手",detail);
+  }
+  if (h.star) out.push(["今晚最經典",h.star.label,h.star.line]);
+  const r = h.rival, name = i => S.players.find(p => p.id === i)?.name;
+  if (r && name(r.a) && name(r.b)) out.push(["今晚宿敵",name(r.a)+" 和 "+name(r.b),"互有勝負，"+r.x+" 比 "+r.y]);
+  return out;
+}
 
 export function freshState(mode) {
   return { v: 0, mode, code: null, host: null, players: [], opt: {}, lob: null, game: null, g: null, plan: null, rcp: null, wish: {}, cnt: {}, decks: {}, pack: null, sip: null, at: Date.now(), lv: 0, last: {} };
@@ -85,7 +186,10 @@ export class Table {
   }
   // 這局不用罰的人：玩到一半才坐下還沒出過手的、已經離席的、比反應的遊戲打到一半斷線的
   spare(i) { const S = this.S, g = S.g, p = this.P(i); return !p || S.mode === "room" && !!g && g.ph !== "end" && (!playing(S, p) || !!S.nu?.[i] || !!g.cut?.[i] && GAMES[S.game]?.f === "arcade"); }
+  // 滿八口後，多口改成一口。沿用各人不同口數的結算
+  amount(id, n) { return n > 1 && this.P(id)?.sips >= 8 ? 1 : n; }
   drink(who, n = 1, why = "") {
+    if (n > 1 && who.some(i => this.amount(i,n) < n)) return this.pour(Object.fromEntries(who.map(i => [i,n])), why);
     who = who.filter(i => this.P(i) && (why === "壞了規矩" || !this.spare(i))); if (!who.length) return;
     who.forEach(i => { const p = this.P(i); p.sips += n; p.hits++; });
     this.sipAt = this.S.g?.r; this.S.sip = { id: uid(8), who, n, why }; who.forEach(i => this.due1(i, n)); if (why !== "壞了規矩") this.S.hit = [...new Set([...(this.S.hit || []), ...who])];
@@ -99,8 +203,21 @@ export class Table {
   // 最近幾口都能欠，不會被下一口蓋掉
   due1(i, n) { const q = this.P(i), L = Array.isArray(q.du?.[0]) ? q.du : []; q.du = [...L, [this.S.sip.id, n]].slice(-6); }
   // 同一次結算，每個人喝的不一樣多
-  pour(ns, why = "") { const who = Object.keys(ns).filter(i => ns[i] > 0 && !this.spare(i)); if (!who.length) return; const n = Math.max(...who.map(i => ns[i])); if (who.every(i => ns[i] === n)) return this.drink(who, n, why); who.sort((a, b) => ns[b] - ns[a]).forEach(i => { const p = this.P(i); p.sips += ns[i]; p.hits++; }); this.sipAt = this.S.g?.r; this.S.sip = { id: uid(8), who, n, ns: Object.fromEntries(who.map(i => [i, ns[i]])), why }; who.forEach(i => this.due1(i, ns[i])); this.S.hit = [...new Set([...(this.S.hit || []), ...who])]; }
-  win(who) { who.forEach(i => { const p = this.P(i); if (p) p.wins++; }); }
+  pour(ns, why = "") {
+    const soft = [];
+    for (const i of Object.keys(ns)) if (this.amount(i,ns[i]) < ns[i]) {
+      ns[i] = 1; soft.push(i);
+      if (this.S.g && this.S.g.ph !== "end") (this.S.light ||= {})[i] = 1;
+    }
+    const who = Object.keys(ns).filter(i => ns[i] > 0 && !this.spare(i)); if (!who.length) return; const n = Math.max(...who.map(i => ns[i])); if (who.every(i => ns[i] === n)) { this.drink(who, n, why); if (soft.length && this.S.sip) this.S.sip.soft = soft; return; } who.sort((a, b) => ns[b] - ns[a]).forEach(i => { const p = this.P(i); p.sips += ns[i]; p.hits++; }); this.sipAt = this.S.g?.r; this.S.sip = { id: uid(8), who, n, ns: Object.fromEntries(who.map(i => [i, ns[i]])), why, ...(soft.length ? { soft } : {}) }; who.forEach(i => this.due1(i, ns[i])); this.S.hit = [...new Set([...(this.S.hit || []), ...who])]; }
+  win(who) {
+    for (const i of who) {
+      const p = this.P(i);
+      if (!p) continue;
+      p.wins++;
+      if (this.S.game && !this.S.roundWins?.includes(i)) (this.S.roundWins ||= []).push(i);
+    }
+  }
   knew(p, t, ok) { const q = this.P(p); if (!q) return; const k = q.k[t] ||= [0, 0]; k[1]++; if (ok) k[0]++; }
   best(id, key, v, low) { const p = this.P(id); if (!p) return; const o = p.b[key]; if (o === undefined || (low ? v < o : v > o)) p.b[key] = v; }
   // 慢慢來：作答的時間多一半。比快、比分數、即時對戰的不變
@@ -111,7 +228,7 @@ export class Table {
   }
   go(patch) { const g = this.S.g; Object.assign(g, this.slowly(patch)); g.r = rnd32() % 1e9; g.since = this.now(); if (g.ph === "end") delete this.S.bench; }
   tally() {
-    const S = this.S, k = S.game; S.cnt[k] = (S.cnt[k] || 0) + 1; S.last[k] = this.now();
+    const S = this.S, k = S.game; S.cnt[k] = (S.cnt[k] || 0) + 1; S.last[k] = this.now(); S.lastDish = k;
     // 沒有固定名單的遊戲，算開局的人和中途出過手的人
     const ids = GAMES[k].live ? S.g.order : Array.isArray(S.g.ids) ? S.g.ids.filter(i => this.on(i)) : new Set([...(S.st || []), ...this.ids.filter(i => !S.nu?.[i])]);
     for (const id of ids) { const p = this.P(id); if (p) p.rounds++; }
@@ -132,7 +249,15 @@ export class Table {
     if (patch.lose?.length) { const ex = patch.lose.filter(i => this.spare(i)); if (ex.length) { patch = { ...patch, ex: ex.filter(i => this.on(i)), lose: patch.lose.filter(i => !ex.includes(i)) }; if (patch.ns) patch.ns = Object.fromEntries(Object.entries(patch.ns).filter(([i]) => !ex.includes(i))); } }
     if (patch.ns && patch.ex?.length && patch.n) patch.n = Math.max(1, ...Object.values(patch.ns));
     if (this.S.g.nap) { const L = this.S.g.nap.filter(i => !patch.lose?.includes(i) && !this.spare(i) && !this.P(i).off); this.S.g.nap = L; this.dozed(L); }
-    this.tally(); this.lawn({ ...this.S.g, ...patch }); this.go({ ph: "end", due: 0, ...patch }); if (this.S.cup?.ph === "play") this.score(); }
+    if (this.S.light && patch.lose?.some(i => this.S.light[i]) && this.S.game !== "mine") {
+      const ns = Object.fromEntries(patch.lose.map(i => [i, this.S.light[i] || patch.ns?.[i] || patch.n || 1]));
+      patch = { ...patch, ns, n: Math.max(...Object.values(ns)), eased: true };
+    }
+    this.tally();
+    const story = record(this.S, patch, this.now());
+    if (GAMES[this.S.game].f === "arcade" && !patch.void) patch = {...patch, podiumWins:this.S.roundWins || []};
+    if (story) patch = {...patch, story};
+    this.lawn({ ...this.S.g, ...patch }); this.go({ ph: "end", due: 0, ...patch }); if (this.S.cup?.ph === "play") this.score(); }
 
   // ---- 團隊對抗賽 ----
   score() {
@@ -191,6 +316,22 @@ export class Table {
     b.k = mix(b.k, a.k); for (const q of S.players) if (q.k?.[o]) { q.k = mix(q.k, { [n]: q.k[o] }); delete q.k[o]; }
     for (const k in a.b) b.b[k] = b.b[k] === undefined ? a.b[k] : k === "react" ? Math.min(a.b[k], b.b[k]) : Math.max(a.b[k], b.b[k]);
     if (S.side && o in S.side) { S.side[n] = S.side[o]; delete S.side[o]; } if (S.law?.by === o) S.law.by = n; if (S.dt?.[o]) { S.dt[n] = Math.max(S.dt[n] || 0, S.dt[o]); delete S.dt[o]; }
+    const h = S.historyBook;
+    if (h) {
+      for (const dict of [h.best,h.run,h.saves]) if (dict[o]) {
+        dict[n] = Math.max(dict[n] || 0,dict[o]); delete dict[o];
+      }
+      h.prev = h.prev.map(i => i === o ? n : i);
+      const old = Object.values(h.pairs);
+      h.pairs = {}; h.rival = null;
+      for (const row of old) {
+        const i = row.a === o ? n : row.a, j = row.b === o ? n : row.b;
+        if (i === j) continue;
+        const [a,b] = [i,j].sort(), pair = h.pairs[JSON.stringify([a,b])] ||= { a,b,x:0,y:0 };
+        pair.x += i === a ? row.x : row.y; pair.y += i === a ? row.y : row.x;
+        if (pair.x && pair.y && (!h.rival || pair.x+pair.y > h.rival.x+h.rival.y)) h.rival = pair;
+      }
+    }
     if (S.owner === o) S.owner = S.host = n; S.players = S.players.filter(q => q !== a); b.name = this.uniq(n, b.nm || b.name); return true;
   }
   addPlayer(id, name, av, bot) {
@@ -247,6 +388,7 @@ export class Table {
     // 斷線者保留座位，這局回來只旁觀
     if (this.S.mode === "room" && (!this.S.g || this.S.g.ph === "end" || GAMES[this.S.game]?.free))
       this.S.bench = this.S.players.filter(p => !p.on || p.off).map(p => p.id);
+    this.S.roundWins = []; this.S.rescue = this.S.light = null;
     this.S.game = k; this.S.lob = null; this.S.wish = {}; this.ink = [];
     this.S.g = { ph: "", v: {}, due: 0 }; this.S.lq = []; this.S.hit = []; this.S.nu = {}; this.S.st = this.ids;
     const o = GAMES[k].start(this, prev || {});
@@ -254,10 +396,34 @@ export class Table {
     this.go({});
     if (k === "draw") this.S.g.canvas = this.S.g.r;
   }
+  menuFor(x) {
+    const S = this.S, stage = pace(S,this.now()), list = [];
+    let last = type(S.lastDish);
+    for (const entry of PLANS[x].p) {
+      const k = entry[0];
+      if (k !== "water" && (!this.can(k) || this.local && k === "order" && this.ids.length > 5)) continue;
+      if (stage >= 3 && k !== "water" && !["talk","wit"].includes(type(k))) continue;
+      if (k !== "water" && type(k) === last) continue;
+      if (k === "water" && !list.length) continue;
+      list.push(entry); last = type(k);
+    }
+    if (!list.length && this.can("deep")) return [["deep",1,1]];
+    if (stage === 4) {
+      const tail = list.filter(([k]) => k !== "water").slice(-2);
+      if (tail.length === 2 && type(tail[0][0]) === type(tail[1][0])) tail.shift();
+      return tail;
+    }
+    return list;
+  }
   step() {
     const N = this.S.plan;
     while (++N.i < N.p.length) {
       const [k, , lv] = N.p[N.i];
+      if (N.paced && k !== "water") {
+        const stage = pace(this.S,this.now());
+        if (stage >= 3 && !["talk","wit"].includes(type(k)) || stage === 4 && N.i < N.p.length - 2) continue;
+        if (N.i && N.p[N.i-1][0] !== "water" && type(k) === type(this.S.lastDish)) continue;
+      }
       if (k === "water" || this.can(k) && !(k === "order" && this.local && this.ids.length > 5)) { /* 一支手機輪流玩老闆點菜，六個人要等太久 */ this.clear(); this.S.lob = k; N.done = 0; if (lv !== undefined) this.S.lv = lv; return; }
     }
     this.finish();
@@ -265,7 +431,7 @@ export class Table {
   finish() {
     this.clear(); this.S.plan = null; const C = this.S.cup; if (C && C.ph !== "over" && C.log.length) (this.S.cups ||= []).push({ name: [...C.name], pt: [...C.pt] }); this.S.cup = null;
     this.S.nid ??= uid(16);
-    this.S.rcp = { id: this.S.nid, at: this.now(), aw: awards(this.S), cups: this.S.cups || [], q: this.closing() };
+    this.S.rcp = { id: this.S.nid, at: this.now(), aw: nightAwards(this.S), cups: this.S.cups || [], q: this.closing() };
     this.onEnd?.(this.S);
   }
   closing() { const lv = this.rnd(4); this.S.lq = []; return this.draw("deep" + lv, C.DEEP[lv]).replace("【全場】", ""); }
@@ -286,13 +452,13 @@ export class Table {
       case "lob": if (boss && this.can(x)) { this.clear(); S.plan = null; S.rcp = null; S.cup = null; S.lob = x; if (GAMES[x].fill && S.opt[x] === undefined && S.mode === "room" && available(S).length < 4) S.opt[x] = 3; return true; } return false;
       case "opt": if (boss && S.lob && Number.isInteger(x) && GAMES[S.lob]?.o?.[x]) { S.opt[S.lob] = x; return true; } return false;
       case "side": { if (S.cup ? S.cup.ph !== "set" : !S.lob || teamMode(S, S.lob) !== "pick") return false; const [i, s] = Array.isArray(x) ? x : [p, x]; if (s !== 0 && s !== 1 || !this.on(i) || i !== p && !boss) return false; const L = sides(S); S.side = {}; L.forEach((l, n) => l.forEach(q => S.side[q] = n)); S.side[i] = s; return true; }
-      case "start": if (!boss || !S.lob) return false; if (S.lob === "water") this.step(); else if (teamMode(S, S.lob) === "pick" && available(S).length >= teamMin(S.lob) && sides(S).some(l => l.length < sideMin(S.lob))) return false; else if (this.can(S.lob)) this.begin(S.lob); else return false; return true;
+      case "start": if (!boss || !S.lob) return false; if (S.lob === "water") { if (S.historyBook) S.historyBook.rest = minutes(S,this.now()); this.step(); } else if (teamMode(S, S.lob) === "pick" && available(S).length >= teamMin(S.lob) && sides(S).some(l => l.length < sideMin(S.lob))) return false; else if (this.can(S.lob)) this.begin(S.lob); else return false; return true;
       case "cup": return this.cup(p, x, boss);
       case "menu": if (!boss) return false; if (S.cup) { if (S.g?.ph === "end") this.onward(); else if (S.game) this.pause(); else return false; return true; } this.clear(); S.plan = null; S.rcp = null; return true;
-      case "plan": if (!boss || !Number.isInteger(x) || !PLANS[x]) return false; S.rcp = null; S.cup = null; S.plan = { x, i: -1, done: 0, p: PLANS[x].p }; this.step(); return true;
+      case "plan": if (!boss || !Number.isInteger(x) || !PLANS[x] || available(S).length < PLANS[x].min) return false; S.rcp = null; S.cup = null; S.plan = { x, i: -1, done: 0, p: this.menuFor(x), paced: 1 }; this.step(); return true;
       case "skip": if (!boss || !S.plan || Number.isInteger(x) && x !== S.plan.i) return false; /* 晚到的跳過，不能跳掉下一道 */ this.step(); return true;
       case "bill": if (!boss || S.rcp) return false; /* 分數到了就先頒獎，再結帳 */ if (S.cup && S.cup.ph !== "over" && S.cup.pt.some(n => n >= S.cup.to)) this.onward(); this.finish(); return true;
-      case "fresh": if (!boss) return false; this.clear(); S.rcp = null; S.plan = null; S.cup = null; S.cups = []; S.law = null; S.lawN = 0; S.dt = {}; S.cnt = {}; S.nid = null; S.at = this.now(); S.last = {}; Object.values(S.fan || {}).forEach(f => { f.pt = 0; delete f.pick; delete f.at; delete f.last; delete f.vt; }); if (S.fan) S.fsip = S.sip?.id ?? null; S.players.forEach(q => Object.assign(q, { owe: 0, du: null, sips: 0, hits: 0, wins: 0, rounds: 0, k: {}, b: {}, sv: null })); return true;
+      case "fresh": if (!boss) return false; this.clear(); S.rcp = null; S.plan = null; S.cup = null; S.cups = []; S.law = null; S.lawN = 0; S.dt = {}; S.cnt = {}; S.nid = null; S.at = this.now(); S.last = {}; delete S.lastDish; delete S.historyBook; delete S.roundWins; delete S.rescue; delete S.light; Object.values(S.fan || {}).forEach(f => { f.pt = 0; delete f.pick; delete f.at; delete f.last; delete f.vt; }); if (S.fan) S.fsip = S.sip?.id ?? null; S.players.forEach(q => Object.assign(q, { owe: 0, du: null, sips: 0, hits: 0, wins: 0, rounds: 0, k: {}, b: {}, sv: null })); return true;
       // 這口先欠著，之後想到再還。同一口只能欠一次
       case "owe": { if (S.rcp) return false; const q = this.P(p), L = Array.isArray(q.du?.[0]) ? q.du : q.du ? [q.du] : [], z = L.find(d => d[0] === x); if (!z) return false; q.owe = (q.owe || 0) + z[1]; q.du = L.filter(d => d !== z); return true; }
       // 今晚不喝酒：照玩，輪到就喝飲料，全桌都看得到
@@ -334,7 +500,11 @@ export class Table {
     // 有人剛斷線、剩下的人不夠開，就等他回來或等他逾時離桌
     return here.length > 0 && L.every(p => g.rdy[p.id]) && (here.length === on.length || here.length >= Math.max(2, GAMES[this.S.game].min)); }
   onto() {
-    const S = this.S, g = S.g, k = S.game, d = GAMES[k]; if (S.cup) return this.onward(); if (d.free) this.tally(); delete S.bench;
+    const S = this.S, g = S.g, k = S.game, d = GAMES[k]; if (S.cup) return this.onward(); if (d.free) {
+      this.tally();
+      if (S.historyBook) { S.historyBook.run = {}; S.historyBook.prev = []; }
+    }
+    delete S.bench;
     if (S.plan && ++S.plan.done >= S.plan.p[S.plan.i][1]) this.step();
     else if (!this.can(k)) { if (S.plan && this.ids.length > 1) this.step(); else this.pause(); }
     else this.begin(k, g);
@@ -414,7 +584,7 @@ export class Table {
       if (d.veil?.(S.g)) { const N = g.need, me = N.includes(id), o = N.filter(i => i !== id), k = Object.keys(S.g.v).filter(i => i !== id).length, all = Math.max(o.length, k, (S.g.vn || 0) - (me ? 1 : 0)); g.need = [...(me ? [id] : []), ...Array.from({ length: all }, (_, i) => "#" + i)]; g.v = { ...(id in S.g.v ? { [id]: S.g.v[id] } : {}), ...Object.fromEntries(Array.from({ length: k }, (_, i) => ["#" + i, 9])) }; }
     }
     const hush = g && g.ph !== "end" && ["draw", "spy", "cipher", "stroke", "far", "haunt", "raid", "quip", "brow", "gossip", "soup", "sign"].includes(S.game);
-    return { ...S, g, tabs: undefined, leadAt: this.leadAt(), decks: undefined, used: undefined, fan: undefined, fsip: undefined, qz: undefined, lq: hush ? [] : S.lq, pack: S.pack && { title: S.pack.title, kind: S.pack.kind, n: S.pack.items.length } };
+    return { ...S, g, historyBook: undefined, roundWins: undefined, rescue: undefined, light: undefined, tabs: undefined, leadAt: this.leadAt(), decks: undefined, used: undefined, fan: undefined, fsip: undefined, qz: undefined, lq: hush ? [] : S.lq, pack: S.pack && { title: S.pack.title, kind: S.pack.kind, n: S.pack.items.length } };
   }
 }
 
