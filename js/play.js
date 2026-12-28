@@ -88,11 +88,11 @@ function Spinner({ c }) {
     <circle cx="180" cy="169" r="146" fill="#741710" stroke="#e6ac4c" stroke-width="4"/>
     <circle cx="180" cy="169" r="115" fill="#9d2016" stroke="#df862e" stroke-width="2" stroke-dasharray="4 6"/>
     ${ids.map((id,i) => {
-      const t = angle(i)*Math.PI/180, name = c.nm(id);
-      return html`<g transform=${`translate(${180+140*Math.sin(t)} ${169-140*Math.cos(t)})`}>
+      const t = angle(i)*Math.PI/180, name = [...c.nm(id)], split = name.length > 3, mid = Math.ceil(name.length / 2);
+      return html`<g transform=${`translate(${180+132*Math.sin(t)} ${169-140*Math.cos(t)})`}>
         <rect x="-34" y="-17" width="68" height="34" rx="10" fill="#ffefd0"/>
         ${id === g.t && html`<rect class=${spinning ? "feltHit" : ""} x="-34" y="-17" width="68" height="34" rx="10" fill="#ffca21"/>`}
-        <text y="7" font-size="19" fill="#401705" ...${[...name].length>3 ? {textLength:60,lengthAdjust:"spacingAndGlyphs"} : {}}>${name}</text></g>`;
+        ${(split ? [name.slice(0,mid), name.slice(mid)] : [name]).map((line,j) => html`<text y=${split ? j*16-2 : 7} font-size=${split ? 16 : 19} fill="#401705" ...${line.length>3 ? {textLength:60,lengthAdjust:"spacingAndGlyphs"} : {}}>${line.join("")}</text>`)}</g>`;
     })}
     <g transform="translate(180 169) scale(.88)"><g class=${spinning ? "feltSpin" : ""} style=${`transform:rotate(${a+(spinning ? g.turns*360 : 0)}deg)`}>
       <path d="M0-116l12 17h-24Z" fill="#ffcf32"/>
@@ -217,7 +217,7 @@ const Sug = ({ c }) => { const n = {}; Object.values(c.S.wish || {}).forEach(k =
   if (c.S.cup || c.S.plan || c.sess.screen || c.sess.fan) return null;
   return c.boss ? L.length > 0 && html`<div class="sug mt"><small>大家想玩</small>${L.map(k => html`<button key=${k} onClick=${() => { if (early(c)) return; sfx("card"); c.act("lob", k); }}>${GAMES[k].n}<b>${n[k]}</b></button>`)}</div>` : html`<button class="b pap sm mt" onClick=${() => { sfx("tap"); c.sheet("sug"); }}>${my ? `已建議「${GAMES[my].n}」，要改嗎` : "建議別款給房主"}</button>`; };
 export const Next = ({ c, t = "再來一局" }) => { if (c.S.cup) return html`<${CupPt} c=${c}/><${OnTo} c=${c} t="下一戰"/>`; const N = c.S.plan, last = N && N.done + 1 >= N.p[N.i][1]; // 人多的桌：換款和今晚規矩並排一列，不會被黏底的主按鈕蓋住
-  const inline = (LINK[c.S.game] || shortScreen()) && !N && c.boss && !c.S.law;
+  const inline = (LINK[c.S.game] || c.S.game === "never" || shortScreen()) && !N && c.boss && !c.S.law;
   const swap = !N && c.boss && html`<button class=${inline ? "b pap sm" : "b pap sm mt"} onClick=${() => { if (early(c)) return; sfx("card"); c.act("menu"); }}>換別款</button>`, law = c.S.law?.ph !== "pick" && html`<${LawBar} c=${c}/>`, duo = crowdy(c) && c.S.law;
   return html`<${OnTo} c=${c} t=${last ? "吃下一道" : t} swap=${inline && swap}/>${!inline && swap}<${Sug} c=${c}/>${!N && c.boss && c.g.A && teamMode(c.S, c.S.game) === "pick" && html`<button class="b pap sm mt" onClick=${() => { if (early(c)) return; sfx("tap"); c.act("lob", c.S.game); }}>重新分隊</button>`}${!duo && law}`; };
 // 結算：誰喝、為什麼
@@ -350,9 +350,9 @@ export const VIEW = {
     if (g.ph === "end") return html`<${Gap} c=${c}/><${Pan}><${Res} c=${c} p=${g.lose[0] === g.by ? "人家真的有這麼多。" : "牛皮吹破了。"}/><div class="say mt">${c.nm(b[2])} 喊 ${b[0]} 個 <${Die} f=${b[1]}/></div><p class="c">${c.nm(g.by)} 抓，全場實際有 ${g.n} 個</p><ul class="li">${g.ids.map(i => html`<li><span>${c.nm(i)}</span><span class="dice" style="flex:0 0 auto">${g.d[i]?.map(x => html`<${Die} f=${x} c=${"sm" + (x === b[1] || g.wild && x === 1 ? "" : " dim")}/>`)}</span></li>`)}</ul><${Next} c=${c} t="再搖一次"/><//>`;
     if (!g.ids.includes(me) && !c.sess.screen) return html`<${Gap} c=${c}/><${Late}/>`;
     const ok = bidOk(g, n, f);
-    return html`<${Gap} c=${c}/><${Pan}><div class="c"><p>${b ? html`<${Me} c=${c} id=${b[2]}/> 喊` : "還沒有人喊，大膽開個頭"}</p><p style="font-size:14px">全場 ${max} 顆，${g.wild ? "一點可當任何數" : "一點不萬用"}</p>${b && html`<div class="say">${b[0]} 個 <${Die} f=${b[1]}/></div>`}</div>
+    return html`<${Gap} c=${c}/><${Pan}><div class=${b && !mine ? "c lastBid" : "c"}><p>${b ? html`<${Me} c=${c} id=${b[2]}/> 喊` : "還沒有人喊，大膽開個頭"}</p><p style="font-size:14px">全場 ${max} 顆，${g.wild ? "一點可當任何數" : "一點不萬用"}</p>${b && html`<div class="say">${b[0]} 個 <${Die} f=${b[1]}/></div>`}</div>
       ${mine ? html`<div class="step mt"><button class="b pap" aria-label="少一個" onClick=${() => { sfx("tick"); setN(Math.max(1, n - 1)); }}>−</button><div class="num" style="min-width:96px;text-align:center">${n}</div><button class="b pap" aria-label="多一個" onClick=${() => { sfx("tick"); setN(Math.min(max, n + 1)); }}>+</button></div><div class="fc mt">${[2, 3, 4, 5, 6, 1].map(x => html`<button aria-pressed=${f === x} onClick=${() => { sfx("tick"); setF(x); }}><${Die} f=${x}/></button>`)}</div>` : html`<${Dots}>輪到 ${c.nm(g.t)} 喊<//>`}
-      <div class="row mt">${b && b[2] !== me && html`<button class=${mine ? "b pap" : "b red"} onClick=${() => { sfx("slam"); c.act("catch"); }}>抓！</button>`}${mine && html`<button class="b" style="flex:2" disabled=${!ok} onClick=${() => { sfx("ok"); c.act("bid", [n, f]); }}>${ok ? `喊 ${n} 個 ${K[f - 1]}` : "要比上一個大"}</button>`}</div><//>`;
+      <div class="row mt advance">${b && b[2] !== me && html`<button class=${mine ? "b pap" : "b red"} onClick=${() => { sfx("slam"); c.act("catch"); }}>抓！</button>`}${mine && html`<button class="b" style="flex:2" disabled=${!ok} onClick=${() => { sfx("ok"); c.act("bid", [n, f]); }}>${ok ? `喊 ${n} 個 ${K[f - 1]}` : "要比上一個大"}</button>`}</div><//>`;
   },
   bowl(c) {
     const { g, me } = c, sec = useLeft(c), done = me in g.v, end = g.ph === "end", D = { ...g.c, ...g.v }, k = g.k || {}, mine = g.c?.[me], left = 2 - (k[me] || 0), rows = Object.keys(D).sort((a, b) => sibala(D[b])[0] - sibala(D[a])[0]), tag = i => `${sibala(D[i])[1]}${k[i] ? `　不服 ${k[i]} 次` : ""}`, show = !done && mine && !c.sess.screen ? me : g.last;
@@ -369,7 +369,7 @@ export const VIEW = {
     const v = g.v[me], N = g.need || [], got = N.filter(i => i in g.v).length;
     return html`<${Gap} c=${c}/><${Pan} c><h2>${mine && !c.local ? "你" : c.nm(g.t)}來射 ${a} 和 ${b} 中間</h2><p>13 種點數，有 ${w} 種射得進</p>${mine || c.local ? g.bet ? html`<${Dots}>你押${SIPS(g.bet)}，等大家選邊　${got} / ${N.length}<//>` : html`<div class="row mt">${[1, 2, 3].map(n => html`<button class="b pap" onClick=${() => { sfx("whoosh"); c.act("shoot", n); }}>押${SIPS(n)}</button>`)}</div><button class="b pap sm mt" onClick=${() => c.act("fold")}>不敢射，喝一口</button>`
       : c.sess.screen ? html`<${Dots}>${g.bet ? `${c.nm(g.t)}押${SIPS(g.bet)}，還有 ${left} 秒選邊` : `${c.nm(g.t)}正在考慮，其他人選邊　${got} / ${N.length}`}<//>`
-      : html`<div class="pk two mt"><button class="o big y" aria-pressed=${v === "y"} onClick=${() => { sfx("tap"); buzz(10); c.act("stand", "y"); }}>挺他<em>沒進陪他喝</em></button><button class="o big n" aria-pressed=${v === "n"} onClick=${() => { sfx("tap"); buzz(10); c.act("stand", "n"); }}>不信<em>進了可能被點名</em></button></div><${Dots}>${g.bet ? `${c.nm(g.t)}押${SIPS(g.bet)}，${v ? "馬上開牌" : `還有 ${left} 秒，沒選就算不信`}` : `${c.nm(g.t)}正在考慮`}<//>`}<//>`;
+      : html`<div class="pk two mt gateSide"><button class="o big y" aria-pressed=${v === "y"} onClick=${() => { sfx("tap"); buzz(10); c.act("stand", "y"); }}>挺他<em>沒進，陪他喝</em></button><button class="o big n" aria-pressed=${v === "n"} onClick=${() => { sfx("tap"); buzz(10); c.act("stand", "n"); }}>不信<em>進了可能點你喝</em></button></div><${Dots}>${g.bet ? `${c.nm(g.t)}押${SIPS(g.bet)}，${v ? "馬上開牌" : `還有 ${left} 秒，沒選就算不信`}` : `${c.nm(g.t)}正在考慮`}<//>`}<//>`;
   },
   bottle(c) {
     const { g, me } = c, left = useLeft(c);
@@ -409,7 +409,7 @@ export const VIEW = {
     if (g.ph === "pair" || g.pr) { const end = g.ph === "end", [x, y] = g.duo, L = g.box.slice(g.i), au = !c.local && g.duo.includes(me), see = i => end ? L[i][0] : g.v[me] === undefined ? null : g.v[me] ? g.duo[1 - i] : g.duo[i];
       return html`<${Gap}/><${Pan} c>${end ? html`<${Res} c=${c} h=${g.lose.length ? null : "沒有人要喝"} p=${!g.lose.length ? "" : g.bad?.length ? "配錯信的喝。" : "沒有人配錯，兩個作者一起喝。"}/>` : html`<h2>最後兩封，哪封是誰的？</h2><p>${au ? "其中一封是你寫的。替自己辯解，或故意誤導大家" : c.sess.screen ? `作者是${c.nm(x)}和${c.nm(y)}` : `${c.local ? c.nm(me) + "，" : ""}點一種配法，配錯的喝`}</p>`}<div class="ltr">${L.map((b, i) => html`<div key=${i}><p>${b[1]}</p><b>${see(i) ? c.nm(see(i)) : "？"}</b></div>`)}</div>${end ? html`<${Next} c=${c} t="換一個題目"/>` : html`${!au && !c.sess.screen && html`<div class="pk two mt ltk">${[0, 1].map(k => html`<button class="o" key=${k} aria-pressed=${g.v[me] === k} onClick=${() => { sfx("card"); buzz(10); c.act("vote", k); }}><span>第一封<b>${c.nm(g.duo[k])}</b></span><span>第二封<b>${c.nm(g.duo[1 - k])}</b></span></button>`)}</div>`}<${Wait} c=${c}/>`}<//>`; }
     const b = g.box[g.i], sh = g.ph !== "read";
-    return html`<${Gap}/><${Q} k=${g.i} t=${`第 ${g.i + 1} 封，共 ${g.box.length} 封`}>${b[1]}<//><${Pan} c>${sh ? html`<${Res} c=${c} h=${`是 ${c.nm(b[0])} 寫的`} p=${g.lose.length ? `${c.names(g.lose)} 喝一口${g.lose[0] === b[0] ? "，全部人都認得你" : "，猜錯作者了"}${g.full?.length ? `。${c.names(g.full)}也猜錯，但已經喝滿三口` : ""}` : g.full?.length ? "猜錯的人都喝滿三口了" : "沒有人要喝"}/>${g.ph === "show" ? html`<button class="b mt" onClick=${() => { sfx("card"); c.act("more"); }}>拆下一封</button>` : html`<${Next} c=${c} t="換一個題目"/>`}` : html`<p>${g.mine ? "這封是你寫的，隨便投一個，別露餡" : `${c.local ? c.nm(me) + "，" : ""}你覺得是誰寫的？`}</p><${People} c=${c} ids=${g.who || []} sel=${g.v[me]} on=${i => c.act("vote", i)}/><${Wait} c=${c}/>`}<//>`;
+    return html`<${Gap}/><${Q} k=${g.i} t=${html`<span class="mailStep">第 ${g.i + 1} 封 ${g.box.map((_, i) => html`<i class=${i <= g.i ? "read" : ""}></i>`)} 共 ${g.box.length} 封</span>`}>${b[1]}<//><${Pan} c>${sh ? html`<${Res} c=${c} h=${`是 ${c.nm(b[0])} 寫的`} p=${g.lose.length ? `${c.names(g.lose)} 喝一口${g.lose[0] === b[0] ? "，全部人都認得你" : "，猜錯作者了"}${g.full?.length ? `。${c.names(g.full)}也猜錯，但已經喝滿三口` : ""}` : g.full?.length ? "猜錯的人都喝滿三口了" : "沒有人要喝"}/>${g.ph === "show" ? html`<button class="b mt advance" onClick=${() => { if (!c.flush()) { sfx("card"); c.act("more"); } }}>拆下一封</button>` : html`<${Next} c=${c} t="換一個題目"/>`}` : html`<p>${g.mine ? "這封是你寫的，隨便投一個，別露餡" : `${c.local ? c.nm(me) + "，" : ""}你覺得是誰寫的？`}</p><${People} c=${c} ids=${g.who || []} sel=${g.v[me]} on=${i => c.act("vote", i)}/><${Wait} c=${c}/>`}<//>`;
   },
   likely, never, minor, know, wave, deep,
   timer(c) {

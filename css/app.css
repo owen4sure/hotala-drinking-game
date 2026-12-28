@@ -1454,3 +1454,145 @@ body{font-size:1rem}
 .ramr.fullTable small{position:absolute;top:-4px;left:-3px;background:var(--red);color:#fff;border-radius:5px;padding:1px 3px;font-size:11px}
 .mng .op span{top:-5px;right:-2px}
 .mng .op span img{width:18px;height:18px;border-color:var(--paper)}
+/* 主角跟題目放在一起 */
+#app[data-dish=know]>.q small{color:var(--red2);margin-bottom:4px}
+#app[data-dish=know] .tkb{margin:0;min-height:46px;flex-direction:row;justify-content:center;gap:10px;padding:6px 8px}
+#app[data-dish=know] .tkb:not([aria-pressed=true]){background:#ffedbd;box-shadow:inset 0 -3px #e2c582;padding:6px 8px}
+#app[data-dish=know] .tkb b{font-size:17px;flex:none}
+#app[data-dish=know] .tkb small{text-align:left}
+#app[data-dish=know] .tkb+.pk{grid-template-columns:1fr 1fr}
+/* 同一把尺看平均和左右 */
+.waveScale{position:relative;margin:40px 9px 16px;height:10px;border-radius:6px;background:var(--grn)}
+.waveScale:before{content:"";position:absolute;inset:0 auto 0 0;width:var(--mid);background:var(--red);border-radius:6px 0 0 6px}
+.waveScale i{position:absolute;top:1px;margin-left:-4px;width:8px;height:8px;border-radius:50%;background:var(--paper)}
+.waveScale:after{content:"";position:absolute;left:var(--mid);top:-8px;width:4px;height:24px;margin-left:-2px;background:var(--ink);border-radius:2px}
+.waveScale b{position:absolute;bottom:17px;left:clamp(0px,calc(var(--mid) - 40px),calc(100% - 80px));width:80px;font-size:16px;color:var(--ink)}
+#app .wavePick .o.big{min-height:78px;gap:3px;font-size:23px}
+#app .wavePick .o.big em{font-size:16px;opacity:1}
+/* 追問接在原題，回應留在操作區 */
+#app[data-dish=deep] .conversation .tkf{background:none;padding:8px 0 0}
+.conversation .tkf small{display:inline;color:var(--shine);font:700 15px var(--body);letter-spacing:0}
+.conversation .tkf small:before,.conversation .tkf small:after{display:none}
+.conversation .tkf b{font-size:18px}
+.afterHours .tkm{gap:1px;flex-wrap:nowrap}
+.afterHours .tkm img{width:26px;height:26px;min-width:0;object-fit:contain}
+.afterHours .tkm span{flex:none;font-size:15px}
+.afterHours .talkNext{position:sticky;bottom:0;z-index:3;background:var(--paper);box-shadow:0 -3px 0 3px var(--paper)}
+/* 牌的兩面都保留點名關係 */
+#app[data-dish=gossip] .gos{width:min(394px,94%);flex:none}
+#app[data-dish=gossip] .gosb{color:var(--paper);padding:12px}
+#app[data-dish=gossip] .gosw{width:100%;gap:5px}
+#app[data-dish=gossip] .gosw span{flex:1;min-width:0;font-size:19px;line-height:1.15}
+#app[data-dish=gossip] .gosw img{width:56px;height:56px;flex:none}
+#app[data-dish=gossip] .gosw i{display:block;background:var(--yel);color:var(--ink);width:auto;height:auto;border-radius:0;box-shadow:none;font:400 18px/1 var(--sign);flex:none;padding:7px 16px 7px 8px}
+#app[data-dish=gossip] .gosx{min-height:0}
+#app[data-dish=gossip] .gosa{gap:5px;overflow:auto;justify-content:safe center}
+#app[data-dish=gossip] .gosa small{line-height:1.2;letter-spacing:0}
+@media(orientation:landscape) and (max-height:500px){
+ #app[data-dish=gossip] .gosw img{width:42px;height:42px}
+ #app[data-dish=gossip] .gosw span{font-size:17px}
+ #app[data-dish=gossip] .gosa b{font-size:18px;line-height:1.3}
+ #app[data-dish=gossip] .gosm{margin-top:0}
+ #app .wavePick .o.big{min-height:54px;flex-direction:row;font-size:19px}
+ #app .wavePick .o.big em{width:auto;font-size:15px}
+ .waveScale{margin-block:32px 11px}
+}
+
+/* 少數決：先認原選擇，再決定要不要換 */
+#app[data-dish=minor] .reconsider{position:relative;padding-inline:56px;animation:none}
+.reconsider .clk{position:absolute;right:0;font-size:18px!important}
+.reconsider .clk:after{content:" 秒";font:700 13px var(--body)}
+.reconsider+.pk .sde{justify-content:center;padding:9px 6px 12px;gap:5px;font-size:22px}
+.reconsider+.pk .sde strong{font:700 17px/1.2 var(--body)}
+.reconsider+.pk .sde em:empty{display:none}
+.reconsider+.pk .sde em:not(:empty){width:auto;padding:1px 10px;color:var(--ink);background:var(--yel);border-radius:6px;opacity:1}
+.reconsider~.two2b{position:sticky;bottom:6px;z-index:3;background:var(--paper)}
+
+/* 票多時改橫向排，保留得票人全名 */
+.twr.s{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px;min-height:0}
+.twr.s>div{display:grid;grid-template-columns:29px minmax(0,1fr) auto 20px;gap:3px;max-width:none;text-align:left;border-bottom:1px solid #decca3;padding:3px 0}
+.twr.s .me{grid-area:1/1;width:29px;height:29px;transform:none}
+.twr.s b{grid-area:1/2;white-space:normal;overflow-wrap:anywhere;padding:0}
+.twr.s i{grid-area:1/3;flex-direction:row;flex-wrap:wrap;justify-content:flex-end;max-width:54px;padding:0 0 0 12px}
+.twr.s i img{width:22px;height:22px;margin:0 0 0 -12px}
+.twr.s strong{grid-area:1/4;font-size:21px;border:0;padding:0}
+.twr.s .low{opacity:.78}
+.twr.s .hot{background:#ffe9ab;border-radius:7px}
+.twr:not(.s) b{white-space:normal;overflow-wrap:anywhere}
+@media(orientation:landscape) and (max-height:500px) and (min-width:680px){
+ #app:is([data-dish=likely],[data-dish=never])>.q{position:fixed;bottom:3vh;left:calc(10px + var(--sl));width:calc(44vw - 20px - var(--sl) - var(--sr));margin:0}
+ .vth.my+.twr.s{display:grid}
+}
+
+/* 十人翻牌兩列 */
+#app[data-dish=never] .flp.s{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:4px}
+#app[data-dish=never] .flp.dozen{grid-template-columns:repeat(6,minmax(0,1fr))!important}
+.flp.s>div{padding:5px 1px 7px}
+@media(orientation:landscape) and (max-height:500px){.flp.s>div{padding-inline:2px!important}}
+.flp.s img{width:29px;height:29px}
+.flp.s b{white-space:normal;overflow-wrap:anywhere;font-size:13px;line-height:1.15}
+.flp.s em{font-size:17px}
+#app[data-dish=never] .flp.s small{font-size:12px;line-height:1.3}
+@media(orientation:portrait) and (max-height:590px){.flp.s img{display:none}}
+
+/* 抓交替：錯的選項直接列名 */
+.hop.revealed{grid-auto-rows:auto}
+.hop.revealed button{padding:6px 5px 10px}
+.hop.revealed em{gap:3px}
+.hau:not(.big) .hop.revealed em img{margin:0;width:24px;height:24px}
+.hop .missNames{display:block;font:700 14px/1.25 var(--body);color:#ffedb1;margin-top:4px}
+.hop .no .missNames{color:#fff}
+
+/* 昨晚線索和口供用同一條金邊 */
+#app[data-dish=sneak] .pan>.clk{font-size:23px!important;top:18px}
+#app[data-dish=sneak] .know{padding-left:62px;min-height:54px;overflow-wrap:anywhere}
+#app[data-dish=sneak] .know .rf{width:52px;height:52px}
+#app[data-dish=sneak] .nightRole{font-size:14px;color:#e6d8c3}
+#app[data-dish=sneak] .know li+li,.clm [data-clue],.spp [data-clue]{border-left:4px solid #e9ab19}
+#app[data-dish=sneak] .know li+li{padding-left:8px;margin-top:3px}
+#app[data-dish=sneak] :is(.clm,.spp) span{white-space:normal;overflow-wrap:anywhere}
+#app[data-dish=sneak] .pan>.spp+.foot{position:sticky;bottom:0}
+
+/* 湯底緊接湯面，回答固定在下方 */
+.soupTurn{position:relative;margin-top:8px}
+.soupTurn .spc{top:6px;right:0}
+#app[data-dish=soup] .spu h2{white-space:normal;overflow-wrap:anywhere}
+#app[data-dish=soup] .sup.me .pan>.spz:first-child{margin-top:0;line-height:1.45}
+#app[data-dish=soup] .spj.advance{bottom:0;padding-top:4px;margin-top:4px}
+@media(max-height:600px){
+ #app[data-dish=soup] .sup.me .pan>.spz:first-child{font-size:16px;padding:6px 10px}
+ #app[data-dish=soup] .soupTurn{margin-top:4px}
+}
+
+/* 九個對手排成三列，較多人由頂部開始捲 */
+.raidPick .rpk{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(70px,max-content);align-content:start;gap:8px}
+.raidPick .rpk button{flex-direction:column;justify-content:center;gap:2px;padding:4px 3px 9px;text-align:center;font-size:15px}
+.raidPick .rpk img{width:34px;height:34px}
+@media(orientation:portrait) and (max-height:700px){
+ .rad.raidPick{grid-template-rows:42% minmax(0,1fr)}
+}
+@media(orientation:landscape) and (max-height:500px){
+ .rad.raidPick{grid-template-columns:48% minmax(0,1fr)}
+ .raidPick .rpk{align-content:safe center;gap:10px}
+}
+
+/* 讀完再點開自己的杯子 */
+.bar .sipLine{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:2px 5px;color:var(--cream);background:#641811;border-radius:10px;font:700 15px/1.2 var(--body);text-shadow:none;letter-spacing:0}
+.bar .sipLine.due{background:var(--yel);color:var(--ink);cursor:pointer}
+.sipLine small{font-size:13px;flex:none}
+.mailStep{display:flex;align-items:center;justify-content:center;gap:4px;font-size:15px}
+.mailStep i{height:6px;width:10px;border-radius:3px;background:#d9c6a6}
+.mailStep .read{background:var(--red)}
+#app .lastBid{display:flex;flex-direction:column;align-items:center;gap:4px}
+#app .lastBid .say{font-size:48px;color:var(--red2);gap:14px}
+#app .lastBid .die{width:48px;height:48px}
+.lastBid p:nth-child(2){order:1;color:var(--mute)}
+#app .gateSide .o.big em{font:700 17px/1.35 var(--body);opacity:1;margin-top:5px}
+#app .gateSide .o.big{padding-inline:3px}
+.bar button.sipLine{width:100%;max-height:64px;overflow:auto;display:block;white-space:normal}
+@media(orientation:landscape) and (max-height:500px){
+ #app[data-dish=know] .tkb+.pk{margin-top:6px!important;gap:5px}
+ #app[data-dish=know] .tkb+.pk .o{min-height:44px;padding-block:4px 7px}
+ #app[data-dish=know] .tkb~.advance{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:5px!important}
+ #app[data-dish=know] .tkb~.advance>.b{width:auto;margin:0}
+}
