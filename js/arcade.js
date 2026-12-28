@@ -145,7 +145,7 @@ export function Arcade({ c, kind }) {
 // 其他人的即時分數
 function board(x, e, key, unit, W, top = 74, mid) { const L = e.c.S.players.filter(p => p.on && p.id !== e.me && e.pos[p.id]).map(p => [p.name, e.pos[p.id].d[key], e.pos[p.id].d[2], e.g.A ? e.g.B.includes(p.id) ? "#ffb3a3" : "#a9d3ff" : "#fff3dc"]).sort((a, b) => b[1] - a[1]).slice(0, 5); L.forEach(([n, v, d, col], i) => { const y = top + i * 25; x.globalAlpha = d ? .55 : 1; x.font = `700 14px ${BODY}`; const w = Math.min(150, x.measureText(n + " " + v).width + 22); x.fillStyle = "rgba(22,8,4,.62)"; const X = mid ? W / 2 - w / 2 : 10; rr(x, X, y - 11, w, 22, 7); x.fill(); txt(x, `${n} ${v}`, X + 11, y + 1, 14, col, { a: "left", w: 700, f: BODY }); }); x.globalAlpha = 1; }
 export const head = (x, W, big, small, pop = 0) => { txt(x, big, W / 2, 46, 60 * (1 + pop * .22), "#ffcf33", { o: INK, lw: 11 }); if (small) txt(x, small, W / 2, 88, 17, "#fff3dc", { w: 900, f: BODY, o: "rgba(42,22,16,.85)", lw: 5 }); };
-export const over = (x, e, W, H, t) => { x.fillStyle = `rgba(22,8,4,${Math.min(.55, t * .8)})`; x.fillRect(0, 0, W, H); const k = Math.min(1, t * 4); txt(x, e.lab, W / 2, H * .42, 74 * (2 - k), "#ffcf33", { o: INK, lw: 14 }); if (e.zap()) return; if (!e.c.local) txt(x, "等其他人玩完", W / 2, H * .42 + 66, 19, "#fff3dc", { w: 700, f: BODY }); board(x, e, 0, "", W, H * .42 + 112, 1); };
+export const over = (x, e, W, H, t) => { x.fillStyle = `rgba(22,8,4,${Math.min(.55, t * .8)})`; x.fillRect(0, 0, W, H); const k = Math.min(1, t * 4); txt(x, e.lab, W / 2, H * .42, 74 * (2 - k), "#ffcf33", { o: INK, lw: 14 }); if (e.zap()) return; if (!e.c.local) txt(x, "等其他人玩完", W / 2, H * .42 + 66, 19, "#fff3dc", { w: 700, f: BODY }); board(x, e, 0, "", W, Math.min(H * .42 + 112, H - 124), 1); };
 
 // ═════ 角色 ═════ 俯視偏斜角，朝右畫
 const F = {
@@ -519,7 +519,21 @@ function run(e) {
     const tile = (s, f, yb, z) => { const w = s.W * z; for (let X = -((d * f) % w); X < W + 10; X += w - .5) x.drawImage(s, X, yb - s.H * z, w, s.H * z); }; tile(far, .12, gy - 90, 1); tile(street, .55, gy + 1, Math.min(1.05, H * .56 / 520));
     x.fillStyle = lg(x, 0, gy, 0, H, "#8d8177", "#574c47"); x.fillRect(-30, gy, W + 60, 34); for (let X = -(d % 62) - 62; X < W + 62; X += 62) { x.fillStyle = "rgba(40,25,20,.35)"; x.fillRect(X, gy, 3, 34); } x.fillStyle = "rgba(255,240,210,.4)"; x.fillRect(-30, gy, W + 60, 4); x.fillStyle = "#c8321f"; x.fillRect(-30, gy + 34, W + 60, 11); for (let X = -(d % 80) - 80; X < W + 80; X += 80) { x.fillStyle = "#f6efe0"; x.fillRect(X, gy + 34, 40, 11); } x.fillStyle = lg(x, 0, gy + 45, 0, H, "#38323a", "#1d191f"); x.fillRect(-30, gy + 45, W + 60, H); x.fillStyle = "#e8d9a8"; for (let X = -(d * 1.15 % 170) - 170; X < W + 170; X += 170) { x.beginPath(); x.moveTo(X, gy + 118); x.lineTo(X + 88, gy + 118); x.lineTo(X + 80, gy + 130); x.lineTo(X - 10, gy + 130); x.fill(); }
     for (const q of obs) { const X = px + (q.x - d) * k; if (X < -90 || X > W + 90) continue; ell(x, X, gy + 9, q.w * .55 * k, 6); x.fillStyle = "rgba(15,5,5,.4)"; x.fill(); const s = OB[q.t]; put(x, sprite("ob" + q.t, 120, 110, s), X, gy + 8 - 55 * k, k); if (q.t === "cat") { x.strokeStyle = "#2c2430"; x.lineWidth = 6 * k; x.lineCap = "round"; x.beginPath(); x.moveTo(X - 18 * k, gy - 6 * k); x.quadraticCurveTo(X - 34 * k, gy - 18 * k, X - (28 + Math.sin(T * 5) * 7) * k, gy - 40 * k); x.stroke(); } }
-    const now = performance.now(); for (const p of e.c.S.players) { const g = e.pos[p.id]; if (!g || p.id === e.me || !p.on) continue; const X = px + (g.d[3] + (g.d[2] ? 0 : Math.min(.35, (now - g.at) / 1000) * sp) - d) * k; if (X < -60 || X > W + 60) continue; x.globalAlpha = .42; drunk(x, X, gy + 6 - g.d[1] * k, k, T + p.id.charCodeAt(1), 0, g.d[1] > 0, 0, e.who(p.id, "side")); x.globalAlpha = .9; txt(x, p.name, X, gy - 118 * k - g.d[1] * k, 15, "#fff3dc", { w: 900, f: BODY, o: "rgba(22,8,4,.8)", lw: 4 }); x.globalAlpha = 1; }
+    // 十個人常常擠在一起：只畫離自己最近的四位，名字疊到就往上讓，讓不開或壓到計分牌就不寫。
+    const now = performance.now(), near = [], tags = [];
+    for (const p of e.c.S.players) { const g = e.pos[p.id]; if (!g || p.id === e.me || !p.on) continue; const X = px + (g.d[3] + (g.d[2] ? 0 : Math.min(.35, (now - g.at) / 1000) * sp) - d) * k; if (X > -60 && X < W + 60) near.push([p, X, g.d[1]]); }
+    near.sort((a, b) => Math.abs(a[1] - px) - Math.abs(b[1] - px)).length = Math.min(4, near.length);
+    for (const [p, X, up] of near.slice().reverse()) { x.globalAlpha = .5; drunk(x, X, gy + 6 - up * k, k, T + p.id.charCodeAt(1), 0, up > 0, 0, e.who(p.id, "side"), e.face(p.id)); }
+    x.globalAlpha = .95;
+    for (const [p, X, up] of near) {
+      const w = p.name.length * 15 + 10, base = gy - 118 * k - up * k;
+      for (let n = 0; n < 3; n++) {
+        const Y = base - n * 19;
+        if (X - w / 2 < 150 && Y < 192 || Math.abs(X - px) < w / 2 + 34 && Y > gy - y * k - 92 * k && Y < gy - y * k + 14 || tags.some(t => Math.abs(t[0] - X) < (t[2] + w) / 2 && Math.abs(t[1] - Y) < 18)) continue;
+        tags.push([X, Y, w]); txt(x, p.name, X, Y, 15, "#fff3dc", { w: 900, f: BODY, o: "rgba(22,8,4,.8)", lw: 4 }); break;
+      }
+    }
+    x.globalAlpha = 1;
     ell(x, px, gy + 9, 27 * k * (1 - Math.min(.6, y / 300)), 7); x.fillStyle = "rgba(15,5,5,.42)"; x.fill(); drunk(x, px, gy + 6 - y * k, k, T, squash, y > 0, dead, e.who(e.me, "side"), e.face(e.me)); fx.draw(x); x.restore(); head(x, W, String(Math.floor(d / 50)), pass.ready() || helped ? "公尺 · 可三跳" : "公尺"); if (dead > .5) over(x, e, W, H, dead - .5); else { board(x, e, 0, "", W); } } };
 }
 // 喝茫的你，邊跑邊晃
