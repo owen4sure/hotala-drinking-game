@@ -80,14 +80,14 @@ function play(key, sequence = []) {
   const ctx = new Proxy({}, { get: () => noop });
   const fx = new Proxy({ off: () => [0, 0], pop: m => log.push(m) }, { get: (o, k) => o[k] || noop });
   const f = vm.runInNewContext(part + "\n" + key, {
-    tagLayout, rng: () => () => sequence.length ? sequence.shift() : .5, savePlay, onPlate, performance: { now: () => 0 },
+    tagLayout, rival: () => noop, rng: () => () => sequence.length ? sequence.shift() : .5, savePlay, onPlate, performance: { now: () => 0 },
     addEventListener: noop, removeEventListener: noop, sfx: noop, buzz: noop, rr: noop, ell: noop,
     rg: noop, lg: noop, shopWall: noop, shopBar: noop, sky: noop, kitchen: noop, kitchenTop: noop, board: noop,
     out: noop, txt: noop, head: noop, over: noop, INK: "", BODY: "", TAU: Math.PI * 2,
     clamp: (v, a, b) => Math.max(a, Math.min(v, b)), lerp: (a, b, t) => a + (b - a) * t,
     sprite: (name, W, H) => ({ name, W, H }), put: (x, s, a, b) => sprites.push([s.name, a, b])
   });
-  const game = f({ fx, seed: 3, W: 375, H: 553, c: { S: { players: [] }, sess: {}, ids: [], raw: i => i, act: noop },
+  const game = f({ fx, g: {}, seed: 3, W: 375, H: 553, c: { S: { players: [] }, sess: {}, ids: [], raw: i => i, act: noop },
     sess: {}, live: () => true, who: noop, face: noop, moment: noop, finish: n => log.push("end" + n), feel: ctx,
     el: { getBoundingClientRect: () => ({ left: 0, top: 0 }) }, on: (k, h) => events[k] = h });
   return { log, sprites, score: game.score,

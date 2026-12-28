@@ -994,7 +994,7 @@ export const GAMES = {
       if (g.ph !== "show") { if (g.ph === "vote" && !Object.keys(g.v).length) return T.end({ lose: [], c: {}, sum: this.sum(g), printable: true, opt: null }); return this.open(T, g); }
       if (g.k + 1 < g.n) {
         const many = g.ids.length > 7, last = g.k + 2 === g.n;
-        const ms = last ? (many ? 4300 : 7000) : (many ? 2100 : 3500);
+        const ms = last ? (many ? 5500 : 7000) : (many ? 2100 : 3500);
         return T.go({ k: g.k + 1, due: T.now() + ms });
       }
       if (g.b + 1 < g.books.length) return T.go({ b: g.b + 1, k: 0, due: T.now() + (g.ids.length > 7 ? 2400 : 3000) });

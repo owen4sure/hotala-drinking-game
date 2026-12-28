@@ -219,7 +219,7 @@ const tm = (L, dr) => { const T = mk(L.length, "timer"); for (let r = 0; r < 3; 
   const T = mk(4, "gossip"), g = T.S.g;
   for (const p of T.ids) A(T, p, "pick", T.next(p));
   A(T, g.t, "buy");
-  ok(g.ph === "show" && g.due - clock === 6500, "直接揭題六秒半");
+  ok(g.ph === "show" && g.due - clock === 5200, "直接揭題五秒多");
 }
 {
   const T = mk(4, "brow"), g = T.S.g;

@@ -25,7 +25,7 @@ const origin = "http://127.0.0.1:" + server.address().port;
 const browser = await chromium.launch({executablePath:bin,args:["--mute-audio","--disable-webgl"]});
 const sizes = [[360,640],[844,390],[375,553],[390,760]];
 // 固定種子下的操作步數，指認和揭曉另依階段停下。
-const points = {letter:52,sneak:41,liar:14,soup:121,deep:2,gate:5,king:43,raid:300,wave:18,gossip:100,know:5,minor:9,spy:100,bottle:3,haunt:150,likely:10,never:19};
+const points = {letter:52,sneak:24,liar:14,soup:121,deep:2,gate:5,king:43,raid:300,wave:18,gossip:100,know:5,minor:9,spy:100,bottle:3,haunt:150,likely:10,never:19};
 const keys = process.argv.slice(2);
 try {
   for (const k of keys.length ? keys : Object.keys(points)) {

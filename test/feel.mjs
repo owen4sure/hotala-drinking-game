@@ -184,7 +184,7 @@ const views=await import("../js/arcade.js");
 function drawLocal(k,fps) {
   const points=[],x=canvas(points),on={},fx=new FX();
   fx.calm=true;
-  const e={fx,seed:7,W:390,H:760,live:()=>true,who:noop,face:noop,on:(n,f)=>on[n]=f,
+  const e={fx,g:{},seed:7,W:390,H:760,live:()=>true,who:noop,face:noop,on:(n,f)=>on[n]=f,
     feel:new Feedback(noop,false),c:{local:true,S:{players:[]}},sess:{send:noop},el:{getBoundingClientRect:()=>({left:0,width:390})}};
   const v=views[k](e);
   if(k==="run"||k==="catchG")on.pointerdown({preventDefault:noop,clientX:305});
