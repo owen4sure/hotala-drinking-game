@@ -3,7 +3,7 @@ import { Crowd } from "../shared/crowd.js";
 import { DurableObject } from "cloudflare:workers";
 import { Table, freshState, clean, uid } from "../shared/engine.js";
 import { okLook } from "../shared/look.js";
-import { GAMES, joinFinale } from "../shared/games.js";
+import { GAMES, joinFinale, racePot } from "../shared/games.js";
 import { recordLink } from "../shared/together.js";
 import { okSeen } from "../shared/content.js";
 import { Live, compactFrame } from "../shared/live.js";
@@ -82,6 +82,7 @@ export default {
 };
 
 const IDLE = 6 * 3600e3;
+const restartNotice = { t: "say", m: "這局的對戰進度沒存到，重新開始。前幾局成績保留。" };
 export class Room extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -101,7 +102,11 @@ export class Room extends DurableObject {
         if (restart) this.T.begin(S.game, S.g);
         if (this.T.pump() || lost || restart || seconds) this.changed();
         else { this.L.sync(); this.plan(); }
-        if (restart) this.cast({ t: "say", m: "剛剛斷了一下，這局重來" });
+        if (restart) {
+          this.cast(restartNotice);
+          // 當時不在線的人，回到同一局才補通知。
+          this.rejoinNotice = { game: S.g, ids: new Set(S.players.filter(p => p.on && !here.has(p.id)).map(p => p.id)) };
+        }
       }
       if ((await ctx.storage.list({ prefix: "bill:" })).size) this.flush();
     });
@@ -143,6 +148,7 @@ export class Room extends DurableObject {
   }
   changed(batch = false) {
     const S = this.T.S; S.v++; S.seen = Date.now(); this.C.settle(); this.L.sync();
+    if (this.rejoinNotice && (this.rejoinNotice.game !== S.g || S.g?.ph === "end")) this.rejoinNotice = null;
     if (this.positions?.round !== S.g?.r) this.positions = null;
     if (this.inkT && S.game === "draw" && S.g.ph === "end") this.saveInk();
     // 逐筆存分與鬧場，局中合併通知。最後一人交分或換局立即送出。
@@ -246,7 +252,9 @@ export class Room extends DurableObject {
       for (const i in tabs) if (!this.T.P(i)) delete tabs[i];
       (this.T.S.qz ||= {})[me.id] = okSeen(m.seen);
       for (const o of this.socks(me.id)) { try { o.serializeAttachment({}); o.send('{"t":"moved"}'); o.close(4001, "moved"); } catch {} }
-      w.serializeAttachment({ id: me.id, born: at.born, delta: m.delta === 1 }); this.changed(); if (this.T.ink.length) w.send(JSON.stringify({ t: "ink", all: this.T.ink })); return;
+      w.serializeAttachment({ id: me.id, born: at.born, delta: m.delta === 1 }); this.changed();
+      if (this.rejoinNotice?.ids.delete(me.id)) w.send(JSON.stringify(restartNotice));
+      if (this.T.ink.length) w.send(JSON.stringify({ t: "ink", all: this.T.ink })); return;
     }
     const id = at.id, who = id && this.T.P(id); if (!who) return;
     // 手機只是睡著又醒來：連線還在，直接當他回來了
@@ -271,7 +279,7 @@ export class Room extends DurableObject {
       if (m.a === "same") w.send(JSON.stringify({ t: "say", m: ok ? "接好了，紀錄都在" : "沒接成功，請再確認座位和遊戲進度" }));
       return;
     }
-    if (m.t === "finale") return joinFinale(this.T, id, m.r);
+    if (m.t === "finale") return joinFinale(this.T, id, m.r, m.race);
     if (m.t === "l") return this.L.msg(id, m);
     if (m.t === "e" && Number.isInteger(m.e) && m.e >= 0 && m.e < 12) return this.cast({ t: "e", p: id, e: m.e, to: this.T.P(m.to) ? m.to : null });
     if (m.t === "drank") return this.cast({ t: "drank", p: id }, id);
@@ -291,8 +299,9 @@ export class Room extends DurableObject {
       a.batch[id] = d;
       if (now < a.next) return;
       a.next = now + 250;
+      if (g.race) racePot(this.T, a.batch, a);
       const ids = Object.keys(a.batch), p = ids[a.turn++ % ids.length];
-      return this.cast({ t: "pos", p, d: a.batch[p], batch: a.batch, seed: g.seed, links: g.links });
+      return this.cast({ t: "pos", p, d: a.batch[p], batch: a.batch, pot: g.pot, seed: g.seed, links: g.links });
     }
     if (m.t === "ink" && (S.game === "draw" || S.game === "stroke") && g?.ph === "draw" && g.t === id) {
       if (m.c === "clear") this.T.ink = []; else if (m.c === "undo") { const k = this.T.ink.at(-1)?.k; this.T.ink = this.T.ink.filter(s => s.k !== k); }

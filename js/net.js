@@ -42,7 +42,13 @@ export class Here extends Bus {
     this.visibility = () => this.L.schedule(document.hidden);
     globalThis.document?.addEventListener?.("visibilitychange", this.visibility);
     if (globalThis.document?.hidden) this.visibility();
-    if (mode === "solo") { this.me = (saved ? S.players.find(p => !p.bot) : players[0]).id; S.host = this.me; } else S.host = S.players[0]?.id; S.qz = { [S.players[0]?.id]: okSeen(store.get("seen")) }; /* 即時對戰的場地沒有存，接回來就重新倒數 */ if (saved && S.g?.ph === "play" && GAMES[S.game]?.live) this.T.begin(S.game, S.g); if (saved) this.L.sync(); this.sel(); this.S = this.T.viewFor(this.me); this.keep(); this.plan();
+    if (mode === "solo") { this.me = (saved ? S.players.find(p => !p.bot) : players[0]).id; S.host = this.me; } else S.host = S.players[0]?.id; S.qz = { [S.players[0]?.id]: okSeen(store.get("seen")) };
+    // 即時場地沒存，只重開這局。
+    if (saved && S.g?.ph === "play" && GAMES[S.game]?.live) {
+      this.T.begin(S.game, S.g);
+      this.restarted = true;
+    }
+    if (saved) this.L.sync(); this.sel(); this.S = this.T.viewFor(this.me); this.keep(); this.plan();
   }
   keep() { this.T.S.seen = Date.now(); store.set(this.mode === "local" ? "table" : "solo", this.T.S); }
   now() { return Date.now(); }

@@ -1,7 +1,7 @@
 // 誰是臥底：看詞、輪流說、吵架、投票、翻身分、白板猜詞
 import { html, useState, useEffect } from "../vendor/preact.js";
 import { leak } from "../shared/games.js";
-import { Res, Next, Wait, Dots, useDraft } from "./play.js";
+import { Gap, Res, Next, Wait, Dots, useDraft } from "./play.js";
 import { useLeft, Clk } from "./word.js";
 import { sfx, buzz } from "./audio.js";
 
@@ -33,7 +33,7 @@ function Guess({ c }) {
   return html`<div class="undh"><h2>${mine && !c.local ? "被抓到了！" : `${c.nm(g.t)} 是白板！`}</h2><${Clk} n=${n}/></div><p>最後一次機會，猜中大家的詞就翻盤。</p>${mine ? html`<${Board} c=${c} ids=${g.ids.filter(i => i !== g.t && g.say.some(x => x[0] === i))}/><div class="join mt advance"><input class="in" maxlength="12" placeholder="大家的詞是什麼？" aria-label="大家的詞" value=${t} onInput=${e => set(e.target.value)} onKeyDown=${e => e.key === "Enter" && !e.isComposing && go()}/><button class="b" style="flex-basis:104px" disabled=${!t.trim()} onClick=${go}>猜</button></div>` : html`<${Votes} c=${c} vt=${g.vt} hot=${g.last}/><${Dots}>他正在想，別提示他<//>`}`;
 }
 export function spy(c) {
-  c.g.say ||= []; const { g, me } = c, al = g.ids.filter(i => !g.out.includes(i)), inn = g.ids.includes(me), P = x => html`<div data-stage class="gap"></div><div class="pan c spyDesk" data-phase=${g.ph}>${x}</div>`;
+  c.g.say ||= []; const { g, me } = c, al = g.ids.filter(i => !g.out.includes(i)), inn = g.ids.includes(me), P = x => html`<${Gap} scene=${c}/><div class="pan c spyDesk" data-phase=${g.ph}>${x}</div>`;
   if (g.ph === "word" && !inn) return P(html`<h2>大家正在看詞</h2><p>${c.sess.screen ? "等大家看完就開始輪流描述。" : "這局已發完詞，先聽大家描述。結束後按準備，下一局一起猜。"}</p><${Wait} c=${c}/>`);
   if (g.ph === "word") return P(html`<h2>記住你的詞</h2><p>${g.md ? `有 ${g.ns} 個人拿到白板，別讓人知道你拿到什麼。` : "你不會知道自己是不是臥底。"}</p><div class="mt"><${Card} c=${c}/></div>${me in g.v ? html`<${Wait} c=${c}/>` : html`<button class="b mt" onClick=${() => c.act("seen")}>記住了</button>`}`);
   if (g.ph === "talk") return P(html`<${Talk} c=${c}/>`);

@@ -34,5 +34,10 @@ const say = (R, w, a, x) => R.webSocketMessage(w, JSON.stringify({ t: "a", a, x,
 { // 重開：畫布接得回來，即時對戰重新倒數
   const st = new Store; let R = await mk(st); await R.open("DDDD"); const a = await join(R, 6), b = await join(R, 7), c = await join(R, 8), W = [a, b, c]; await say(R, a, "lob", "draw"); await say(R, a, "start"); const g = R.T.S.g; if (g.ph !== "draw") Object.assign(g, { ph: "draw", t: g.t || id(6) }); const w = W.find(x => x.at.id === R.T.S.g.t);
   await R.webSocketMessage(w, JSON.stringify({ t: "ink", k: 1, h: 2, w: 8, p: [1, 2, 3, 4] })); ok(R.T.ink.length === 1, "畫了一筆"); await tick(40); R.L.stop(); R = await mk(st, W); ok(R.T.ink.length === 1 && R.T.ink[0].p[3] === 4, "重開後畫還在"); R.T.ink = [];
-  await say(R, a, "menu"); await say(R, a, "lob", "snake"); await say(R, a, "start"); R.T.S.g.due = 1; await R.alarm(); ok(R.T.S.g.ph === "play", "開打 " + R.T.S.g.ph); const r0 = R.T.S.g.r; R.L.stop(); R = await mk(st, W); ok(R.T.S.game === "snake" && R.T.S.g.ph === "count" && R.T.S.g.r !== r0, "重開就重新倒數"); R.L.stop(); }
+  await say(R, a, "menu"); await say(R, a, "lob", "snake"); await say(R, a, "start"); R.T.S.g.due = 1; await R.alarm(); ok(R.T.S.g.ph === "play", "開打 " + R.T.S.g.ph); const r0 = R.T.S.g.r; R.L.stop(); R = await mk(st, [a,b]); ok(R.T.S.game === "snake" && R.T.S.g.ph === "count" && R.T.S.g.r !== r0, "重開就重新倒數");
+  const notice = socket => socket.got.some(m => m.t === "say" && m.m.includes("前幾局成績保留"));
+  ok(notice(a) && notice(b), "在線玩家知道重開原因");
+  ok(notice(await join(R, 8)), "漏接公告，回桌補一次");
+  ok(!notice(await join(R, 8)), "同一個人不重播");
+  R.L.stop(); }
 console.error = err; Date.now = real; console.log(bad ? `房間：${bad} 個問題` : "房間 ok"); process.exit(bad ? 1 : 0);

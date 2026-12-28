@@ -162,8 +162,8 @@ const cheers = {
   draw(g, p) {
     if (g.ph !== "draw" || !(p in g.v)) return;
     if (g.miss && g.miss[3] === g.op.length)
-      return [g.miss[0], "笑翻「" + g.miss[2] + "」", g.miss[1], g.miss[2]];
-    return ["art" + g.op.length, g.op.length ? "畫家加油，快猜到了" : "這畫我給讚"];
+      return [g.miss[0], (g.hs.length ? "催提示 · " : "") + "笑翻「" + g.miss[2] + "」", g.miss[1], g.miss[2]];
+    return ["art" + g.op.length, g.hs.length ? "幫大家提早露字" : g.op.length ? "畫家加油，快猜到了" : "這畫我給讚"];
   }
 };
 function offer(S, g, p) {
@@ -563,6 +563,8 @@ export class Table {
       const voters = g.applause.voters;
       if (voters.includes(p)) return false;
       voters.push(p);
+      if (S.game === "draw" && g.hs?.length && g.hs[0] > this.now() + 1000)
+        g.due = g.hs[0] = Math.max(this.now() + 1000, g.hs[0] - 2000);
       if (o.item.length === 2) g.praise = (g.praise || 0) + 1;
       else if (S.game !== "king" && S.game !== "sheep" && voters.length > (g.bestShow?.n || 0)) g.bestShow = { n: voters.length, item: o.item.slice(2) };
       return true;

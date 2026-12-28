@@ -12,12 +12,12 @@ const server = createServer(async (req, res) => {
     res.end(data);
   } catch { res.writeHead(404).end(); }
 });
-await new Promise(done => server.listen(0, "127.0.0.1", done));
+await new Promise(done => server.listen(8197, "127.0.0.1", done));
 const base = "http://127.0.0.1:" + server.address().port, dir = process.env.SHOTS;
 let browser;
 try {
   browser = await chromium.launch({ executablePath:bin, args:["--mute-audio","--disable-webgl"] });
-  const p = await browser.newPage({ reducedMotion:"reduce", serviceWorkers:"block", viewport:{width:375,height:553} });
+  const p = await browser.newPage({ hasTouch:true, reducedMotion:"reduce", serviceWorkers:"block", viewport:{width:375,height:553} });
   p.setDefaultTimeout(3500);
   const failures = [], ratios = new Set();
   const ax = await p.context().newCDPSession(p);
@@ -28,7 +28,22 @@ try {
     localStorage["ht.names"] = JSON.stringify(Array.from("甲乙丙丁戊己庚辛壬癸", s => "玩家" + s));
   });
   p.on("pageerror", e => failures.push(e.message));
-  await p.goto(base + "/?guest=阿明");
+  const fontRequests = [];
+  p.on("request", r => { if (r.url().includes("fonts.googleapis.com")) fontRequests.push(r.url()); });
+  // 首屏先畫，再放行外部樣式。
+  let release;
+  const styles = new Promise(done => { release = done; });
+  await p.route("**/css/app.css", async r => { await styles; await r.continue(); }, {times:1});
+  await p.goto(base + "/?guest=阿明", {waitUntil:"commit"});
+  await p.locator("#open").waitFor();
+  const boxes = () => p.evaluate(()=>Array.from(document.querySelectorAll(".logo h1,.logo p,#open,#number")).map(e=>{
+    const r=e.getBoundingClientRect();
+    return [r.x,r.y,r.width,r.height].map(Math.round);
+  }));
+  const initial = await boxes();
+  release();
+  await p.waitForFunction(()=>document.querySelector('link[href="css/app.css"]').media==="all");
+  if(JSON.stringify(initial)!==JSON.stringify(await boxes())) failures.push("首頁跳動");
   const act = (a,x) => p.evaluate(([a,x]) => App.sess.act(a,x),[a,x]);
 
   function audit() {
@@ -56,7 +71,8 @@ try {
       if(e.matches(".b.stk,.home>.b,.foot.go>.b,.readyDock>.b,.sheetAction,.home>.row>.b,.tmb") && (r.bottom>innerHeight+.5 || r.top<0 || !e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))) errors.add("covered "+id);
       if(e.matches(".li li") && r.bottom<=(e.closest(".standings") ? innerHeight : Math.min(innerHeight,document.querySelector(".readyDock")?.getBoundingClientRect().top || Infinity)) && r.top>=0) ranks++;
       if(![...e.childNodes].some(n=>n.nodeType===3 && n.data.trim())) continue;
-      if(e.scrollWidth>e.clientWidth+2 && e.clientWidth && s.overflowX!=="auto") errors.add("overflow "+id+" "+e.innerText.slice(0,10));
+      // 招牌字格固定，離線黑體外框略寬，筆畫仍在格內。
+      if(!e.matches(".logo h1 span") && e.scrollWidth>e.clientWidth+2 && e.clientWidth && s.overflowX!=="auto") errors.add("overflow "+id+" "+e.innerText.slice(0,10));
       let bg=[36,16,9], stack=[];
       for(let a=e;a;a=a.parentElement) stack.unshift(getComputedStyle(a));
       for(const a of stack) bg=over(rgb(a.backgroundColor),bg);
@@ -114,6 +130,7 @@ try {
     }
   }
   await matrix("home");
+  if(fontRequests.length>1 || fontRequests.some(u=>!u.includes("&text="))) failures.push("首頁只准載入招牌三個字");
   await p.getByText("一支手機輪流玩",{exact:true}).click();
   await p.locator(".sheetAction").waitFor();
   await p.keyboard.press("Tab");
@@ -144,6 +161,18 @@ try {
   await p.locator(".pk button").first().waitFor();
   await matrix("vote");
   await reach(".pk button");
+  await act("menu");
+  await act("lob","deep");
+  await act("start");
+  await act("ask");
+  for(const [width,height] of [[375,553],[360,640],[844,390]]) {
+    await p.setViewportSize({width,height});
+    await p.locator(".talkClose").evaluate(e=>e.scrollIntoView({block:"end"}));
+    if(!await p.locator(".talkClose").evaluate(e=>{
+      const r=e.getBoundingClientRect();
+      return e.contains(document.elementFromPoint(r.x+r.width/2,r.bottom-2));
+    })) failures.push("深聊結束被蓋 "+width);
+  }
   await act("menu");
   await act("lob","timer");
   await matrix("wait");
@@ -183,6 +212,102 @@ try {
   await p.waitForTimeout(100);
   await shot("sides");
   if(!await p.locator(".gsd").evaluate(e=>e.innerText.includes("猜對") && e.innerText.includes("猜錯"))) failures.push("對錯");
+  await p.goto(base + "/?guest=小林");
+  await p.getByText("跟電腦練",{exact:true}).click();
+  await p.setViewportSize({width:844,height:390});
+  await p.locator(".drinkChoice").click();
+  await p.locator('.drinkChoice[aria-pressed="true"]').waitFor();
+  await p.setViewportSize({width:768,height:1024});
+  await act("lob","gun");
+  await act("start");
+  await p.locator(".advance").waitFor();
+  if(await p.locator("#app").evaluate(e=>getComputedStyle(e).transform!=="none")) failures.push("選隊轉向");
+  await act("go");
+  await p.locator(".arc").waitFor();
+  if(await p.locator(".arc.rot").count()) failures.push("平板轉向");
+  await p.setViewportSize({width:375,height:667});
+  await p.locator(".arc.rot").waitFor();
+  await p.waitForFunction(()=>App.sess.S.g.ph==="play",null,{timeout:6500});
+  await p.evaluate(()=>localStorage.removeItem("ht.table"));
+  await p.reload();
+  await p.getByText("繼續剛剛的練習",{exact:true}).click();
+  await p.locator(".toast").filter({hasText:"前幾局成績保留"}).waitFor();
+  await p.goto(base + "/?guest=小林");
+  await p.setViewportSize({width:375,height:553});
+  // 全程用鍵盤，檢查焦點也確實落在能按到的位置。
+  async function tabTo(selector) {
+    await p.locator(selector).first().waitFor({timeout:6000});
+    for(let i=0;i<55;i++) {
+      if(await p.evaluate(q=>document.activeElement.matches(q),selector)) {
+        const visible=await p.evaluate(()=>{
+          const e=document.activeElement,r=e.getBoundingClientRect();
+          return getComputedStyle(e).outlineStyle!=="none" &&
+            e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+        });
+        if(!visible) failures.push("焦點被遮住 "+selector);
+        return;
+      }
+      await p.keyboard.press("Tab");
+    }
+    throw Error("Tab 找不到 "+selector);
+  }
+  const enter=async selector=>{ await tabTo(selector); await p.keyboard.press("Enter"); };
+  await enter("#names");
+  await enter(".sheetAction");
+  await tabTo(".findLine input");
+  await p.keyboard.insertText("憋八秒");
+  await enter(".dish");
+  await enter(".foot.go .b");
+  await tabTo(".tmb");
+  if(dir) await p.screenshot({path:dir+"/key-timer.png"});
+  for(let i=0;i<10;i++) {
+    await p.waitForTimeout(810);
+    await p.keyboard.press("Space");
+    await p.locator(".tmb.ho").waitFor();
+    await p.waitForTimeout(490+i*12);
+    await p.keyboard.press("Enter");
+    await p.locator(".tmb.ho").waitFor({state:"hidden"});
+  }
+  await enter(".sip button");
+  await p.locator(".readyDock").waitFor();
+  await enter('[aria-label="桌邊選單"]');
+  await enter(".tableTools .col>.b:not(.pap)");
+  await enter(".sheet .b.red");
+  await enter(".saveBill");
+  await p.locator(".kp").waitFor();
+  await p.keyboard.press("Tab");
+  if(!await p.evaluate(()=>document.activeElement.matches(".kp .pap"))) failures.push("看圖 Tab");
+  await p.keyboard.press("Escape");
+  if(!await p.evaluate(()=>document.activeElement.matches(".saveBill"))) failures.push("看圖返回");
+  console.log("鍵盤完成",failures);
+  // 用本機十人桌餵入多人模式的長句，驗證翻本及存圖。
+  await act("fresh");
+  await p.evaluate(()=>{
+    const s=App.sess,t=s.T;
+    t.S.mode="room";
+    t.S.host=s.me;
+    t.act(s.me,"lob","chain");
+    t.act(s.me,"start");
+    for(let i=0;i<5 && t.S.g.ph!=="show";i++){
+      const g=t.S.g, draw=g.ph==="draw";
+      for(const id of g.ids) t.act(id,draw?"ink":"text",draw?[[1,9,100,100,500,500]]:"大家圍著桌子吃飯突然有一隻貓衝進來搶走了魚",g.r);
+    }
+    for(let i=1;i<t.S.g.n;i++) t.act(s.me,"more",null,t.S.g.r);
+    s.changed();
+  });
+  for(const [width,height] of [[375,553],[360,640],[844,390]]) {
+    await p.setViewportSize({width,height});
+    await p.locator(".bookShow .sv").click();
+    await p.locator(".kp img").evaluate(e=>e.decode());
+    for(const b of await p.locator(".kp button").all()) {
+      if(!await b.evaluate(e=>{
+        const r=e.getBoundingClientRect();
+        return [r.top+2,r.bottom-2].every(y=>e.contains(document.elementFromPoint(r.x+r.width/2,y)));
+      })) failures.push("存圖按鈕被蓋 "+width);
+    }
+    if(dir) await p.screenshot({path:dir+"/save"+width+".png"});
+    await p.keyboard.press("Escape");
+  }
   console.log("色組",ratios.size,"按鈕名稱檢查次數",names,"異常",failures.length);
   for(const threshold of [3,4.5]) {
     const values = [...ratios].map(x=>x.split("/")).filter(x=>+x[3]===threshold).map(x=>+x[2]);

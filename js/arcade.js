@@ -50,9 +50,10 @@ const from = c => { const mine = c.sess.mode !== "room" || c.boss; return mine ?
 // 正在看別人打：中途加入、或單挑時沒上場
 const outside = c => { const g = c.g, L = g.order || g.ids || (g.A && [...g.A, ...g.B]); return !!L && !L.includes(c.me); };
 const watching = c => c.sess.screen ? null : c.S.only ? `觀戰中：${c.S.only.map(c.raw).join(" 對 ")}` : "這局先觀戰，下一局換你";
-// 雙手操作的對戰一律橫著玩。手機鎖直向也沒關係，畫面自己轉九十度
+// 雙手對戰在窄螢幕轉向，槍戰平板保留直向。
 const SIDE = new Set(["brawl", "gun", "tag", "seat", "race2"]), PORT = matchMedia("(orientation:portrait) and (pointer:coarse)");
-const usePort = () => { const [p, set] = useState(PORT.matches); useEffect(() => { const f = () => set(PORT.matches); /* 舊 Safari 沒有 addEventListener */ PORT.addEventListener ? PORT.addEventListener("change", f) : PORT.addListener?.(f); f(); return () => PORT.removeEventListener ? PORT.removeEventListener("change", f) : PORT.removeListener?.(f); }, []); return p; };
+const gunPort = matchMedia("(orientation:portrait) and (pointer:coarse) and (max-width:599px)");
+const usePort = query => { const [p, set] = useState(query.matches); useEffect(() => { const f = () => set(query.matches); /* 舊 Safari 沒有 addEventListener */ query.addEventListener ? query.addEventListener("change", f) : query.addListener?.(f); f(); return () => query.removeEventListener ? query.removeEventListener("change", f) : query.removeListener?.(f); }, [query]); return p; };
 // 畫面轉了，手指的位置也要跟著轉
 const spin = (v, el) => { const b = el.getBoundingClientRect(); return new Proxy(v, { get(o, k) { if (k === "clientX") return b.left + o.clientY - b.top; if (k === "clientY") return b.top + b.right - o.clientX; const q = o[k]; return typeof q === "function" ? q.bind(o) : q; } }); };
 // 換遊戲才釋放，同款連玩不用重畫。
@@ -78,7 +79,7 @@ export function Arcade(p) {
   return html`<div class="arc"><div class="tp1">${failed ? html`<button class="b retryView" onClick=${() => location.reload()}>重新載入遊戲</button>` : "遊戲載入中"}</div></div>`;
 }
 function Board({ c, kind }) {
-  const port = usePort();
+  const port = usePort(kind === "gun" ? gunPort : PORT);
   const turn = c.g.ph === "aim" || c.g.ph === "roll";
   const paired = LINK[kind] && c.g.links && !c.local && !outside(c) && !!neighbor(c.g, c.me, 1);
   const cv = useRef(), api = useRef({}), [n, setN] = useState(null), [ready, setR] = useState(turn || !c.local), cnt = c.g.ph === "count", [tip, setTip] = useState(true); useEffect(() => { if (cnt || !ready) return; const t = setTimeout(() => setTip(false), kind === "gun" || kind === "brawl" ? 450 : 2600); return () => clearTimeout(t); }, [cnt, ready]); Object.assign(api.current, { c }); const see = outside(c), rot = port && SIDE.has(kind) && !see && !c.sess.screen; api.current.rot = rot; useEffect(() => { if (!rot) return; const root = document.documentElement, size = () => root.style.setProperty("--arc-h", innerHeight + "px"); root.classList.add("rotd"); size(); addEventListener("resize", size); return () => { removeEventListener("resize", size); root.style.removeProperty("--arc-h"); root.classList.remove("rotd"); }; }, [rot]); const showTip = SIDE.has(kind) || kind === "sumo" || kind === "snake" || ["splash", "race2", "floor", "bang"].includes(kind) || kind === "tank" || kind === "dodge" || kind === "tray" || kind === "order" || kind === "rush" || kind === "tug" || kind === "shout" ? cnt : tip && !(GAMES[kind].score && c.g.v && c.me in c.g.v);
@@ -130,7 +131,16 @@ function Board({ c, kind }) {
       offs.push(c.sess.on("w", m => watchHits(a.c, m)));
     if (paired) offs.push(connectTable(env, kind));
     if (!see && c.g.ph === "count" && c.g.finale === false)
-      c.sess.send({ t: "finale", r: c.g.r });
+      c.sess.send({ t: "finale", r: c.g.r, race: 1 });
+    env.extra = () => env.g.pot?.[0] === env.me ? env.g.pot[1] : 0;
+    let medalOwner, medalText;
+    env.medal = () => {
+      const pot = env.g.pot;
+      if (!pot) return "";
+      if (medalOwner === pot[0]) return medalText;
+      medalOwner = pot[0];
+      return medalText = (pot[0] === env.me ? "你" : [...env.c.raw(pot[0])].slice(0, 3).join("")) + "金牌 +" + pot[1];
+    };
     const G = a.G = KIND[kind](env); offs.push(...(G.off || []));
     const loop = t => { raf = requestAnimationFrame(loop); if (document.hidden) { last = t; return; } let dt = Math.min(.05, (t - last) / 1000); env.raw = Math.min(.25, (t - last) / 1000); last = t; if (!(W > 0 && H > 0) || !Number.isFinite(dt) || dt < 0) return; if (env.raw < .2) { slow += (env.raw * 1000 - slow) * (1 - .98 ** (60 * env.raw)); if (slow > 25 && B > low) { cap = Math.max(low, B - .35); slow = 14; fit(); } } if (fx.stop > 0) { const pause = Math.min(dt, fx.stop); fx.stop -= pause; dt -= pause * .92; } fx.step(dt); x.setTransform(D, 0, 0, D, 0, 0); if (G.score && !a.sent && env.live() && !a.c.local && a.c.sess.now() - a.c.g.since > GAMES[kind].limit - 1500) env.finish(G.score()); feel.step(env.raw); G.step(x, dt, W, H); env.link?.draw(x, W, H);
       if (spot) {
@@ -766,12 +776,12 @@ function rival(e) {
     const hot = now < until, X = W - 53;
     const cheer = !hot && e.cheer?.until > now && e.cheer;
     rr(x,X-47,9,94,53,10); x.fillStyle = hot || cheer ? "#ad2017" : "#482116"; x.fill();
-    label(x,cheer ? cheer.name : name,X,24,14,"#fff3dc",{f:BODY,w:900});
+    label(x,e.g.pot ? e.medal() : cheer ? cheer.name : name,X,24,e.g.pot ? 12 : 14,"#fff3dc",{f:BODY,w:900});
     label(x,hot ? call : cheer ? cheer.shout : line,X,46,17,"#ffcf33",{f:BODY,w:900});
   };
 }
 function run(e) {
-  let shortcut = 0, peak = false;
+  let shortcut = 0, peak = false, accuracy = 0;
   const meters = () => Math.floor(d / 50) + shortcut;
   const sprint = () => e.g.finale && d >= 4500;
   const place = tagLayout();
@@ -793,13 +803,17 @@ function run(e) {
     }
     for (const o of obs) {
       // 用跨過中心時的垂直速度判定最高點。
-      if (sprint() && jumps === 1 && d >= o.x && d - sp * dt < o.x && Math.abs(vy + G * (d - o.x) / sp) < 125) peak = true;
+      if (jumps === 1 && d >= o.x && d - sp * dt < o.x) {
+        const error = Math.abs(vy + G * (d - o.x) / sp);
+        if (sprint() && error < 125) peak = true;
+        if (e.g.race) accuracy += Math.max(0, 100 - Math.round(error / 3));
+      }
       const edge = o.x + o.w / 2 + 14;
       if (jumps === 1 && d >= edge && d - sp * dt < edge) cleared = true;
       if (d + 17 > o.x - o.w / 2 + 7 && d - 14 < o.x + o.w / 2 - 7 && y < o.h - 9) { dead = .001; e.lab = `${meters()} 公尺`;
         const obstacle = { cone:"三角錐", bag:"垃圾袋", cat:"貓", moto:"機車", sign:"招牌" }[o.t];
         e.moment((totalJumps ? "第 " + totalJumps + " 跳後，" : "") + "在 " + e.lab + "撞上" + obstacle); sfx("crash"); buzz([80, 40, 120]); fx.shake(22); fx.stop = .12; fx.burst(px + 14, gy - 40 - y, 26, { c: ["#fff", "#ffcf33", "#ff7a4a"], v: 380, l: .6, s: 9, g: 600 }); vy = 420; e.finish(meters()); break; } } } else if (dead) { dead += dt; y = Math.max(0, y + (vy - G * dt / 2) * dt); vy -= G * dt; }
-    while (obs.length && obs[0].x < d - 400) obs.shift(); if (go && performance.now() - sent > 210) { sent = performance.now(); e.sess.send({ t: "pos", link: e.link?.packet, d: [meters(), Math.round(y), dead ? 1 : 0, Math.round(d), shortcut] }); }
+    while (obs.length && obs[0].x < d - 400) obs.shift(); if (go && performance.now() - sent > 210) { sent = performance.now(); e.sess.send({ t: "pos", link: e.link?.packet, d: [meters(), Math.round(y), dead ? 1 : 0, Math.round(d), shortcut, accuracy] }); }
     const o = fx.off(); x.save(); x.translate(o[0], o[1]); x.fillStyle = lg(x, 0, 0, 0, gy, "#15204a", "#4a3470", "#c2604e"); x.fillRect(-30, -30, W + 60, H + 60); ell(x, W * .78, H * .17, 40, 40); x.fillStyle = "#fff0c2"; x.fill(); ell(x, W * .78 + 10, H * .17 - 7, 7, 6); x.fillStyle = "rgba(210,180,120,.5)"; x.fill(); ell(x, W * .78 - 13, H * .17 + 9, 10, 8); x.fill(); const rs = rng(4); for (let i = 0; i < 34; i++) { x.fillStyle = `rgba(255,250,225,${.3 + Math.sin(T * 2 + i) * .25})`; ell(x, rs() * W, rs() * H * .34, 1.4, 1.4); x.fill(); }
     const tile = (s, f, yb, z) => { const w = s.W * z; for (let X = -((d * f) % w); X < W + 10; X += w - .5) x.drawImage(s, X, yb - s.H * z, w, s.H * z); }; tile(far, .12, gy - 90, 1); tile(street, .55, gy + 1, Math.min(1.05, H * .56 / 520));
     x.fillStyle = lg(x, 0, gy, 0, H, "#8d8177", "#574c47"); x.fillRect(-30, gy, W + 60, 34); for (let X = -(d % 62) - 62; X < W + 62; X += 62) { x.fillStyle = "rgba(40,25,20,.35)"; x.fillRect(X, gy, 3, 34); } x.fillStyle = "rgba(255,240,210,.4)"; x.fillRect(-30, gy, W + 60, 4); x.fillStyle = "#c8321f"; x.fillRect(-30, gy + 34, W + 60, 11); for (let X = -(d % 80) - 80; X < W + 80; X += 80) { x.fillStyle = "#f6efe0"; x.fillRect(X, gy + 34, 40, 11); } x.fillStyle = lg(x, 0, gy + 45, 0, H, "#38323a", "#1d191f"); x.fillRect(-30, gy + 45, W + 60, H); x.fillStyle = "#e8d9a8"; for (let X = -(d * 1.15 % 170) - 170; X < W + 170; X += 170) { x.beginPath(); x.moveTo(X, gy + 118); x.lineTo(X + 88, gy + 118); x.lineTo(X + 80, gy + 130); x.lineTo(X - 10, gy + 130); x.fill(); }
@@ -816,9 +830,9 @@ function run(e) {
       if (spot) txt(x,p.name,spot.x,spot.y,15,"#fff3dc",{w:900,f:BODY,o:INK,lw:4});
     }
     x.globalAlpha = 1;
-    ell(x, px, gy + 9, 27 * k * (1 - Math.min(.6, y / 300)), 7); x.fillStyle = "rgba(15,5,5,.42)"; x.fill(); drunk(x, px, gy + 6 - y * k, k, T, squash, y > 0, dead, e.who(e.me, "side"), e.face(e.me)); fx.draw(x); x.restore(); head(x, W, String(meters()), "公尺" + (pass.ready() || helped ? " · 可三跳" : "") + (sprint() ? " · 單跳最高點 +2" : "")); if (dead > .5) over(x, e, W, H, dead - .5); else if (e.sess.screen) board(x,e,0,"",W);
+    ell(x, px, gy + 9, 27 * k * (1 - Math.min(.6, y / 300)), 7); x.fillStyle = "rgba(15,5,5,.42)"; x.fill(); drunk(x, px, gy + 6 - y * k, k, T, squash, y > 0, dead, e.who(e.me, "side"), e.face(e.me)); fx.draw(x); x.restore(); head(x, W, String(meters() + (e.extra?.() || 0)), "公尺" + (pass.ready() || helped ? " · 可三跳" : "") + (sprint() ? " · 單跳最高點 +2" : "")); if (dead > .5) over(x, e, W, H, dead - .5); else if (e.sess.screen) board(x,e,0,"",W);
     else if (!e.c.local) {
-      const mine = meters();
+      const mine = meters() + (e.extra?.() || 0);
       let rank = 1, best = null, high = -1;
       for (const p of e.c.S.players) {
         if (!p.on || p.id === e.me || !e.pos[p.id]) continue;
@@ -832,7 +846,7 @@ function run(e) {
         const line = rank === 1 && !gap ? "並列第一　"+tvName(best.name) : `第 ${rank} 名　${msg}${tvName(best.name)} ${gap} 公尺`;
         const cx = W < 500 ? (W - 78) / 2 : W / 2;
         rr(x,cx-134,H-38,268,30,9); x.fillStyle = "#281208df"; x.fill();
-        label(x,e.cheer?.until > now ? e.cheer.name + "抄近路 +2" : line, cx, H-22, 16, "#fff3dc", {f:BODY,w:900,o:INK,lw:4});
+        label(x,e.g.pot ? e.medal() + " · 第 " + rank + " 名" : e.cheer?.until > now ? e.cheer.name + "抄近路 +2" : line, cx, H-22, 16, "#fff3dc", {f:BODY,w:900,o:INK,lw:4});
       }
     }
   } };
@@ -890,8 +904,8 @@ function roach(e) {
       x.strokeStyle = "#cf2416"; x.lineWidth = 4; x.stroke();
     }
     ell(x, X, Y + 8, b.kind === "cat" ? 40 : 26, 12); x.fillStyle = "rgba(20,45,38,.28)"; x.fill(); if (b.kind === "cat") cat(x, X, Y, a, b.hurt && t - b.hurt < 1); else { x.save(); x.translate(X, Y); x.rotate(a); x.strokeStyle = b.kind === "gold" ? "#8a5a06" : "#321407"; x.lineWidth = 2.8; x.lineCap = "round"; for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const q = Math.sin(T * 34 + i * 2 + s) * 6; x.beginPath(); x.moveTo(12 - i * 11, s * 9); x.lineTo(17 - i * 15 + q * .6, s * 19); x.lineTo(19 - i * 21 + q, s * 26); x.stroke(); } x.restore(); put(x, bug(b.kind === "gold"), X, Y, 1.12, a); if (b.kind === "gold" && fx.emit(18.0)) fx.add({ x: X, y: Y, s: 4, c: "#ffe9a0", l: .4, vy: -30 }); } }
-    kitchenTop(x, W, H); fx.draw(x); slap = slap.filter(s => (s.l -= dt) > 0); for (const s of slap) { const k = 1 - s.l / .3, z = !fx.calm && k < .22 ? 1.3 - k / .22 * .3 : 1, a = k > .55 ? 1 - (k - .55) / .45 : 1; ell(x, s.x + 6, s.y + 10, 19 * z, 33 * z, s.a); x.fillStyle = `rgba(15,35,30,${.3 * a})`; x.fill(); put(x, slip(), s.x, s.y - (z - 1) * 70, .58 * z, s.a, a * .68); } x.restore(); head(x, W, String(n), `剩 ${Math.max(0, Math.ceil(LEN - t))} 秒${e.g.finale && t >= 12 ? " · 紅圈 6 分" : ""}${pass.ready() ? " · 保連擊" : ""}`, pop); if (fin > .4) over(x, e, W, H, fin - .4);
-    else chase(x,W,n); } };
+    kitchenTop(x, W, H); fx.draw(x); slap = slap.filter(s => (s.l -= dt) > 0); for (const s of slap) { const k = 1 - s.l / .3, z = !fx.calm && k < .22 ? 1.3 - k / .22 * .3 : 1, a = k > .55 ? 1 - (k - .55) / .45 : 1; ell(x, s.x + 6, s.y + 10, 19 * z, 33 * z, s.a); x.fillStyle = `rgba(15,35,30,${.3 * a})`; x.fill(); put(x, slip(), s.x, s.y - (z - 1) * 70, .58 * z, s.a, a * .68); } x.restore(); head(x, W, String(n + (e.extra?.() || 0)), `剩 ${Math.max(0, Math.ceil(LEN - t))} 秒${e.g.finale && t >= 12 ? " · 紅圈 6 分" : ""}${pass.ready() ? " · 保連擊" : ""}`, pop); if (fin > .4) over(x, e, W, H, fin - .4);
+    else chase(x,W,n + (e.extra?.() || 0)); } };
 }
 
 // ═════ 接毛豆 ═════

@@ -28,16 +28,23 @@ export function nod() {
 const good = L => L.filter(x => x === 1).length;
 export const brow = {
   n: "貼額頭", f: "party", min: 2, mins: 6, clip: 1, cv: 1, tm: [0, "rand", "pick"], o: ["兩人一組", "隨機分隊", "自己選隊"], d: "手機貼在額頭上，搭檔用說的、用演的，讓你猜出上面的詞。",
-  how: ["輪到你猜就選一類，把手機橫著貼在額頭上，螢幕朝外。", "搭檔看著詞，用說的、用演的都可以，就是不能講出詞裡的字。", "猜對就低頭，想跳過就抬頭，聽到聲音再回正。搭檔也能按，記錯了最後還能改。", "猜的人和演的人一起拿分，平均最低的喝。分隊玩的話，分數低的那隊喝。"],
+  how: ["輪到你猜就選一類，把手機橫著貼在額頭上，螢幕朝外。", "搭檔看著詞，用說的、用演的都可以，就是不能講出詞裡的字。", "猜對就低頭，想跳過就抬頭，聽到聲音再回正。搭檔也能按，記錯了最後還能改。", "猜的人和演的人一起拿分，平均最低的喝。分隊玩的話，分數低的那隊喝。八人以上連線玩，每人都當一次主角，每次十五秒。"],
   start(T) {
-    const ids = [...T.ids], s = T.split(), L = s ? rounds(T.shuf(s.A), T.shuf(s.B)) : pairs(T.shuf(ids)), len = s || ids.length < 4 ? 60 : 45;
-    return { ids, ...(s || {}), L, k: 0, len, got: Object.fromEntries(ids.map(i => [i, [0, 0]])), pt: [0, 0], log: [], ...this.turn(T, L, 0, s) };
+    const ids = [...T.ids], s = T.split(), fast = !T.local && ids.length >= 8;
+    const order = s ? [] : T.shuf(ids);
+    // 大桌每人猜一次，分隊人數不同時按每人平均結算。
+    const L = !fast ? (s ? rounds(T.shuf(s.A), T.shuf(s.B)) : pairs(order))
+      : s ? [T.shuf(s.A), T.shuf(s.B)].flatMap((team, side) =>
+        team.map((t, i) => ({ t, by: team.filter(p => p !== t), seat: 2 * i + side }))).sort((a, b) => a.seat - b.seat)
+      : order.map((t, i) => ({ t, by: [order[(i + 1) % order.length]] }));
+    const len = fast ? 15 : s || ids.length < 4 ? 60 : 45;
+    return { ids, ...(s || {}), L, k: 0, len, ...(fast && { quick: true }), got: Object.fromEntries(ids.map(i => [i, [0, 0]])), pt: [0, 0], log: [], ...this.turn(T, L, 0, s) };
   },
   // 輪到第 k 組。猜的人走了就跳過；演的人走了就請旁邊的人幫忙
   turn(T, L, k, s) {
     while (k < L.length && !T.on(L[k].t)) k++; if (k >= L.length) return null;
     const t = L[k].t, mate = s?.A ? (s.A.includes(t) ? s.A : s.B) : null; let by = (mate ? mate.filter(i => i !== t) : L[k].by).filter(i => T.on(i)); if (!by.length) by = mate ? [] : [T.next(t)].filter(i => i !== t); if (mate && !by.length) return this.turn(T, L, k + 1, s);
-    return { ph: "ready", k, t, by, cat: null, ops: T.shuf(CATS.map((_, i) => i)).slice(0, 4), q: [], hit: [], fw: {}, fx: null, endAt: 0, due: T.local ? 0 : T.now() + 40000 };
+    return { ph: "ready", k, t, by, cat: null, ops: T.shuf(CATS.map((_, i) => i)).slice(0, 4), q: [], hit: [], fw: {}, fx: null, endAt: 0, due: T.local ? 0 : T.now() + (L.length >= 8 ? 5000 : 40000) };
   },
   deal(T, g) { while (g.q.length < g.hit.length + 3) g.q.push(T.draw("brow" + g.cat, BROW[g.cat][1])); },
   hide(g, id, T) {
@@ -70,7 +77,7 @@ export const brow = {
     if (g.ph === "ready") return this.pickCat(T, g, T.pick(g.ops));
     if (g.ph === "count") { this.deal(T, g); return T.go({ ph: "play", at: 0, endAt: T.now() + g.len * 1000, due: T.now() + g.len * 1000 + 350 }); }
     if (g.ph === "play") {
-      return T.go({ ph: "recap", n: good(g.hit), q: g.q.slice(0, g.hit.length + 1), endAt: 0, due: T.local ? 0 : T.now() + (g.hit.length <= 10 && !g.hit.includes(2) ? (g.ids.length >= 8 ? 4 : 6) : REST) * 1000, till: T.now() + 25000 });
+      return T.go({ ph: "recap", n: good(g.hit), q: g.q.slice(0, g.hit.length + 1), endAt: 0, due: T.local ? 0 : T.now() + (g.quick ? 3 : g.hit.length <= 10 && !g.hit.includes(2) ? (g.ids.length >= 8 ? 4 : 6) : REST) * 1000, till: T.now() + 25000 });
     }
     if (g.ph === "recap") {
       const n = g.n; if (g.A) g.pt[g.A.includes(g.t) ? 0 : 1] += n; for (const i of [g.t, ...(g.A || g.ids.length < 3 ? [] : g.by)]) { const s = g.got[i] ||= [0, 0]; s[0] += n; s[1]++; }
@@ -80,8 +87,10 @@ export const brow = {
   },
   fin(T, g) {
     const avg = i => { const s = g.got[i]; return s?.[1] ? s[0] / s[1] : null; }, ids = g.ids.filter(i => T.P(i));
-    if (g.A) { const [a, b] = g.pt, w = a === b ? null : a > b ? 0 : 1, lose = w === null ? [] : (w ? g.A : g.B).filter(i => T.P(i)); if (lose.length) T.drink(lose, 1, "猜得比較少"); return T.end({ lose, winner: w }); }
+    if (g.A) { const scores = g.quick ? [g.pt[0] * g.B.length, g.pt[1] * g.A.length] : g.pt;
+      const [a, b] = scores, w = a === b ? null : a > b ? 0 : 1, lose = w === null ? [] : (w ? g.A : g.B).filter(i => T.P(i)); if (lose.length) T.drink(lose, 1, "猜得比較少"); return T.end({ lose, winner: w }); }
     const L = ids.filter(i => avg(i) !== null), v = L.map(avg), lo = Math.min(...v), hi = Math.max(...v), lose = !L.length || lo === hi ? [] : L.filter(i => avg(i) === lo);
+    if (g.quick && lose.length > 2) lose.length = 0;
     if (lose.length) T.drink(lose, 1, "默契最差"); T.end({ lose, tab: L.map(id => ({ id, n: Math.round(avg(id) * 10) / 10 })).sort((a, b) => b.n - a.n) });
   },
   gone(T, g, id) {

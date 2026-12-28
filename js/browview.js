@@ -12,7 +12,7 @@ const good = L => L.filter(x => x === 1).length, team = (g, i) => g.A ? g.A.incl
 // 本人額頭上貼一張菜單。word 不給就是問號
 const Head = ({ c, i, k = "hold", w = "？", s = "" }) => { const src = useMemo(() => c.pose(i, k), [i, k]); return html`<div class=${"bhd " + s}><img src=${src} alt=""/><b>${w}</b></div>`; };
 const Actor = ({ c, i, k = "act" }) => { const src = useMemo(() => c.pose(i, k), [i, k]); return html`<div class="bhd"><img src=${src} alt=""/></div>`; };
-const Score = ({ c }) => { const { g } = c, add = i => g.ph === "recap" && team(g, g.t) === i ? g.n : 0; return g.A ? html`<p class="bsc">${[0, 1].map(i => html`<span class=${"t" + i}>${teamName(c.S, i)} <b>${g.pt[i] + add(i)}</b></span>`)}</p>` : null; };
+const Score = ({ c }) => { const { g } = c, add = i => g.ph === "recap" && team(g, g.t) === i ? g.n : 0; return g.A ? html`<p class="bsc">${[0, 1].map(i => html`<span class=${"t" + i}>${teamName(c.S, i)} <b>${g.quick && g.A.length !== g.B.length ? "平均 " + ((g.pt[i] + add(i)) / (i ? g.B : g.A).length).toFixed(2) : g.pt[i] + add(i)}</b></span>`)}</p>` : null; };
 
 // 手機的方向和點頭。沒有感應器的手機照樣能玩：點畫面左右兩邊，或讓搭檔按
 function useBrow(on, hit) {
@@ -36,7 +36,7 @@ function Ready({ c }) {
   const pick = async i => { if (busy.current) return; busy.current = 1; sfx("ok"); buzz(12); if (needsTilt()) { try { await askTilt(); } catch {} } c.act("cat", i); setTimeout(() => { busy.current = 0; }, 1500); };
   const by = g.by.length > 2 ? "全隊" : c.names(g.by);
   return html`<div class="bw1"><div class="qtop"><b>第 ${g.k + 1} 輪，共 ${g.nl} 輪</b></div><${Score} c=${c}/><div class="bpr" style=${`--c:${1 + Math.min(g.by.length, tv ? 3 : 1)}`}><${Head} c=${c} i=${g.t}/>${g.by.slice(0, tv ? 3 : 1).map(i => html`<${Actor} key=${i} c=${c} i=${i}/>`)}</div>
-    <h2>${mine && !c.local ? "換你猜，選一類" : `${c.local ? c.raw(g.t) : c.nm(g.t)}猜，${act ? "你來演" : by + "演"}`}</h2>
+    <h2>${mine && !c.local ? g.quick ? "換你猜，五秒內選一類" : "換你猜，選一類" : `${c.local ? c.raw(g.t) : c.nm(g.t)}猜，${act ? "你來演" : by + "演"}`}</h2>
     ${mine ? html`<div class="bct">${g.ops.map(i => html`<button key=${i} onClick=${() => pick(i)}>${CATS[i]}</button>`)}</div><p class="btp">選完就把手機橫著貼在額頭上，螢幕朝外。</p>` : html`<p class="btp">${tv ? "選好題目就把手機貼上額頭" : act ? "詞會出現在你的手機上。用說的、用演的都行，就是不能講出詞裡的字。" : foe ? "你當裁判，他們講出詞裡的字就按犯規。" : "你當裁判，演的人講出詞裡的字就按犯規。"}</p><div class="wait"><i><u/></i>${g.nx ? `下一輪換${c.nm(g.nx)}猜` : `等${c.nm(g.t)}選題目`}</div>`}</div>`;
 }
 
@@ -84,4 +84,4 @@ export function BrowGame({ c }) {
   return html`<div class=${"arc qd" + (c.sess.screen && !c.sess.fan ? " big" : "")}>${g.ph === "ready" ? html`<${Ready} c=${c} key=${g.k}/>` : on ? html`<${Side} c=${c} key=${g.k}/>` : html`<${Recap} c=${c} key=${g.k}/>`}</div>`;
 }
 // 結果頁：每一輪誰猜、誰演、猜對幾個
-export const Log = ({ c }) => html`<ul class="bll">${[...c.g.log].sort((a, b) => b.n - a.n).slice(0, 6).map(x => html`<li><img src=${c.pic(c.P(x.t)?.av)} alt=""/><span><b>${c.nm(x.t)}</b> 猜，${x.by.length > 2 ? "全隊" : c.names(x.by)}演<small>${CATS[x.cat]}</small></span><em>${x.n} 個</em></li>`)}</ul>`;
+export const Log = ({ c }) => html`<ul class="bll">${[...c.g.log].sort((a, b) => b.n - a.n).slice(0, c.g.quick ? 12 : 6).map(x => html`<li><img src=${c.pic(c.P(x.t)?.av)} alt=""/><span><b>${c.nm(x.t)}</b> 猜，${x.by.length > 2 ? "全隊" : c.names(x.by)}演<small>${CATS[x.cat]}</small></span><em>${x.n} 個</em></li>`)}</ul>`;

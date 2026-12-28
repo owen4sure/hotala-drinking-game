@@ -356,3 +356,37 @@ for (const k of ["run", "roach", "catch", "stack", "tray"]) {
   }
 }
 console.log("五款十人全新版、混版與延遲回覆 PASS");
+
+// 金牌只由房間結算，交分仍用原分，上一版手機只回覆 finale。
+for (const k of ["run", "tray", "roach"]) for (const mixed of [true, false]) {
+  const T = new Table(freshState("room"));
+  let now = 1e12;
+  T.now = () => now;
+  for (let i = 0; i < 10; i++) T.addPlayer("p"+i, "客人"+i, [0,0]);
+  T.act(T.S.host,"lob",k);
+  T.act(T.S.host,"start");
+  const g = T.S.g, messages = [];
+  const sockets = g.ids.map(id => ({ deserializeAttachment: () => ({ id }), send: m => messages.push(JSON.parse(m)) }));
+  const server = Object.assign(Object.create(Room.prototype), { T, ctx: { getWebSockets: () => sockets } });
+  const send = (i,m) => server.webSocketMessage(sockets[i], JSON.stringify(m));
+  for (let i = 0; i < 10; i++) await send(i,{ t:"finale", r:g.r, race:mixed && i === 9 ? undefined : 1 });
+  now = g.due; T.pump();
+  assert.equal(!!g.race,!mixed);
+  const span = k === "roach" ? 2000 : 4000;
+  const pos = (i,n) => send(i,{ t:"pos", d:[n,0,0,n,0,n], link:[g.seed,0,0] });
+  Date.now = () => now;
+  try {
+    await pos(0,3); await pos(1,2);
+    now += span; await pos(0,4);
+    assert.equal(messages.at(-1).pot?.[0], mixed ? undefined : "p0");
+    await pos(1,8);
+    now += span; await pos(0,5);
+    assert.equal(messages.at(-1).pot?.[0], mixed ? undefined : "p1");
+    assert.equal(messages.at(-1).batch.p1[0],8);
+  } finally { Date.now = real; }
+  for (const id of g.ids) T.act(id,"score",id === "p1" ? 8 : 10,g.r);
+  assert.equal(g.v.p1,mixed ? 8 : k === "tray" ? 16 : 14);
+  assert.equal(g.v.p0,10);
+  assert.deepEqual(g.lose,mixed ? ["p1"] : []);
+}
+console.log("三款十人金牌轉手、原分與混版 PASS");

@@ -133,7 +133,10 @@ export class Stage {
   wait(s) { return this.go(s, () => {}, ease.lin); }
   resize() { if (!this.ok) return; const w = this.cv.clientWidth || innerWidth, h = this.cv.clientHeight || innerHeight; if (w === this.W && h === this.H) return; this.W = w; this.H = h; this.r.setSize(w, h, false); this.dirty = 3; }
   // 桌子要出現在畫面的哪一塊
-  setFrame(b) { const f = this.frame; if (f && Math.abs(f.x - b.x) + Math.abs(f.y - b.y) + Math.abs(f.w - b.w) + Math.abs(f.h - b.h) < 2) return; if (!f || this.calm) { this.frame = { ...b }; this.dirty = 3; return; } const o = { ...f }; const id = this.fid = (this.fid || 0) + 1; this.go(.6, k => { if (this.fid !== id) return; for (const q of ["x", "y", "w", "h"]) this.frame[q] = lerp(o[q], b[q], k); }, ease.io); }
+  setFrame(b, home = false) {
+    // 首頁轉向時同步對齊標題與桌景。
+    if (home && b.h < 250 && b.w > b.h) b = { ...b, y: b.y + 13, h: b.h - 20 };
+    const f = this.frame; if (f && Math.abs(f.x - b.x) + Math.abs(f.y - b.y) + Math.abs(f.w - b.w) + Math.abs(f.h - b.h) < 2) return; if (!f || this.calm || home) { this.fid = (this.fid || 0) + 1; this.frame = { ...b }; this.dirty = 3; return; } const o = { ...f }; const id = this.fid = (this.fid || 0) + 1; this.go(.6, k => { if (this.fid !== id) return; for (const q of ["x", "y", "w", "h"]) this.frame[q] = lerp(o[q], b[q], k); }, ease.io); }
   camTo(name, d = .9, yaw = 0, at = null) { const to = [...CAM[name]], o = [...this.cam], y0 = this.yaw, a0 = this.at || [0, 0], a1 = at || [0, 0], id = this.cid = (this.cid || 0) + 1; this.cn = name; let dy = Math.atan2(Math.sin(yaw - y0), Math.cos(yaw - y0)); return this.go(d, k => { if (this.cid !== id) return; this.cam = o.map((v, i) => lerp(v, to[i], k)); this.yaw = y0 + dy * k; this.at = [lerp(a0[0], a1[0], k), lerp(a0[1], a1[1], k)]; }, ease.io, 0, TABLE_PROPS.has(name)); }
   place() {
     const [el, ty, rx, ry] = this.cam, F = this.frame || { x: 0, y: 0, w: this.W, h: this.H }, c = this.c, tan = Math.tan(c.fov * Math.PI / 360);
@@ -266,7 +269,7 @@ export class Stage {
     const [x, z] = this.spot(s); this.ring.position.x = x; this.ring.position.z = z; this.mark.position.set(s.g.position.x, 5.1, s.g.position.z); if (nu) void this.act(id, "called", .42, .24); } this.gaze(); this.dirty = 2; }
   // ── 喝！ 鏡頭轉到那個人正面，舉杯、仰頭、酒面往下掉 ──
   async drink(ids, sips) {
-    const L = ids.map(i => this.seat.get(i)).filter(Boolean); if (!L.length || !this.ok) return; const back = this.cn, at = this.at, yw = this.yaw, one = L.length === 1 && ["idle", "bottle", "bomb"].includes(this.mode), md = this.mode; this.busy = 1;
+    const L = ids.map(i => this.seat.get(i)).filter(Boolean); if (!L.length || !this.ok) return; const back = this.cn, at = this.at, yw = this.yaw, one = L.length === 1 && ["idle", "special", "bottle", "bomb"].includes(this.mode), md = this.mode; this.busy = 1;
     if (one) this.camTo("drink", .7, Math.atan2(-L[0].x, -L[0].z), [L[0].g.position.x, L[0].g.position.z]); else this.camTo("table", .5);
     await this.wait(.4); await Promise.all(L.map(async (s, i) => {
       const u = s.u, was = s.lv, to = Math.max(0, was - .2 * sips); await this.go(.4, q => { u.drink = q; }, ease.io, i * .07); sfx("gulp");
@@ -291,6 +294,35 @@ export class Stage {
   drop(o) { if (o.parent === this.prop) { this.prop.remove(o); M.disposeProp(o); } }
   set(mode) { if (!this.ok) return; if (this.mode === mode) return; clearTimeout(this.P?.deal); clearTimeout(this.P?.reveal); this.an = this.an.filter(a => { if (a.at == null) return true; a.ok(); return false; }); if (this.fl) this.prop.remove(this.fl); this.fl = null; this.mode = mode; this.tickProp = null; this.pickers = []; this.onPick = null; this.noTags = false; if (mode !== "shop") this.front(0); const old = [...this.prop.children]; old.forEach(o => { o.userData.dead = 1; this.go(.22, q => { o.scale.setScalar(Math.max(.001, (o.userData.sc || 1) * (1 - q))); }).then(() => this.drop(o)); }); this.P = {}; const add = (o, x = 0, y = 0, z = 0, sc = 1) => { o.position.set(x, y, z); o.userData.sc = sc; this.prop.add(o); this.go(.42, q => { if (!o.userData.dead) o.scale.setScalar(Math.max(.001, sc * q)); }, ease.back, .1, TABLE_PROPS.has(mode)); return o; }; this.add = add; (this["_" + mode] || this._idle).call(this, add); this.dirty = 3; }
   _home(add) { this.camTo("home", .01); add(M.makeBottle(), -.95, 0, -.5, 1); add(M.makeBottle(), 1.6, 0, -1.2, 1); add(M.makePeanuts(), 1.65, 0, .75, 1.05); const k = add(M.makeSticks(), -1.75, 0, .95); k.rotation.y = .7; }
+  // 同一張青花盤貼圖左右各一面，揭曉時只移動取樣位置。
+  serve(game, end, frames) {
+    if (this.mode !== "special" || this.P.game !== game) {
+      if (this.mode === "special") this.mode = "";
+      this.set("special");
+      const plate = M.makeDish(-1, false), art = frames(game);
+      const map = M.tex(768, 384, x => {
+        x.fillStyle = "#fff1cc"; x.fillRect(0, 0, 768, 384);
+        art.forEach((image, i) => {
+          const cx = 192 + i * 384;
+          x.strokeStyle = "#b4291a"; x.lineWidth = 8;
+          x.beginPath(); x.arc(cx, 192, 179, 0, TAU); x.stroke();
+          x.drawImage(image, cx-177, 31, 354, 322);
+        });
+      });
+      map.repeat.x = .5;
+      plate.add(M.mesh(new T.CircleGeometry(.78, 56), new T.MeshStandardMaterial({ map, color: "#c9bba9", roughness: .64 }),
+        { p: [0, .16, 0], r: [-Math.PI/2, 0, 0], cast: false }));
+      this.add(plate, 0, 0, 0, 2.35);
+      this.P = { game, map };
+    }
+    const offset = end ? .5 : 0;
+    if (this.P.map.offset.x !== offset) { this.P.map.offset.x = offset; this.dirty = 2; }
+  }
+  _special(add) {
+    this.camTo("table");
+    add(M.makeBottle(), -2.25, 0, -.95, .82);
+    add(M.makeSticks(), 2.26, 0, .25, .86).rotation.y = -.24;
+  }
   _idle(add) { this.camTo("table"); add(M.makeBottle(), -.75, 0, -.75, .95); add(M.makeBottle(false), -1.35, 0, .1, .95); add(M.makePeanuts(), 1.1, 0, .35, 1.1); const k = add(M.makeSticks(), .3, 0, 1.55); k.rotation.y = 1.25; }
   _bowl(add) { this.camTo("bowl"); this.P.bowl = add(M.makeBowl(), 0, 0, 0, 1.12); this.P.d = [0, 1, 2, 3].map(() => { const d = M.makeDie(.56); d.visible = false; this.prop.add(d); return d; }); this.noTags = true; }
   // 骰子丟進碗：拋物線、彈跳、翻滾，最後一定停在伺服器給的點數

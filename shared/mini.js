@@ -58,11 +58,17 @@ export function trayTick(w, x, y) {
     const nx = dx / d, ny = dy / d, v = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny; a.x -= nx * o / 2; a.y -= ny * o / 2; b.x += nx * o / 2; b.y += ny * o / 2;
     if (v < 0) { const q = v * .72; a.vx += nx * q; a.vy += ny * q; b.vx -= nx * q; b.vy -= ny * q; if (-v > w.hit) w.hit = -v; }
   }
-  let n = 0; for (const c of on) { if (c.x * c.x + c.y * c.y >= 1) { c.on = false; c.end = w.tick; w.lost++; } else n++; }
+  let n = 0, inside = false;
+  for (const c of on) {
+    const dist = c.x * c.x + c.y * c.y;
+    if (dist >= 1) { c.on = false; c.end = w.tick; w.lost++; }
+    else { n++; if (dist <= .09) inside = true; }
+  }
+  if (w.race) w.inRing = inside;
   // 掉杯後把獨杯拉回盤心，補回一杯的小費。
-  w.center = n === 1 && w.lost > 0 && on.some(c => c.on && c.x * c.x + c.y * c.y <= .09);
+  w.center = n === 1 && w.lost > 0 && inside;
   if (w.finale && w.tick > (TRAY_LIMIT - 10) * 100) {
-    w.gold = on.some(c => c.on && c.x * c.x + c.y * c.y <= .09);
+    w.gold = inside;
     if (w.gold) w.sum += 4;
   }
   w.sum += n + (w.center ? 1 : 0); w.n = n; w.done = !n || w.tick >= TRAY_LIMIT * 100;

@@ -21,4 +21,21 @@ const mk = (n, mode = "room", o = 0) => { const T = new Table(freshState(mode));
 for (const n of [2, 3, 5, 7]) for (const who of ["t", "by"]) { const T = mk(n), g = () => T.S.g; A(T, g().t, "cat", g().ops[0]); go(T, 5001); const z = who === "t" ? g().t : g().by[0]; T.drop(z, false, true); let k = 0; while (T.S.g && g().ph !== "end" && k++ < 60) { ok(T.on(g().t) || g().ph === "recap" || g().ph === "play", "輪到不在的人"); ok(!g().by.includes(g().t), "自己演給自己猜"); go(T, 61000); } ok(!T.S.g || g().ph === "end", n + " 人走一個就卡住"); }
 { const T = mk(3, "local"), g = () => T.S.g; let n = 0; ok(!g().due, "一支手機等人按才開始"); while (g().ph !== "end" && n++ < 20) { if (g().ph === "ready") A(T, "p0", "cat", g().ops[0]); else if (g().ph === "play") { A(T, "p0", "mark", [0, 1]); go(T, 61000); } else if (g().ph === "recap") A(T, "p0", "more"); else go(T, 5001); } ok(g().ph === "end" && !g().lose.length, "一支手機玩完，一樣多就沒人喝"); }
 { const T = mk(2), g = () => T.S.g, a = g().t; A(T, a, "cat", g().ops[0]); go(T, 5001); A(T, a, "mark", [0, 1]); let n = 0; while (g().ph !== "end" && n++ < 20) go(T, 61000); ok(g().lose.length === 1 && g().lose[0] !== a, "兩個人只算自己猜的"); }
+// 每輪都等到自動選題和回顧結束，不靠玩家跳過壓低秒數。
+for (const mode of [0, 1]) {
+  const T = mk(10, "room", mode), start = clock, seen = [];
+  for (let step = 0; step < 60 && T.S.g.ph !== "end"; step++) {
+    const g = T.S.g;
+    if (g.ph === "play") {
+      seen.push(g.t);
+      ok(!g.by.includes(g.t) && g.by.length > 0, "大桌每輪都有搭檔");
+      ok(!G(T, "tv").q.length && G(T, g.by[0]).q.length === 1, "大桌大螢幕不出題，搭檔只見當題");
+      A(T, g.by[0], "mark", [0, 1]);
+    }
+    go(T, T.dueAt() - clock);
+  }
+  eq(seen.sort(), [...T.ids].sort(), "十人各猜一次");
+  ok(T.S.g.ph === "end" && clock - start < 265000, "十人自動換手四分半內結束");
+  ok(T.ids.every(i => !T.P(i).sips), "全桌同分不喝");
+}
 console.log(bad ? `貼額頭：${bad} 個問題` : `貼額頭 ok：${BROW.length} 類 ${BROW.flatMap(b => b[1]).length} 個詞`); process.exit(bad ? 1 : 0);

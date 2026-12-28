@@ -77,16 +77,35 @@ async function billPoster({bill:d, group, pic, stars, awards}) {
   print("多喝水，喝酒不開車",W-M,c.height-60,32,cream,380,false,"right");
   return c;
 }
-let box; const shut = () => { box?.remove(); box = null; removeEventListener("keydown", esc, true); }, esc = e => { if (e.key === "Escape") { e.stopPropagation(); shut(); } };
-export async function keep(o, el) {
+let box, origin;
+function shut() {
+  if (!box) return;
+  box.remove();
+  box = null;
+  removeEventListener("keydown", dialogKey, true);
+  if (origin?.isConnected) origin.focus({ preventScroll: true });
+  origin = null;
+}
+function dialogKey(e) {
+  if (e.key === "Escape") { e.stopPropagation(); shut(); return; }
+  if (e.key !== "Tab") return;
+  const [first, last] = box.querySelectorAll("button");
+  if (e.target === (e.shiftKey ? first : last) || !box.contains(e.target)) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+  }
+}
+export async function keep(o, el, opener = el || document.activeElement) {
   if (box || el?.disabled) return; if (el) el.disabled = true;
   try {
     const c = await (o.bill ? billPoster(o) : poster(o)), src = c.toDataURL("image/jpeg", .9), blob = await (await fetch(src)).blob(), name = `呼乾啦-${o.t}.jpg`, f = typeof File === "function" ? new File([blob], name, { type: "image/jpeg" }) : null, can = f && navigator.canShare?.({ files: [f] }) && matchMedia("(pointer:coarse)").matches;
-    box = document.createElement("div"); box.className = "kp"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "存下來"); box.innerHTML = `<div class="kpi"><img alt=""/></div><p></p><div class="row"><button class="b pap">關掉</button><button class="b"></button></div>`;
+    if (box) return;
+    origin = opener;
+    box = document.createElement("div"); box.className = "kp"; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", "存下來"); box.innerHTML = `<div class="kpi"><img alt=""/></div><p></p><div class="row"><button class="b pap">關掉</button><button class="b"></button></div>`;
     box.querySelector("img").src = src; box.querySelector("img").alt = `${o.t}的長圖`; box.querySelector("p").textContent = matchMedia("(pointer:coarse)").matches ? "按住圖片也能存到手機" : "存下來，傳到群組";
     const [no, go] = box.querySelectorAll("button"); go.textContent = can ? "傳給朋友" : "下載圖片"; no.onclick = () => { sfx("back"); shut(); }; box.onclick = e => { if (e.target === box) shut(); };
     go.onclick = async () => { sfx("ok"); if (can) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === "AbortError") return; } } const a = document.createElement("a"); a.href = src; a.download = name; document.body.append(a); a.click(); a.remove(); };
-    document.body.append(box); addEventListener("keydown", esc, true); go.focus({ preventScroll: true });
+    document.body.append(box); addEventListener("keydown", dialogKey, true); go.focus({ preventScroll: true });
   } catch { shut(); } finally { if (el) el.disabled = false; }
 }
 addEventListener("hashchange", shut);

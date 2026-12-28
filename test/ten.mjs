@@ -90,6 +90,13 @@ try {
   globalThis.addEventListener = noop;
   globalThis.matchMedia = () => ({ matches: false });
   const { Stage } = await import("../js/stage.js");
+  // 首頁轉向當下就要對齊，不能沿用上一個尺寸。
+  const home = Object.create(Stage.prototype);
+  home.setFrame({x:0,y:106,w:375,h:190}, true);
+  assert.ok(home.frame.y > 106 && home.frame.h < 190);
+  const tall = {x:0,y:179,w:390,h:300};
+  home.setFrame(tall, true);
+  assert.deepEqual(home.frame,tall);
   const stage = Object.assign(Object.create(Stage.prototype), { P: {}, t: 1, camTo: noop });
   stage._crate(o => o);
   const tick = () => stage.tickProp(1/60), bottle = stage.pickers[11], y = bottle.position.y;

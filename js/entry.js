@@ -56,6 +56,11 @@ export function client() {
         else if (m.t === "my") { this.my = m.my; this.emit("s"); }
         else if (m.t === "pos" && m.batch) {
           if (this.S?.g?.ph !== "play" || m.seed !== this.S.g.seed || !rules.GAMES?.[this.S.game]?.score) return;
+          if (m.pot && this.S.g.race) {
+            this.S.g.pot = m.pot;
+            const d = m.batch[m.pot[0]];
+            if (d) d[0] += m.pot[1];
+          }
           for (const p in m.batch) if (p !== this.me) this.emit("pos", { p, d: m.batch[p] });
           if (m.links) this.emit("links", { seed: m.seed, links: m.links });
         }
@@ -189,11 +194,10 @@ function start() {
   }
   window.htLoaded = true;
   window.htReady = go;
+  window.signFont?.();
   if (shell.intent) go(shell.intent);
   if (location.hash) games();
   addEventListener("hashchange", games, { once: true });
-  window.smallFonts?.();
-  setTimeout(() => window.fontGo?.(), 1500);
   const scene = new Promise(resolve => requestAnimationFrame(resolve)).then(async () => {
     // 已在入座就先讓出頻寬給整桌畫面。
     if (loading && !mounted) await new Promise(done => { early.startStage = done; });
@@ -212,7 +216,7 @@ function start() {
     if (!b) return;
     scene.then(o => {
       if (mounted || !o) return;
-      o.next.setFrame(stageFrame(b));
+      o.next.setFrame(stageFrame(b), true);
     });
   };
   scene.then(o => {

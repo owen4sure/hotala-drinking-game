@@ -61,7 +61,7 @@ test("1 重建後全桌收到新局與通知", async () => {
   const R = await f.boot();
   for (const w of f.W) {
     assert.equal(w.last("s")?.S.g.ph, "ready");
-    assert.equal(w.last("say")?.m, "剛剛斷了一下，這局重來");
+    assert.equal(w.last("say")?.m, "這局的對戰進度沒存到，重新開始。前幾局成績保留。");
   }
   R.L.stop();
 });
