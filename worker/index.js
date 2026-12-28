@@ -4,6 +4,7 @@ import { DurableObject } from "cloudflare:workers";
 import { Table, freshState, clean, uid } from "../shared/engine.js";
 import { okLook } from "../shared/look.js";
 import { GAMES } from "../shared/games.js";
+import { recordLink } from "../shared/together.js";
 import { okSeen } from "../shared/content.js";
 import { Live } from "../shared/live.js";
 
@@ -117,13 +118,21 @@ export class Room extends DurableObject {
   }
   socks(id) { return this.ctx.getWebSockets().filter(w => w.deserializeAttachment()?.id === id); }
   cast(m, except) { const s = JSON.stringify(m); for (const w of this.ctx.getWebSockets()) { const t = w.deserializeAttachment(); if (t?.tv || t?.fan || t?.id && t.id !== except) try { w.send(s); } catch {} } }
-  changed() {
+  changed(batch = false) {
     const S = this.T.S; S.v++; S.seen = Date.now(); this.C.settle(); this.L.sync();
+    if (this.positions?.round !== S.g?.r) this.positions = null;
     if (this.inkT && S.game === "draw" && S.g.ph === "end") this.saveInk();
+    // 逐筆存分與鬧場，局中合併通知。最後一人交分或換局立即送出。
+    if (batch && GAMES[S.game]?.score && S.g?.ph === "play") {
+      if (!this.arcTimer) this.arcTimer = setTimeout(() => this.pushState(), 250);
+    } else this.pushState();
+    this.ctx.storage.put("S", S); this.plan();
+  }
+  pushState() {
+    if (this.arcTimer) { clearTimeout(this.arcTimer); this.arcTimer = null; }
     const W = this.ctx.getWebSockets().map(w => [w, w.deserializeAttachment()]), tv = W.filter(([, t]) => t?.tv).length;
     const fans = this.C.sum(); let see = "";
     for (const [w, t] of W) if (t?.id || t?.tv || t?.fan) try { w.send(t.id ? this.state(t.id, tv, fans) : (see ||= this.state("tv", tv, fans), t.fan ? this.mine(see, t.fan) : see)); } catch {}
-    this.ctx.storage.put("S", S); this.plan();
   }
   state(id, tv, fans) { return JSON.stringify({ t: "s", now: Date.now(), tv, fans, S: this.T.viewFor(id) }); }
   mine(see, k) { return see.slice(0, -1) + `,"my":${JSON.stringify(this.C.view(k) || null)}}`; }
@@ -218,7 +227,7 @@ export class Room extends DurableObject {
       if (S.game === "likely" && S.g?.ph === "pick" && m.r === S.g.r && m.a === "vote" && S.bench?.includes(m.x))
         return w.send('{"t":"say","m":"他這局在旁觀，這票沒算，換個人投吧"}');
       const kicked = m.a === "kick" ? this.socks(m.x) : [], ok = this.T.act(id, m.a, m.x ?? null, m.r);
-      if (ok) { if (m.a === "kick" && !this.T.on(m.x)) kicked.forEach(o => { o.serializeAttachment({}); o.send('{"t":"kicked"}'); o.close(4002, "kicked"); }); this.changed(); }
+      if (ok) { if (m.a === "kick" && !this.T.on(m.x)) kicked.forEach(o => { o.serializeAttachment({}); o.send('{"t":"kicked"}'); o.close(4002, "kicked"); }); this.changed(["score", "hot", "zap"].includes(m.a)); }
       if (m.a === "same") w.send(JSON.stringify({ t: "say", m: ok ? "接好了，紀錄都在" : "沒接成功，請再確認座位和遊戲進度" }));
       return;
     }
@@ -226,7 +235,24 @@ export class Room extends DurableObject {
     if (m.t === "e" && Number.isInteger(m.e) && m.e >= 0 && m.e < 12) return this.cast({ t: "e", p: id, e: m.e, to: this.T.P(m.to) ? m.to : null });
     if (m.t === "drank") return this.cast({ t: "drank", p: id }, id);
     if (m.t === "pos" && S.game === "slide" && g?.ph === "aim" && g.t === id && Array.isArray(m.d) && m.d.length === 4 && m.d[0] === g.r && m.d.every(Number.isFinite)) return this.cast({ t: "pos", p: id, d: m.d }, id);
-    if (m.t === "pos" && Array.isArray(m.d) && m.d.length <= 6 && g?.ph === "play") { const d = m.d.map(x => typeof x === "number" && Number.isFinite(x) ? x : 0); if (g.seed && g.ids) (this.T.hint ||= {})[id] = [g.seed, d[0]]; return this.cast({ t: "pos", p: id, d }, id); }
+    if (m.t === "pos" && Array.isArray(m.d) && m.d.length <= 6 && g?.ph === "play") {
+      const d = m.d.map(x => typeof x === "number" && Number.isFinite(x) ? x : 0);
+      if (!GAMES[S.game]?.score) {
+        if (g.seed && g.ids) (this.T.hint ||= {})[id] = [g.seed, d[0]];
+        return this.cast({ t: "pos", p: id, d }, id);
+      }
+      if (!g.ids.includes(id) || m.link !== undefined && m.link?.[0] !== g.seed) return;
+      (this.T.hint ||= {})[id] = [g.seed, d[0]];
+      if (m.link !== undefined) recordLink(this.T, id, m.link);
+      // 每秒最多四包，重送全桌最新值。舊版只讀外層，輪流帶一位玩家。
+      if (this.positions?.round !== g.r) this.positions = { round: g.r, batch: {}, next: 0, turn: 0 };
+      const a = this.positions;
+      a.batch[id] = d;
+      if (now < a.next) return;
+      a.next = now + 250;
+      const ids = Object.keys(a.batch), p = ids[a.turn++ % ids.length];
+      return this.cast({ t: "pos", p, d: a.batch[p], batch: a.batch, seed: g.seed, links: g.links });
+    }
     if (m.t === "ink" && (S.game === "draw" || S.game === "stroke") && g?.ph === "draw" && g.t === id) {
       if (m.c === "clear") this.T.ink = []; else if (m.c === "undo") { const k = this.T.ink.at(-1)?.k; this.T.ink = this.T.ink.filter(s => s.k !== k); }
       else { if (!Array.isArray(m.p) || m.p.length > 400 || this.T.ink.length > 1500) return; m = { t: "ink", k: m.k | 0, h: Math.max(0, Math.min(12, m.h | 0)), w: m.w === 0 && m.p.length === 2 ? 0 : Math.max(1, Math.min(44, m.w | 0)), p: m.p.map(x => Math.round(+x || 0)) }; this.T.ink.push(m); }

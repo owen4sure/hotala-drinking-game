@@ -85,7 +85,7 @@ export function rush(e) {
   let warm = 0;
   const S = (a, b) => [CX + a * K, CY + b * K];
   // 出結果的那一刻
-  const hit = q => { const s = S(0, -20); if (e.see) return; if (q.ok) { row++; pop = 1; fx.pop("+" + q.pts, s[0], s[1] - 40, GOLD, q.pts > 25 ? 76 : 60); fx.burst(...s, 26, { c: [GOLD, "#fff", "#ff8a1f", "#8df0a0"], v: 420, l: .6, s: 9, k: "bit" }); fx.ring(...s, 170, "#fff", .4, 12); sfx(q.k === "open" ? "cap" : q.k === "fly" ? "squish" : q.k === "catch" ? "clink" : "ok"); sfx("combo", row); buzz(25); } else { row = 0; flash = 1; fx.shake(18); sfx(q.k === "catch" ? "glass" : "bad"); buzz([60, 30, 60]); } };
+  const hit = q => { const s = S(0, -20); if (e.see) return; if (q.ok) { e.link?.send(q.i); e.link?.match(q.i); row++; pop = 1; fx.pop("+" + q.pts, s[0], s[1] - 40, GOLD, q.pts > 25 ? 76 : 60); fx.burst(...s, 26, { c: [GOLD, "#fff", "#ff8a1f", "#8df0a0"], v: 420, l: .6, s: 9, k: "bit" }); fx.ring(...s, 170, "#fff", .4, 12); sfx(q.k === "open" ? "cap" : q.k === "fly" ? "squish" : q.k === "catch" ? "clink" : "ok"); sfx("combo", row); buzz(25); } else { row = 0; flash = 1; fx.shake(18); sfx(q.k === "catch" ? "glass" : "bad"); buzz([60, 30, 60]); } };
   const roster = (x, X, Y, W, max) => { const L = e.c.S.players.filter(p => p.on && p.id !== e.me && e.g.ids?.includes(p.id) && e.pos[p.id]).map(p => ({ n: p.name, d: e.pos[p.id].d })).sort((a, b) => b.d[0] - a.d[0]).slice(0, max), z = e.sess.screen ? 1.5 : 1, cw = 104 * z, per = Math.max(1, Math.floor(W / cw)); L.forEach((p, i) => { const n = Math.min(per, L.length - Math.floor(i / per) * per), a = X + (i % per - (n - 1) / 2) * cw, b = Y + Math.floor(i / per) * 30 * z, now = p.d[3] === w.i, r = now ? p.d[4] : 0; rr(x, a - cw / 2 + 3, b - 13 * z, cw - 6, 26 * z, 9); fil(x, r > 0 ? "#1f8a4c" : r < 0 ? "#b3261a" : "rgba(22,8,4,.62)"); x.font = `900 ${14 * z}px ${BODY}`; x.textBaseline = "middle"; x.textAlign = "left"; x.fillStyle = CREAM; const name = [...p.n].length > 4 ? [...p.n].slice(0, 3).join("") + "…" : p.n; x.fillText(name, a - cw / 2 + 11, b + 1, cw - 48 * z); x.textAlign = "right"; x.fillStyle = GOLD; x.fillText(String(p.d[0]), a + cw / 2 - 11, b + 1); }); };
   return { score: () => w.score, step(x, dt, W, H) {
     T += dt; pop = Math.max(0, pop - dt * 4); flash = Math.max(0, flash - dt * 3);
@@ -96,7 +96,7 @@ export function rush(e) {
       if (q.ok !== null && done !== q.i) { done = q.i; hit(q); sent = 0; }
       const left = q.at + q.len - w.t; if (q.ok === null && left < 1.2 && Math.ceil(left / .3) < last) { last = Math.ceil(left / .3); if (left > 0) sfx("tick"); }
       if (w.over) { fin = .001; e.lab = `${w.score} 分`; if (!e.see) { sfx("finish"); e.finish(w.score); } }
-      if (!e.see && performance.now() - sent > 300) { sent = performance.now(); e.sess.send({ t: "pos", d: [w.score, 0, fin ? 1 : 0, q.i, q.ok === null ? 0 : q.ok ? 1 : -1] }); }
+      if (!e.see && performance.now() - sent > 300) { sent = performance.now(); e.sess.send({ t: "pos", link: e.link?.packet, d: [w.score, 0, fin ? 1 : 0, q.i, q.ok === null ? 0 : q.ok ? 1 : -1] }); }
     } else if (fin) fin += dt;
     const q = cur(w), t = w.t - q.at, L = LOOK[q.k], [big, small] = say(q), d = q.ok === null ? 0 : (w.over ? 1 : Math.max(0, w.t - q.when)), o = fx.off(), wait = e.g.ph === "count" || !play && !fin;
     // 倒數的時候先把每一關的口令和東西畫過一次（下面的背景會蓋掉），開打後第一次出現才不會卡

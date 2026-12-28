@@ -21,7 +21,13 @@ export function chart(seed) {
     L.push({ t, l: lane }); if (lv && q === 0 && bar % 2 === 0) L.push({ t, l: (lane + 1 + Math.floor(r() * 2)) % 3, two: 1 }); last = t;
   }
   if (flip) for (const n of L) n.l = 2 - n.l;
-  const roll = BARS * 16 * S; return { tune: T, notes: L, step: S, roll, end: roll + 16 * S };
+  const roll = BARS * 16 * S; const bar = n => n ? Math.round(n.t / S) >> 4 : -1;
+  for (let i = 0; i < L.length; i++) {
+    const b = bar(L[i]);
+    if (bar(L[i - 1]) !== b) L[i].first = b;
+    if (bar(L[i + 1]) !== b) L[i].last = b;
+  }
+  return { tune: T, notes: L, step: S, roll, end: roll + 16 * S };
 }
 export const LIMIT = Math.ceil((LEAD + Math.max(...TUNES.map(t => (BARS + 1) * 240 / t.b)) + 9) * 1000);
 export const mult = c => 1 + Math.min(3, Math.floor(c / 10));
@@ -42,7 +48,8 @@ export function bangBot(T, g) {
       broken = 0;
       score += (perfect ? 3 : 1) * mult(combo);
     }
-    steps.push([Math.round((note.t + LEAD) * 1000), score, combo, 0]);
+    steps.push([Math.round((note.t + LEAD) * 1000), score, combo, 0,
+      combo && note.first != null ? 1 << note.first : 0, combo && note.last != null ? 1 << note.last : 0]);
   }
   const pace = 90 + T.rnd(130);
   for (let at = c.roll * 1000 + pace; at < c.end * 1000; at += pace) steps.push([Math.round(at + LEAD * 1000), ++score, combo, 0]);

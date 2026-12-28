@@ -2,6 +2,7 @@
 import { Table, freshState, uid } from "../shared/engine.js";
 import { Live } from "../shared/live.js";
 import { GAMES } from "../shared/games.js";
+import { botLink, recordLink } from "../shared/together.js";
 import { BANK, mark, okSeen } from "../shared/content.js";
 import { randLook } from "../shared/look.js";
 const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), dev = local && new URLSearchParams(location.search).get("api");
@@ -51,6 +52,11 @@ export class Room extends Bus {
     w.onmessage = e => { if (this.w !== w) return; const m = JSON.parse(e.data);
       if (m.t === "s" && m.S) { if (!this.up) this.pong = Date.now(); if (!this.sync) this.off = m.now - Date.now(); const back = !this.up; this.S = m.S; this.tv = m.tv || 0; this.fans = m.fans || this.fans; if (m.my) this.my = m.my; if (!this.screen) noteSeen(m.S); this.up = true; this.tries = 0; if (m.S.game !== "draw" || m.S.g?.ph !== "draw" && m.S.g?.ph !== "end") this.ink = []; this.redo(back); if (back) this.emit("back"); this.emit("s"); if (!this.sync) this.ping(); }
       else if (m.t === "my") { this.my = m.my; this.emit("s"); }
+      else if (m.t === "pos" && m.batch) {
+        if (this.S?.g?.ph !== "play" || m.seed !== this.S.g.seed || !GAMES[this.S.game]?.score) return;
+        for (const p in m.batch) if (p !== this.me) this.emit("pos", { p, d: m.batch[p] });
+        if (m.links) this.emit("links", { seed: m.seed, links: m.links });
+      }
       else if (m.t === "pong") { this.pong = Date.now(); const rtt = Date.now() - m.c; if (!this.sync || rtt <= this.rtt + 20) { this.rtt = rtt; this.off = m.now + rtt / 2 - Date.now(); this.sync = 1; } this.lag = rtt; }
       else if (["none", "auth", "full", "moved", "kicked"].includes(m.t)) { this.close(); this.emit("bye", m.t); } else { if (m.t === "ink") this.inked(m); this.emit(m.t, m); } };
     w.onclose = () => { if (this.w === w) this.lost(); }; clearTimeout(this.ot); this.ot = setTimeout(() => { if (this.w === w && !this.up) this.lost(); }, 9000);
@@ -90,11 +96,22 @@ export class Here extends Bus {
   plan() { clearTimeout(this.tm); if (this.dead) return; const d = this.T.dueAt(); if (d < Infinity) this.tm = setTimeout(() => { if (this.T.pump()) this.changed(); else this.plan(); }, Math.max(0, d - Date.now())); }
   act(a, x) { if (this.T.act(this.me, a, x ?? null, this.T.S.g?.r)) { store.set("draft", null); this.changed(); } }
   live(m) { this.L?.msg?.(this.me, m); }
-  send(m) { if (m.t === "e") this.emit("e", { p: this.me, e: m.e }); if (m.t === "pos" && this.mode === "solo") { const g = this.T.S.g; if (g?.seed && g.ids) (this.T.hint ||= {})[this.me] = [g.seed, m.d[0]]; this.ghosts(); } }
+  send(m) {
+    if (m.t === "e") this.emit("e", { p: this.me, e: m.e });
+    if (m.t === "pos" && this.mode === "solo") {
+      const g = this.T.S.g;
+      if (g?.seed && g.ids) (this.T.hint ||= {})[this.me] = [g.seed, m.d[0]];
+      if (m.link !== undefined) recordLink(this.T, this.me, m.link);
+      this.ghosts();
+      if (g?.links) this.emit("links", { seed: g.seed, links: g.links });
+    }
+  }
   // 練習模式：電腦的即時進度，照它最後的分數往前推
   ghosts() { const S = this.T.S, g = S.g; if (g?.ph !== "play") return; const s = (Date.now() - g.since) / 1000; if (S.game === "catch" && s > 5 && Math.random() < .05) { const b = S.players.filter(p => p.bot && !(p.id in g.v)); if (b.length && this.T.act(b[Math.floor(Math.random() * b.length)].id, "hot", null, g.r)) this.changed(); } for (const p of S.players) { const w = p.bot && this.T.bw?.[p.id];
     if (p.bot && (S.game === "tray" || S.game === "order") && p.id in g.v) { this.emit("pos", { p: p.id, d: [g.v[p.id], 0, 1] }); continue; }
-    if (!w?.a || w.a[0] !== "score") continue; const n = w.a[1], k = Math.min(1, s * 1000 / w.a[2]), run = S.game === "run", px = run ? Math.min(n * 50, 300 / .021 * (Math.exp(.021 * s) - 1)) : 0, end = k >= 1;
+    if (!w?.a || w.a[0] !== "score") continue;
+    if (GAMES[S.game]?.score) recordLink(this.T, p.id, botLink(S.game, g, p.id, w.a, s));
+    const n = w.a[1], k = Math.min(1, s * 1000 / w.a[2]), run = S.game === "run", px = run ? Math.min(n * 50, 300 / .021 * (Math.exp(.021 * s) - 1)) : 0, end = k >= 1;
     if ((S.game === "rush" || S.game === "bang") && w.a[3]) {
       const steps = w.a[3];
       w.next ??= 0;

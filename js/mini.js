@@ -56,7 +56,7 @@ function scores(e, game) {
     wait -= dt;
     if (wait <= 0 || done && !dead) {
       wait = .25;
-      if (!e.c.local) e.sess.send({ t: "pos", d: [n, 0, +done] });
+      if (!e.c.local) e.sess.send({ t: "pos", link: e.link?.packet, d: [n, 0, +done] });
       rows = e.c.S.players.filter(p => p.on && p.id !== e.me && e.pos[p.id] && e.g.ids.includes(p.id))
         .sort((a, b) => e.pos[b.id].d[0] - e.pos[a.id].d[0]);
     }
@@ -216,7 +216,9 @@ export function tray(e) {
       while (acc >= .01 && !w.done) {
         acc -= .01;
         const until = w.next - w.tick, lost = w.lost, n = w.c.length;
+        if (until === 1 && e.link?.use()) w.push *= .5;
         trayTick(w, hand.x, hand.y);
+        if (e.link && w.tick % 400 === 200 && w.c.some(c => c.on && c.x * c.x + c.y * c.y <= .09)) e.link.send(Math.floor(w.tick / 400));
         if (until === 61) { sfx("count"); buzz(16); }
         if (until === 1) { hit = .32; fx.stop = .045; fx.shake(9); sfx("cup"); buzz(34); }
         else if (w.hit > .28 && t - sent > .09) { sent = t; sfx("clink", Math.min(1, w.hit)); buzz(8); }
@@ -236,7 +238,7 @@ export function tray(e) {
     for (let s = -1; s <= 1; s += 2) line(x, cx + s * (strip / 2 - 9), 0, cx + s * (strip / 2 - 9), H, 3, "#ee9235");
     x.save(); x.translate(cx + o[0], cy + o[1]); x.scale(k, k);
     x.save(); x.scale(1, .91); put(x, platter(), 0, 0);
-    if (w.lost && w.n === 1) oval(x, 0, 0, 43, 43, w.center ? "#ffe269aa" : "#77250066", 5, GOLD);
+    if (e.link || w.lost && w.n === 1) oval(x, 0, 0, 43, 43, w.center ? "#ffe269aa" : "#77250066", 5, GOLD);
     if (edge > .65) { ell(x, 0, 0, 157, 157); stroke(x, 19, "rgba(216,30,6," + Math.min(.85, (edge - .65) * 2.4) + ")"); }
     x.restore();
     // 遠的先畫，近的蓋在上面。剛端上來的杯子從上面落下，掉出去的翻倒滑走
@@ -410,7 +412,7 @@ function menuTile(x, g, id, X, Y, pulse, lit, cancel, moving) {
 const pitch = [0, 2, 4, 7, 9, 12];
 export function order(e) {
   const w = newOrder(e.g.seed), fx = e.fx, g = {}, hud = scores(e, GAMES.order);
-  let tap = -1, pop = 0, mistake = "", acc = 0;
+  let advised = 0, hintAt = -1, tap = -1, pop = 0, mistake = "", acc = 0;
   const fail = text => { mistake = text; fx.shake(11); fx.stop = .065; sfx("bad"); buzz([50, 35, 70]); };
   e.on("pointerdown", v => {
     if (!e.live() || w.ph !== "answer") return;
@@ -425,7 +427,7 @@ export function order(e) {
       if (!ok) fail("點錯啦");
       else {
         sfx("combo", pitch[i]); e.feel?.score(false); fx.ring(cx, cy, g.h * .52, WHITE, .27, 5);
-        if (w.ph === "clear") { sfx("coin"); fx.stop = .04; }
+        if (w.ph === "clear") { e.link?.send(w.round - 1); sfx("coin"); fx.stop = .04; }
       }
       break;
     }
@@ -450,7 +452,9 @@ export function order(e) {
     pop = Math.max(0, pop - dt);
     const ph = w.ph, answering = ph === "answer", calling = ph === "call", cancel = calling && w.call === w.cancel;
     const p = ph === "end" ? 1 : 1 - w.left / w.duration, move = ph === "move" ? p * p * (3 - 2 * p) : ph === "intro" ? 0 : 1;
-    const lit = calling ? p < .8 ? w.list[w.call] : -1 : pop > 0 ? tap : -1, pulse = calling ? Math.sin(Math.min(1, p * 1.5) * Math.PI) : Math.sin(pop / .29 * Math.PI);
+    if (answering && advised !== w.round && e.link?.use()) { advised = w.round; hintAt = w.score; }
+    const helping = answering && advised === w.round && hintAt === w.score;
+    const lit = helping ? w.answer[w.at] : calling ? p < .8 ? w.list[w.call] : -1 : pop > 0 ? tap : -1, pulse = calling ? Math.sin(Math.min(1, p * 1.5) * Math.PI) : Math.sin(pop / .29 * Math.PI);
     const o = fx.off(), arc = ph === "move" ? Math.sin(move * Math.PI) : 0;
     counter(x, W, H);
     x.save(); x.translate(o[0], o[1]);
@@ -462,7 +466,7 @@ export function order(e) {
     fx.draw(x); x.restore();
 
     const mid = W / 2, y = (wide ? 34 : 94) * u;
-    const msg = calling ? (cancel ? "取消 " : "") + DISH[w.list[w.call]] :
+    const msg = helping ? [...e.link.from].slice(0, 3).join("") + "說 " + DISH[w.answer[w.at]] : calling ? (cancel ? "取消 " : "") + DISH[w.list[w.call]] :
       answering ? (w.back ? "倒著點" : "換你點") + "  " + w.at + " / " + w.answer.length :
       ph === "retry" ? mistake + "，剩一命" : ph === "clear" ? w.saved ? "全對，補一命" : "這桌齊了" : ph === "move" ? "換位子囉" : w.round === 1 ? "看老闆報菜" : w.back ? "這輪倒著點" : w.lives === 1 && !w.used ? "全對補一命" : "看老闆報菜";
     const sw = (wide ? 258 : 316) * u, sh = (wide ? 52 : 62) * u;

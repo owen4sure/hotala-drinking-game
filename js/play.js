@@ -1,4 +1,5 @@
 // 每款遊戲的操作面板。3D 道具的對應動作在最下面的 SCENE。
+import { LINK, bonus, neighbor } from "../shared/together.js";
 import { html, useState, useEffect, useRef } from "../vendor/preact.js";
 import { GAMES, bidOk, rank, sibala } from "../shared/games.js";
 import * as C from "../shared/content.js";
@@ -183,7 +184,7 @@ function Watch({ c }) {
 // 下一局：每個人都要按，全到齊才開始。畫面會說還差誰；一直沒人按，房主可以先開
 const early = c => c.g.ph === "end" && (c.sess.now() - c.g.since < 2000 || c.flush?.()); // 剛結束，手指還在點遊戲，先不收
 const crowdy = c => !c.S.cup && c.S.game !== "deep" && c.S.players.filter(p => p.on).length > 6;
-const OnTo = ({ c, t }) => {
+const OnTo = ({ c, t, swap }) => {
   const g = c.g, room = c.sess.mode === "room", [, up] = useState(0), ok = g.rdy || {}, L = c.S.players.filter(p => p.on && !p.bot && !p.off), miss = L.filter(p => !ok[p.id]), now = c.sess.now(), left = g.since + 15000 - now, pause = g.ph === "end" ? g.since + 2000 - now : 0;
   useEffect(() => { const L = [pause, room ? left : 0].filter(t => t > 0).map(t => setTimeout(() => up(n => n + 1), t + 60)); return () => L.forEach(clearTimeout); }, [g.r, g.ph]);
   const vote = room && g.ph === "end", waiting = vote && ok[c.me];
@@ -193,10 +194,10 @@ const OnTo = ({ c, t }) => {
   const side = crowdy(c) && c.S.law && c.S.law.ph !== "pick" && html`<${LawBar} c=${c}/>`;
   // 按完仍保留同一塊位置，連點不會碰到換別款
   return html`${g.story && html`<p class="nightLine">${g.story}</p>`}${vote && html`<div class="rdy mt" role="status">${L.map(p => html`<i key=${p.id} class=${ok[p.id] ? "y" : ""}><img src=${c.pic(p.av)} alt=""/><b>${c.nm(p.id)}</b></i>`)}</div>`}
-    <div class=${"readyDock" + (side ? " with" : "")}>
+    <div class=${"readyDock" + (side ? " with" : "") + (swap ? " linkDock" : "")}>
       ${!c.S.cup && c.S.law?.ph === "pick" && html`<${LawBar} c=${c}/>`}
       ${force && waiting ? html`<button class="b" onClick=${() => { if (early(c)) return; sfx("ok"); c.sheet("early", g.r); }}>還差 ${miss.length} 人，先開下一局</button>` : waiting ? html`<${Dots}>${!miss.length ? "人數不夠，等斷線的人回來" : "還差"}${!miss.length ? "" : miss.length > 3 ? ` ${miss.length} 個人` : c.names(miss.map(p => p.id))}<//>` : html`<button class="b" disabled=${pause > 0} onClick=${() => { if (early(c)) return; sfx("ok"); c.act("next"); }}>${vote ? "準備，" : ""}${t}</button>`}
-      ${side}
+      ${swap}${side}
     </div>`;
 };
 // 房主換遊戲，其他人只能建議
@@ -204,8 +205,9 @@ const Sug = ({ c }) => { const n = {}; Object.values(c.S.wish || {}).forEach(k =
   if (c.S.cup || c.S.plan || c.sess.screen || c.sess.fan) return null;
   return c.boss ? L.length > 0 && html`<div class="sug mt"><small>大家想玩</small>${L.map(k => html`<button key=${k} onClick=${() => { if (early(c)) return; sfx("card"); c.act("lob", k); }}>${GAMES[k].n}<b>${n[k]}</b></button>`)}</div>` : html`<button class="b pap sm mt" onClick=${() => { sfx("tap"); c.sheet("sug"); }}>${my ? `已建議「${GAMES[my].n}」，要改嗎` : "建議別款給房主"}</button>`; };
 export const Next = ({ c, t = "再來一局" }) => { if (c.S.cup) return html`<${CupPt} c=${c}/><${OnTo} c=${c} t="下一戰"/>`; const N = c.S.plan, last = N && N.done + 1 >= N.p[N.i][1]; // 人多的桌：換款和今晚規矩並排一列，不會被黏底的主按鈕蓋住
-  const swap = !N && c.boss && html`<button class="b pap sm mt" onClick=${() => { if (early(c)) return; sfx("card"); c.act("menu"); }}>換別款</button>`, law = c.S.law?.ph !== "pick" && html`<${LawBar} c=${c}/>`, duo = crowdy(c) && c.S.law;
-  return html`<${OnTo} c=${c} t=${last ? "吃下一道" : t}/>${swap}<${Sug} c=${c}/>${!N && c.boss && c.g.A && teamMode(c.S, c.S.game) === "pick" && html`<button class="b pap sm mt" onClick=${() => { if (early(c)) return; sfx("tap"); c.act("lob", c.S.game); }}>重新分隊</button>`}${!duo && law}`; };
+  const inline = LINK[c.S.game] && !N && c.boss && !c.S.law;
+  const swap = !N && c.boss && html`<button class=${inline ? "b pap sm" : "b pap sm mt"} onClick=${() => { if (early(c)) return; sfx("card"); c.act("menu"); }}>換別款</button>`, law = c.S.law?.ph !== "pick" && html`<${LawBar} c=${c}/>`, duo = crowdy(c) && c.S.law;
+  return html`<${OnTo} c=${c} t=${last ? "吃下一道" : t} swap=${inline && swap}/>${!inline && swap}<${Sug} c=${c}/>${!N && c.boss && c.g.A && teamMode(c.S, c.S.game) === "pick" && html`<button class="b pap sm mt" onClick=${() => { if (early(c)) return; sfx("tap"); c.act("lob", c.S.game); }}>重新分隊</button>`}${!duo && law}`; };
 // 結算：誰喝、為什麼
 const side = (g, i) => g.A?.includes(i) ? 0 : g.B?.includes(i) ? 1 : -1;
 const verdict = (c, h) => c.g.void ? "上場的人都斷線了，這局不算。" : c.g.winner != null ? teamName(c.S, c.g.winner) + "贏了，沒人喝" : h;
@@ -465,7 +467,15 @@ export const VIEW = {
   shout(c) { const { g } = c; if (g.ph !== "end") return html`<${Arcade} c=${c} kind="shout" key=${g.seed}/>`; const T = !!g.A, rows = g.order.map(id => ({ id, n: g.tab?.[id]?.[0] || 0, l: g.tab?.[id]?.[1] || 0 })).sort((a, b) => a.l - b.l || b.n - a.n); return html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.void ? "大家都斷線了，這局不算" : g.lose.length ? null : T ? "兩間廚房一樣快，碰個杯" : "零失誤打烊，沒人喝"} p=${g.void ? "" : T ? `${g.quit ? "有一隊的人都斷線了，留下來的那隊贏。" : g.lose.length ? "平均每人出菜比較少的那隊喝。" : ""}${teamName(c.S, 0)} ${g.A.length} 人出 ${g.sc[0]} 道，${teamName(c.S, 1)} ${g.B.length} 人出 ${g.sc[1]} 道` : g.win < 0 ? `出了 ${g.sc[0]} 道，漏了 ${g.miss[0]} 張單，客人翻桌了，全桌喝。` : `${g.lose.length ? "漏單最多的喝。" : ""}準時打烊，出了 ${g.sc[0]} 道${g.hi ? g.sc[0] > g.hi ? "，破本桌紀錄！" : `，本桌紀錄 ${g.hi} 道` : ""}`}/>${!g.void && html`<${Awards} c=${c} kind="shout" rows=${rows} v=${r => `${r.n} 道${r.l ? `，漏 ${r.l}` : ""}`}/>`}<${Next} c=${c} t="再開一餐"/><//>`; },
   tug(c) { const { g, me } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : "拉成平手，碰個杯"} p=${g.lose.length ? "被拉向麻辣鍋的那隊喝。" : ""}/><${Awards} c=${c} kind="tug" rows=${[...g.A, ...g.B].map(id => ({ id, n: g.taps[id] || 0 })).sort((a, b) => b.n - a.n)} v=${r => `${r.n} 分力`}/><${Next} c=${c} t="再拉一次"/><//>` : html`<${Arcade} c=${c} kind="tug" key=${g.seed}/>`; },
 };
-for (const k of ["rush", "run", "roach", "catch", "stack", "bang", "tray", "order"]) VIEW[k] = c => { const { g, me } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : g.top[0]?.[1] ? "大家一樣厲害，沒人喝" : "全部零分，沒人喝"} p=${(g.lose.length ? g.A && !c.S.only ? "平均成績比較低的那隊喝。" : `${GAMES[k].why}的喝。` : "") + (g.zk?.length ? g.zk.slice(-2).map(([a, b]) => `${c.nm(a)}的抹布害到${c.nm(b)}。`).join("") : "")}/>${!g.void && html`<${Awards} c=${c} kind=${k} rows=${g.top.map(([id, n]) => ({ id, n }))} v=${r => GAMES[k].fmt?.(r.n) ?? `${r.n} ${GAMES[k].unit}`}/>`}<${Next} c=${c}/><//>` : k !== "rush" && !g.ids.includes(me) ? html`<${Watch} c=${c}/>` : html`<${Arcade} c=${c} kind=${k} key=${(c.local ? me : "x") + g.seed}/>`; };
+function tableRecap(c, k) {
+  const { g } = c;
+  const total = Object.values(g.joins || {}).reduce((a, b) => a + b, 0);
+  if (!total) return null;
+  const id = g.joins[c.me] ? c.me : Object.keys(g.joins).sort((a,b) => g.joins[b] - g.joins[a])[0];
+  const n = g.joins[id], add = bonus(k) * n;
+  return html`<p class="tableRecap">全桌${LINK[k][1]} ${total} 次 · ${c.nm(neighbor(g,id,-1))} 給${id === c.me ? "你" : c.nm(id)} ${n} 次${add ? "，已加 " + add + " 分" : ""}</p>`;
+}
+for (const k of ["rush", "run", "roach", "catch", "stack", "bang", "tray", "order"]) VIEW[k] = c => { const { g, me } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : g.top[0]?.[1] ? "大家一樣厲害，沒人喝" : "全部零分，沒人喝"} p=${(g.lose.length ? g.A && !c.S.only ? "平均成績比較低的那隊喝。" : `${GAMES[k].why}的喝。` : "") + (g.zk?.length ? g.zk.slice(-2).map(([a, b]) => `${c.nm(a)}的抹布害到${c.nm(b)}。`).join("") : "")}/>${!g.void && tableRecap(c,k)}${!g.void && html`<${Awards} c=${c} kind=${k} rows=${g.top.map(([id, n]) => ({ id, n }))} v=${r => GAMES[k].fmt?.(r.n) ?? `${r.n} ${GAMES[k].unit}`}/>`}<${Next} c=${c}/><//>` : k !== "rush" && !g.ids.includes(me) ? html`<${Watch} c=${c}/>` : html`<${Arcade} c=${c} kind=${k} key=${(c.local ? me : "x") + g.seed}/>`; };
 void SIM;
 
 function Fighter({ f }) { const r = useRef(), ok = useViews(); useEffect(() => { if (!ok) return; const c = r.current, d = Math.min(3, devicePixelRatio || 1); c.width = 130 * d; c.height = 92 * d; const x = c.getContext("2d"); x.scale(d, d); x.translate({ shrimp: 74, wok: 56, bottle: 63, chop: 68 }[f], { shrimp: 48, wok: 40, bottle: 45, chop: 46 }[f]); AR.drawFighter(x, f, 0, { s: { shrimp: .92, wok: 1.05, bottle: 1.4, chop: 1.2 }[f], a: .45 }); }, [f, ok]); return html`<canvas ref=${r} style="width:130px;height:92px"/>`; }

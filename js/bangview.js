@@ -42,6 +42,7 @@ export function bang(e) {
     if (now >= C.roll - .1) { if (now > C.end) return; while (times.length && now - times[0] > 1) times.shift(); if (times.length >= 16) return; times.push(now); rolls++; sc++; save(); pop = 1; glow[l] = 1; fx.burst(X(l, 1), G.y1, 5, { c: ["#fff", COL[l]], v: 300, l: .4, s: 7, up: 130, g: 500 }); if (rolls % 5 === 0) { fx.shake(5); buzz(12); } return; }
     let n = null, d = 9; for (let i = from; i < N.length; i++) { const q = N[i]; if (q.t - now > .3) break; if (q.l === l && !q.done && Math.abs(q.t - now) < d) { n = q; d = Math.abs(q.t - now); } }
     if (!n || d > GOOD) { if (d < .3) { say(n.t > now ? "太早" : "太晚", l, "#ffb9a6", 24); broken = combo; combo = 0; } return; }
+    if (n.first != null) e.link?.send(n.first); if (n.last != null) e.link?.match(n.last);
     n.done = 1; const p = d <= PERFECT, saved = p && broken > 0; combo = recoverBeat(combo, broken, p); broken = 0; most = Math.max(most, combo); const m = mult(combo); sc += (p ? 3 : 1) * m; p ? per++ : good++; save(); pop = 1; glow[l] = 1; buzz(p ? 14 : 7);
     say(saved ? "接回來了" : p ? "完美" : "不錯", l, p ? "#ffe07a" : "#ffffff", p ? 34 : 26); fx.ring(X(l, 1), G.y1, (p ? 74 : 52) * G.k, p ? "#fff2b8" : COL[l], .34, p ? 10 : 6); fx.burst(X(l, 1), G.y1, p ? 14 : 7, { c: p ? ["#fff", "#ffe07a", COL[l]] : ["#fff", COL[l]], v: p ? 320 : 200, l: .45, s: p ? 8 : 6, up: 90, g: 500 });
     if (combo % 10 === 0) { up = 1; fx.shake(7); sfx("perfect", combo / 5); }
@@ -69,7 +70,7 @@ export function bang(e) {
         if (e.dj() && !stop) { heard = false; stop = jam(C.tune, BARS + 1, () => { heard = true; return clock(); }); }
         while (from < N.length && (N[from].done || t - N[from].t > GOOD)) { const n = N[from++]; if (!n.done) { n.lost = 1; if (combo > 9) sfx("back"); broken = combo; combo = 0; miss = 1; say(broken ? "敲準救回" : "漏了", n.l, "#ff9a86", 24); } }
         if (!fin && t > C.end + .35) { fin = .001; e.lab = `${sc} 分`; sfx("finish"); e.finish(sc); }
-        if (performance.now() - sent > 300) { sent = performance.now(); e.sess.send({ t: "pos", d: [sc, combo, fin ? 1 : 0] }); }
+        if (performance.now() - sent > 300) { sent = performance.now(); e.sess.send({ t: "pos", link: e.link?.packet, d: [sc, combo, fin ? 1 : 0] }); }
       } if (fin) fin += dt;
       const o = fx.off(), pulse = !fx.calm && t > -LEAD ? Math.max(0, 1 - (((t % beat) + beat) % beat) / beat * 1.7) : 0, hot = Math.min(1, combo / 30), roll = t >= C.roll - .1 && t <= C.end;
       x.save(); x.translate(o[0], o[1]);
@@ -91,7 +92,11 @@ export function bang(e) {
       // 要敲的圈
       for (let l = 0; l < 3; l++) { const Xl = X(l, 1), k = G.k * (1 + glow[l] * .12), n = N.find((q, i) => i >= from && q.l === l && !q.done), near = n && !roll ? clamp(1 - Math.abs(n.t - t) / .45, 0, 1) : roll ? pulse : 0; ell(x, Xl, G.y1, 50 * k, 35 * k); x.fillStyle = `rgba(20,6,2,${.5 - glow[l] * .3})`; x.fill(); x.lineJoin = "round"; line(x, 11); ell(x, Xl, G.y1, 50 * k, 35 * k); line(x, 6 + near * 2, glow[l] > .3 ? "#fff" : COL[l]); if (near > .05) { ell(x, Xl, G.y1, (50 + (1 - near) * 26) * k, (35 + (1 - near) * 18) * k); x.globalAlpha = near * .5; line(x, 3, "#fff"); x.globalAlpha = 1; } }
       // 滑過來的東西，遠的先畫
-      if (!fin) for (let i = N.length - 1; i >= Math.max(0, from - 4); i--) { const n = N[i], p = (n.t - t) / AHEAD; if (n.done || p > 1 || p < -.3) continue; const [y, s] = at(p), al = clamp((1 - p) * 7, 0, 1) * (n.lost ? .35 : 1), Y = y - (n.lost ? 0 : 3 * s); if (n.two) { const m = N[i - 1]; if (!m.done) { x.globalAlpha = al; x.beginPath(); x.moveTo(X(m.l, s), Y); x.lineTo(X(n.l, s), Y); line(x, 15 * s * G.k); x.beginPath(); x.moveTo(X(m.l, s), Y); x.lineTo(X(n.l, s), Y); line(x, 8 * s * G.k, "#fff3c8"); x.globalAlpha = 1; } } put(x, chip(n.l), X(n.l, s), Y, 1.17 * s * G.k, 0, al); }
+      if (!fin) for (let i = N.length - 1; i >= Math.max(0, from - 4); i--) { const n = N[i], p = (n.t - t) / AHEAD; if (n.done || p > 1 || p < -.3) continue; const [y, s] = at(p), al = clamp((1 - p) * 7, 0, 1) * (n.lost ? .35 : 1), Y = y - (n.lost ? 0 : 3 * s); if (n.two) { const m = N[i - 1]; if (!m.done) { x.globalAlpha = al; x.beginPath(); x.moveTo(X(m.l, s), Y); x.lineTo(X(n.l, s), Y); line(x, 15 * s * G.k); x.beginPath(); x.moveTo(X(m.l, s), Y); x.lineTo(X(n.l, s), Y); line(x, 8 * s * G.k, "#fff3c8"); x.globalAlpha = 1; } } put(x, chip(n.l), X(n.l, s), Y, 1.17 * s * G.k, 0, al);
+        if (e.link && !n.lost && (n.first != null || n.last != null) && p < .8) {
+          txt(x, n.first != null ? "傳" : "接", X(n.l, s) + 31 * s * G.k, Y, 15, n.first != null ? "#fff3dc" : "#ffcf33", { f: BODY, w: 900, o: INK, lw: 3 });
+        }
+      }
       // 碗、酒杯、盤子和筷子
       for (let l = 0; l < 3; l++) { const h = hitT[l], q = h < .16 ? Math.sin(h / .16 * Math.PI) : 0, Yb = Math.min(H - (G.flat ? 26 : 62), G.y1 + (G.flat ? 62 : 92) * G.k), k = G.k * (G.flat ? .72 : 1); x.save(); x.translate(X(l, 1) + (h < .3 ? Math.sin(h * 70) * 3 * (1 - h / .3) : 0), Yb + 30 * k); x.scale(1 + q * .08, 1 - q * .12); put(x, bowlS[l](), 0, -30 * k, k); x.restore(); const sr = l === 0 ? -1 : 1, sw = h < .2 ? Math.sin(h / .2 * Math.PI) : 0; put(x, stick(), X(l, 1) + sr * (54 - sw * 16) * k, Yb - (66 - sw * 30) * k, k * .86, sr * (.95 - sw * .5) + Math.PI); }
       fx.draw(x); if (miss > 0 && !fx.calm) { x.fillStyle = `rgba(255,40,20,${miss * .12})`; x.fillRect(-20, -20, W + 40, H + 40); } x.restore();
