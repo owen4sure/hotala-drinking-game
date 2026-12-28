@@ -106,7 +106,7 @@ function start() {
     get("resume").hidden = false;
     get("resume").textContent = old ? "繼續上次的輪流玩" : "繼續剛剛的練習";
   }
-  get("who").textContent = me.name || "取名選造型";
+  get("who").textContent = me.name ? "紀錄" : "取名選造型";
   if (me.name) {
     const face = get("headshot");
     face.hidden = false;

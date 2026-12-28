@@ -336,7 +336,7 @@ const rules = {
   never: [
     ["兩三人", "shared/votes.js", "P.length < 4 && cn ? 0 : 1"],
     ["差兩人以上", "shared/votes.js", "m > (P.length < 4 && cn ? 0 : 1)"],
-    ["只喝一口", "shared/votes.js", "T.drink(lose, 1, !did.length"],
+    ["最多一口", "shared/votes.js", "T.drink(lose, 1, !did.length"],
   ],
   minor: [
     ["四十秒", "shared/votes.js", "clock(T, 40)"],
@@ -407,7 +407,7 @@ const limits = {
   gossip: [3, "一口 兩口 十五秒 一口 三口 兩口"],
   letter: [3, "一口 三口 一口"],
   likely: [3, "一口 一口 兩口 一口 一口 兩口 一口 二十秒"],
-  never: [2, "一口 兩人 一口 三人 一人"],
+  never: [2, "一口 兩人 一口 三人 一人 一口"],
   minor: [3, "一口 兩口 四十秒 一次 一口 一口 一口"],
   know: [2, "一口 兩人 兩口 兩人 一口 一口"],
   wave: [2, "十格 一口 一次 兩人 二十五格"],

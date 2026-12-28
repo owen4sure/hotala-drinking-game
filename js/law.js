@@ -4,11 +4,11 @@ import { buzz, sfx } from "./audio.js";
 import { LAWMAX } from "../shared/engine.js";
 
 let seen;
-const mineToSet = c => !c.sess.screen && !c.sess.fan && c.S.law?.ph === "pick" && (c.local || c.S.law.by === c.me || !c.P(c.S.law.by)?.on);
-export function LawBar({ c }) {
+export const mineToSet = c => !c.sess.screen && !c.sess.fan && c.S.law?.ph === "pick" && (c.local || c.S.law.by === c.me || !c.P(c.S.law.by)?.on);
+export function LawBar({ c, dock }) {
   const L = c.S.law, my = mineToSet(c), key = L && L.id; useEffect(() => { if (!my || c.local || seen === key) return; const h = setTimeout(() => { if (c.quiet()) { seen = key; c.sheet("law"); } }, 3800); return () => clearTimeout(h); });
   if (!L || c.S.rcp) return null; const look = c.sess.screen || c.sess.fan, go = () => { sfx("card"); c.sheet("law"); };
-  if (L.ph === "pick") return my ? html`<button class="lawb go" onClick=${go}><b>${c.local ? c.raw(L.by) + "，換你" : "換你"}定今晚規矩</b><span>三選一</span></button>` : html`<p class="lawb"><b>等${c.nm(L.by)}定今晚規矩</b></p>`;
+  if (L.ph === "pick") return my ? html`<button class="lawb go" onClick=${go}><b>${dock ? "你定規矩" : (c.local ? c.raw(L.by) + "，換你" : "換你") + "定今晚規矩"}</b><span>三選一</span></button>` : html`<p class="lawb"><b>等${c.nm(L.by)}定今晚規矩</b></p>`;
   return look ? html`<p class="lawb"><b>今晚規矩</b><i>${L.q}</i></p>` : html`<button class="lawb" onClick=${go}><b>今晚規矩</b><i>${L.q}</i><span>抓人</span></button>`;
 }
 export function LawSheet({ c, close }) {

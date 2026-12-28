@@ -250,7 +250,7 @@ main.home::before{position:fixed;inset:0;background:linear-gradient(90deg,transp
     var guest = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).get("guest");
     var name = guest || own && own.name;
     get("headshot").hidden = !name;
-    get("who").textContent = name || "取名選造型";
+    get("who").textContent = name ? "紀錄 · " + name : "取名選造型";
   } catch (e) {}
   function send(k) {
     if (window.htOut || form.intent) return;
