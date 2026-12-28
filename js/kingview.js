@@ -13,8 +13,9 @@ function Slap({ c }) {
   return done ? html`<p class="kgt">${(g.v[me] / 1000).toFixed(2)} 秒</p><${Dots}>${Object.keys(g.v).length} / ${c.ids.length} 人拍了<//>` : html`<button class=${"kgs" + (go ? " go" : "")} onPointerDown=${hit}>${go ? "拍！" : "準備…"}</button>`;
 }
 export function king(c) {
-  const { g, me } = c, r = g.c === null ? 0 : g.c % 13 + 1, k = C.KING[r], my = me === g.t && !c.sess.screen, [bust, setB] = useState(0), O = c.ids.filter(i => i !== me), who = c.nm(g.t), Pick = ({ a = "give", ids = O }) => html`<${People} c=${c} ids=${ids} on=${i => c.act(a, i)}/>`;
-  useEffect(() => { setB(0); if (my) buzz(25); }, [g.r]);
+  const { g, me } = c, r = g.c === null ? 0 : g.c % 13 + 1, k = C.KING[r], my = me === g.t && !c.sess.screen, [bust, setB] = useState(0), end0 = g.ph === "end", O = c.ids.filter(i => i !== me), who = c.nm(g.t), Pick = ({ a = "give", ids = O }) => html`<${People} c=${c} ids=${ids} on=${i => c.act(a, i)}/>`;
+  useEffect(() => { if (my) buzz(25); }, [g.r]);
+  useEffect(() => { if (end0 || g.on[bust] !== me && !c.local) setB(0); }, [g.on[11], g.on[12], end0]); // 別人抽牌時，正在點的名單不能自己收掉
   const M = (g.mate || []).filter(i => c.P(i)), own = [11, 12].filter(z => g.on[z] === me || c.local && g.on[z]), st = [M.length === 2 && ["酒伴", `${c.nm(M[0])}和${c.nm(M[1])}一起喝`], g.on[11] && g.rule && [`${c.nm(g.on[11])}的規矩`, g.rule], g.on[12] && ["提問女王", `回答${c.nm(g.on[12])}的問題就喝`]].filter(Boolean);
   const wait = t => html`<${Dots}>${t}<//>`, end = g.ph === "end";
   const body = end ? html`<h2>最後的國王</h2><p>四張國王到齊，全場敬${c.nm(g.by)}，${g.by === me && !c.local ? "你" : "他"}喝兩口。${g.lose.filter(i => i !== g.by).map(i => `${c.nm(i)}是酒伴，陪喝兩口。`)}</p><${Next} c=${c} t="洗牌重來"/>`
@@ -28,6 +29,6 @@ export function king(c) {
     : html`${r ? html`<p><b>${c.nm(g.by)}</b>抽到${k[0]}</p>` : html`<h2>翻開第一張</h2>`}${r && ![4, 7].includes(r) ? html`<p>${[1, 3, 5, 6].includes(r) ? k[1] : ""}</p>` : ""}${g.sl && [4, 7].includes(r) ? html`<p>最快是${c.nm(g.sl[0][0])}，${(g.sl[0][1] / 1000).toFixed(2)} 秒</p>` : ""}${my || c.local && !c.sess.screen ? html`<button class="b mt advance" onClick=${() => c.act("draw")}>${c.local ? `${c.nm(g.t)}抽牌` : "換你抽牌"}</button>` : wait(`等${who}抽牌`)}`;
   return html`<${Gap} c=${c}/><${Pan} c>${body}
     ${!end && !bust && st.length > 0 && html`<div class="kgl">${st.map(([a, b]) => html`<div key=${a}><b>${a}</b><span>${b}</span></div>`)}</div>`}
-    ${g.ph === "play" && own.length > 0 && !c.sess.screen && (bust ? html`<p class="kgq">${bust === 11 ? "誰犯規？" : "誰回答了？"}</p><${People} c=${c} ids=${c.ids.filter(i => i !== g.on[bust])} on=${i => { setB(0); c.act("catch", [bust, i]); }}/><button class="b pap sm mt" onClick=${() => setB(0)}>算了</button>` : html`<div class="kgb">${own.map(z => html`<button key=${z} class="b pap sm" onClick=${() => { sfx("tap"); setB(z); }}>${z === 11 ? "抓到犯規" : "抓到回答"}</button>`)}</div>`)}
+    ${g.ph === "play" && own.length > 0 && !c.sess.screen && (bust ? html`<div class="kgh"><p class="kgq">${bust === 11 ? "誰犯規？" : "誰回答了？"}</p><button class="b pap sm" onClick=${() => { sfx("tap"); setB(0); }}>算了</button></div><${People} c=${c} ids=${c.ids.filter(i => i !== g.on[bust])} on=${i => { setB(0); c.act("catch", [bust, i]); }}/>` : html`<div class="kgb">${own.map(z => html`<button key=${z} class="b pap sm" onClick=${() => { sfx("tap"); setB(z); }}>${z === 11 ? "抓到犯規" : "抓到回答"}</button>`)}</div>`)}
     ${!end && html`<p style="font-size:14px;margin-top:10px">剩 ${g.left ?? g.deck?.length} 張，國王出現 ${g.kn} 張</p>`}<//>`;
 }

@@ -1099,3 +1099,5 @@ h2.mix{font-size:25px;line-height:1.35}.ltr{display:grid;grid-template-columns:1
 @keyframes showCards{from{opacity:0;transform:perspective(340px) rotateX(68deg)}}
 .prawnPool.arrived .atLine{background:#277c71}
 .prawnPool.arrived .atLine b{color:#762013;background:#ffcf52}
+/* 國王牌抓人：取消鈕跟問句同一列，十個人也不用捲 */
+.kgh{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 0 8px}.kgh .kgq{margin:0;flex:1;text-align:left}.kgh .b{flex:none;width:auto;min-width:84px;margin:0}
