@@ -677,7 +677,9 @@ export class Table {
         const counts = g.ids.map(i => [i, Object.values(g.doubts).filter(v => v.includes(i)).length]);
         g.suspect = counts.sort((a, b) => b[1] - a[1])[0];
       }
-      delete g.doubts; delete g.applause; delete g.miss;
+      delete g.doubts; delete g.applause;
+      // 畫家的猜錯紀錄不外送；喊菜也叫 miss，那是漏單數，要留著
+      if (S.game === "draw") delete g.miss;
       if (S.game === "chain") delete g.books;
       if (S.game === "letter" && g.late?.[0] === g.r && g.endAt) g.endAt = Math.min(g.endAt, g.late[1]);
       delete g.due; g.need = d.need && S.g.ph !== "end" ? (d.need(this, S.g) || []) : [];
