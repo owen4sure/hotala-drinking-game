@@ -1,15 +1,8 @@
 // 離線瀏覽器驗收，NODE_PATH 可指定既有的 Playwright
-import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, resolve } from "node:path";
-import { homedir } from "node:os";
-import { existsSync } from "node:fs";
-const home = homedir(), need = createRequire(import.meta.url);
-let kit; for (const at of ["playwright", home + "/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright"]) { try { kit = need(at); break; } catch {} }
-const bin = [process.env.CHROME_BIN, home + "/Library/Caches/ms-playwright/chromium_headless_shell-1223/chrome-headless-shell-mac-arm64/chrome-headless-shell"].find(f => f && existsSync(f));
-if (!kit || !bin) { console.log("略過：這台沒有測試用瀏覽器"); process.exit(0); }
-const { chromium } = kit;
+import { chromium, bin } from "./lib/browser.mjs";
 const server = createServer(async (req, res) => {
   try {
     const path = resolve("." + new URL(req.url, "http://localhost").pathname.replace(/^\/$/, "/index.html"));

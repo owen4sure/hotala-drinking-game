@@ -1447,3 +1447,10 @@ body{font-size:1rem}
 }
 
 .tp1 .retryView{pointer-events:auto}
+/* 十人桌的剩菜數與開瓶人 */
+#app[data-dish=sheep] .ramr.fullTable{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+#app[data-dish=sheep] .ramr.fullTable li{flex-wrap:wrap;justify-content:center;padding:2px;gap:1px 3px;border-radius:10px}
+.ramr.fullTable em{width:100%;text-align:center;font-size:13px}
+.ramr.fullTable small{position:absolute;top:-4px;left:-3px;background:var(--red);color:#fff;border-radius:5px;padding:1px 3px;font-size:11px}
+.mng .op span{top:-5px;right:-2px}
+.mng .op span img{width:18px;height:18px;border-color:var(--paper)}

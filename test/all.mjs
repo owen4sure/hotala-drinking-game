@@ -1,6 +1,6 @@
 // 跑 test/ 裡的每一支，新加的檔案會自動算進來。balance 是調平衡用的報表，不算測試
 import { spawn } from "node:child_process"; import fs from "node:fs";
-const dir = new URL("./", import.meta.url), SKIP = ["all.mjs", "balance.mjs"], ARG = { "gun.mjs": ["4"], "chaos.mjs": ["20"] };
+const dir = new URL("./", import.meta.url), SKIP = ["all.mjs", "balance.mjs"], ARG = { "gun.mjs": ["4"], "chaos.mjs": ["20"], "second.mjs": ["sheep", "tug", "fib", "mine", "sumo", "never"] };
 const L = fs.readdirSync(dir).filter(f => f.endsWith(".mjs") && !SKIP.includes(f)).sort(), bad = []; let n = 0;
 // 開頭常有亂數種子，沒有它就重現不了，所以頭尾和每一行失敗都留
 const brief = o => { const L = o.trim().split("\n"); return L.filter((t, i) => i < 3 || i >= L.length - 12 || /失敗|SEED|種子|Error/.test(t)).slice(0, 50).join("\n"); };

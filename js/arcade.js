@@ -2,7 +2,7 @@
 import { portraits, connectTable } from "./seen.js";
 import { LINK, neighbor, countLinks } from "../shared/together.js";
 import { html, useEffect, useRef, useState } from "../vendor/preact.js";
-import { clearSprites, arrows, edgeMarks, Feedback, FX, TAU, clamp, lerp, rng, HUES, sprite, put, shade, rr, ell, lg, rg, txt, bottleS, capS, label, SIGN, BODY } from "./fx.js";
+import { clearSprites, arrows, edgeMarks, freeTag, Feedback, FX, TAU, clamp, lerp, rng, HUES, sprite, put, shade, rr, ell, lg, rg, txt, bottleS, capS, label, SIGN, BODY } from "./fx.js";
 import { clearGlyphs, watch, stale } from "./type.js";
 import { clearBackdrops, sky, kitchen, kitchenTop, shopWall, shopBar } from "./backdrop.js";
 import { onPlate, savePlay } from "../shared/mini.js";
@@ -90,7 +90,7 @@ function Board({ c, kind }) {
       if (t === "pointerdown") press(event);
       f(event);
     }, { passive: false }); }, live: () => a.c.over ? false : turn ? a.c.g.ph === "aim" && a.c.me === a.c.g.t : a.c.g.ph === "play" && a.go, tune: n => { if (a.dj) music(n); }, seed: c.g.seed || 1, finish(v) { if (a.sent) return; a.sent = 1; setTimeout(() => !dead && a.c.act("score", env.link ? [v, ...env.link.packet] : v), a.c.local ? 900 : 300); }, pos: a.pos = {}, zap: () => !see && canZap(a.c) };
-    if (paired || kind === "bang" || kind === "run") env.face = portraits(c);
+    if (paired || kind === "bang" || kind === "run" || kind === "sumo" || kind === "tug") env.face = portraits(c);
     const ring = el.nextElementSibling;
     let fade, fell = false;
     const press = v => {
@@ -402,7 +402,10 @@ function sumo(e) {
   e.on("pointerdown", v => { v.preventDefault(); if (aim) return; try { e.el.setPointerCapture(v.pointerId); } catch {} const [a, b] = at(v); aim = { id: v.pointerId, x0: a, y0: b, x: a, y: b }; }); e.on("pointermove", v => { if (aim?.id !== v.pointerId) return; [aim.x, aim.y] = at(v); });
   let queue = null; const up = v => { if (aim?.id !== v.pointerId) return; if (v.type === "pointerup") [aim.x, aim.y] = at(v); const dx = aim.x - aim.x0, dy = (aim.y - aim.y0) / TILT, d = Math.hypot(dx, dy); aim = null; if (d < 14 || !e.live()) return; const a = Math.atan2(dy, dx), p = power(d); if (!go(a, p)) queue = { a, p, l: .4 }; }; e.on("pointerup", up); e.on("pointercancel", () => { aim = null; });
   const K = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] }, held = {}; const kd = v => { if (K[v.code]) { held[v.code] = 1; v.preventDefault(); } }, ku = v => { delete held[v.code]; }, off = () => { for (const k in held) delete held[k]; aim = queue = null; }; if (!e.see) { addEventListener("keydown", kd); addEventListener("keyup", ku); addEventListener("blur", off); }
-  const cup = (x, id, PX, PY, o = {}) => { const s = (o.big ? 1.36 : 1) * z * 1.3, S = 84 * s, A = e.who(id, "tub"); x.save(); x.translate(PX, PY); if (o.a) { x.translate(0, -S * .4); x.rotate(o.a); x.translate(0, S * .4); } const q = o.sq || 0; x.scale(1 + q * .3, 1 - q * .3); if (o.lean) x.transform(1, 0, o.lean, 1, 0, 0); if (A) A.draw(x, 0, 4 * s, S * 1.62, { a: o.f }); else { rr(x, -S * .26, -S * .72, S * .52, S * .72, 8); x.fillStyle = hue[id]; x.fill(); out(x, 3); }
+  const cup = (x, id, PX, PY, o = {}) => { const s = (o.big ? 1.36 : 1) * z * 1.3, S = 84 * s, A = e.who(id, "tub"); x.save(); x.translate(PX, PY); if (o.a) { x.translate(0, -S * .4); x.rotate(o.a); x.translate(0, S * .4); } const q = o.sq || 0; x.scale(1 + q * .3, 1 - q * .3); if (o.lean) x.transform(1, 0, o.lean, 1, 0, 0); if (A) A.draw(x, 0, 4 * s, S * 1.62, { a: o.f }); else { rr(x, -S * .26, -S * .72, S * .52, S * .72, 8); x.fillStyle = hue[id]; x.fill(); out(x, 3);
+      const face = e.face?.(id);
+      if (face) x.drawImage(face, -S * .34, -S * .98, S * .68, S * .68);
+    }
     if (o.hurt) for (let i = 0; i < 3; i++) { const a = T * 7 + i * TAU / 3; txt(x, "★", Math.cos(a) * 30 * s, -S * 1.12 + Math.sin(a) * 8 * s, 17 * s, "#ffcf33", { f: BODY, o: INK, lw: 4 }); } x.restore(); };
   return { off: [e.sess.on("w", apply)], end() { removeEventListener("keydown", kd); removeEventListener("keyup", ku); removeEventListener("blur", off); }, step(x, dt, W, H) {
     if (W <= 18 || H <= 0) return;
@@ -427,7 +430,10 @@ function sumo(e) {
     const items = [...order.map(q => ({ y: q.p[1], ...q })), ...(TB.hole ? [] : [{ y: 26, pot: 1 }])].sort((a, b) => a.y - b.y);
     for (const q of items) { if (q.pot) { put(x, potS(), X(0), Y(0) - 20 * z, z * .98 * (1 + Math.sin(T * 7) * .008)); if (Math.random() < .16) fx.add({ x: X((Math.random() - .5) * 50), y: Y(0) - 34 * z, k: "smoke", s: 15, c: "#fff3dc", vy: -46, l: 1 }); continue; }
       const { b, p } = q, id = b.id, sp = Math.hypot(b.vx, b.vy); sq[id] = (sq[id] || 0) * .0004 ** dt; roll[id] = Math.max(0, (roll[id] || 0) - dt); if (sp > 60 && id !== me || sp > 60 && !aim) face[id] = Math.atan2(b.vy, b.vx); if (sp > 330 && Math.random() < .5) fx.add({ x: X(p[0]), y: Y(p[1]) + 2, s: 5 + Math.random() * 4, c: "#fff6dc", l: .3 }); if (b.safe > 0 && (fx.calm || (T * 9 | 0) % 2)) x.globalAlpha = .5; cup(x, id, X(p[0]), Y(p[1]) + 8 * z, { big: b.big > 0, sq: sq[id], lean: clamp(b.vx / 2600, -.3, .3), f: face[id], hurt: sq[id] > .2, fast: sp > 300 }); x.globalAlpha = 1; }
-    for (const { b, p } of order) { const mine = b.id === me, h = (b.big > 0 ? 190 : 142) * z, n = mine ? "你" : tvName(e.c.raw(b.id)); if (!mine) label(x, n, X(p[0]), Y(p[1]) - h, 15, "#fff3dc", { w: 900, f: BODY, o: "rgba(28,10,4,.9)", lw: 5 }); if (lead > 0 && b.pt === lead && L.filter(q => q.pt === lead).length === 1) { const Q = Y(p[1]) - h - 17; x.beginPath(); x.moveTo(X(p[0]) - 11, Q + 6); x.lineTo(X(p[0]) - 13, Q - 6); x.lineTo(X(p[0]) - 5, Q); x.lineTo(X(p[0]), Q - 9); x.lineTo(X(p[0]) + 5, Q); x.lineTo(X(p[0]) + 13, Q - 6); x.lineTo(X(p[0]) + 11, Q + 6); x.closePath(); x.fillStyle = "#ffcf33"; x.fill(); out(x, 2.2); } }
+    // 名牌避開排行與已畫的人名，擠不下就留頭像。
+    const tags = [{ x: 57, y: wide ? 135 : 110, w: 59, h: wide ? 75 : 51 }, { x: W/2, y: 32, w: 90, h: 32 }];
+    for (const { b, p } of order) { const mine = b.id === me, h = (b.big > 0 ? 190 : 142) * z, n = mine ? "你" : tvName(e.c.raw(b.id)); const tag = !mine && freeTag(tags, W, H, X(p[0]), Y(p[1]) - h, [...n].length * 8 + 4, 11, [0,-23]);
+      if (tag) label(x, n, tag.x, tag.y, 15, "#fff3dc", { w: 900, f: BODY, o: "rgba(28,10,4,.9)", lw: 5 }); if (lead > 0 && b.pt === lead && L.filter(q => q.pt === lead).length === 1) { const Q = Y(p[1]) - h - 17; x.beginPath(); x.moveTo(X(p[0]) - 11, Q + 6); x.lineTo(X(p[0]) - 13, Q - 6); x.lineTo(X(p[0]) - 5, Q); x.lineTo(X(p[0]), Q - 9); x.lineTo(X(p[0]) + 5, Q); x.lineTo(X(p[0]) + 13, Q - 6); x.lineTo(X(p[0]) + 11, Q + 6); x.closePath(); x.fillStyle = "#ffcf33"; x.fill(); out(x, 2.2); } }
     falling(false); fx.draw(x); x.restore();
     // 上方：時間、分數、排名
     const s = Math.ceil(left); if (s !== tk) { tk = s; heat(s <= 20); if (s <= 5 && s > 0 && e.live()) sfx("count"); } label(x, left <= 0 ? "驟死" : String(s), W / 2, 40, left <= 0 ? 38 : 48, s < 10 ? "#ff7a5c" : "#fff3dc", { o: INK, lw: 9 }, 1 + (s < 10 ? Math.abs(Math.sin(T * 5)) * .18 : 0)); if (my) { label(x, String(my[8]), W - 24, 40, 42, "#ffcf33", { o: INK, lw: 8, a: "right" }, 1 + pop * .3); label(x, "分", W - 16, 74, 14, "#fff3dc", { w: 900, f: BODY, o: "rgba(28,10,4,.8)", lw: 4, a: "right" }); }
@@ -596,7 +602,18 @@ function catchG(e) {
       marker = {};
     }
     for (const b of L) { if (b.done || t < b.at) continue; const q = (t - b.at) * b.v, Y = -40 + q * H, X = clamp(b.x + Math.sin(q * 5 + b.rot) * b.dr * .4, .05, .95) * W; if (Y > py - 24 && Y < py + 48 && onPlate(X - X0, Y - py - 11 - pop * 4, hw, tilt)) { b.done = 1; if (b.kind === "chili") { if (pass.spend()) { fx.pop("蝦幫你擋辣", W / 2, py - 60, "#ffcf33", 30); continue; } n = Math.max(0, n - 3); combo = 0; bad = 1; fx.pop("好辣！−3", X, py - 60, "#ff8a70", 42); fx.burst(X, py - 20, 22, { c: ["#ff3a1c", "#ffb02e", "#ffe08a"], v: 300, l: .5, s: 9, up: 140 }); fx.shake(16); sfx("spicy"); buzz([60, 30, 60]); pile = []; } else { pass.earn(b.kind === "prawn"); combo++; e.feel.score(false); const m = 1 + Math.min(4, Math.floor(combo / 5)), v = (b.kind === "prawn" ? 5 : 1) * m; n += v; pop = 1; fx.pop("+" + v, X, py - 54, m > 1 || v > 4 ? "#ffcf33" : "#fff", 34 + m * 4); fx.burst(X, py - 18, 8, { c: b.kind === "prawn" ? ["#ffb27a", "#fff3c4"] : ["#b6e07a", "#e4f6b8"], v: 170, l: .35, s: 6, up: 90 }); sfx("combo", combo); if (combo % 5 === 0 && combo <= 20) { fx.pop(`${m} 倍`, W / 2, H * .5, "#ffcf33", 66); sfx("perfect", m * 3); } if (combo % 10 === 0) e.c.act("hot"); if (pile.length < 16) pile.push([b.kind, (Math.random() - .5) * 74, Math.random() * 3]); } } else if (Y > H + 30) { b.done = 1; if (!b.guest && b.kind === "bean") e.link?.send(Math.floor(t / 3), { sprite: it.bean() }); if (b.kind !== "chili") { if (combo > 4) sfx("back"); combo = 0; } } } if (t >= LEN) { fin = .001; e.lab = `${n} 分`; sfx("finish"); e.finish(n); } if (performance.now() - sent > 300) { sent = performance.now(); e.sess.send({ t: "pos", link: e.link?.packet, d: [n, 0, fin ? 1 : 0] }); } } else if (fin) fin += dt; const o = fx.off(); x.save(); x.translate(o[0], o[1]); shopWall(x, W, H); for (const b of L) { if (b.done || t < b.at) continue; const q = (t - b.at) * b.v, Y = -40 + q * H, X = clamp(b.x + Math.sin(q * 5 + b.rot) * b.dr * .4, .05, .95) * W; if (b.guest) { b.guest.x = X; b.guest.y = Y; ell(x, X, Y, 30, 30); x.lineWidth = 4; x.strokeStyle = "#ffcf33"; x.stroke(); } put(x, it[b.kind](), X, Y, .98, b.rot + b.vr * (t - b.at)); } { const A = e.who(e.me, "bust"), z = hw / 68; if (A) { x.save(); x.translate(X0 - tilt * 26, H * .885 - 24 * z + pop * 2); x.rotate(-tilt * .35); if (bad > .3) x.translate(Math.sin(T * 60) * 3, 0); A.draw(x, 0, 0, 290 * z, { a: Math.PI / 2 - clamp(tilt * 4, -.8, .8) }); x.restore(); } shopBar(x, W, H); } // 人站在檯子後面端著盤子
-    x.save(); x.translate(X0, py + 11 + pop * 4); x.rotate(tilt); x.scale(hw / 68, hw / 68); pile.forEach(([k, a], i) => put(x, it[k](), a * (1 - Math.floor(i / 6) * .22), -15 - Math.floor(i / 6) * 11, .56, i * 1.3)); put(x, plate(), 0, 4); x.restore(); fx.draw(x); if (bad > 0) { x.fillStyle = `rgba(255,50,20,${bad * .28})`; x.fillRect(-20, -20, W + 40, H + 40); } x.restore(); head(x, W, String(n), `剩 ${Math.max(0, Math.ceil(LEN - t))} 秒${pass.ready() ? " · 擋辣" : ""}${combo > 4 ? `　${1 + Math.min(4, Math.floor(combo / 5))} 倍` : ""}`, pop); if (fin > .4) over(x, e, W, H, fin - .4); else board(x, e, 0, "", W); } };
+    x.save(); x.translate(X0, py + 11 + pop * 4); x.rotate(tilt); x.scale(hw / 68, hw / 68); pile.forEach(([k, a], i) => put(x, it[k](), a * (1 - Math.floor(i / 6) * .22), -15 - Math.floor(i / 6) * 11, .56, i * 1.3)); put(x, plate(), 0, 4); x.restore(); fx.draw(x); if (bad > 0) { x.fillStyle = `rgba(255,50,20,${bad * .28})`; x.fillRect(-20, -20, W + 40, H + 40); } x.restore(); head(x, W, String(n), `剩 ${Math.max(0, Math.ceil(LEN - t))} 秒${pass.ready() ? " · 擋辣" : ""}${combo > 4 ? `　${1 + Math.min(4, Math.floor(combo / 5))} 倍` : ""}`, pop); if (fin > .4) over(x, e, W, H, fin - .4); else if (e.c.S.players.length < 8) board(x, e, 0, "", W);
+    else {
+      // 落物區只留領先者，和分數並排。
+      let best, value = -1;
+      for (const p of e.c.S.players) if (p.on && p.id !== e.me && e.pos[p.id]?.d[0] > value) {
+        best = p; value = e.pos[p.id].d[0];
+      }
+      if (best) {
+        const name = [...best.name].slice(0, 3).join("");
+        txt(x, name + " " + value, W - 9, 28, 14, "#fff3dc", { a:"right", w:700, f:BODY, o:INK, lw:4 });
+      }
+    } } };
 }
 
 // ═════ 疊蒸籠 ═════

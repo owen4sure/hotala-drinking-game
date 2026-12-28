@@ -60,7 +60,10 @@ export function tug(e) {
       if (f) { const a = T - f.t; px = lerp(clamp(X, -PW, PW), f.x, Math.min(1, a * 5)); py = a < .28 ? 6 - Math.sin(a / .28 * Math.PI) * 26 + a * 140 : 46 + Math.sin(a * 5 + i) * 4; rot = Math.sin(a * 7 + i) * .12; }
       else { rot = d * (go && win === null ? .17 + y * .2 + Math.sin(T * 9 + i) * .02 : win && !lost ? .1 : lost ? -.28 : .04); run = go && (Math.abs(y) > .3 || lost || (win && wt < 1)); if (win && !lost && wt > .9) py -= Math.abs(Math.sin(T * 9 + i)) * 16; }
       if (!f) { ell(x, px, 4, 24, 7); fil(x, "rgba(10,3,6,.42)"); if (id === e.me) { ell(x, px, 4, 27, 9); out(x, 3.5, GOLD); } }
-      x.save(); if (f) { x.beginPath(); x.rect(-PW * 2, -260, PW * 4, 268); x.clip(); } x.translate(px, py); x.rotate(rot); if (s) x.scale(-1, 1); if (A) A.draw(x, 0, 0, hz, { a: 0, ph: T * 13 + i * 1.3, m: run ? 1 : 0 }); else { ell(x, 0, -34, 22, 28); fil(x, TC[s]); out(x, 3); } x.restore();
+      x.save(); if (f) { x.beginPath(); x.rect(-PW * 2, -260, PW * 4, 268); x.clip(); } x.translate(px, py); x.rotate(rot); if (s) x.scale(-1, 1); if (A) A.draw(x, 0, 0, hz, { a: 0, ph: T * 13 + i * 1.3, m: run ? 1 : 0 }); else { ell(x, 0, -34, 22, 28); fil(x, TC[s]); out(x, 3);
+        const face = e.face?.(id);
+        if (face) x.drawImage(face, -22, -92 - i % 2 * 16, 44, 44);
+      } x.restore();
       if (!f && go && win === null && y > .5 && Math.random() < dt * 14) fx.add({ x: cx + (px - d * 6) * Z, y: G - 74 * Z, vx: d * 50, vy: -90, g: 340, s: 5, c: "#bfe6ff", l: .45 });
     };
     // 繩子從每個人手上穿過去。輸的人放手以後就鬆掉
@@ -70,7 +73,7 @@ export function tug(e) {
     if (!win || wt < .4) { x.save(); x.translate(S, -47); x.rotate(show / 100 * .4 + jit * .02); x.beginPath(); x.moveTo(-7, -4); x.lineTo(0, 7); x.lineTo(7, -4); out(x, 5, "#d5261c"); put(x, bottleS(), 0, 30, .82); x.restore(); }
     lip(x); x.restore();
     // 名字
-    for (const s of [0, 1]) side[s].forEach((id, i) => { if (fall[id]) return; const X = cx + place(s, i) * Z; if (X < -20 || X > W + 20) return; const sz = (tv ? 17 : 13.5), n = [...e.c.raw(id)], nn = n.length > 5 ? n.slice(0, 4).join("") + "…" : n.join(""); label(x, id === e.me ? "你" : nn, X, G + (20 + i % 2 * 17) * Math.max(1, Z * .9), sz, id === e.me ? GOLD : CREAM, { w: 900, f: BODY, o: "rgba(22,8,4,.85)", lw: 4 }); });
+    for (const s of [0, 1]) side[s].forEach((id, i) => { if (fall[id]) return; const X = cx + place(s, i) * Z; if (X < -20 || X > W + 20) return; const sz = (tv ? 17 : 13.5), n = [...e.c.raw(id)], limit = Math.max(2, Math.min(5, Math.floor((gap * Z * 2 - 4) / sz))), nn = n.length > limit ? n.slice(0, limit - 1).join("") + "…" : n.join(""); label(x, id === e.me ? "你" : nn, X, G + (20 + i % 2 * 17) * Math.max(1, Z * .9), sz, id === e.me ? GOLD : CREAM, { w: 900, f: BODY, o: "rgba(22,8,4,.85)", lw: 4 }); });
     for (const s of [0, 1]) if (lit[s] > .25) label(x, "齊！", cx + (s ? 1 : -1) * W * .27, Math.max(low ? 96 : 120, G - 122 * Z) - (1 - lit[s]) * 26, Math.min(58, W * .13), TL[s], { o: INK, lw: 11 }, 1 + Math.max(0, lit[s] - .8) * 2);
     fx.draw(x); x.restore();
     // 上面：兩隊名字、拉到哪裡了

@@ -453,6 +453,7 @@ export function race2(e) {
       L.sort((a,b)=>a.y-b.y);
       for(const b of L) if(b!==own && Math.abs(b.x-cam.x)*z<W/2+100 && Math.abs(b.y-cam.y)*z<H*.55+100) {
         if (b.q[23]) x.globalAlpha=.45;
+        else if (own && Math.abs(own.x-b.x)<85 && Math.abs(own.y-b.y)<85) x.globalAlpha=.67;
         rider(x,e,b,color(b.q),t,dt); x.globalAlpha=1;
       }
       if(own) rider(x,e,own,color(q),t,dt);
@@ -465,6 +466,7 @@ export function race2(e) {
       for(const b of [p,...L]) {
         if(b===p&&names.length)continue;
         const X=W/2+(b.x-cam.x)*z,Y=H*.52+(b.y-cam.y-80*(b.big?1.5:1))*z;
+        if (own && b!==own && Math.abs(own.x-b.x)<110 && Math.abs(own.y-b.y)<105) continue;
         const mine=b===own;
         if(!mine && (X<52||X>W-52||Y<92||Y>H-70||L.some(o=>o!==b&&Math.abs(o.x-b.x)<87&&Math.abs(o.y-b.y+67)<57)||names.some(n=>Math.abs(n[0]-X)<78&&Math.abs(n[1]-Y)<22)))continue;
         names.push([X,Y]);
