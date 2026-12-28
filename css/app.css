@@ -1198,7 +1198,7 @@ h2.mix{font-size:25px;line-height:1.35}.ltr{display:grid;grid-template-columns:1
 #app[data-dish=brawl] .fgk{margin-top:7px;padding:7px 10px}
 #app[data-dish=brawl] .fgs .o{min-height:108px!important;padding:4px 5px 9px!important}
 #app[data-dish=brawl] .fgs canvas{height:53px}
-#app:is([data-dish=brawl],[data-dish=gun]) .advance{position:static}
+#app:is([data-dish=brawl],[data-dish=gun]) .pan>.advance{position:sticky;bottom:calc(6px + var(--sb));z-index:3;box-shadow:inset 0 -6px 0 var(--e),inset 0 2px 0 rgba(255,255,255,.42),0 26px 0 8px var(--paper),0 -4px 14px 6px var(--paper)}#app[data-dish=gun] .pan>.advance~.b{position:relative;z-index:4}
 #app[data-dish=gun] .tms span{display:inline-block;margin:2px 4px;font-size:15px}
 #app[data-dish=gun] .gmd button{padding:6px 3px}
 #app[data-dish=gun] .gmd button span{font-size:14px}
@@ -1323,7 +1323,7 @@ h2.mix{font-size:25px;line-height:1.35}.ltr{display:grid;grid-template-columns:1
 }
 #app .roundLog{margin:8px 0;text-align:left}
 #app .roundLog summary{font-weight:800;cursor:pointer;padding:12px 6px;color:#8d2719}
-#app[data-dish=sign] .roundLog~.readyDock,#app:is([data-dish=cipher],[data-dish=sneak]) .roundLog[open]~.readyDock{position:static}
+#app:is([data-dish=sign],[data-dish=cipher],[data-dish=sneak]) .roundLog[open]~.readyDock{position:static}
 #app[data-dish=shrimp] .shs{font-size:16px}
 #app[data-dish=letter] .ltr div b{min-height:1.5em}
 #app[data-dish=bottle] .gsd>div{background:#ecddc2;color:var(--ink);outline:0;border:0}
