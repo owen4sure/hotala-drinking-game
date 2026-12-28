@@ -136,7 +136,7 @@ export function sides(S) { const L = [[], []], on = S.g ? S.players.filter(p => 
 // 這些階段不作答就不會輸，放著手機反而最安全。倒數到了還沒選的，結算時跟著喝一口
 export const NAP = { letter: ["read", "pair"], know: ["pick"], fib: ["vote"], minor: ["pick"], never: ["pick"], far: ["guess"], wave: ["guess"] };
 export const teamMode = (S, k) => (has(k) && GAMES[k].tm?.[S.opt[k] || 0]) || 0;
-export const NOBOT = ["spy", "draw", "deep", "chain", "cipher", "stroke", "sneak", "brow", "soup"]; // 一定要跟真人玩
+export const NOBOT = ["spy", "deep", "chain", "cipher", "stroke", "sneak", "brow", "soup"]; // 一定要跟真人玩
 export const sideMin = k => ["cipher", "shout", "brow"].includes(k) ? 2 : 1; // 一隊至少要幾個人才玩得起來
 export const teamMin = k => k === "cipher" || k === "shout" || k === "brow" ? 4 : ["tank", "dodge", "splash", "race2", "floor"].includes(k) || GAMES[k].live === "tug" ? 2 : 3;
 

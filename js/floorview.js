@@ -237,7 +237,7 @@ function plate() {
   }, 1.5);
 }
 const pieces = [];
-const ICING = [["#fff1a7","#f0a039","#aa4a18"],["#dcf798","#73bf67","#33724b"],["#ffd2b6","#f28362","#a7381b"]];
+const ICING = [["#fff1a7","#f0a039","#aa4a18"],["#dcf798","#73bf67","#33724b"],["#ffc4cd","#d74753","#8e2335"]];
 function hex(x, y, f) {
   x.beginPath();
   for (let i=0;i<6;i++) { const a = i * TAU / 6;
@@ -493,7 +493,7 @@ export function floor(e) {
   }
   return {
     off:[e.sess.on("back",()=>{net.rejoin=true;clear();}),e.sess.on("w",m=>{if(m.k==="floor" && m.r===e.g.r)net.push(m,performance.now());})],
-    end(){removeEventListener("keydown",key);removeEventListener("keyup",key);removeEventListener("blur",clear);},
+    end(){pieces.length=0;removeEventListener("keydown",key);removeEventListener("keyup",key);removeEventListener("blur",clear);},
     step(x,dt,W,H){
       const rt=e.raw||dt, wide=W>H, now=performance.now();
       T+=dt; press=Math.max(0,press-dt*6);

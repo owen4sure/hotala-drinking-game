@@ -391,7 +391,7 @@ export function splash(e) {
         }
       }
       if (!time) continue;
-      x.save(); x.translate(a,b); x.scale(1+pulse,1-pulse); put(x,balloon(),0,0); x.restore();
+      x.save(); x.translate(a,b); x.scale(1+pulse,1-pulse); ell(x,0,0,36,36); x.strokeStyle="#fffdf6"; x.lineWidth=5; x.stroke(); put(x,balloon(),0,0); x.restore();
       x.beginPath(); x.arc(a,b,28,-Math.PI/2,TAU*time/G.FUSE-Math.PI/2); stroke(x,5,time<.8?RED:id===me?GOLD:CREAM);
     }
     for (const v of net.jets || []) for (const i of v.cells) put(x,water(false),X(i),Y(i),1,0,Math.min(1,v.life*6));

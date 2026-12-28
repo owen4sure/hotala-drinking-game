@@ -582,7 +582,7 @@ export function tank(e) {
     };
     if (wide) { timer(L, 105 * z); score(first, L, 187 * z); score(second, R, 187 * z); }
     else { score(first, mid - 119 * z, top * .64); score(second, mid + 119 * z, top * .64); timer(mid, top * .64); }
-    const text = fell ? net.my[13] < 0 ? "毛豆丟完了" : net.my[13] > 0 ? Math.ceil(net.my[13]) + " 秒後丟毛豆" : "點場地丟毛豆" : watch ? "觀戰中" : toast?.t > t ? toast.text : G.ITEMS[net.my[9]] || (net.my[7] ? "護盾" : "彈珠");
+    const text = fell ? "爆車，" + (net.my[13] < 0 ? "毛豆丟完了" : net.my[13] > 0 ? Math.ceil(net.my[13]) + " 秒後丟毛豆" : "點場地丟毛豆") : watch ? "觀戰中" : toast?.t > t ? toast.text : G.ITEMS[net.my[9]] || (net.my[7] ? "護盾" : "彈珠");
     const cx = wide ? R : mid, cy = wide ? 104 * z : y;
     if (wide && watch && H >= 480 && rows.length <= 12) {
       words(x, "剩 " + rows.filter(q => !net.fallen[q[0]]).length + " 台", R, cy, 19, CREAM, z);

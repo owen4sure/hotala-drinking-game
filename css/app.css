@@ -1176,3 +1176,172 @@ h2.mix{font-size:25px;line-height:1.35}.ltr{display:grid;grid-template-columns:1
 .readyDock.linkDock{display:flex;gap:8px;align-items:stretch}
 .readyDock.linkDock>.b,.readyDock.linkDock>.wait{flex:1;min-width:0;margin:0;width:auto;padding-inline:6px;font-size:18px}
 .readyDock.linkDock>.b.pap{flex:0 0 86px;font-size:16px}
+/* 開場提示留在場外 */
+#app .wideGame.teaching>canvas{height:calc(100% - 48px)}
+#app .wideGame .tp2,#app .wideGame .tp1{top:auto;bottom:0;height:48px;padding:0 10px;display:flex;align-items:center;justify-content:space-around;background:var(--cream);color:var(--ink);border-radius:0;box-shadow:none}
+#app .wideGame .tp1{width:100%;max-width:none}
+#app .wideGame .tp2 div{box-shadow:none;padding:0}
+#app .wideGame .tp2 span{display:block;font-size:14px}
+#app .wideGame .tp2 b{font-size:17px}
+#app .wideGame .myt{top:60px;font-size:17px;padding:4px 10px}
+#app .wideGame .ct,#app:is([data-dish=splash],[data-dish=tank],[data-dish=dodge],[data-dish=floor],[data-dish=snake],[data-dish=sumo],[data-dish=shout],[data-dish=tug],[data-dish=haunt]) .ct{position:absolute;inset:8px auto auto 55px;width:43px;height:43px;font-size:34px;background:#731913;border-radius:50%;text-shadow:none}
+#app .wideGame .ct span,#app[data-dish=snake] .ct span{transform:none;translate:none;top:0}
+#app .wideGame .ct{inset:auto auto 3px calc(50% - 21px);z-index:23}
+#app .wideGame .trn{left:5px;right:auto;bottom:7px}
+#app[data-dish=race2] .ct{left:14px}
+#app[data-dish=race2] .trn{bottom:7px;left:auto;right:12px}
+#app:is([data-dish=tank],[data-dish=splash],[data-dish=dodge],[data-dish=floor]) .tp1.up{bottom:5px;top:auto;font-size:15px;padding:4px 10px}
+#app[data-dish=shout] .ct{left:auto;right:8px}
+#app[data-dish=haunt] .hqs{min-height:2.6em}
+#app[data-dish=raid] .rtl p{font-size:18px;font-weight:800}
+#app[data-dish=raid] .hbar{margin-bottom:0}
+#app[data-dish=brawl] .fgk{margin-top:7px;padding:7px 10px}
+#app[data-dish=brawl] .fgs .o{min-height:108px!important;padding:4px 5px 9px!important}
+#app[data-dish=brawl] .fgs canvas{height:53px}
+#app:is([data-dish=brawl],[data-dish=gun]) .advance{position:static}
+#app[data-dish=gun] .tms span{display:inline-block;margin:2px 4px;font-size:15px}
+#app[data-dish=gun] .gmd button{padding:6px 3px}
+#app[data-dish=gun] .gmd button span{font-size:14px}
+#app[data-dish=gun] .tms button{min-height:44px}
+#app:is([data-dish=brawl],[data-dish=gun]) .pan{scroll-padding-bottom:76px}
+
+/* 桌面與結算 */
+#app:is([data-dish=sneak],[data-dish=spy],[data-dish=stroke],[data-dish=draw],[data-dish=cipher],[data-dish=sign],[data-dish=chain],[data-dish=sheep],[data-dish=soup]) .pan{scroll-padding-bottom:100px}
+#app[data-dish=sneak] .pan>.clk+h2{padding-inline:42px;font-size:26px}
+#app[data-dish=sneak] .shw{gap:6px}
+#app[data-dish=sneak] .slip{margin:8px 0}
+#app[data-dish=spy] .in{min-height:48px}
+#app:is([data-dish=spy],[data-dish=stroke]) .idc:not(.s){margin-bottom:20px}
+#app[data-dish=stroke] .crew span{font-size:15px}
+#app[data-dish=stroke] .crew .now{outline:2px solid var(--red)}
+#app[data-dish=draw] .pk.w{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#app[data-dish=draw] .pk.w .o.big{font-size:22px;min-height:78px;padding:10px 4px}
+#app[data-dish=sign] .sge{max-width:min(260px,33vh)}
+#app[data-dish=sign] .sgz{gap:8px}
+#app[data-dish=sign] .itb{gap:6px}
+#app[data-dish=chain] .ch1 p{font-size:17px}
+#app[data-dish=chain] .sum{line-height:1.45;margin-top:7px}
+#app[data-dish=cipher] .cst small{font-size:14px}
+#app[data-dish=cipher] .clg{margin:8px 0 0;padding-bottom:8px}
+#app[data-dish=cipher] .clg li{font-size:15px;line-height:1.45}
+#app[data-dish=cipher] .join.mt{margin-top:6px}
+#app[data-dish=cipher] .pan h2{font-size:24px}
+#app[data-dish=soup] .spu{padding:0 54px 0 0;gap:6px}
+#app[data-dish=soup] .spu h2{font-size:23px;line-height:1.25;word-break:normal}
+#app[data-dish=soup] .spz{font-size:17px;line-height:1.55;text-align:left}
+#app[data-dish=soup] .spq p{color:#3b190d;text-shadow:none}
+#app[data-dish=soup] .spj .pap{font-size:18px}
+#app[data-dish=soup] .spy{font-weight:800;color:#14623d}
+#app[data-dish=mine] .mng button{padding-top:15px;min-height:59px}
+#app[data-dish=mine] .mng span{top:0;right:2px}
+#app[data-dish=mine] .mng span img{width:16px;height:16px;margin-left:-5px}
+#app[data-dish=mine] .mnt :is(span,b,i),#app[data-dish=mine] .mnp{font-size:15px!important;line-height:1.4}
+#app[data-dish=shrimp] .shb{display:grid;grid-template-columns:repeat(6,1fr)}
+#app[data-dish=shrimp] .shb button{grid-column:span 2;min-height:50px;font-size:20px;padding:7px 2px}
+#app[data-dish=shrimp] .shb button:nth-child(4){grid-column:2/span 2}
+#app[data-dish=shrimp] .prawnLane b{font-size:14px;white-space:nowrap}
+#app[data-dish=shrimp] .prawnLane .sdt{display:inline-block;width:9px;height:9px;margin-right:3px}
+#app[data-dish=sheep] .ramr{gap:6px;flex-wrap:wrap;justify-content:center}
+#app[data-dish=sheep] .ramr li{min-width:42px;font-size:16px}
+#app[data-dish=sheep] .ramd{min-height:68px}
+#app[data-dish=sheep] .li li{font-size:17px}
+#app[data-dish=bowl] .wait,#app[data-dish=bowl] .li small{font-size:16px}
+#app[data-dish=gate] .gsd .no,#app[data-dish=bottle] .gsd .no{opacity:1;filter:none;background:#e5d5b6;color:#492920}
+#app[data-dish=bottle] .gsd>div{box-shadow:none;border-radius:5px}
+#app[data-dish=gate] .gsd .ok,#app[data-dish=bottle] .gsd .ok{font-weight:900}
+#app[data-dish=liar] .die.sm{width:25px;height:25px}
+#app[data-dish=timer] .num small{font-size:26px}
+#app[data-dish=far] .fpad{margin-top:6px}
+#app[data-dish=far] .fans b small,#app[data-dish=far] .df{font-size:16px}
+#app[data-dish=fib] .fb{grid-auto-rows:1fr}
+#app[data-dish=fib] .fb .o{line-height:1.4}
+#app[data-dish=quip] .qp{line-height:1.4;overflow-wrap:anywhere}
+#app[data-dish=quip] .qgy{max-width:24%}
+#app[data-dish=brow] .bpr b,#app[data-dish=brow] .btp{font-size:17px}
+#app[data-dish=brow] .btm{padding:4px 10px}
+#app[data-dish=gossip] .gosl li{align-items:flex-start;padding-block:10px;line-height:1.45}
+#app[data-dish=gossip] .gosl li b{color:#972219}
+#app[data-dish=letter] .ltr{grid-template-columns:1fr}
+#app[data-dish=letter] .ltr div{min-height:0;text-align:left}
+#app[data-dish=letter] .ltr p{line-height:1.45;overflow-wrap:anywhere}
+#app[data-dish=minor] .sde em,#app[data-dish=never] .flp small{font-size:15px;line-height:1.3}
+#app[data-dish=know] .tkb:not([aria-pressed=true]){background:transparent;padding:5px;box-shadow:none}
+#app[data-dish=know] .tkb b{font-size:15px}
+#app[data-dish=wave] .tke{overflow-wrap:anywhere;font-size:17px;line-height:1.35}
+#app[data-dish=wave] .li em{white-space:normal}
+#app[data-dish=deep] .tkf{line-height:1.4}
+#app[data-dish=deep] .conversation{line-height:1.36}
+@media(orientation:portrait) and (max-height:660px){
+ #app:is([data-dish=gun],[data-dish=brawl],[data-dish=sign],[data-dish=mine],[data-dish=draw],[data-dish=sheep]) .pan{padding-top:12px}
+ #app[data-dish=cipher] .cph{gap:4px;padding-bottom:4px}
+ #app[data-dish=cipher] .cb{min-height:220px;gap:3px}
+ #app[data-dish=cipher] .pan{padding-top:10px}
+ #app[data-dish=liar] .feltCup{max-height:166px}
+ #app[data-dish=far] .frow{gap:5px}
+}
+#app .wideGame.rot .tp2{padding-left:66px}
+#app .wideGame .trn{gap:2px;flex-direction:column;font-size:12px;line-height:1;padding:3px 7px;bottom:3px}
+#app .wideGame .trn svg{width:22px;height:22px}
+#app[data-dish=raid] .hin h2{font-size:36px}
+#app[data-dish=soup] .spb:not(.dry) .spw{background:#864416;transition:none}
+#app[data-dish=soup] .spf{text-shadow:none}
+#app[data-dish=stroke] .penDot{display:inline-block;width:.66em;height:.66em;border-radius:50%;margin-right:7px;box-shadow:0 0 0 2px #fff}
+#app:is([data-dish=gate],[data-dish=bottle]) .gsd .no :is(b,i){color:inherit}
+#app .aw .winner>span{color:#145e3b;font-weight:900}
+#app:is([data-dish=snake],[data-dish=sumo],[data-dish=floor],[data-dish=slide],[data-dish=race2]) .aw small{display:block;line-height:1.35;overflow-wrap:anywhere}
+#app:is([data-dish=slide],[data-dish=floor],[data-dish=race2]) .aw em{font-size:16px}
+#app[data-dish=king] .kgs:disabled{background:transparent;color:#77593b;font-size:32px;opacity:1}
+#app[data-dish=king] .feltCard{width:42%;max-width:24vh;max-width:min(26vh,65cqh)}
+#app[data-dish=bowl] .two2b small,#app[data-dish=gate] .pan p{font-size:16px}
+#app[data-dish=shrimp] .prawnLane b{display:flex;justify-content:center;align-items:center}
+#app[data-dish=wave] .pan h2{overflow-wrap:anywhere;line-height:1.25;font-size:25px}
+#app[data-dish=wave] .tke{margin:0 auto;width:100%;gap:10px}
+#app[data-dish=deep] .conversation .long span{display:inline}
+#app[data-dish=deep] .conversation p{font-size:20px}
+#app[data-dish=gossip] .q{font-size:22px}
+#app[data-dish=sign] .sgz .sgb{line-height:1.4}
+#app[data-dish=brow] .bgd{left:42px}
+#app[data-dish=brow] .bwf .btm{right:40px}
+@media(orientation:portrait){
+ #app:is([data-dish=bowl],[data-dish=liar]) .feltArt{align-items:end}
+ #app[data-dish=bowl] .feltArt>svg{height:auto;max-height:100%}
+ #app[data-dish=sneak] .pan .slip{padding:7px}
+ #app[data-dish=sneak] .slip .lk{min-height:40px}
+ #app[data-dish=shout] .ct{right:27%}
+ #app[data-dish=tank] .ct{inset:6px 8px auto auto}
+ #app[data-dish=dodge] .ct{inset:74px auto auto 8px}
+ #app:is([data-dish=splash],[data-dish=floor]) .ct{top:auto;bottom:48px;left:calc(50% - 21px)}
+}
+@media(orientation:landscape) and (max-height:500px){
+ #app[data-dish=wave] .tke{max-width:46vh}
+ #app[data-dish=shout] .ct{right:20%}
+ #app[data-dish=shrimp] .shb{grid-template-columns:repeat(5,1fr)}
+ #app[data-dish=shrimp] .shb button:nth-child(n){grid-column:auto}
+}
+@media(pointer:coarse){
+ #app:is([data-dish=splash],[data-dish=tank],[data-dish=floor],[data-dish=dodge]) .tp1.up{display:none}
+}
+#app .roundLog{margin:8px 0;text-align:left}
+#app .roundLog summary{font-weight:800;cursor:pointer;padding:12px 6px;color:#8d2719}
+#app[data-dish=sign] .roundLog~.readyDock,#app:is([data-dish=cipher],[data-dish=sneak]) .roundLog[open]~.readyDock{position:static}
+#app[data-dish=shrimp] .shs{font-size:16px}
+#app[data-dish=letter] .ltr div b{min-height:1.5em}
+#app[data-dish=bottle] .gsd>div{background:#ecddc2;color:var(--ink);outline:0;border:0}
+#app[data-dish=bottle] .gsd>div.ok{color:#165634;background:#d6e9cd}
+#app[data-dish=stroke] .crew em{font-size:14px;line-height:1.2}
+#app[data-dish=stroke] .crew{row-gap:12px;margin-top:10px}
+#app[data-dish=know] .wait{margin-top:4px}
+#app[data-dish=minor] .vth h2{font-size:24px}
+#app[data-dish=raid] .rtl p{color:#ffce6b;font-size:21px}
+#app[data-dish=raid] .rtl b{font-size:19px;color:var(--cream)}
+#app[data-dish=bottle] .pan .pk .o.big:not([aria-pressed]){background:var(--paper2);color:var(--ink);font-size:24px}
+#app[data-dish=gossip] .gos.ash .gosn{align-items:end;padding-bottom:12px}
+#app[data-dish=bottle] .gsd>div.ok b{color:inherit;text-shadow:none}
+#app .wideGame .tp2 b{display:block;overflow-wrap:anywhere;line-height:1.1}
+#app:is([data-dish=snake],[data-dish=sumo]) .wideGame .ct{inset:auto auto 3px 5px}
+#app:is([data-dish=snake],[data-dish=sumo]) .wideGame .tp1{padding:0 8px 0 52px;line-height:1.2}
+@media(orientation:portrait){
+ #app[data-dish=tug] .ct{left:calc(50% - 21px)}
+}
+
+.arc .tableLink{overflow:hidden;text-overflow:ellipsis}

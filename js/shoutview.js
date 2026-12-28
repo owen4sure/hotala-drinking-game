@@ -45,7 +45,13 @@ export function shout(e) {
     if (o) { const two = l2 && wide(x, l1 + l2, 46) > w - 40 && h > 104, body = h - 58, m = two ? Math.min(56, body * .5) : Math.min(68, body * .82), t1 = two ? l1 : l1 + (l2 ? " " + l2 : ""); const cy = 28 + body / 2; if (two) { txt(x, l1, 0, cy - body * .25, size(x, l1, m, w - 30), INK); txt(x, l2, 0, cy + body * .25, size(x, l2, m, w - 30), RED); } else { const s = size(x, t1, m, w - 34); if (!l2) txt(x, l1, 0, cy, s, INK); else { const W1 = wide(x, l1 + " ", s), W2 = wide(x, l2, s), x0 = -(W1 + W2) / 2; txt(x, l1, x0, cy, s, INK, { a: "left" }); txt(x, l2, x0 + W1, cy, s, RED, { a: "left" }); } }
       rr(x, -w / 2 + 16, h - 25, w - 32, 10, 5); fil(x, "#e6d3ae"); if (left > 0) { rr(x, -w / 2 + 16, h - 25, Math.max(10, (w - 32) * left), 10, 5); fil(x, left > .5 ? GRN : left > .27 ? "#f0a81f" : RED); }
       if (st) { x.save(); x.translate(w * .27, h * .45); x.rotate(-.24); const c = st > 0 ? GRN : RED; rr(x, -56, -27, 112, 54, 9); x.lineWidth = 6; x.strokeStyle = c; x.stroke(); txt(x, st > 0 ? "完成" : "逾時", 0, 2, 40, c); x.restore(); } }
-    else txt(x, win !== null ? "" : e.g.ph === "play" ? "等下一張單" : "單子寫什麼就喊什麼", 0, h / 2 + 4, Math.min(30, (w - 30) / (e.g.ph === "play" ? 5 : 9)), "#a08a70"); x.restore();
+    else if (win === null && e.g.ph === "play") txt(x, "等下一張單", 0, h / 2 + 4, Math.min(30, (w - 30) / 5), "#785735");
+    else if (win === null) {
+      const z = Math.min(26, (w - 30) / 7, h * .22);
+      txt(x, "喊出這張單", 0, h * .42, z, RED);
+      txt(x, "聽隊友喊再操作", 0, h * .71, z * .8, "#633817");
+    }
+    x.restore();
   };
   // 檯子上的一格：按鈕、開關、五段火力、三種做法
   const unit = (x, s, X, Y, w, h) => {

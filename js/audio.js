@@ -17,7 +17,19 @@ const fade = (g, v, t) => { g.gain.exponentialRampToValueAtTime(v * .0125, t); g
 function tone(f, d = .1, v = .15, w = 0, ty = "sine", f2, to = out) { const t = ac.currentTime + w, o = ac.createOscillator(), g = ac.createGain(); o.type = ty; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v * lv, t + .004); fade(g, v * lv, t + d); o.connect(g).connect(to); o.start(t); o.stop(t + d + .02); }
 let nb; function noise(d, v, f, w = 0, ty = "lowpass", q = 1, f2, to = out) { if (!nb) { nb = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const x = nb.getChannelData(0); for (let i = 0; i < x.length; i++) x[i] = R() * 2 - 1; } const t = ac.currentTime + w, s = ac.createBufferSource(), l = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = nb; l.type = ty; l.Q.value = q; l.frequency.setValueAtTime(f, t); if (f2) l.frequency.exponentialRampToValueAtTime(f2, t + d); g.gain.setValueAtTime(v * lv, t); fade(g, v * lv, t + d); s.connect(l).connect(g).connect(to); s.start(t, R()); s.stop(t + d + .02); }
 const glass = (f, v, w = 0) => { tone(f, .75, v, w); tone(f * 2.76, .5, v * .5, w); tone(f * 5.4, .22, v * .28, w); noise(.02, v * .6, 6000, w, "highpass"); };
+const relay = {
+  roach: [760, 105, "sawtooth"], catch: [330, 630, "sine"],
+  stack: [260, 420, "triangle"], run: [380, 980, "triangle"],
+  tray: [480, 720, "sine"], order: [620, 1240, "sine"],
+  rush: [520, 880, "triangle"], bang: [830, 1120, "sine"]
+};
 const S = {
+  relay(key, out) {
+    const [a,b,wave] = relay[key], v = out ? .055 : .105;
+    tone(a, .085, v, 0, wave, b);
+    if (key === "roach" || key === "rush") noise(.065, v, 3200, .04);
+    else tone(b, .12, v*.8, .065, wave);
+  },
   splash() { noise(.24, .46, 3500, 0, "bandpass", .7, 820); for (let i = 0; i < 3; i++) tone(480 + i * 180, .085, .14, .056 * i, "sine", 1020 + i * 190); },
   settle() { noise(.045, .5, 1650); tone(880, .16, .16, 0, "triangle", 740); tone(1320, .21, .09, .045); },
   ballot() { noise(.075, .35, 2400, 0, "bandpass", .8, 500); tone(360, .055, .18, .028, "triangle", 235); },
@@ -128,7 +140,10 @@ export function duck(v) { low = v; try { mb?.gain.setTargetAtTime(v ? .3 : 1, ac
 export const hasMusic = () => mus;
 export function setMusic(v) { mus = v; try { localStorage.setItem("ht.music", v ? "1" : "0"); } catch {} if (v && song) beat(); if (!v && mg) try { mg.gain.setTargetAtTime(0, ac.currentTime, .08); } catch {} }
 // 單拍是操作或撞擊，雙拍是提醒，長尾留給出局
-const pulses = { tap: 10, hit: 28, call: [18, 46, 26], result: [30, 44, 62], burst: [52, 45, 105] };
+const pulses = {
+  relayroach:[14,22,18], relaycatch:12, relaystack:24, relayrun:[10,20,14],
+  relaytray:32, relayorder:16, relayrush:[14,18,14], relaybang:[10,32,10],
+  tap: 10, hit: 28, call: [18, 46, 26], result: [30, 44, 62], burst: [52, 45, 105] };
 export function pulse(p) {
   if (Array.isArray(p)) return pulses[p[p.length - 1] >= 120 ? "burst" : p[p.length - 1] >= 55 ? "result" : "call"];
   if (typeof p === "string") return pulses[p];

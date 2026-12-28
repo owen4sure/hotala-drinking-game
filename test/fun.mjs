@@ -87,7 +87,7 @@ function play(key, sequence = []) {
     sprite: (name, W, H) => ({ name, W, H }), put: (x, s, a, b) => sprites.push([s.name, a, b])
   });
   const game = f({ fx, seed: 3, W: 375, H: 553, c: { S: { players: [] }, act: noop },
-    live: () => true, who: noop, finish: n => log.push("end" + n), feel: ctx,
+    live: () => true, who: noop, face: noop, finish: n => log.push("end" + n), feel: ctx,
     el: { getBoundingClientRect: () => ({ left: 0, top: 0 }) }, on: (k, h) => events[k] = h });
   return { log, sprites, score: game.score,
     frames(n) { for (let i = 0; i < n; i++) { sprites.length = 0; game.step(ctx, 1 / 60, 375, 553); } },

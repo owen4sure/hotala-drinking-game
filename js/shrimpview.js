@@ -51,7 +51,7 @@ function Track({ c }) {
   return html`<div class="gap felt prawnTrack" data-stage><div class="feltArt">
     <div class=${"prawnPool" + (racing ? " racing" : "")} ref=${ref}>
       ${SHRIMP.map(([color, name], i) => html`<div class=${"prawnLane" + (pos[i] === 1 ? " atLine" : "")} key=${i} style=${`--hop:-${i * .07}s`}>
-        <b>${name}</b><div class="prawnRun"><div style=${`transform:translateX(${pos[i] * 100}%)`}>
+        <b>${dot(i)}${name}</b><div class="prawnRun"><div style=${`transform:translateX(${pos[i] * 100}%)`}>
           <${Racer} color=${color} wet=${hands.includes(-i - 1)} boost=${hands.includes(i + 1)}/>
         </div></div>
       </div>`)}
@@ -69,7 +69,7 @@ function Call({ c }) {
 export function shrimp(c) {
   const { g, me } = c, my = g.bets?.[me], done = me in g.v && !c.local, [how, set] = useState(1), key = g.ph + g.leg + me, tv = c.sess.screen;
   useEffect(() => { set(1); if (g.ph === "hand") { sfx("ding"); buzz(30); } }, [key]);
-  if (g.ph === "bet") return html`<${Gap}/><${Pan} c><h2>${c.local ? c.nm(me) + "，" : ""}偷偷押一隻</h2>${done ? html`<p>你押了${SHRIMP[g.v[me]][1]}，先不要說出來</p><${Wait} c=${c}/>` : html`<p>${tv ? "用手機押，先不要說" : "先不要說你押誰"}</p>${tv ? html`<${Wait} c=${c}/>` : html`<div class="shb">${SHRIMP.map(([col, n], i) => html`<button key=${i} style=${`background:${col}`} onClick=${() => { sfx("ok"); c.act("bet", i); }}>${n}</button>`)}</div>`}`}<//>`;
+  if (g.ph === "bet") return html`<${Gap}/><${Pan} c><h2>${c.local ? c.nm(me) + "，" : ""}押誰先到？</h2>${done ? html`<p>你押了${SHRIMP[g.v[me]][1]}，先不要說出來</p><${Wait} c=${c}/>` : html`<p>${tv ? "用手機押，先不要說" : "選一隻，別說出來"}</p>${tv ? html`<${Wait} c=${c}/>` : html`<div class="shb">${SHRIMP.map(([col, n], i) => html`<button key=${i} style=${`background:${col}`} onClick=${() => { sfx("ok"); c.act("bet", i); }}>${n}</button>`)}</div>`}`}<//>`;
   if (g.ph === "race") return html`<${Track} c=${c} key=${g.leg}/><${Pan} c><h2>${g.leg >= g.legs ? "最後衝刺！" : `第${K[g.leg - 1]}段`}</h2>${g.hands ? html`<${Hands} c=${c} L=${g.hands}/>` : html`<p>跑完這段，可以動手腳</p>`}${my !== undefined && !c.local && html`<p class="shm">${dot(my)}你押${SHRIMP[my][1]}</p>`}<//>`;
   if (g.ph === "hand") {
     const rk = [0, 1, 2, 3, 4].sort((a, b) => g.now[b] - g.now[a]), can = !tv && (g.in || []).includes(me);
@@ -79,5 +79,5 @@ export function shrimp(c) {
   const by = i => Object.keys(g.bets).filter(k => g.bets[k] === i), two = g.two || [], one = g.lose.filter(i => !two.includes(i)), cl = (g.cl || []).filter(x => c.P(x[0]) && c.P(x[1]));
   // 幫別人、潑自己押的，都是煙霧彈
   const spy = (g.all || []).filter(([, p, x]) => c.P(p) && (x > 0 ? x - 1 !== g.bets[p] : -x - 1 === g.bets[p])).slice(0, 2);
-  return html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? `冠軍是${SHRIMP[g.rk[0]][1]}` : "全部押中，碰個杯"} p=${Object.keys(g.ns || {}).length ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(n => [n, Object.keys(g.ns).filter(i => g.ns[i] === n)]).filter(x => x[1].length).reverse().map(([n, L]) => `${c.names(L)}喝${SIPS(n)}。`).join("") : ""}/><ul class="li">${g.rk.map((i, k) => html`<li key=${i}>${dot(i)}<span>第${K[k]}名 ${SHRIMP[i][1]}</span><em>${c.names(by(i))}</em></li>`)}</ul>${cl.slice(0, 3).map(([p, i, k, y]) => html`<p class="shs" key=${"c" + p}>${c.nm(p)}抓${c.nm(i)}押${SHRIMP[k][1]}，${y ? "抓到了" : "抓錯"}</p>`)}${spy.map(([, p, x], i) => html`<p class="shs" key=${i}>${c.nm(p)}押${SHRIMP[g.bets[p]][1]}，卻${x > 0 ? "幫" : "潑"}了${SHRIMP[Math.abs(x) - 1][1]}</p>`)}<${Next} c=${c} t="再賽一場"/><//>`;
+  return html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? `冠軍是${SHRIMP[g.rk[0]][1]}` : "全部押中，碰個杯"} p=${Object.keys(g.ns || {}).length ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(n => [n, Object.keys(g.ns).filter(i => g.ns[i] === n)]).filter(x => x[1].length).reverse().map(([n, L]) => `${c.names(L)}喝${SIPS(n)}。`).join("") : ""}/>${cl.length > 0 && html`<p class="shs">抓錯或被抓加一口</p>`}<ul class="li">${g.rk.map((i, k) => html`<li key=${i}>${dot(i)}<span>第${K[k]}名 ${SHRIMP[i][1]}</span><em>${c.names(by(i))}</em></li>`)}</ul>${cl.slice(0, 3).map(([p, i, k, y]) => html`<p class="shs" key=${"c" + p}>${c.nm(p)}抓${c.nm(i)}押${SHRIMP[k][1]}，${y ? "抓到了" : "抓錯"}</p>`)}${spy.map(([, p, x], i) => html`<p class="shs" key=${i}>${c.nm(p)}押${SHRIMP[g.bets[p]][1]}，卻${x > 0 ? "幫" : "潑"}了${SHRIMP[Math.abs(x) - 1][1]}</p>`)}<${Next} c=${c} t="再賽一場"/><//>`;
 }

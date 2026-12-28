@@ -122,13 +122,13 @@ function Duel({ c }) {
 export function SignGame({ c }) {
   const { g, me } = c, see = c.sess.screen || !g.ids.includes(me), did = me in g.v, T = { draw: "大家正在畫圖案", write: "大家正在取店名", make: "大家正在拼招牌" }[g.ph];
   if (!T) return html`<div class=${"arc qd sg" + (c.sess.screen && !c.sess.fan ? " big" : "")}><${Duel} c=${c} key="duel"/></div>`;
-  if (!see && !did && g.ph === "draw") return html`<div class="arc qd sg"><${Sketch} key=${g.r} c=${c} p="第一步，畫一個圖案" see="等一下會變成招牌" btn="畫好了" cap=${1700} tip=${html`<${Idea} L=${g.idea}/>`}/></div>`;
+  if (!see && !did && g.ph === "draw") return html`<div class="arc qd sg"><${Sketch} key=${g.r} c=${c} p="第一步，畫招牌" see="在白紙上畫圖" btn="畫好了" cap=${1700} tip=${html`<${Idea} L=${g.idea}/>`}/></div>`;
   return html`<div class=${"arc qd sg" + (c.sess.screen && !c.sess.fan ? " big" : "")}>${see || did ? html`<${Hold} key=${g.r} c=${c} t=${see ? T : { draw: "畫好了", write: "寫好了", make: "掛好了" }[g.ph]} h=${see ? c.sess.screen ? { draw: "畫圖、取名、拼招牌，看哪一塊最好笑", write: "店名越怪越好", make: "別人的圖，配別人的字" }[g.ph] : "這局已經開始，等一下你可以投票" : { draw: "接下來幫怪店取名字", write: "接下來把圖和字拼起來", make: "接下來兩兩對決，全桌投票" }[g.ph]}>${see ? html`<${Demo}/>` : html`<${Mine} g=${g}/>`}<//>` : g.ph === "write" ? html`<${Names} c=${c} key=${g.r}/>` : html`<${Make} c=${c} key=${g.r}/>`}</div>`;
 }
 // 結算：冠軍招牌、三個功臣、整條街
 export function SignEnd({ c }) {
   const { g } = c, m = seen.k === akey(c) ? seen.m : {}, L = g.L.map(s => ({ ...s, d: s.d || m[s.id] })), [a, ...rest] = L;
   return html`<${Gap}/><${Pan}><div class="sge"><${Sign} s=${a}/></div><${Res} c=${c} h=${g.lose.length ? null : "每一塊都有人要，沒人喝"} p=${g.lose.length ? "招牌最沒人要的喝。" : ""}/><div class="sgh"><small>今晚的冠軍招牌${g.won > 1 ? `，贏了 ${g.won} 場` : ""}</small><${By} c=${c} by=${a.by}/></div>
-    <ul class="sgz">${rest.map(s => html`<li key=${s.id} class=${g.lose.includes(s.id) ? "hi" : ""}>${s.d ? html`<${Sign} s=${s} w=${480}/>` : html`<strong>${s.t}</strong>`}<${By} c=${c} by=${s.by}/></li>`)}</ul><${Next} c=${c} t="再開一條街"/><${Keep} c=${c} o=${() => ({ t: "掛招牌", s: "今晚開的店", L: L.filter(s => s.d).slice(0, 6).map((s, i) => ({ who: `${i ? "" : "冠軍　"}圖 ${nm2(c, s.by[1])}　字 ${nm2(c, s.by[2])}　掛 ${nm2(c, s.by[0])}`, hot: !i, h: 600, x: s.t, fn: x => { x.scale(1.2, 1.2); drawSign(x, { ...s }); } })) })}/><//>`;
+    ${rest.length > 0 && html`<details class="roundLog"><summary>其他招牌（${rest.length}）</summary><ul class="sgz">${rest.map(s => html`<li key=${s.id} class=${g.lose.includes(s.id) ? "hi" : ""}>${s.d ? html`<${Sign} s=${s} w=${480}/>` : html`<strong>${s.t}</strong>`}<${By} c=${c} by=${s.by}/></li>`)}</ul></details>`}<${Next} c=${c} t="再開一條街"/><${Keep} c=${c} o=${() => ({ t: "掛招牌", s: "今晚開的店", L: L.filter(s => s.d).slice(0, 6).map((s, i) => ({ who: `${i ? "" : "冠軍　"}圖 ${nm2(c, s.by[1])}　字 ${nm2(c, s.by[2])}　掛 ${nm2(c, s.by[0])}`, hot: !i, h: 600, x: s.t, fn: x => { x.scale(1.2, 1.2); drawSign(x, { ...s }); } })) })}/><//>`;
 }
 const nm2 = (c, p) => p ? c.raw(p) : "老闆";

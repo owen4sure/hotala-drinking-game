@@ -187,7 +187,10 @@ function arrow(x, l, b, slope, power) {
   const dist = speed(power) ** 2 / (2 * DECEL * Math.sqrt(1 + slope * slope));
   const reach = Math.min(dist, LEN - b.y, slope ? (Math.sign(slope) * HALF - b.x) / slope : LEN);
   const end = b.y + reach, a = X(b.x, b.y), y = Y(b.y), u = X(b.x + slope * reach, end), v = Y(end);
-  x.save(); x.translate(a, y); x.rotate(Math.atan2(v - y, u - a));
+  x.save();
+  x.beginPath(); x.arc(a, y, Math.max(31, l.radius(b.y) + 5), 0, Math.PI * 2);
+  x.lineWidth = 3; x.strokeStyle = color; x.stroke();
+  x.translate(a, y); x.rotate(Math.atan2(v - y, u - a));
   const len = Math.hypot(u - a, v - y);
   const t = Math.max(Math.min(len, (small ? 52 : 90) * (1 + power)), Math.min(l.radius(b.y) * 2 + 22, (l.W - a - 9) * len / Math.max(u - a, 1), (a - l.left - 9) * len / Math.max(a - u, 1)));
   for (let i = t + 12; i < len; i += 13) oval(x, i, 0, 2.7, 2.7, PAPER, 1);
@@ -199,7 +202,7 @@ function arrow(x, l, b, slope, power) {
   x.restore();
 }
 function footer(x, l, hint, power) {
-  const { small, cx, w, y0 } = l, y = y0 + (small ? 36 : 49), width = Math.min(318, w * 1.83);
+  const { small, cx, w, y0 } = l, y = y0 + (small ? 51 : 64), width = Math.min(318, w * 1.83);
   if (power === null) {
     box(x, cx - width / 2, y - 17, width, 34, 17, "#35170df5", 2);
     type(x, hint, cx, y + 1, small ? 15 : 17, width - 14);

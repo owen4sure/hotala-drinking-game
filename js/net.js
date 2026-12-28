@@ -1,5 +1,6 @@
 // 連線房間、單機輪流、電腦練習，三種玩法對畫面來說長得一樣。
 import { Table, freshState, uid } from "../shared/engine.js";
+import { doodle, subjects } from "../shared/sign.js";
 import { Live } from "../shared/live.js";
 import { GAMES } from "../shared/games.js";
 import { botLink, recordLink } from "../shared/together.js";
@@ -38,7 +39,9 @@ export async function api(path, body) {
   try { const r = await fetch(API + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: me.id, secret: me.secret, ...(me.name ? { name: me.name, av: me.av } : {}), ...body }), signal: c.signal } : { signal: c.signal }); const d = await r.json(); if (!r.ok) throw Object.assign(new Error(d.e), { code: d.e }); return d; } finally { clearTimeout(t); }
 }
 
-class Bus { constructor() { this.h = {}; } on(k, f) { (this.h[k] ||= new Set).add(f); return () => this.h[k].delete(f); } emit(k, ...a) { this.h[k]?.forEach(f => f(...a)); } }
+class Bus {
+  inked(m) { if (m.all) this.ink = [...m.all]; else if (m.c === "clear") this.ink = []; else if (m.c === "undo") { const k = this.ink[this.ink.length - 1]?.k; this.ink = this.ink.filter(s => s.k !== k); } else this.ink.push(m); }
+  constructor() { this.h = {}; } on(k, f) { (this.h[k] ||= new Set).add(f); return () => this.h[k].delete(f); } emit(k, ...a) { this.h[k]?.forEach(f => f(...a)); } }
 
 // 觀眾的代號只用來認回自己的分數，跟帳號無關
 const fanKey = () => { let k = store.get("fan"); if (!k) { k = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join(""); store.set("fan", k); } return k; };
@@ -67,7 +70,6 @@ export class Room extends Bus {
   // 斷線瞬間按的那一下會消失。連回來時，如果還是同一回合、伺服器也沒收到，就補送一次
   redo(back) { const p = this.pend; if (!p) return; const g = this.S?.g; if (g && g.r === p.r && g.ph === "end" && p.a === "next" && !p.x && !g.rdy?.[this.me] && Date.now() - p.at < 120000) { if (back) this.send({ t: "a", a: "next", x: null, r: p.r }); return; } if (!g || g.r !== p.r || g.ph === "end" || this.me in g.v || Date.now() - p.at > 120000) { this.pend = null; return; } if (back) this.send({ t: "a", a: p.a, x: p.x, r: p.r }); }
   // 畫布內容留一份在這裡，畫面重開時才補得回來
-  inked(m) { if (m.all) this.ink = [...m.all]; else if (m.c === "clear") this.ink = []; else if (m.c === "undo") { const k = this.ink.at(-1)?.k; this.ink = this.ink.filter(s => s.k !== k); } else this.ink.push(m); }
   send(m) { if (this.screen && m.t !== "ping" && !(this.fan && ["e", "pick", "fv"].includes(m.t))) return false; if (m.t === "ink") this.inked(m); if (this.w?.readyState !== 1) return false; this.w.send(JSON.stringify(m)); return true; }
   ping() {
     // 回前景時，計時器或狀態訊息可能比前景事件早到。
@@ -93,10 +95,39 @@ export class Here extends Bus {
   // 輪流玩的時候，現在手機該在誰手上
   sel() { if (this.mode !== "local") return; const S = this.T.S, g = S.g, first = S.players.find(p => p.on)?.id; if (!g || g.ph === "end") { this.me = first; return; } const full = this.T.viewFor(first).g, wait = full.need.filter(i => !(i in g.v)); this.me = wait[0] || (g.ph === "give" && g.by) || (g.ph === "ready" && g.from) || (g.t && this.T.on(g.t) ? g.t : first); }
   changed() { this.L.sync(); this.sel(); this.T.S.v++; this.S = this.T.viewFor(this.me); noteSeen(this.T.S); this.keep(); this.emit("s"); this.plan(); }
-  plan() { clearTimeout(this.tm); if (this.dead) return; const d = this.T.dueAt(); if (d < Infinity) this.tm = setTimeout(() => { if (this.T.pump()) this.changed(); else this.plan(); }, Math.max(0, d - Date.now())); }
+  // 練習桌只傳筆畫給畫布。跟著原本的鬧鐘走，換款就停。
+  paintBot() {
+    const { game, g } = this.T.S;
+    if (game !== "draw" || !g || g.ph === "choose") {
+      if (this.ink) { this.ink = null; this.picture = null; }
+      return Infinity;
+    }
+    if (g.ph !== "draw" || g.t === this.me || !subjects.includes(g.word)) return Infinity;
+    if (!this.picture || this.picture.id !== g.canvas) {
+      const lines = doodle(g.word);
+      const strokes = g.md === 2 ? [[0, 17, ...lines.flatMap(s => s.slice(2))]] : lines;
+      const parts = [];
+      strokes.forEach(([h,w,...p], i) => {
+        for (let j = 0; j < p.length; j += 24)
+          parts.push({ t: "ink", k: i+1, h, w, p: p.slice(Math.max(0,j-2), j+24) });
+      });
+      this.picture = { id: g.canvas, parts };
+      this.ink = [];
+    }
+    const { parts } = this.picture;
+    const n = Math.floor((this.now() - g.at) / 220) + 1;
+    while (this.ink.length < Math.min(n, parts.length)) {
+      const m = parts[this.ink.length];
+      this.ink.push(m);
+      this.emit("ink", m);
+    }
+    return this.ink.length < parts.length ? g.at + this.ink.length * 220 : Infinity;
+  }
+  plan() { clearTimeout(this.tm); if (this.dead) return; const d = Math.min(this.T.dueAt(), this.paintBot()); if (d < Infinity) this.tm = setTimeout(() => { if (this.T.pump()) this.changed(); else this.plan(); }, Math.max(0, d - Date.now())); }
   act(a, x) { if (this.T.act(this.me, a, x ?? null, this.T.S.g?.r)) { store.set("draft", null); this.changed(); } }
   live(m) { this.L?.msg?.(this.me, m); }
   send(m) {
+    if (m.t === "ink" && this.S.game === "draw") { this.ink ||= []; this.inked(m); }
     if (m.t === "e") this.emit("e", { p: this.me, e: m.e });
     if (m.t === "pos" && this.mode === "solo") {
       const g = this.T.S.g;
@@ -121,5 +152,5 @@ export class Here extends Bus {
     }
     if (S.game === "order" && w.a[3]) { this.emit("pos", { p: p.id, d: [w.a[3].filter(t => t <= s * 1000).length, 0, +end] }); continue; }
     this.emit("pos", { p: p.id, d: run ? [Math.floor(px / 50), end ? 0 : Math.round(Math.max(0, Math.sin(s * 2.4 + p.id.charCodeAt(3))) * 90), end ? 1 : 0, Math.round(px)] : [Math.floor(n * k), 0, end ? 1 : 0] }); } }
-  close() { this.dead = true; clearTimeout(this.tm); this.L.stop(); } leave() { store.set(this.mode === "local" ? "table" : "solo", null); this.close(); }
+  close() { this.dead = true; this.picture = this.ink = null; clearTimeout(this.tm); this.L.stop(); } leave() { store.set(this.mode === "local" ? "table" : "solo", null); this.close(); }
 }

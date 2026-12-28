@@ -216,9 +216,9 @@ export function tray(e) {
       while (acc >= .01 && !w.done) {
         acc -= .01;
         const until = w.next - w.tick, lost = w.lost, n = w.c.length;
-        if (until === 1 && e.link?.use()) w.push *= .5;
+        if (until === 1 && e.link?.use({ dx: w.dx, dy: w.dy, r: 166*k })) w.push *= .5;
         trayTick(w, hand.x, hand.y);
-        if (e.link && w.tick % 400 === 200 && w.c.some(c => c.on && c.x * c.x + c.y * c.y <= .09)) e.link.send(Math.floor(w.tick / 400));
+        if (e.link && w.tick % 400 === 200 && w.c.some(c => c.on && c.x * c.x + c.y * c.y <= .09)) e.link.send(Math.floor(w.tick / 400), { sprite: mug() });
         if (until === 61) { sfx("count"); buzz(16); }
         if (until === 1) { hit = .32; fx.stop = .045; fx.shake(9); sfx("cup"); buzz(34); }
         else if (w.hit > .28 && t - sent > .09) { sent = t; sfx("clink", Math.min(1, w.hit)); buzz(8); }
@@ -427,7 +427,7 @@ export function order(e) {
       if (!ok) fail("點錯啦");
       else {
         sfx("combo", pitch[i]); e.feel?.score(false); fx.ring(cx, cy, g.h * .52, WHITE, .27, 5);
-        if (w.ph === "clear") { e.link?.send(w.round - 1); sfx("coin"); fx.stop = .04; }
+        if (w.ph === "clear") { e.link?.send(w.round - 1, { sprite: dish(tap) }); sfx("coin"); fx.stop = .04; }
       }
       break;
     }
@@ -452,7 +452,12 @@ export function order(e) {
     pop = Math.max(0, pop - dt);
     const ph = w.ph, answering = ph === "answer", calling = ph === "call", cancel = calling && w.call === w.cancel;
     const p = ph === "end" ? 1 : 1 - w.left / w.duration, move = ph === "move" ? p * p * (3 - 2 * p) : ph === "intro" ? 0 : 1;
-    if (answering && advised !== w.round && e.link?.use()) { advised = w.round; hintAt = w.score; }
+    if (answering && advised !== w.round && e.link) {
+      const slot = w.slot[w.answer[w.at]], score = w.score;
+      if (e.link.use(() => ({ x: colX(g,slot), y: rowY(g,slot), w: g.w, current: w.ph === "answer" && w.score === score }))) {
+        advised = w.round; hintAt = w.score;
+      }
+    }
     const helping = answering && advised === w.round && hintAt === w.score;
     const lit = helping ? w.answer[w.at] : calling ? p < .8 ? w.list[w.call] : -1 : pop > 0 ? tap : -1, pulse = calling ? Math.sin(Math.min(1, p * 1.5) * Math.PI) : Math.sin(pop / .29 * Math.PI);
     const o = fx.off(), arc = ph === "move" ? Math.sin(move * Math.PI) : 0;

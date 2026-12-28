@@ -10,7 +10,7 @@ function Slap({ c }) {
   useEffect(() => { set(false); const h = setTimeout(() => { t0.current = performance.now(); set(true); sfx("go"); buzz([40, 30, 40]); }, 900); return () => clearTimeout(h); }, [g.r]);
   if (c.sess.screen) return html`<${Dots}>最慢的喝<//>`;
   const hit = e => { e.preventDefault(); if (!go || done) return; sfx("slam"); buzz(60); c.act("slap", performance.now() - t0.current); };
-  return done ? html`<p class="kgt">${(g.v[me] / 1000).toFixed(2)} 秒</p><${Dots}>${Object.keys(g.v).length} / ${c.ids.length} 人拍了<//>` : html`<button class=${"kgs" + (go ? " go" : "")} onPointerDown=${hit}>${go ? "拍！" : "準備…"}</button>`;
+  return done ? html`<p class="kgt">${(g.v[me] / 1000).toFixed(2)} 秒</p><${Dots}>${Object.keys(g.v).length} / ${c.ids.length} 人拍了<//>` : html`<button class=${"kgs" + (go ? " go" : "")} disabled=${!go} onPointerDown=${hit}>${go ? "拍！" : "等口令"}</button>`;
 }
 export function king(c) {
   const { g, me } = c, r = g.c === null ? 0 : g.c % 13 + 1, k = C.KING[r], my = me === g.t && !c.sess.screen, [bust, setB] = useState(0), end0 = g.ph === "end", O = c.ids.filter(i => i !== me), who = c.nm(g.t), Pick = ({ a = "give", ids = O }) => html`<${People} c=${c} ids=${ids} on=${i => c.act(a, i)}/>`;
@@ -18,7 +18,7 @@ export function king(c) {
   useEffect(() => { if (end0 || g.on[bust] !== me && !c.local) setB(0); }, [g.on[11], g.on[12], end0]); // 別人抽牌時，正在點的名單不能自己收掉
   const M = (g.mate || []).filter(i => c.P(i)), own = [11, 12].filter(z => g.on[z] === me || c.local && g.on[z]), st = [M.length === 2 && ["酒伴", `${c.nm(M[0])}和${c.nm(M[1])}一起喝`], g.on[11] && g.rule && [`${c.nm(g.on[11])}的規矩`, g.rule], g.on[12] && ["提問女王", `回答${c.nm(g.on[12])}的問題就喝`]].filter(Boolean);
   const wait = t => html`<${Dots}>${t}<//>`, end = g.ph === "end";
-  const body = end ? html`<h2>最後的國王</h2><p>四張國王到齊，全場敬${c.nm(g.by)}，${g.by === me && !c.local ? "你" : "他"}喝兩口。${g.lose.filter(i => i !== g.by).map(i => `${c.nm(i)}是酒伴，陪喝兩口。`)}</p><${Next} c=${c} t="洗牌重來"/>`
+  const body = end ? html`<h2>最後國王是${c.nm(g.by)}</h2><p>四張到齊，國王喝兩口。${g.lose.filter(i => i !== g.by).map(i => `${c.nm(i)}是酒伴，陪喝兩口。`)}</p><${Next} c=${c} t="洗牌重來"/>`
     : g.ph === "slap" ? html`<h2>搶拍！最慢的喝</h2><${Slap} c=${c}/>`
     : g.ph === "give" ? html`<h2>${k[0]}</h2><p>${k[1]}</p>${my ? html`<${Pick}/>` : wait(`${who}正在挑人`)}`
     : g.ph === "mate" ? html`<h2>酒伴</h2><p>${k[1]}</p>${my ? html`<${Pick}/>` : wait(`${who}正在選酒伴`)}`

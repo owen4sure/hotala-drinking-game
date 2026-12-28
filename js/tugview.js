@@ -76,7 +76,7 @@ export function tug(e) {
     // 上面：兩隊名字、拉到哪裡了
     const hy = low ? 26 : 34, bw = Math.min(W - 40, tv ? 620 : low ? W * .5 : 460), bx = cx - bw / 2, by = hy + (low ? 24 : 34) * (tv ? 1.3 : 1);
     for (const s of [0, 1]) { const n = teamName(e.c.S, s), z = Math.min(tv ? 44 : 28, (bw / 2 - 40) / [...n].length); label(x, n, s ? bx + bw : bx + (low || tv ? 0 : 38), hy, z, TL[s], { o: INK, lw: 7, a: s ? "right" : "left" }); }
-    rr(x, bx, by, bw, 15 * big, 8); fil(x, "rgba(22,8,4,.7)"); const k0 = cx - clamp(show, -100, 100) / 100 * (bw / 2 - 12); /* 繩子往哪隊跑，那隊的顏色就越多 */ x.save(); rr(x, bx + 2, by + 2, bw - 4, 15 * big - 4, 6); x.clip(); x.fillStyle = TC[0]; x.fillRect(bx, by, bw, 24); x.fillStyle = TC[1]; x.fillRect(k0, by, bw, 24); x.fillStyle = "rgba(255,255,255,.25)"; x.fillRect(bx, by + 2, bw, 4); x.restore(); rr(x, bx, by, bw, 15 * big, 8); out(x, 3); ell(x, k0, by + 7.5 * big, 11 * big, 11 * big); fil(x, GOLD); out(x, 3);
+    rr(x, bx, by, bw, 15 * big, 8); fil(x, "rgba(22,8,4,.7)"); const k0 = cx - clamp(show, -100, 100) / 100 * (bw / 2 - 12); /* 繩子往哪隊跑，那隊的顏色就越多 */ x.save(); rr(x, bx + 2, by + 2, bw - 4, 15 * big - 4, 6); x.clip(); x.fillStyle = TC[0]; x.fillRect(bx, by, bw, 24); x.fillStyle = TC[1]; x.fillRect(k0, by, bw, 24); x.fillStyle = "rgba(255,255,255,.25)"; x.fillRect(bx, by + 2, bw, 4); x.restore(); rr(x, bx, by, bw, 15 * big, 8); out(x, 3); ell(x, k0, by + 7.5 * big, 14 * big, 14 * big); fil(x, GOLD); out(x, 3);
     // 大鼓：圈圈縮到鼓邊的那一刻點下去
     const R = low ? Math.min(56, H * .145) : tv ? Math.min(110, H * .14) : Math.min(W * .27, H * .13), dy = low ? H - R - 12 : tv ? H - R - 62 : G + (H - G) * .56, D = drum(), mash = mode === 2;
     if (win === null) {

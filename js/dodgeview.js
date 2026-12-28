@@ -599,7 +599,7 @@ function matchView(e) {
     put(x, keyS(ball ? "丟" : "接", ball ? RED : GOLD), bx, by + (aim ? 4 : 0), size * (aim ? .92 : 1), 0, !p.hp && !ball || net.P.b.stun ? .48 : 1);
     if (ball) put(x, riceS(ball, power === 1), bx + 33 * size, by - 36 * size, size);
     if (power > 0) arc(x, bx, by, 53 * size, power, GOLD, 6);
-    put(x, keyS("翻滾", PAPER), rx, ry, size * .71, 0, cd || !p.hp ? .45 : 1);
+    put(x, keyS("翻滾", PAPER), rx, ry, size * .77, 0, cd || !p.hp ? .45 : 1);
     if (e.feel?.hintAlpha && p.hp) {
       x.globalAlpha = e.feel.hintAlpha;
       label(x,"拖著走",jx,H-13,14,PAPER,rim);

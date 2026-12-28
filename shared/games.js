@@ -10,7 +10,7 @@ import { know, wave, deep } from "./talk.js";
 import { gossip } from "./gossip.js";
 import { soup } from "./soup.js";
 import { sheep } from "./sheep.js";
-import { sign, sketch, INK_MAX } from "./sign.js";
+import { sign, sketch, INK_MAX, subjects } from "./sign.js";
 import { brow } from "./brow.js";
 import { LIMIT as BANG_LIMIT, CAP as BANG_CAP, bangBot } from "./bang.js";
 import { cast } from "./look.js";
@@ -833,7 +833,12 @@ export const GAMES = {
   draw: {
     n: "酒後畫家", f: "party", min: 3, phones: 1, mins: 3, clip: 1, o: ["一般", "畫家矇眼", "一筆畫完"], oh: ["", "畫家放開手指，線就從自己手機上不見，別人都看得到。不能偷看大螢幕。", "手指放開就不能再畫。不滿意可以清空重來，時間照走。"], d: "畫家選詞用手指畫，其他人打字搶答。", openV: 1,
     how: ["輪到的人從三個詞裡挑一個，用手指畫出來，不能寫字。", "其他人直接打字猜，猜幾次都行，越快越好。時間過一半會開始露字。", "時間到還沒猜中的人喝。沒有半個人猜中，畫家喝兩口。"],
-    start(T, prev) { return { ph: "choose", md: T.opt, t: prev.t ? T.next(prev.t) : T.any, w2: [0, 0, 0].map(() => T.draw("draw", C.DRAW)), word: null, log: [], due: T.now() + 12000 }; },
+    start(T, prev) {
+      const t = prev.t ? T.next(prev.t) : T.any;
+      const pool = T.opt === 2 ? ["仙人掌","聖誕樹","皇冠","叉子","帳篷","金字塔","雨傘","冰棒"] : subjects;
+      const w2 = T.P(t)?.bot ? T.shuf(pool.filter(w => w !== prev.word)).slice(0, 3) : [0, 0, 0].map(() => T.draw("draw", C.DRAW));
+      return { ph: "choose", md: T.opt, t, w2, word: null, log: [], due: T.now() + 12000 };
+    },
     // 只有自己看得到「很接近」；露出來的字放在 tip，沒露的是空的
     hide(g, id) { if (id !== g.t) { if (g.word) { const w = [...g.word]; g.len = w.length; g.tip = w.map((c, i) => g.ph === "end" || g.op?.includes(i) ? c : ""); } delete g.word; delete g.w2; } delete g.op; g.log = g.log.map(([p, s, k]) => k && p === id ? [p, s, 1] : [p, s]); },
     need: (T, g) => g.ph === "draw" ? T.ids.filter(i => i !== g.t) : null,

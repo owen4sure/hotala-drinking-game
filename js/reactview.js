@@ -28,7 +28,7 @@ export function react(c) {
   if (old) return html`<${Gap}/>${g.ph === "end" && html`<${Pan}><${Next} c=${c}/><//>`}`;
   if (g.ph === "end") {
     const tie = new Set(g.top.map(([, n]) => n)).size < g.top.length;
-    const p = tie ? "五回合總分最低的喝。最低分有好幾人就比總反應時間，最慢的喝，一樣慢就一起喝。" : "五回合總分最低的喝。";
+    const p = tie ? "先比總分，同分比總毫秒，越少越快。最末一起喝。" : "五回合總分最低的喝。";
     return html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : "一樣快，沒人喝"} p=${g.lose.length ? p : tie ? "大家總分和總反應時間都一樣。" : ""}/><${Awards} c=${c} kind="react" rows=${g.top.map(([id, n]) => ({ id, n, ms: g.ms[id], bad: g.bad[id] || 0 }))} v=${r => tie ? `${r.n} 分，${r.ms} 毫秒` : r.n + " 分"}/><${Next} c=${c}/><//>`;
   }
   const target = chase(g.rv || {}, me), rival = chase(g.previous || {}, me);
