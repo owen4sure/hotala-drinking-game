@@ -156,7 +156,7 @@
     var next = function () { var u = L.shift(); if (!u) return Promise.resolve(); return grab(u, 1).then(function () { ok++; }, function () { bad++; }).then(function () { if (here()) el.textContent = "網路有點慢，還在擺桌子 " + ok + " / " + all; return bad ? null : next(); }); };
     Promise.all([next(), next(), next(), next(), next(), next()]).then(function () { if (!here()) return; if (bad) ask(); else location.reload(); });
   }
-  var css = document.querySelector('link[href^="css/"]'), tries = 0, dress = function () { if (tries++ > 7) return; setTimeout(function () { var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/app.css?r=" + tries; l.onerror = dress; document.head.appendChild(l); }, 250 * tries * tries); };
+  var css = document.querySelector('link[rel="stylesheet"][href*="css/app.css"]'), tries = 0, dress = function () { if (tries++ > 7) return; setTimeout(function () { var l = document.createElement("link"); l.rel = "stylesheet"; l.href = css.href + "?r=" + tries; l.onerror = dress; document.head.appendChild(l); }, 250 * tries * tries); };
   // 樣式檔可能在這段程式之前就已經失敗了
   css.addEventListener("error", dress); addEventListener("load", function () { if (!css.sheet && !tries) dress(); });
   addEventListener("error", function (e) { var x = e.target; if (x && x.tagName && x.tagName !== "SCRIPT" && x.rel !== "modulepreload") return; fix(); }, true);

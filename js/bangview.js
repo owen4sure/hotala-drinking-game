@@ -1,7 +1,7 @@
 // 敲碗：食物沿著桌面滑過來，滑到圈圈上就敲。一條路配一個碗
 import { TAU, clamp, lerp, sprite, put, shade, rr, ell, lg, rg, txt, label, BODY } from "./fx.js";
 import { over } from "./arcade.js";
-import { sfx, buzz, jam } from "./audio.js";
+import { sfx, buzz, jam, isMuted, hasMusic } from "./audio.js";
 import { chart, LEAD, BARS, PERFECT, GOOD, mult } from "../shared/bang.js";
 
 const INK = "#2a1610", COL = ["#38a7ee", "#ffc52e", "#ff6547"], WORD = ["咚", "鏘", "噹"], SND = ["bowl", "mug", "dish"], AHEAD = 1.55;
@@ -21,7 +21,16 @@ const bowlS = [
 const stick = () => sprite("bgstick", 24, 170, x => { x.beginPath(); x.moveTo(-6, -82); x.lineTo(6, -82); x.lineTo(3.4, 82); x.lineTo(-3.4, 82); x.closePath(); x.fillStyle = lg(x, -6, 0, 6, 0, "#a5260f", "#ef5a35", "#9c1f0c"); x.fill(); line(x, 2.6); x.fillStyle = "#ffcf5a"; x.fillRect(-5.4, -58, 10.8, 5); x.fillRect(-5.2, -48, 10.4, 3); });
 
 export function bang(e) {
-  const fx = e.fx, C = chart(e.seed), N = C.notes.map(n => ({ ...n })), beat = 60 / C.tune.b; let t0 = 0, t = -LEAD, sc = 0, combo = 0, most = 0, good = 0, per = 0, rolls = 0, fin = 0, sent = 0, stop = null, T = 0, pop = 0, miss = 0, from = 0, G = null, show = 0, up = 0; const hitT = [9, 9, 9], glow = [0, 0, 0], times = [];
+  const fx = e.fx, C = chart(e.seed), N = C.notes.map(n => ({ ...n })), beat = 60 / C.tune.b; let t0 = null, t = -LEAD, sc = 0, combo = 0, most = 0, good = 0, per = 0, rolls = 0, fin = 0, sent = 0, stop = null, T = 0, pop = 0, miss = 0, from = 0, G = null, show = 0, up = 0; const hitT = [9, 9, 9], glow = [0, 0, 0], times = [];
+  // 同一支手機重開這局才接回分數
+  const key = () => [e.sess.code, e.me, e.seed, e.g.since].join();
+  const save = () => { if (!e.c.local && !e.see) try { sessionStorage.setItem("ht.bang", JSON.stringify([key(), sc, most, per, good, rolls])); } catch {} };
+  // 快結算時外框會在第一幀之前收分
+  if (!e.c.local && !e.see && e.g.ph === "play") try {
+    const a = JSON.parse(sessionStorage.getItem("ht.bang"));
+    if (a?.[0] === key() && a.length === 6 && a.slice(1).every(n => Number.isSafeInteger(n) && n >= 0)) [, sc, most, per, good, rolls] = a;
+  } catch {}
+  let heard = false;
   const clock = () => (performance.now() - t0) / 1000 - LEAD;
   // 畫面怎麼擺：直的橫的都是同一條桌子，遠的窄近的寬
   const lay = (W, H) => { const flat = W > H, y1 = H * (flat ? .8 : .76), y0 = H * (flat ? .4 : .41), w = Math.min(W * .305, flat ? H * .4 : 190); return { flat, y0, y1, w, cx: W / 2, k: w / 122 }; };
@@ -30,10 +39,10 @@ export function bang(e) {
   const say = (s, l, c, z) => fx.pop(s, X(l, 1), G.y1 - 66 * G.k, c, z);
   const tap = l => {
     if (!e.live() || fin || !G) return; hitT[l] = 0; const now = clock(); sfx(SND[l]);
-    if (now >= C.roll - .1) { if (now > C.end) return; while (times.length && now - times[0] > 1) times.shift(); if (times.length >= 16) return; times.push(now); rolls++; sc++; pop = 1; glow[l] = 1; fx.burst(X(l, 1), G.y1, 5, { c: ["#fff", COL[l]], v: 300, l: .4, s: 7, up: 130, g: 500 }); if (rolls % 5 === 0) { fx.shake(5); buzz(12); } return; }
+    if (now >= C.roll - .1) { if (now > C.end) return; while (times.length && now - times[0] > 1) times.shift(); if (times.length >= 16) return; times.push(now); rolls++; sc++; save(); pop = 1; glow[l] = 1; fx.burst(X(l, 1), G.y1, 5, { c: ["#fff", COL[l]], v: 300, l: .4, s: 7, up: 130, g: 500 }); if (rolls % 5 === 0) { fx.shake(5); buzz(12); } return; }
     let n = null, d = 9; for (let i = from; i < N.length; i++) { const q = N[i]; if (q.t - now > .3) break; if (q.l === l && !q.done && Math.abs(q.t - now) < d) { n = q; d = Math.abs(q.t - now); } }
     if (!n || d > GOOD) { if (d < .3) { say(n.t > now ? "太早" : "太晚", l, "#ffb9a6", 24); combo = 0; } return; }
-    n.done = 1; combo++; most = Math.max(most, combo); const p = d <= PERFECT, m = mult(combo); sc += (p ? 3 : 1) * m; p ? per++ : good++; pop = 1; glow[l] = 1; buzz(p ? 14 : 7);
+    n.done = 1; combo++; most = Math.max(most, combo); const p = d <= PERFECT, m = mult(combo); sc += (p ? 3 : 1) * m; p ? per++ : good++; save(); pop = 1; glow[l] = 1; buzz(p ? 14 : 7);
     say(p ? "完美" : "不錯", l, p ? "#ffe07a" : "#ffffff", p ? 34 : 26); fx.ring(X(l, 1), G.y1, (p ? 74 : 52) * G.k, p ? "#fff2b8" : COL[l], .34, p ? 10 : 6); fx.burst(X(l, 1), G.y1, p ? 14 : 7, { c: p ? ["#fff", "#ffe07a", COL[l]] : ["#fff", COL[l]], v: p ? 320 : 200, l: .45, s: p ? 8 : 6, up: 90, g: 500 });
     if (combo % 10 === 0) { up = 1; fx.shake(7); sfx("perfect", combo / 5); }
   };
@@ -50,8 +59,14 @@ export function bang(e) {
     score: () => sc, end() { stop?.(); removeEventListener("keydown", kd); },
     step(x, dt, W, H) {
       T += dt; pop = Math.max(0, pop - dt * 6); miss = Math.max(0, miss - dt * 3); up = Math.max(0, up - dt * 1.6); G = lay(W, H); show = lerp(show, sc, 1 - .0001 ** dt); for (let i = 0; i < 3; i++) { hitT[i] += dt; glow[i] = Math.max(0, glow[i] - dt * 4); }
+      if (stop && (!e.dj() || !e.live())) { stop(); stop = null; }
       if (e.live()) {
-        if (!t0) { const late = e.c.local ? 0 : clamp(e.sess.now() - e.g.since, 0, 4000); t0 = performance.now() - late; if (e.dj()) stop = jam(C.tune, BARS + 1, clock); } t = clock();
+        if (t0 === null) {
+          const late = e.c.local ? 0 : Math.max(0, e.sess.now() - e.g.since); t0 = performance.now() - late;
+          while (from < N.length && clock() - N[from].t > GOOD) from++;
+        }
+        t = clock();
+        if (e.dj() && !stop) { heard = false; stop = jam(C.tune, BARS + 1, () => { heard = true; return clock(); }); }
         while (from < N.length && (N[from].done || t - N[from].t > GOOD)) { const n = N[from++]; if (!n.done) { n.lost = 1; if (combo > 9) sfx("back"); combo = 0; miss = 1; say("漏了", n.l, "#ff9a86", 24); } }
         if (!fin && t > C.end + .35) { fin = .001; e.lab = `${sc} 分`; sfx("win"); e.finish(sc); }
         if (performance.now() - sent > 300) { sent = performance.now(); e.sess.send({ t: "pos", d: [sc, combo, fin ? 1 : 0] }); }
@@ -82,6 +97,7 @@ export function bang(e) {
       fx.draw(x); if (miss > 0) { x.fillStyle = `rgba(255,40,20,${miss * .12})`; x.fillRect(-20, -20, W + 40, H + 40); } x.restore();
       // 分數
       const hx = G.flat ? W - 92 : W / 2, hy = G.flat ? 64 : 72; label(x, String(Math.round(show)), hx, hy, 58, "#ffcf33", { o: INK, lw: 11 }, 1 + pop * .12); const m = mult(combo), sub = t < 0 ? C.tune.n : roll ? "狂敲加分" : combo > 1 ? `連敲 ${combo}${m > 1 ? `　${m} 倍` : ""}` : `剩 ${Math.max(0, Math.ceil(C.end - t))} 秒`; label(x, sub, hx, hy + 41, m > 1 && t > 0 ? 21 : 18, m > 1 && t > 0 ? "#ffe07a" : "#fff3dc", { w: 900, f: BODY, o: INK, lw: 5 }, 1 + up * .7);
+      if (stop && !heard && !isMuted() && hasMusic()) label(x, "點一下開音樂", W / 2, H * .5, 24, "#fff3dc", { o: INK, lw: 5 });
       if (roll) { label(x, "狂敲！", G.cx, (G.y0 + G.y1) / 2 - 16, 82, "#ffcf33", { o: INK, lw: 15 }, 1 + pulse * .14); label(x, `${rolls} 下`, G.cx, (G.y0 + G.y1) / 2 + 48, 34, "#fff", { o: INK, lw: 8 }); }
       if (fin > .4) over(x, e, W, H, fin - .4); if (fin > .7) label(x, `完美 ${per}　不錯 ${good}　最長連敲 ${most}`, W / 2, H * .42 - 62, 17, "#fff3dc", { w: 900, f: BODY, o: INK, lw: 5 });
     },

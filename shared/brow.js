@@ -50,7 +50,7 @@ export const brow = {
     if (g.ph === "ready" && a === "cat" && (one || p === g.t) && g.ops.includes(x)) return this.pickCat(T, g, x);
     if (g.ph === "recap" && a === "more" && (one || p === g.t || g.by.includes(p) || p === T.S.host)) return this.tick(T, g);
     // 感應誤判：猜的人或演的人點一下那個詞，對的改成沒猜到、沒猜到的改成對。全桌都看得到誰改了
-    if (g.ph === "recap" && a === "fix" && (one || p === g.t || g.by.includes(p)) && Number.isInteger(x) && x >= 0 && x < g.hit.length) { g.hit[x] = g.hit[x] === 1 ? 0 : 1; (g.fx ||= {})[x] = p; g.n = good(g.hit); if (!one) g.due = Math.max(g.due, now + 6000); return; }
+    if (g.ph === "recap" && a === "fix" && (one || p === g.t || g.by.includes(p)) && Number.isInteger(x) && x >= 0 && x < g.hit.length) { g.hit[x] = g.hit[x] === 1 ? 0 : 1; (g.fx ||= {})[x] = p; g.n = good(g.hit); if (!one) g.due = Math.max(g.due, Math.min(now + 6000, g.till ?? Infinity)); return; }
     if (g.ph !== "play" || !Array.isArray(x) && a === "mark") return;
     // 編號對不上就是慢了一步，兩支手機同時按也只算一次
     if (a === "mark" && (one || p === g.t || g.by.includes(p)) && x[0] === g.hit.length) { if (now - (g.at || 0) < (g.who === p ? 250 : 900)) return; g.hit.push(x[1] ? 1 : 0); g.at = now; g.who = p; this.deal(T, g); }
@@ -67,7 +67,7 @@ export const brow = {
     if (g.ph === "ready") return this.pickCat(T, g, T.pick(g.ops));
     if (g.ph === "count") { this.deal(T, g); return T.go({ ph: "play", at: 0, endAt: T.now() + g.len * 1000, due: T.now() + g.len * 1000 + 350 }); }
     if (g.ph === "play") {
-      return T.go({ ph: "recap", n: good(g.hit), q: g.q.slice(0, g.hit.length + 1), endAt: 0, due: T.local ? 0 : T.now() + REST * 1000 });
+      return T.go({ ph: "recap", n: good(g.hit), q: g.q.slice(0, g.hit.length + 1), endAt: 0, due: T.local ? 0 : T.now() + REST * 1000, till: T.now() + 25000 });
     }
     if (g.ph === "recap") {
       const n = g.n; if (g.A) g.pt[g.A.includes(g.t) ? 0 : 1] += n; for (const i of [g.t, ...(g.A || g.ids.length < 3 ? [] : g.by)]) { const s = g.got[i] ||= [0, 0]; s[0] += n; s[1]++; }

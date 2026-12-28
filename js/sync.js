@@ -29,6 +29,7 @@ export class Walker {
   get x() { return this.b.x + this.ex; } get y() { return this.b.y + this.ey; }
   // 回傳要送出的輸入；沒有變就回傳 null。手機只照「已送出」的輸入走，兩邊才會一樣
   step(mx, my, now, dt, move = this.move) {
+    if (!Number.isFinite(dt) || dt < 0 || dt > 1.2) return null;
     const b = this.b; let out = null; mx = Math.round(mx * 50) / 50; my = Math.round(my * 50) / 50;
     // 起步、停下、大轉彎馬上算數；小幅微調才合併，免得一直送
     const len = Math.hypot(mx, my), was = Math.hypot(b.mx, b.my), sharp = !len !== !was || mx * b.mx + my * b.my < .6 * len * was;
@@ -51,15 +52,27 @@ export class Walker {
 export class Ring {
   constructor(me) { this.me = me; this.play = new Playout(); this.w = null; this.t = 0; this.pend = []; this.n = 0; this.off = {}; this.acc = 0; }
   at(id) { const b = this.w?.b[id], o = this.off[id] || [0, 0]; return b ? [b.x + b.vx * this.acc + o[0], b.y + b.vy * this.acc + o[1]] : null; }
-  run(to) { const w = this.w, U = SUMO, P = this.pend; for (this.acc += Math.max(0, to - this.t) / 1000, this.t = Math.max(this.t, to); this.acc >= U.DT; this.acc -= U.DT) { const s = this.t - this.acc * 1000; for (const p of P) if (!p.done && p.t <= s) { p.done = 1; U.dash(w, this.me, p.a, p.p); } U.step(w, U.DT, false); } }
+  run(to) {
+    // 補算只接受短時間差。過大的累積值甚至可能減掉一格仍等於原值。
+    const gap = to - this.t;
+    if (!Number.isFinite(gap) || gap <= 0 || gap > 1200) return;
+    this.acc += gap / 1000;
+    this.t = to;
+    for (; this.acc >= SUMO.DT; this.acc -= SUMO.DT) {
+      const s = this.t - this.acc * 1000;
+      for (const p of this.pend) if (!p.done && p.t <= s) { p.done = 1; SUMO.dash(this.w, this.me, p.a, p.p); }
+      SUMO.step(this.w, SUMO.DT, false);
+    }
+  }
   push(m, now) {
+    if (!Number.isFinite(m.at) || !Number.isFinite(now)) return;
     this.play.push(m.at, now); if (m.at <= (this.last || 0)) return; this.last = m.at; const old = {}, was = this.w, t = Math.max(this.t, m.at); if (was) for (const id in was.b) old[id] = [...this.at(id), was.b[id].down > 0];
     this.w = SUMO.load(m); this.w.ev = []; const row = m.b.find(q => q[0] === this.me); if (row) this.pend = this.pend.filter(p => p.n > row[10] && now - p.at < 900); this.pend.forEach(p => { p.done = 0; });
     const hot = new Set(m.e.filter(v => v[0] === "hit").flatMap(v => [v[1], v[2]])), goal = was ? t : this.play.ahead(now); this.t = m.at; this.acc = 0; this.run(Math.min(goal, m.at + 420)); this.t = Math.max(this.t, was ? goal : 0);
     for (const id in this.w.b) { this.off[id] = [0, 0]; const o = old[id], q = this.at(id), dn = this.w.b[id].down > 0; if (!o || o[2] !== dn) continue; if (id !== this.me && hot.has(id)) continue; /* 撞上的那一刻要貼在一起 */ const dx = o[0] - q[0], dy = o[1] - q[1], d = Math.hypot(dx, dy); this.err = id === this.me ? d : this.err; if (d < 260) this.off[id] = [dx, dy]; }
   }
   step(dt, now) {
-    if (!this.w) return []; if (this.play.ahead(now) - this.t > 1200) return []; /* 切出去再回來：不補算幾百步，等新的快照 */ const gap = this.play.ahead(now) - this.t, k = gap > 400 || gap < -400 ? gap : dt * 1000 + Math.max(-dt * 300, Math.min(dt * 300, gap - dt * 1000)); this.run(this.t + Math.max(0, k));
+    if (!this.w || !Number.isFinite(dt) || dt < 0 || dt > 1.2 || !Number.isFinite(now)) return []; if (this.play.ahead(now) - this.t > 1200) return []; /* 切出去再回來：不補算幾百步，等新的快照 */ const gap = this.play.ahead(now) - this.t, k = gap > 400 || gap < -400 ? gap : dt * 1000 + Math.max(-dt * 300, Math.min(dt * 300, gap - dt * 1000)); this.run(this.t + Math.max(0, k));
     const f = Math.exp(-dt * 11); for (const id in this.off) { this.off[id][0] *= f; this.off[id][1] *= f; } const e = this.w.ev; this.w.ev = []; return e;
   }
   // 自己衝：馬上動，同時回傳要送給伺服器的訊息
@@ -119,7 +132,7 @@ export class Shots {
         const h = s.go.find(h => !h.land), p = pos(h.id); h.wait += rt; const reach = this.R + s.rad * .7; if (h.back && p && Math.hypot(p[0] - s.x, p[1] - s.y) > reach + 120) { this.L.splice(i, 1); s.dead = 1; this.old.push(s); this.land(h, ev, null); continue; } h.back = 0;
         if (p) { const dx = p[0] - s.x, dy = p[1] - s.y, d = Math.hypot(dx, dy), v = Math.max(Math.hypot(s.vx, s.vy), 500) * (h.wait > .12 ? 2.2 : 1) * dt; if (h.off === undefined) { const l = Math.hypot(s.vx, s.vy) || 1; h.off = Math.max(0, Math.abs(dx * s.vy - dy * s.vx) / l - reach); this.bend.push(h.off); } if (d > reach) { const k = Math.min(v, d - reach) / (d || 1); s.x += dx * k; s.y += dy * k; if (d > 60) s.a = Math.atan2(dy, dx); } if (d - v <= reach + 1) { s.seen.push(h.id); this.land(h, ev, s); if (!s.thru) gone = true; } } else { this.land(h, ev, s); if (!s.thru) gone = true; }
       } else {
-        for (let r = dt; r > 1e-4 && !gone; r -= .016) {
+        for (let r = Math.min(dt, 4); r > 1e-4 && !gone; r -= .016) {
           gone = this.fly(s, Math.min(r, .016)); if (!gone) for (const id of ids) { if (s.seen.includes(id) || !foe(s.o, id, s)) continue; const p = pos(id); if (!p || Math.hypot(p[0] - s.x, p[1] - s.y) >= this.R + s.rad * .8) continue; s.seen.push(id); ev.push(["touch", s, id, s.x, s.y]); if (!s.thru) { gone = true; break; } }
           if (!gone && s.end && (!s.go || s.blast) && (s.x - s.end[0]) * s.vx + (s.y - s.end[1]) * s.vy > -900) gone = true;
         }
@@ -146,7 +159,7 @@ export class Worm {
   }
   // 回傳要送的訊息
   step(want, dt, now) {
-    if (!this.alive) return null; const w = want ?? this.a; for (let r = dt; r > 1e-5; r -= 1 / 60) { const t = Math.min(r, 1 / 60); this.a = PIT.turnTo(this.a, w, PIT.TURN * t); this.x += Math.cos(this.a) * PIT.SPD * t; this.y += Math.sin(this.a) * PIT.SPD * t; }
+    if (!this.alive || !Number.isFinite(dt) || dt < 0 || dt > 1.2) return null; const w = want ?? this.a; for (let r = dt; r > 1e-5; r -= 1 / 60) { const t = Math.min(r, 1 / 60); this.a = PIT.turnTo(this.a, w, PIT.TURN * t); this.x += Math.cos(this.a) * PIT.SPD * t; this.y += Math.sin(this.a) * PIT.SPD * t; }
     this.a = Math.atan2(Math.sin(this.a), Math.cos(this.a)); this.h.push([now, this.x, this.y]); while (this.h.length && now - this.h[0][0] > 1500) this.h.shift();
     if (now - this.at < 32) return null; this.at = now; const f = v => Math.round(v * 10) / 10; return { k: "i", a: +w.toFixed(3), X: f(this.x), Y: f(this.y), h: +this.a.toFixed(3) };
   }

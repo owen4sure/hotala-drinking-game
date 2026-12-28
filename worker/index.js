@@ -85,8 +85,19 @@ export class Room extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
-      const S = await ctx.storage.get("S"); if (S) { this.boot(S); this.T.ink = await this.inks(); }
-      if (this.T) { const here = new Set(ctx.getWebSockets().map(w => w.deserializeAttachment()?.id)); this.T.S.players.forEach(p => { if (p.on && !p.bot && !here.has(p.id)) this.T.lost(p.id); }); /* 即時對戰的場地只在記憶體裡，伺服器重開就接不回去：這一局重新倒數 */ const g = this.T.S.g; if (g?.ph === "play" && GAMES[this.T.S.game]?.live) { this.T.begin(this.T.S.game, g); ctx.storage.put("S", this.T.S); } this.L.sync(); this.plan(); }
+      const S = await ctx.storage.get("S"); if (S) {
+        this.boot(S); this.T.ink = await this.inks();
+        const here = new Set(ctx.getWebSockets().filter(w => w.readyState === 1).map(w => w.deserializeAttachment()?.id));
+        let lost = false;
+        for (const p of S.players) if (p.on && !p.off && !p.bot && !here.has(p.id)) { this.T.lost(p.id); lost = true; }
+        if (S.game === "draw" && S.g) S.g.canvas ??= S.g.r;
+        // 場地只在記憶體裡，重開要讓全桌一起回到新局
+        const restart = S.g?.ph === "play" && GAMES[S.game]?.live;
+        if (restart) this.T.begin(S.game, S.g);
+        if (this.T.pump() || lost || restart) this.changed();
+        else { this.L.sync(); this.plan(); }
+        if (restart) this.cast({ t: "say", m: "剛剛斷了一下，這局重來" });
+      }
       if ((await ctx.storage.list({ prefix: "bill:" })).size) this.flush();
     });
   }
@@ -108,6 +119,7 @@ export class Room extends DurableObject {
   cast(m, except) { const s = JSON.stringify(m); for (const w of this.ctx.getWebSockets()) { const t = w.deserializeAttachment(); if (t?.tv || t?.fan || t?.id && t.id !== except) try { w.send(s); } catch {} } }
   changed() {
     const S = this.T.S; S.v++; S.seen = Date.now(); this.C.settle(); this.L.sync();
+    if (this.inkT && S.game === "draw" && S.g.ph === "end") this.saveInk();
     const W = this.ctx.getWebSockets().map(w => [w, w.deserializeAttachment()]), tv = W.filter(([, t]) => t?.tv).length;
     const fans = this.C.sum(); let see = "";
     for (const [w, t] of W) if (t?.id || t?.tv || t?.fan) try { w.send(t.id ? this.state(t.id, tv, fans) : (see ||= this.state("tv", tv, fans), t.fan ? this.mine(see, t.fan) : see)); } catch {}
@@ -116,8 +128,15 @@ export class Room extends DurableObject {
   state(id, tv, fans) { return JSON.stringify({ t: "s", now: Date.now(), tv, fans, S: this.T.viewFor(id) }); }
   mine(see, k) { return see.slice(0, -1) + `,"my":${JSON.stringify(this.C.view(k) || null)}}`; }
   // 畫到一半的畫布，每兩秒存一次。一段存不下，切開來存
-  keepInk() { this.inkT ??= setTimeout(() => { this.inkT = null; if (!this.T) return; const s = JSON.stringify(this.T.ink), o = { ink: [this.T.S.g?.r, Math.ceil(s.length / 90000)] }; for (let i = 0; i < o.ink[1]; i++) o["ink" + i] = s.slice(i * 90000, (i + 1) * 90000); this.ctx.storage.put(o); }, 2000); }
-  async inks() { const h = await this.ctx.storage.get("ink"), S = this.T.S; if (!h || h[0] !== S.g?.r || !["draw", "stroke"].includes(S.game)) return []; const p = await this.ctx.storage.get(Array.from({ length: h[1] }, (_, i) => "ink" + i)); try { return JSON.parse(Array.from({ length: h[1] }, (_, i) => p.get("ink" + i)).join("")); } catch { return []; } }
+  keepInk() { this.inkT ??= setTimeout(() => this.saveInk(), 2000); }
+  saveInk() {
+    clearTimeout(this.inkT); this.inkT = null;
+    if (!this.T) return;
+    const g = this.T.S.g, s = JSON.stringify(this.T.ink), o = { ink: [g?.canvas ?? g?.r, Math.ceil(s.length / 90000)] };
+    for (let i = 0; i < o.ink[1]; i++) o["ink" + i] = s.slice(i * 90000, (i + 1) * 90000);
+    this.ctx.storage.put(o);
+  }
+  async inks() { const h = await this.ctx.storage.get("ink"), S = this.T.S; if (!h || h[0] !== (S.g?.canvas ?? S.g?.r) || !["draw", "stroke"].includes(S.game)) return []; const p = await this.ctx.storage.get(Array.from({ length: h[1] }, (_, i) => "ink" + i)); try { return JSON.parse(Array.from({ length: h[1] }, (_, i) => p.get("ink" + i)).join("")); } catch { return []; } }
   plan() { const d = Math.min(this.T.dueAt(), this.again || Infinity); this.ctx.storage.setAlarm(d < Infinity ? Math.max(Date.now() + 1, d) : Date.now() + IDLE); }
   async alarm() {
     if (this.again && Date.now() >= this.again) { this.again = 0; await this.flush(); }
@@ -130,8 +149,28 @@ export class Room extends DurableObject {
     if (typeof raw !== "string" || raw.length > 16000 || !this.T) return;
     const at = w.deserializeAttachment() || {}; let m; try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m !== "object") return;
-    // 每條連線每秒最多 60 則
-    const sec = Math.floor(Date.now() / 1000); this.rate ??= new Map(); const q = this.rate.get(w) || [sec, 0]; if (q[0] !== sec) { q[0] = sec; q[1] = 0; } if (++q[1] > 60) return; this.rate.set(w, q);
+    if ((m.t === "l" || m.t === "pos") && this.T.S.bench?.includes(at.id)) return;
+    // 搖桿能補送兩秒，停手和心跳各留額度
+    const now = Date.now(), sec = Math.floor(now / 1000), live = at.id && m.t === "l";
+    this.rate ??= new Map(); let q = this.rate.get(w);
+    if (!q) this.rate.set(w, q = { move: 0 });
+    if (q.sec !== sec) Object.assign(q, { sec, halt: 0, ping: 0, other: 0 });
+    if (live && m.k === "i") {
+      if (q.move >= now + 2000) {
+        // 超量只留最後的方向，停手或換局就作廢
+        const r = this.T.S.g?.r; if (r === undefined) return;
+        if (!q.timer) q.timer = setTimeout(() => {
+          q.timer = null;
+          if (q.last && this.rate.get(w) === q && w.deserializeAttachment()?.id === at.id && r === this.T?.S.g?.r) {
+            q.move += 1000 / 60; this.L.msg(at.id, q.last); q.last = null;
+          }
+        }, 33);
+        q.last = m; return;
+      }
+      q.last = null; q.move = Math.max(q.move, now) + 1000 / 60;
+    } else if (live && m.k === "halt") { q.last = null; if (++q.halt > 10) return; }
+    else if (m.t === "ping") { if (++q.ping > 5) return; }
+    else if (++q.other > 60) return;
     (this.heard ??= new Map).set(w, Date.now());
     // 大螢幕：只看不玩，不佔座位、不進資料庫。看到的和沒上場的人一樣
     if (m.t === "tv") {
@@ -157,7 +196,12 @@ export class Room extends DurableObject {
       // 查身分的時候，這條線可能斷了，或同一個人已經用更新的分頁坐下
       if (w.readyState !== 1 || !this.T || w.deserializeAttachment()?.id) return; if (me && this.socks(me.id).some(o => o.readyState === 1 && (o.deserializeAttachment().born || 0) > (at.born || 0))) { w.send('{"t":"moved"}'); return w.close(4001, "moved"); }
       if (!me) { w.send('{"t":"auth"}'); return w.close(4003, "auth"); }
+      // 每次主動入座換代號，斷線只准接回自己的座位
+      const tab = typeof m.tab === "string" && /^[0-9a-f]{16}$/.test(m.tab) ? m.tab : null, tabs = this.T.S.tabs ||= {};
+      if (m.retry && tabs[me.id] && tabs[me.id] !== tab) { w.send('{"t":"moved"}'); return w.close(4001, "moved"); }
       const p = this.T.addPlayer(me.id, clean(m.name, 8) || me.name, okAv(m.av)); if (!p) { w.send('{"t":"full"}'); return w.close(4009, "full"); }
+      tabs[me.id] = tab || uid(16);
+      for (const i in tabs) if (!this.T.P(i)) delete tabs[i];
       (this.T.S.qz ||= {})[me.id] = okSeen(m.seen);
       for (const o of this.socks(me.id)) { try { o.serializeAttachment({}); o.send('{"t":"moved"}'); o.close(4001, "moved"); } catch {} }
       w.serializeAttachment({ id: me.id, born: at.born }); this.changed(); if (this.T.ink.length) w.send(JSON.stringify({ t: "ink", all: this.T.ink })); return;
@@ -171,7 +215,12 @@ export class Room extends DurableObject {
     if (m.t === "bye") { w.serializeAttachment({}); { const q = this.T.P(id); this.T.drop(id, !S.rcp && !q.rounds && !q.sips && !q.wins && !q.dry, true); }; return this.changed(); }
     if (m.t === "a") {
       if (m.a === "pack") { let x = null; if (m.x) { if (!PACK.test(m.x) || id !== S.host) return; const r = await this.env.DB.prepare("UPDATE packs SET plays=plays+1 WHERE code=? RETURNING title,kind,items").bind(m.x).first(); if (!r) return w.send('{"t":"say","m":"找不到這個題庫代碼"}'); x = { title: r.title, kind: r.kind, items: JSON.parse(r.items) }; } if (this.T.act(id, "pack", x)) this.changed(); return; }
-      const kicked = m.a === "kick" ? this.socks(m.x) : []; if (this.T.act(id, m.a, m.x ?? null, m.r)) { if (m.a === "kick" && !this.T.on(m.x)) kicked.forEach(o => { o.serializeAttachment({}); o.send('{"t":"kicked"}'); o.close(4002, "kicked"); }); this.changed(); } return;
+      if (S.game === "likely" && S.g?.ph === "pick" && m.r === S.g.r && m.a === "vote" && S.bench?.includes(m.x))
+        return w.send('{"t":"say","m":"他這局在旁觀，這票沒算，換個人投吧"}');
+      const kicked = m.a === "kick" ? this.socks(m.x) : [], ok = this.T.act(id, m.a, m.x ?? null, m.r);
+      if (ok) { if (m.a === "kick" && !this.T.on(m.x)) kicked.forEach(o => { o.serializeAttachment({}); o.send('{"t":"kicked"}'); o.close(4002, "kicked"); }); this.changed(); }
+      if (m.a === "same") w.send(JSON.stringify({ t: "say", m: ok ? "接好了，紀錄都在" : "沒接成功，請再確認座位和遊戲進度" }));
+      return;
     }
     if (m.t === "l") return this.L.msg(id, m);
     if (m.t === "e" && Number.isInteger(m.e) && m.e >= 0 && m.e < 12) return this.cast({ t: "e", p: id, e: m.e, to: this.T.P(m.to) ? m.to : null });

@@ -14,8 +14,8 @@ export const likely = {
   jury: (T, g) => T.ids.filter(i => i !== g.t && g.vt?.[i] !== g.t),
   need(T, g) { return g.ph === "pick" ? T.ids : g.ph === "plea" || g.ph === "pal" ? [g.t] : g.ph === "jury" && !T.local ? this.jury(T, g) : null; },
   act(T, g, p, a, x) {
-    if (g.ph === "pick") { if (a === "vote" && T.on(x)) g.v[p] = x; return; }
-    if (g.ph === "pal") { if (p === g.t && a === "pal" && x !== p && T.on(x)) { T.drink([p, x], 1, "有自知之明"); T.end({ lose: [p, x], vd: "pal", n: 1 }); } return; }
+    if (g.ph === "pick") { if (a === "vote" && T.ids.includes(x)) g.v[p] = x; return; }
+    if (g.ph === "pal") { if (p === g.t && a === "pal" && x !== p && T.ids.includes(x)) { T.drink([p, x], 1, "有自知之明"); T.end({ lose: [p, x], vd: "pal", n: 1 }); } return; }
     if (g.ph === "plea") { if (p !== g.t) return; if (a === "own") return this.fin(T, g, "own"); if (a === "no") { if (!this.jury(T, g).length) return this.fin(T, g, "iron"); T.go({ ph: "jury", v: {}, ev: T.pick(PROOF), ...clock(T, 75) }); } return; }
     if (g.ph === "jury" && a === "judge" && (x === 0 || x === 1)) { if (T.local) return this.fin(T, g, x ? "win" : "lost"); if (this.jury(T, g).includes(p)) g.v[p] = x; }
   },

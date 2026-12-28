@@ -605,7 +605,7 @@ export const GAMES = {
   bottle: {
     n: "命運酒瓶", f: "party", min: 2, mins: 2, d: "酒瓶轉到誰，真心話、大冒險還是喝，自己選。過不過關，全桌說了算。",
     how: ["轉動桌上的酒瓶，瓶口指到誰就是誰。", "被指到的人選真心話或大冒險，系統出題，不合適可以換一題。", "做完由大家評分，過半的人覺得敷衍就喝一口。不想做就喝兩口。", "下一輪由你來轉。"],
-    start(T, prev) { return { ph: "ready", from: T.on(prev.t) ? prev.t : T.any, t: null, kind: null, q: null }; },
+    start(T, prev) { return { ph: "ready", from: T.ids.includes(prev.t) ? prev.t : T.any, t: null, kind: null, q: null }; },
     need: (T, g) => g.ph === "judge" && !T.local ? T.ids.filter(i => i !== g.t) : null,
     act(T, g, p, a, x) {
       if (a === "spin" && g.ph === "ready" && p === g.from) { const o = T.ids.filter(i => i !== p || T.ids.length > 2); return T.go({ ph: "spin", t: T.pick(o), turns: 4 + T.rnd(3), due: T.now() + 4300 }); }
@@ -628,7 +628,7 @@ export const GAMES = {
     lc: "一支手機沒有「不算」的按鈕。大家覺得他亂講，就叫他重說一個再傳。", n: "定時炸彈", f: "party", min: 2, mins: 2, clip: 1, d: "照主題說一個詞就傳出去，在誰手上爆誰喝。",
     how: ["點燃後，拿著炸彈的人說一個符合主題的詞，不能重複，說完馬上傳給下一位。", "傳到一半會亂入新規矩：用唱的、反方向、換主題，手機會唸出來。", "覺得他亂講就按「不算」，超過一半的人按，炸彈退回去給他。", "沒有人知道什麼時候會爆。爆炸時拿著的人喝。"],
     o: ["正常引信", "短引信", "自己挑人丟"], oh: ["", "九到二十三秒就會爆，手腳要快。七個人以上會再長一點。", "不用照座位傳，點誰就丟給誰。"],
-    start(T, prev) { return { ph: "set", q: T.draw("bomb", C.BOMB), t: T.on(prev.t) ? prev.t : T.any, n: 0, dir: 1, tw: null, tn: 0, last: null, lt: 0, nv: [] }; },
+    start(T, prev) { return { ph: "set", q: T.draw("bomb", C.BOMB), t: T.ids.includes(prev.t) ? prev.t : T.any, n: 0, dir: 1, tw: null, tn: 0, last: null, lt: 0, nv: [] }; },
     quorum: T => Math.floor((T.ids.length - 1) / 2) + 1,
     act(T, g, p, a, x) {
       if (a === "light" && g.ph === "set") T.go({ ph: "run", at: T.now(), nx: 2 + T.rnd(2), due: T.now() + (T.opt === 1 ? 9000 + T.rnd(14000) : 18000 + T.rnd(32000)) + Math.max(0, T.ids.length - 6) * (T.opt === 1 ? 2500 : 4000) });
@@ -658,7 +658,7 @@ export const GAMES = {
     n: "地雷啤酒", f: "party", min: 2, mins: 4, d: "十二瓶藏三顆地雷。偷聽哪瓶有鬼，再唬爛朋友去開。", openV: 1, clip: 1,
     how: ["十二瓶啤酒，有三瓶被用力搖過。輪到你可以自己開，開越多瓶越危險，連開三瓶沒事就指定一個人喝。五個人以上，第一圈每人只開一瓶，先讓大家都玩到。", "開之前可以偷聽一瓶，有沒有氣只有你知道。大家只看得到你聽了哪瓶。", "也可以請客，指定一瓶叫別人開。他不敢開就喝一口；開了沒事換你喝一口。", "開到地雷喝兩口。三顆都找到，或沒事的九瓶都開完就收攤，最後公布誰在騙人。"],
     // e＝還能偷聽幾次、t2＝還能請客幾次、ear＝誰聽過哪幾瓶（全桌都看得到）、hit＝已經爆的、sc＝這箱各喝幾口
-    start(T, prev) { const q = T.ids.length > 4 ? 1 : 2; return { ph: "play", bad: T.shuf([...Array(12).keys()]).slice(0, 3), op: [], hit: [], q, e: {}, t2: {}, ear: {}, sc: {}, log: [], t: T.on(prev.t) ? prev.ph === "end" && T.ids.length > 4 ? T.next(prev.t) : prev.t : T.any, run: 0, by: null, b: null, last: null, lap: T.ids.length > 4 ? [] : null }; },
+    start(T, prev) { const q = T.ids.length > 4 ? 1 : 2; return { ph: "play", bad: T.shuf([...Array(12).keys()]).slice(0, 3), op: [], hit: [], q, e: {}, t2: {}, ear: {}, sc: {}, log: [], t: T.ids.includes(prev.t) ? prev.ph === "end" && T.ids.length > 4 ? T.next(prev.t) : prev.t : T.any, run: 0, by: null, b: null, last: null, lap: T.ids.length > 4 ? [] : null }; },
     hide(g, id) { const bad = [].concat(g.bad ?? []); delete g.bad; g.hit ||= []; g.log ||= []; g.ear ||= {}; g.e ||= {}; g.t2 ||= {}; g.sc ||= {}; g.q ||= 1; g.mine = Object.fromEntries((g.ear[id] || []).map(i => [i, bad.includes(i) ? 1 : 0])); },
     sip(T, g, id, n, why) { if (T.spare(id)) return; g.sc = { ...g.sc, [id]: (g.sc[id] || 0) + n }; T.drink([id], n, why); },
     // 開一瓶。回傳 true 表示整局結束了
@@ -702,7 +702,7 @@ export const GAMES = {
     n: "國王牌", f: "party", min: 2, mins: 6, d: "輪流翻牌，手機照牌面執行。搶拍、綁酒伴、立規矩，國王還能下令。", openV: 1, clip: 1,
     how: ["輪流抽一張，照牌面做。抽到搶拍，大家馬上拍手機，最慢的喝。", "酒伴、規矩、提問女王會留在場上，直到下一張同樣的牌出現。酒伴會一起喝。", "有人犯規，或回答了提問女王，當事人按「抓到了」就能罰他。同一張牌對同一個人最多三次，中間要隔二十秒。", "抽到國王可以命令一個人，他不做就喝兩口。第四張國王出現就結束，抽到的人喝兩口。"],
     // 四張國王全留，其他點數各兩張。on＝規矩和女王是誰的、mate＝酒伴兩個人、rule＝規矩內容
-    start(T, prev) { const d = []; for (let r = 0; r < 13; r++) d.push(...T.shuf([0, 1, 2, 3]).slice(0, r === 12 ? 4 : 2).map(k => k * 13 + r)); return { ph: "play", deck: T.shuf(d), full: d.length, c: null, by: null, t: T.on(prev.t) ? prev.t : T.any, on: {}, kn: 0, mate: null, rule: "", v5: 1 }; },
+    start(T, prev) { const d = []; for (let r = 0; r < 13; r++) d.push(...T.shuf([0, 1, 2, 3]).slice(0, r === 12 ? 4 : 2).map(k => k * 13 + r)); return { ph: "play", deck: T.shuf(d), full: d.length, c: null, by: null, t: T.ids.includes(prev.t) ? prev.t : T.any, on: {}, kn: 0, mate: null, rule: "", v5: 1 }; },
     need: (T, g) => g.ph === "slap" ? T.ids : null,
     hide(g) { g.left = g.deck.length; delete g.deck; },
     // 酒伴一起喝
@@ -712,11 +712,11 @@ export const GAMES = {
       if (!g.v5) return a === "draw" ? T.go(this.start(T, { t: g.t })) : undefined; // 改版前就開著的桌子，換一副新牌
       if (a === "slap" && g.ph === "slap" && !(p in g.v)) { g.v[p] = Math.max(80, Math.min(7000, Math.round(+x) || 7000)); return; }
       // 抓犯規、抓回答女王的人，隨時都可以
-      if (a === "catch" && Array.isArray(x) && ["play", "give"].includes(g.ph)) { const [r, w] = x, me = T.local ? g.on[r] : p; if ([11, 12].includes(r) && g.on[r] === me && w !== me && T.on(w) && T.now() - (g.ct || 0) > 3000) { /* 同一張牌對同一個人最多罰三次，中間隔二十秒 */ const k = r + w, q = g.cg?.[k] || [0, 0]; if (q[0] >= 3 || T.now() - q[1] < 20000) return; g.cg = { ...g.cg, [k]: [q[0] + 1, T.now()] }; g.ct = T.now(); this.sip(T, g, [w], 1, r === 11 ? "違反規矩" : "回答了女王"); } return; }
-      if (p !== g.t) return; const who = x !== p && T.on(x);
+      if (a === "catch" && Array.isArray(x) && ["play", "give"].includes(g.ph)) { const [r, w] = x, me = T.local ? g.on[r] : p; if ([11, 12].includes(r) && g.on[r] === me && w !== me && T.ids.includes(w) && T.now() - (g.ct || 0) > 3000) { /* 同一張牌對同一個人最多罰三次，中間隔二十秒 */ const k = r + w, q = g.cg?.[k] || [0, 0]; if (q[0] >= 3 || T.now() - q[1] < 20000) return; g.cg = { ...g.cg, [k]: [q[0] + 1, T.now()] }; g.ct = T.now(); this.sip(T, g, [w], 1, r === 11 ? "違反規矩" : "回答了女王"); } return; }
+      if (p !== g.t) return; const who = x !== p && T.ids.includes(x);
       if (g.ph === "give" && a === "give" && who) { this.sip(T, g, [x], 1, "被指定"); return this.pass(T, g); }
       if (g.ph === "mate" && a === "give" && who) return this.pass(T, g, { mate: [p, x] });
-      if (g.ph === "lose" && a === "give" && T.on(x)) { this.sip(T, g, [x], 1, { 4: "拍最慢", 7: "拍最慢", 9: "接不出來", 10: "接不出來" }[g.c % 13 + 1]); return this.pass(T, g); }
+      if (g.ph === "lose" && a === "give" && T.ids.includes(x)) { this.sip(T, g, [x], 1, { 4: "拍最慢", 7: "拍最慢", 9: "接不出來", 10: "接不出來" }[g.c % 13 + 1]); return this.pass(T, g); }
       if (g.ph === "rule" && a === "rule" && g.L?.[+x]) return this.pass(T, g, { rule: g.L[+x], L: null });
       if (g.ph === "king" && a === "give" && who) return T.go({ ph: "do", to: x });
       if (g.ph === "do" && (a === "yes" || a === "no")) { if (a === "no" && T.on(g.to)) this.sip(T, g, [g.to], 2, "違抗國王"); return this.pass(T, g, { to: null, q: null }); }
