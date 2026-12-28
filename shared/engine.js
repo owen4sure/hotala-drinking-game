@@ -583,7 +583,7 @@ export class Table {
       // 匿名對決：誰在投票也不能說，不然扣掉就知道作者是誰
       if (d.veil?.(S.g)) { const N = g.need, me = N.includes(id), o = N.filter(i => i !== id), k = Object.keys(S.g.v).filter(i => i !== id).length, all = Math.max(o.length, k, (S.g.vn || 0) - (me ? 1 : 0)); g.need = [...(me ? [id] : []), ...Array.from({ length: all }, (_, i) => "#" + i)]; g.v = { ...(id in S.g.v ? { [id]: S.g.v[id] } : {}), ...Object.fromEntries(Array.from({ length: k }, (_, i) => ["#" + i, 9])) }; }
     }
-    const hush = g && g.ph !== "end" && ["draw", "spy", "cipher", "stroke", "far", "haunt", "raid", "quip", "brow", "gossip", "soup", "sign"].includes(S.game);
+    const hush = g && g.ph !== "end" && ["draw", "spy", "cipher", "stroke", "far", "fib", "haunt", "raid", "quip", "brow", "gossip", "soup", "sign"].includes(S.game);
     return { ...S, g, historyBook: undefined, roundWins: undefined, rescue: undefined, light: undefined, tabs: undefined, leadAt: this.leadAt(), decks: undefined, used: undefined, fan: undefined, fsip: undefined, qz: undefined, lq: hush ? [] : S.lq, pack: S.pack && { title: S.pack.title, kind: S.pack.kind, n: S.pack.items.length } };
   }
 }
