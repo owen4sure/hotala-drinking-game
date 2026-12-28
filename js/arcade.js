@@ -115,10 +115,22 @@ function Board({ c, kind }) {
         el.setAttribute("data-played", "");
       }
     };
-    const offs = [c.sess.on("pos", m => env.pos[m.p] = { d: m.d, at: performance.now() })]; env.moment = text => { if (!see) remember(a.c, text); };
+    // 加分次數搭原本的位置包，漏包只少看一次叫好。
+    const shout = { roach:"拍紅圈", catch:"接正中", stack:"加籠了", run:"抄近路", tray:"守住金圈" }[kind];
+    const offs = [c.sess.on("pos", m => {
+      const at = performance.now(), prev = env.pos[m.p], i = kind === "run" ? 4 : 1;
+      if (shout && env.g.finale && prev && m.p !== env.me && m.d[i] > (prev.d[i] || 0) &&
+          !(env.cheer?.until > at) && env.c.P(m.p)?.on) {
+        const name = [...env.c.raw(m.p)].slice(0,4).join("");
+        env.cheer = { name, shout, until: at + 1050 };
+      }
+      env.pos[m.p] = { d: m.d, at };
+    })]; env.moment = text => { if (!see) remember(a.c, text); };
     if (!see && ["tank","gun","brawl","dodge","floor","snake","splash","tag"].includes(kind))
       offs.push(c.sess.on("w", m => watchHits(a.c, m)));
     if (paired) offs.push(connectTable(env, kind));
+    if (!see && c.g.ph === "count" && c.g.finale === false)
+      c.sess.send({ t: "finale", r: c.g.r });
     const G = a.G = KIND[kind](env); offs.push(...(G.off || []));
     const loop = t => { raf = requestAnimationFrame(loop); if (document.hidden) { last = t; return; } let dt = Math.min(.05, (t - last) / 1000); env.raw = Math.min(.25, (t - last) / 1000); last = t; if (!(W > 0 && H > 0) || !Number.isFinite(dt) || dt < 0) return; if (env.raw < .2) { slow += (env.raw * 1000 - slow) * (1 - .98 ** (60 * env.raw)); if (slow > 25 && B > low) { cap = Math.max(low, B - .35); slow = 14; fit(); } } if (fx.stop > 0) { const pause = Math.min(dt, fx.stop); fx.stop -= pause; dt -= pause * .92; } fx.step(dt); x.setTransform(D, 0, 0, D, 0, 0); if (G.score && !a.sent && env.live() && !a.c.local && a.c.sess.now() - a.c.g.since > GAMES[kind].limit - 1500) env.finish(G.score()); feel.step(env.raw); G.step(x, dt, W, H); env.link?.draw(x, W, H);
       if (spot) {
@@ -726,25 +738,68 @@ function snake(e) {
 let potC; function potTex() { if (potC) return potC; const c = potC = document.createElement("canvas"); c.width = c.height = 1500; const x = c.getContext("2d"), r = rng(31); x.scale(1500 / 1880, 1500 / 1880); x.translate(940, 940); ell(x, 0, 20, 900, 900); x.fillStyle = "rgba(0,0,0,.35)"; x.fill(); for (const [q, ...s] of [[898, "#eef1f3", "#8f979e", "#dfe4e8"], [872, "#9aa2a9", "#5f676e", "#aab2b8"], [842, "#6c747b", "#3f464c", "#7f878e"]]) { ell(x, 0, 0, q, q); x.fillStyle = lg(x, -q, -q, q, q, ...s); x.fill(); } x.save(); ell(x, 0, 0, 816, 816); x.clip(); const half = red => { x.beginPath(); x.moveTo(0, -830); x.bezierCurveTo(420, -420, -420, 420, 0, 830); if (red) { x.lineTo(-900, 900); x.lineTo(-900, -900); } else { x.lineTo(900, 900); x.lineTo(900, -900); } x.closePath(); }; half(1); x.fillStyle = rg(x, -330, -60, 40, 900, "#e2502a", "#c2331a", "#94200f"); x.fill(); half(0); x.fillStyle = rg(x, 330, 60, 40, 900, "#fbeccb", "#efd6a4", "#d3b078"); x.fill(); for (let i = 0; i < 330; i++) { const a = r() * TAU, q = Math.sqrt(r()) * 800, X = Math.cos(a) * q, Y = Math.sin(a) * q, red = X < Math.sin(Y / 830 * Math.PI) * -120; ell(x, X, Y, 5 + r() * 25, 4 + r() * 19); x.fillStyle = red ? `rgba(255,${150 + r() * 60 | 0},70,${.1 + r() * .22})` : `rgba(255,252,232,${.14 + r() * .28})`; x.fill(); if (r() < .4) { x.strokeStyle = red ? "rgba(255,215,130,.35)" : "rgba(255,255,255,.6)"; x.lineWidth = 2; x.stroke(); } } const bits = [(X, Y, a) => { x.save(); x.translate(X, Y); x.rotate(a); x.beginPath(); x.moveTo(-34, 0); x.quadraticCurveTo(-4, -17, 34, -6); x.quadraticCurveTo(4, 15, -34, 0); x.fillStyle = "#b81a12"; x.fill(); out(x, 3, "#6a0c07"); x.restore(); }, (X, Y, a) => { for (let i = 0; i < 4; i++) { ell(x, X + Math.cos(a + i * 1.7) * 24, Y + Math.sin(a + i * 1.7) * 24, 10, 8, a); x.strokeStyle = "#3f8f3f"; x.lineWidth = 5; x.stroke(); } }, (X, Y, a) => { x.save(); x.translate(X, Y); x.rotate(a); ell(x, 0, 0, 38, 33); x.fillStyle = rg(x, -8, -9, 4, 40, "#b27a48", "#7c4a25"); x.fill(); out(x, 3.5, "#4b2a12"); x.strokeStyle = "#f3dfbd"; x.lineWidth = 7; for (let i = 0; i < 3; i++) { x.beginPath(); x.moveTo(-20, 0); x.lineTo(20, 0); x.stroke(); x.rotate(1.047); } x.restore(); }, (X, Y, a) => { x.save(); x.translate(X, Y); x.rotate(a); rr(x, -29, -23, 58, 46, 9); x.fillStyle = "#fffaf0"; x.fill(); out(x, 3, "#cdb68a"); x.fillStyle = "rgba(200,170,110,.25)"; rr(x, -29, 9, 58, 14, 7); x.fill(); x.restore(); }]; x.globalAlpha = .82; for (let i = 0; i < 54; i++) { const a = r() * TAU, q = 90 + Math.sqrt(r()) * 660; bits[r() * 4 | 0](Math.cos(a) * q, Math.sin(a) * q, r() * TAU); } x.globalAlpha = 1; x.beginPath(); x.moveTo(0, -830); x.bezierCurveTo(420, -420, -420, 420, 0, 830); for (const [w, q] of [[32, "#4a5259"], [22, "#c8cfd5"], [7, "#ffffff"]]) { x.strokeStyle = q; x.lineWidth = w; x.stroke(); } const g = x.createRadialGradient(0, 0, 560, 0, 0, 820); g.addColorStop(0, "rgba(40,8,0,0)"); g.addColorStop(1, "rgba(40,8,0,.5)"); x.fillStyle = g; x.fillRect(-900, -900, 1800, 1800); x.restore(); return c; }
 
 // ═════ 醉步回家 ═════
+// 只用同桌已送出的分數，平手不算換手。
+function rival(e) {
+  let next = 0, until = 0, was = 0, name = "", line = "", call = "";
+  return (x, W, score) => {
+    const now = performance.now();
+    if (now >= next) {
+      next = now + 200;
+      let top = -1;
+      name = "";
+      for (const p of e.c.S.players) {
+        const d = e.pos[p.id]?.d;
+        if (!p.on || p.off || p.id === e.me || !d || d[0] <= top) continue;
+        top = d[0]; name = p.name;
+      }
+      if (!name) return;
+      name = [...name].slice(0,4).join("");
+      const gap = score - top;
+      if (gap * was < 0) {
+        until = now + 1100;
+        call = gap > 0 ? "你超車了" : "被超車了";
+      }
+      if (gap) was = gap;
+      line = gap ? (gap > 0 ? "領先 " : "差 ") + Math.abs(gap) : "並列第一";
+    }
+    if (!name) return;
+    const hot = now < until, X = W - 53;
+    const cheer = !hot && e.cheer?.until > now && e.cheer;
+    rr(x,X-47,9,94,53,10); x.fillStyle = hot || cheer ? "#ad2017" : "#482116"; x.fill();
+    label(x,cheer ? cheer.name : name,X,24,14,"#fff3dc",{f:BODY,w:900});
+    label(x,hot ? call : cheer ? cheer.shout : line,X,46,17,"#ffcf33",{f:BODY,w:900});
+  };
+}
 function run(e) {
+  let shortcut = 0, peak = false;
+  const meters = () => Math.floor(d / 50) + shortcut;
+  const sprint = () => e.g.finale && d >= 4500;
   const place = tagLayout();
   const fx = e.fx, r = rng(e.seed), G = 2150, obs = [], pass = savePlay(); let cleared = false, assists = 0, helped = false; let d = 0, y = 0, vy = 0, jumps = 0, totalJumps = 0, sp = 300, T = 0, dead = 0, next = 520, sent = 0, squash = 0; e.lab = "";
   const more = () => { while (next < d + 1500) { const k = r(), t = next === 520 ? ["cone", "bag", "cat"][e.seed % 3] : k < .3 ? "cone" : k < .5 ? "bag" : k < .68 ? "moto" : k < .86 ? "cat" : "sign"; const w = { cone: 34, bag: 46, moto: 88, cat: 46, sign: 44 }[t], h = { cone: 46, bag: 36, moto: 60, cat: 34, sign: 78 }[t]; obs.push({ x: next, t, w, h }); if (t === "cone" && r() < .35) obs.push({ x: next + 38, t: "cone", w, h }); next += (330 + r() * 330) * (1 + Math.min(.75, next / 26000)); } };
   const jump = v => { v?.preventDefault?.(); if (!e.live() || dead) return; if (jumps < 2 || (jumps === 2 && (helped || pass.spend()))) { if (jumps === 2) { helped = false; fx.pop("第三跳！", e.W / 2, e.H * .45, "#ffcf33", 30); } vy = jumps ? 700 : 780; jumps++; totalJumps++; squash = -.3; sfx(jumps === 1 ? "jump" : "hop2"); if (jumps === 2) fx.burst(e.W * .28, e.H * .7 - y, 9, { c: "#fff3dc", v: 130, l: .3, s: 6 }); } }; e.on("pointerdown", jump); const kd = v => { if (["Space", "ArrowUp", "KeyW"].includes(v.code) && !v.repeat) jump(v); }; addEventListener("keydown", kd);
   const street = sprite("street", 1200, 520, streetArt, 1.5), far = sprite("skyline", 900, 300, skyArt, 1.5);
-  return { score: () => Math.floor(d / 50), end() { removeEventListener("keydown", kd); }, step(x, dt, W, H) {
+  return { score: () => meters(), end() { removeEventListener("keydown", kd); }, step(x, dt, W, H) {
     T += dt; const gy = H * .74, px = W * .28, k = Math.max(.86, Math.min(1.25, W / 390)), go = e.live(); more(); squash *= .002 ** dt; if (go && !dead) { if (!helped && e.link?.use(() => ({ y: gy + 6 - y * k }))) helped = true; sp = 300 + Math.min(330, d * .021); d += sp === 630 ? sp * dt : sp * Math.expm1(.021 * dt) / .021; y += (vy - G * dt / 2) * dt; vy -= G * dt; if (y <= 0) { if (jumps && vy < -200) { sfx("land"); squash = .28; fx.burst(px, gy, 6, { c: "#c9b79c", v: 90, l: .3, s: 6, up: 30 }); }
-      if (jumps === 1 && cleared) e.link?.send(assists++);
+      if (jumps === 1 && cleared) {
+        e.link?.send(assists++);
+        if (peak) {
+          shortcut += 2;
+          fx.pop("抄近路 +2", W * .32, gy - 120, "#ffcf33", 28);
+        }
+      }
       if (pass.earn(jumps === 1 && cleared)) fx.pop("存到第三跳", W / 2, H * .43, "#ffcf33", 28);
-      cleared = false; y = 0; vy = 0; jumps = 0;
+      cleared = peak = false; y = 0; vy = 0; jumps = 0;
     }
     for (const o of obs) {
+      // 用跨過中心時的垂直速度判定最高點。
+      if (sprint() && jumps === 1 && d >= o.x && d - sp * dt < o.x && Math.abs(vy + G * (d - o.x) / sp) < 125) peak = true;
       const edge = o.x + o.w / 2 + 14;
       if (jumps === 1 && d >= edge && d - sp * dt < edge) cleared = true;
-      if (d + 17 > o.x - o.w / 2 + 7 && d - 14 < o.x + o.w / 2 - 7 && y < o.h - 9) { dead = .001; e.lab = `${Math.floor(d / 50)} 公尺`;
+      if (d + 17 > o.x - o.w / 2 + 7 && d - 14 < o.x + o.w / 2 - 7 && y < o.h - 9) { dead = .001; e.lab = `${meters()} 公尺`;
         const obstacle = { cone:"三角錐", bag:"垃圾袋", cat:"貓", moto:"機車", sign:"招牌" }[o.t];
-        e.moment((totalJumps ? "第 " + totalJumps + " 跳後，" : "") + "在 " + e.lab + "撞上" + obstacle); sfx("crash"); buzz([80, 40, 120]); fx.shake(22); fx.stop = .12; fx.burst(px + 14, gy - 40 - y, 26, { c: ["#fff", "#ffcf33", "#ff7a4a"], v: 380, l: .6, s: 9, g: 600 }); vy = 420; e.finish(Math.floor(d / 50)); break; } } } else if (dead) { dead += dt; y = Math.max(0, y + (vy - G * dt / 2) * dt); vy -= G * dt; }
-    while (obs.length && obs[0].x < d - 400) obs.shift(); if (go && performance.now() - sent > 210) { sent = performance.now(); e.sess.send({ t: "pos", link: e.link?.packet, d: [Math.floor(d / 50), Math.round(y), dead ? 1 : 0, Math.round(d)] }); }
+        e.moment((totalJumps ? "第 " + totalJumps + " 跳後，" : "") + "在 " + e.lab + "撞上" + obstacle); sfx("crash"); buzz([80, 40, 120]); fx.shake(22); fx.stop = .12; fx.burst(px + 14, gy - 40 - y, 26, { c: ["#fff", "#ffcf33", "#ff7a4a"], v: 380, l: .6, s: 9, g: 600 }); vy = 420; e.finish(meters()); break; } } } else if (dead) { dead += dt; y = Math.max(0, y + (vy - G * dt / 2) * dt); vy -= G * dt; }
+    while (obs.length && obs[0].x < d - 400) obs.shift(); if (go && performance.now() - sent > 210) { sent = performance.now(); e.sess.send({ t: "pos", link: e.link?.packet, d: [meters(), Math.round(y), dead ? 1 : 0, Math.round(d), shortcut] }); }
     const o = fx.off(); x.save(); x.translate(o[0], o[1]); x.fillStyle = lg(x, 0, 0, 0, gy, "#15204a", "#4a3470", "#c2604e"); x.fillRect(-30, -30, W + 60, H + 60); ell(x, W * .78, H * .17, 40, 40); x.fillStyle = "#fff0c2"; x.fill(); ell(x, W * .78 + 10, H * .17 - 7, 7, 6); x.fillStyle = "rgba(210,180,120,.5)"; x.fill(); ell(x, W * .78 - 13, H * .17 + 9, 10, 8); x.fill(); const rs = rng(4); for (let i = 0; i < 34; i++) { x.fillStyle = `rgba(255,250,225,${.3 + Math.sin(T * 2 + i) * .25})`; ell(x, rs() * W, rs() * H * .34, 1.4, 1.4); x.fill(); }
     const tile = (s, f, yb, z) => { const w = s.W * z; for (let X = -((d * f) % w); X < W + 10; X += w - .5) x.drawImage(s, X, yb - s.H * z, w, s.H * z); }; tile(far, .12, gy - 90, 1); tile(street, .55, gy + 1, Math.min(1.05, H * .56 / 520));
     x.fillStyle = lg(x, 0, gy, 0, H, "#8d8177", "#574c47"); x.fillRect(-30, gy, W + 60, 34); for (let X = -(d % 62) - 62; X < W + 62; X += 62) { x.fillStyle = "rgba(40,25,20,.35)"; x.fillRect(X, gy, 3, 34); } x.fillStyle = "rgba(255,240,210,.4)"; x.fillRect(-30, gy, W + 60, 4); x.fillStyle = "#c8321f"; x.fillRect(-30, gy + 34, W + 60, 11); for (let X = -(d % 80) - 80; X < W + 80; X += 80) { x.fillStyle = "#f6efe0"; x.fillRect(X, gy + 34, 40, 11); } x.fillStyle = lg(x, 0, gy + 45, 0, H, "#38323a", "#1d191f"); x.fillRect(-30, gy + 45, W + 60, H); x.fillStyle = "#e8d9a8"; for (let X = -(d * 1.15 % 170) - 170; X < W + 170; X += 170) { x.beginPath(); x.moveTo(X, gy + 118); x.lineTo(X + 88, gy + 118); x.lineTo(X + 80, gy + 130); x.lineTo(X - 10, gy + 130); x.fill(); }
@@ -761,22 +816,23 @@ function run(e) {
       if (spot) txt(x,p.name,spot.x,spot.y,15,"#fff3dc",{w:900,f:BODY,o:INK,lw:4});
     }
     x.globalAlpha = 1;
-    ell(x, px, gy + 9, 27 * k * (1 - Math.min(.6, y / 300)), 7); x.fillStyle = "rgba(15,5,5,.42)"; x.fill(); drunk(x, px, gy + 6 - y * k, k, T, squash, y > 0, dead, e.who(e.me, "side"), e.face(e.me)); fx.draw(x); x.restore(); head(x, W, String(Math.floor(d / 50)), pass.ready() || helped ? "公尺 · 可三跳" : "公尺"); if (dead > .5) over(x, e, W, H, dead - .5); else if (e.sess.screen) board(x,e,0,"",W);
+    ell(x, px, gy + 9, 27 * k * (1 - Math.min(.6, y / 300)), 7); x.fillStyle = "rgba(15,5,5,.42)"; x.fill(); drunk(x, px, gy + 6 - y * k, k, T, squash, y > 0, dead, e.who(e.me, "side"), e.face(e.me)); fx.draw(x); x.restore(); head(x, W, String(meters()), "公尺" + (pass.ready() || helped ? " · 可三跳" : "") + (sprint() ? " · 單跳最高點 +2" : "")); if (dead > .5) over(x, e, W, H, dead - .5); else if (e.sess.screen) board(x,e,0,"",W);
     else if (!e.c.local) {
-      const meters = Math.floor(d / 50);
+      const mine = meters();
       let rank = 1, best = null, high = -1;
       for (const p of e.c.S.players) {
         if (!p.on || p.id === e.me || !e.pos[p.id]) continue;
         const v = e.pos[p.id].d[0];
-        if (v > meters) rank++;
+        if (v > mine) rank++;
         if (v > high) { high = v; best = p; }
       }
       if (best) {
-        const gap = Math.abs(high - meters);
-        const msg = high === meters ? "並肩" : high > meters ? "追" : "領先";
+        const gap = Math.abs(high - mine);
+        const msg = high === mine ? "並肩" : high > mine ? "追" : "領先";
         const line = rank === 1 && !gap ? "並列第一　"+tvName(best.name) : `第 ${rank} 名　${msg}${tvName(best.name)} ${gap} 公尺`;
-        rr(x,W/2-134,H-38,268,30,9); x.fillStyle = "#281208df"; x.fill();
-        label(x,line, W/2, H-22, 16, "#fff3dc", {f:BODY,w:900,o:INK,lw:4});
+        const cx = W < 500 ? (W - 78) / 2 : W / 2;
+        rr(x,cx-134,H-38,268,30,9); x.fillStyle = "#281208df"; x.fill();
+        label(x,e.cheer?.until > now ? e.cheer.name + "抄近路 +2" : line, cx, H-22, 16, "#fff3dc", {f:BODY,w:900,o:INK,lw:4});
       }
     }
   } };
@@ -796,49 +852,60 @@ function streetArt(x) { x.translate(-600, 260); const r = rng(9), S = [["熱炒�
 // ═════ 打蟑螂 ═════ 武器是藍白拖
 function roach(e) {
   const fx = e.fx, r = rng(e.seed), LEN = 20, L = [], pass = savePlay(); let t = 0, n = 0, slap = [], stain = [], sent = 0, fin = 0, pop = 0, T = 0, row = 0; { let a = .3; while (a < LEN - .6) { const k = r(), kind = L.length === 2 + e.seed % 3 ? "gold" : k < .15 ? "cat" : k < .26 ? "gold" : "bug", side = r() * 4 | 0, u = .12 + r() * .76, v = .15 + r() * .7; L.push({ at: a, kind, side, u, v, sp: (kind === "cat" ? .3 : kind === "gold" ? .72 : .42) * (1 + a / LEN * .55), w: 3 + r() * 5, am: .02 + r() * .05, ph: r() * 6 }); a += (.62 - a / LEN * .3) * (.5 + r()); } }
-  let marker = {}, hits = 0, best = 0, miss = "";
+  const chase = rival(e);
+  // 同一批普通蟑螂加速，出場亂數與金蟑螂不變。
+  let mark = 12;
+  for (const b of L) if (b.kind === "bug" && b.at >= mark && b.at < 19 && mark < 18) {
+    b.fast = true; mark += 2;
+  }
+  let reds = 0, marker = {}, hits = 0, best = 0, miss = "";
   const firstSide = L.length % 2;
   const at = (b, W, H) => { const q = (t - b.at) * b.sp, y0 = 120 / H, Y = v => y0 + v * (1 - y0 - .04), wob = Math.sin(t * b.w + b.ph) * b.am, len = 1.24; let X, Yy, ax, ay; if (b.side === 0) { X = -.12 + q * len; Yy = Y(lerp(b.u, b.v, q)) + wob; ax = 1; ay = (b.v - b.u) * .7; } else if (b.side === 1) { X = 1.12 - q * len; Yy = Y(lerp(b.u, b.v, q)) + wob; ax = -1; ay = (b.v - b.u) * .7; } else { X = lerp(b.u, b.v, q) + wob; Yy = b.side === 2 ? -.1 + q * 1.2 : 1.1 - q * 1.2; ax = (b.v - b.u) * .5; ay = b.side === 2 ? 1 : -1; } return [X * W, Yy * H, Math.atan2(ay * H, ax * W) + Math.cos(t * b.w + b.ph) * .35, q > 1]; };
   e.on("pointerdown", v => { v.preventDefault(); if (!e.live() || t >= LEN) return; const b = e.el.getBoundingClientRect(), X = v.clientX - b.left, Y = v.clientY - b.top; let hit = null, bd = Infinity; for (const o of L) { if (o.dead || t < o.at) continue; const p = at(o, e.W, e.H); if (p[3] || p[0] < 0 || p[0] > e.W || p[1] < 0 || p[1] > e.H) continue;
     const dx = p[0] - X, dy = p[1] - Y, d = Math.hypot(dx, dy);
     if (d > (o.kind === "cat" ? 45 : 36)) continue;
-     if (d < bd) { bd = d; hit = [o, p]; } } slap.push({ x: X, y: Y, l: .3, a: (Math.random() - .5) * .7 }); fx.shake(6); if (!hit) { if (row && pass.spend()) { fx.pop("保住連擊", e.W / 2, e.H * .4, "#ffcf33", 30); return; } miss = t.toFixed(1) + " 秒揮空"; if (row > 4) fx.pop("斷了", X, Y - 40, "#ff8a70", 30); row = 0; return sfx("land"); } const [o, p] = hit; o.dead = t; if (o.kind === "cat") { miss = t.toFixed(1) + " 秒打到貓"; n = Math.max(0, n - 2); row = 0; fx.pop("−2", p[0], p[1] - 30, "#ff8a70", 46); sfx("meow"); buzz([50, 30, 50]); o.dead = 0; o.at -= .0; o.hurt = t; o.sp *= 1.9; o.at = t - (t - o.at) / 1.9; } else { const s = o.kind === "gold" ? 3 : 1; pass.earn(s === 3); n += s; pop = 1; hits++; best = Math.max(best, ++row); if (row % 5 === 0) { n += 2; fx.pop(`連打 ${row}　+2`, e.W / 2, e.H * .42, "#ffcf33", 44); fx.ring(p[0], p[1], 110, "#ffcf33", .45, 9); sfx("perfect", row / 2); } fx.pop("+" + s, p[0], p[1] - 30, s > 1 ? "#ffcf33" : "#fff", s > 1 ? 54 : 40); fx.burst(p[0], p[1], 16, { c: s > 1 ? ["#ffe9a0", "#ffcf33"] : ["#6b3a1c", "#a5cf5a", "#d8e88a"], v: 260, l: .45, s: 7 }); stain.push([p[0], p[1], Math.random() * 6, s]); sfx("squish"); if (s > 1) sfx("coin"); e.feel.score(false); } });
+     if (d < bd) { bd = d; hit = [o, p]; } } slap.push({ x: X, y: Y, l: .3, a: (Math.random() - .5) * .7 }); fx.shake(6); if (!hit) { if (row && pass.spend()) { fx.pop("保住連擊", e.W / 2, e.H * .4, "#ffcf33", 30); return; } miss = t.toFixed(1) + " 秒揮空"; if (row > 4) fx.pop("斷了", X, Y - 40, "#ff8a70", 30); row = 0; return sfx("land"); } const [o, p] = hit; o.dead = t; if (o.kind === "cat") { miss = t.toFixed(1) + " 秒打到貓"; n = Math.max(0, n - 2); row = 0; fx.pop("−2", p[0], p[1] - 30, "#ff8a70", 46); sfx("meow"); buzz([50, 30, 50]); o.dead = 0; o.at -= .0; o.hurt = t; o.sp *= 1.9; o.at = t - (t - o.at) / 1.9; } else { const s = o.fast && e.g.finale ? 6 : o.kind === "gold" ? 3 : 1; if (s === 6) reds++; pass.earn(s === 3); n += s; pop = 1; hits++; best = Math.max(best, ++row); if (row % 5 === 0) { n += 2; fx.pop(`連打 ${row}　+2`, e.W / 2, e.H * .42, "#ffcf33", 44); fx.ring(p[0], p[1], 110, "#ffcf33", .45, 9); sfx("perfect", row / 2); } fx.pop("+" + s, p[0], p[1] - 30, s > 1 ? "#ffcf33" : "#fff", s > 1 ? 54 : 40); fx.burst(p[0], p[1], 16, { c: s > 1 ? ["#ffe9a0", "#ffcf33"] : ["#6b3a1c", "#a5cf5a", "#d8e88a"], v: 260, l: .45, s: 7 }); stain.push([p[0], p[1], Math.random() * 6, s]); sfx("squish"); if (s > 1) sfx("coin"); e.feel.score(false); } });
   const bug = g => sprite("bug" + g, 90, 60, x => { const c = g ? "#f0b42c" : "#7a3d1c", k = g ? "#8a5a06" : "#321407"; x.strokeStyle = k; x.lineWidth = 2.6; x.lineCap = "round"; for (const s of [-1, 1]) { x.beginPath(); x.moveTo(20, s * 3); x.quadraticCurveTo(34, s * 7, 42, s * 21); x.stroke(); } ell(x, -4, 0, 25, 13.500); x.fillStyle = rg(x, 0, -5, 2, 27, shade(c, .5), c, shade(c, -.35)); x.fill(); out(x, 2.6, k); x.beginPath(); x.moveTo(9, -1); x.quadraticCurveTo(-10, 0, -29, 0); out(x, 1.8, k); for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { x.beginPath(); x.moveTo(6 - i * 9, s * 8); x.quadraticCurveTo(-8 - i * 9, s * 6, -24 - i * 5, s * 2.5); out(x, 1, shade(c, -.25)); } ell(x, 15, 0, 9.500, 11.500); x.fillStyle = rg(x, 16, -4, 1, 13, shade(c, .65), shade(c, .05)); x.fill(); out(x, 2.6, k); ell(x, 23.500, 0, 5.500, 6.500); x.fillStyle = shade(c, -.3); x.fill(); out(x, 2, k); for (const s of [-1, 1]) { ell(x, 25, s * 4, 2.5, 2.5); x.fillStyle = "#fff"; x.fill(); ell(x, 25.800, s * 4, 1.2, 1.2); x.fillStyle = "#111"; x.fill(); } ell(x, -7, -6, 11, 2.600, -.08); x.fillStyle = "rgba(255,255,255,.4)"; x.fill(); });
   const slip = () => sprite("slip", 90, 150, x => { x.beginPath(); x.moveTo(0, -66); x.bezierCurveTo(34, -66, 35, -28, 28, 2); x.bezierCurveTo(24, 24, 31, 40, 26, 54); x.bezierCurveTo(20, 70, -20, 70, -26, 54); x.bezierCurveTo(-31, 40, -24, 24, -28, 2); x.bezierCurveTo(-35, -28, -34, -66, 0, -66); x.fillStyle = lg(x, -30, 0, 30, 0, "#f7f9fb", "#ffffff", "#dbe3ea"); x.fill(); out(x, 3.5, "#1c3f75"); x.save(); x.clip(); x.strokeStyle = "rgba(60,100,160,.28)"; x.lineWidth = 2; for (let i = -70; i < 74; i += 8) { x.beginPath(); x.moveTo(-40, i); x.quadraticCurveTo(0, i + 5, 40, i); x.stroke(); } x.restore(); x.beginPath(); x.moveTo(-31, -12); x.quadraticCurveTo(-26, -43, 0, -45); x.quadraticCurveTo(26, -43, 31, -12); x.lineTo(27, 10); x.quadraticCurveTo(0, -17, -27, 10); x.closePath(); x.fillStyle = lg(x, 0, -45, 0, 8, "#4b93e6", "#1f5fb8"); x.fill(); out(x, 3.5, "#12335f"); x.beginPath(); x.moveTo(-20, -24); x.quadraticCurveTo(0, -38, 20, -24); out(x, 3, "rgba(255,255,255,.5)"); });
   const cat = (x, X, Y, a, h) => { x.save(); x.translate(X, Y); x.rotate(a); x.scale(1.12, 1.12); const w = Math.sin(T * 12); for (const [px, s] of [[16, -1], [16, 1], [-20, -1], [-20, 1]]) { ell(x, px + w * s * 6 * (px > 0 ? 1 : -1), s * 14, 8, 5.500); x.fillStyle = "#fff3e2"; x.fill(); out(x, 2.2); } x.beginPath(); x.moveTo(-34, 0); x.quadraticCurveTo(-54, Math.sin(T * 6) * 16, -66, Math.sin(T * 6) * 24); out(x, 12); x.beginPath(); x.moveTo(-34, 0); x.quadraticCurveTo(-54, Math.sin(T * 6) * 16, -66, Math.sin(T * 6) * 24); out(x, 7.500, "#f09a3e"); ell(x, -6, 0, 32, 17); x.fillStyle = lg(x, 0, -17, 0, 17, "#ffb866", "#e88a2c"); x.fill(); out(x, 2.8); for (let i = 0; i < 4; i++) { x.beginPath(); x.moveTo(-26 + i * 11, -14); x.quadraticCurveTo(-22 + i * 11, 0, -26 + i * 11, 14); out(x, 3.500, "#c4661a"); } for (const s of [-1, 1]) { x.beginPath(); x.moveTo(21, s * 13); x.lineTo(20, s * 24); x.lineTo(32, s * 15); x.closePath(); x.fillStyle = "#f09a3e"; x.fill(); out(x, 2.4); } ell(x, 30, 0, 17, 17); x.fillStyle = rg(x, 34, -5, 2, 20, "#ffcf92", "#f09a3e"); x.fill(); out(x, 2.8); ell(x, 41, 0, 6, 8); x.fillStyle = "#fff3e2"; x.fill(); for (const s of [-1, 1]) { x.beginPath(); if (h) { x.moveTo(34, s * 5); x.lineTo(39, s * 8); x.lineTo(34, s * 11); } else x.arc(36, s * 8, 3, 0, TAU); if (h) out(x, 2.6); else { x.fillStyle = INK; x.fill(); } x.beginPath(); x.moveTo(43, s * 5); x.lineTo(50, s * 14); out(x, 1.3); } ell(x, 45.500, 0, 2.2, 2.6); x.fillStyle = "#f0777a"; x.fill(); x.restore(); };
   return { score: () => n, recap: () => (miss ? "在 " + miss + "，" : "") + "打中 " + hits + " 隻，最高 " + best + " 連擊",
     step(x, dt, W, H) { T += dt; pop = Math.max(0, pop - dt * 5); if (e.live() && !fin) { t += dt; e.feel.clock(LEN-t);
+    if (mark && t >= 12) {
+      if (e.g.finale) for (const b of L) if (b.fast) b.sp *= 1.45;
+      mark = 0;
+    }
     if (t < LEN - 2.4 && e.link?.use(marker)) {
       L.push({ guest: marker, at: t, kind: "bug", side: L.length % 2, u: .38, v: .67, sp: .46, w: 4, am: .04, ph: 0 });
       marker = {};
     }
-    if (t >= LEN) { fin = .001; e.lab = `${n} 分`; sfx("finish"); e.finish(n); } if (performance.now() - sent > 300) { sent = performance.now(); e.sess.send({ t: "pos", link: e.link?.packet, d: [n, 0, fin ? 1 : 0] }); } } else if (fin) fin += dt; const o = fx.off(); x.save(); x.translate(o[0], o[1]); kitchen(x, W, H); for (const s of stain) { x.save(); x.translate(s[0], s[1]); x.rotate(s[2]); x.globalAlpha = .6; for (const [a, b, q] of [[0, 0, 17], [15, 7, 7], [-13, 11, 8], [-9, -14, 6], [18, -10, 4]]) { ell(x, a, b, q, q * .8); x.fillStyle = s[3] > 1 ? "#e8bb3a" : "#8fa84a"; x.fill(); } x.restore(); } if (stain.length > 26) stain.shift(); x.globalAlpha = 1;
+    if (t >= LEN) { fin = .001; e.lab = `${n} 分`; sfx("finish"); e.finish(n); } if (performance.now() - sent > 300) { sent = performance.now(); e.sess.send({ t: "pos", link: e.link?.packet, d: [n, reds, fin ? 1 : 0] }); } } else if (fin) fin += dt; const o = fx.off(); x.save(); x.translate(o[0], o[1]); kitchen(x, W, H); for (const s of stain) { x.save(); x.translate(s[0], s[1]); x.rotate(s[2]); x.globalAlpha = .6; for (const [a, b, q] of [[0, 0, 17], [15, 7, 7], [-13, 11, 8], [-9, -14, 6], [18, -10, 4]]) { ell(x, a, b, q, q * .8); x.fillStyle = s[3] > 1 ? "#e8bb3a" : "#8fa84a"; x.fill(); } x.restore(); } if (stain.length > 26) stain.shift(); x.globalAlpha = 1;
     for (const b of L) { if (t < b.at || b.dead) continue; const [X, Y, a, gone] = at(b, W, H); if (gone) {
       b.dead = t;
       if (!fin && !b.guest && b.kind !== "cat") e.link?.send(Math.floor(t / 2), { sprite: bug(false), side: firstSide ^ (countLinks(e.link.packet[1]) % 2) });
       continue;
     }
     if (b.guest) { b.guest.x = X; b.guest.y = Y; ell(x, X, Y, 37, 32); x.strokeStyle = "#ffcf33"; x.lineWidth = 4; x.stroke(); }
+    if (b.fast && e.g.finale) {
+      ell(x,X,Y,39,39); x.strokeStyle = "#fff3dc"; x.lineWidth = 7; x.stroke();
+      x.strokeStyle = "#cf2416"; x.lineWidth = 4; x.stroke();
+    }
     ell(x, X, Y + 8, b.kind === "cat" ? 40 : 26, 12); x.fillStyle = "rgba(20,45,38,.28)"; x.fill(); if (b.kind === "cat") cat(x, X, Y, a, b.hurt && t - b.hurt < 1); else { x.save(); x.translate(X, Y); x.rotate(a); x.strokeStyle = b.kind === "gold" ? "#8a5a06" : "#321407"; x.lineWidth = 2.8; x.lineCap = "round"; for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const q = Math.sin(T * 34 + i * 2 + s) * 6; x.beginPath(); x.moveTo(12 - i * 11, s * 9); x.lineTo(17 - i * 15 + q * .6, s * 19); x.lineTo(19 - i * 21 + q, s * 26); x.stroke(); } x.restore(); put(x, bug(b.kind === "gold"), X, Y, 1.12, a); if (b.kind === "gold" && fx.emit(18.0)) fx.add({ x: X, y: Y, s: 4, c: "#ffe9a0", l: .4, vy: -30 }); } }
-    kitchenTop(x, W, H); fx.draw(x); slap = slap.filter(s => (s.l -= dt) > 0); for (const s of slap) { const k = 1 - s.l / .3, z = !fx.calm && k < .22 ? 1.3 - k / .22 * .3 : 1, a = k > .55 ? 1 - (k - .55) / .45 : 1; ell(x, s.x + 6, s.y + 10, 19 * z, 33 * z, s.a); x.fillStyle = `rgba(15,35,30,${.3 * a})`; x.fill(); put(x, slip(), s.x, s.y - (z - 1) * 70, .58 * z, s.a, a * .68); } x.restore(); head(x, W, String(n), `剩 ${Math.max(0, Math.ceil(LEN - t))} 秒${pass.ready() ? " · 保連擊" : ""}`, pop); if (fin > .4) over(x, e, W, H, fin - .4);
-    else {
-      const top = e.c.S.players.reduce((a,p) => p.on && p.id !== e.me && e.pos[p.id] && (!a || e.pos[p.id].d[0] > e.pos[a.id].d[0]) ? p : a, null);
-      if (top) {
-        const X = W - 56;
-        rr(x,X-52,10,104,52,12); x.fillStyle="#482116"; x.fill();
-        txt(x,tvName(top.name),X,25,14,"#fff3dc",{f:BODY,w:900});
-        txt(x,e.pos[top.id].d[0]+" 分",X,48,19,"#ffcf33");
-      }
-    } } };
+    kitchenTop(x, W, H); fx.draw(x); slap = slap.filter(s => (s.l -= dt) > 0); for (const s of slap) { const k = 1 - s.l / .3, z = !fx.calm && k < .22 ? 1.3 - k / .22 * .3 : 1, a = k > .55 ? 1 - (k - .55) / .45 : 1; ell(x, s.x + 6, s.y + 10, 19 * z, 33 * z, s.a); x.fillStyle = `rgba(15,35,30,${.3 * a})`; x.fill(); put(x, slip(), s.x, s.y - (z - 1) * 70, .58 * z, s.a, a * .68); } x.restore(); head(x, W, String(n), `剩 ${Math.max(0, Math.ceil(LEN - t))} 秒${e.g.finale && t >= 12 ? " · 紅圈 6 分" : ""}${pass.ready() ? " · 保連擊" : ""}`, pop); if (fin > .4) over(x, e, W, H, fin - .4);
+    else chase(x,W,n); } };
 }
 
 // ═════ 接毛豆 ═════
 function catchG(e) {
+  const chase = rival(e);
+  let centers = 0, first = 0;
+  const sweet = () => e.g.finale && t >= 22;
   const fx = e.fx, r = rng(e.seed), LEN = 30, L = [], pass = savePlay(); let t = 0, n = 0, combo = 0, px = .5, tx = .5, sent = 0, fin = 0, T = 0, pop = 0, tilt = 0, pile = [], bad = 0; { let a = .2; while (a < LEN - 1.6) { const k = r(), kind = L.length === 2 + e.seed % 3 ? "prawn" : k < .2 ? "chili" : k < .3 ? "prawn" : "bean"; L.push({ at: a, x: .08 + r() * .84, dr: (r() - .5) * .22, v: .42 + a / LEN * .34 + r() * .1, kind, rot: r() * 6, vr: (r() - .5) * 7 }); a += (.52 - a / LEN * .27) * (.55 + r() * .9); } }
   const mv = v => { v.preventDefault(); const b = e.el.getBoundingClientRect(); tx = clamp((v.clientX - b.left) / b.width, .08, .92); }; e.on("pointerdown", mv); e.on("pointermove", mv); const key = {}, kd = v => key[v.code] = v.type === "keydown"; addEventListener("keydown", kd); addEventListener("keyup", kd);
   let marker = {};
   const it = { bean: () => sprite("bean", 74, 44, x => { x.beginPath(); x.moveTo(-32, 5); x.quadraticCurveTo(-27, -11, -12, -10); x.quadraticCurveTo(-4, -16, 6, -11); x.quadraticCurveTo(18, -14, 25, -5); x.quadraticCurveTo(34, -5, 33, -1); x.quadraticCurveTo(26, 12, 10, 12); x.quadraticCurveTo(-3, 17, -14, 12); x.quadraticCurveTo(-26, 14, -32, 5); x.fillStyle = lg(x, 0, -14, 0, 15, "#b6e07a", "#6cb13c", "#4a8a26"); x.fill(); out(x, 2.6, "#28540f"); for (const X of [-15, 2, 18]) { ell(x, X, 0, 8, 7.500); x.fillStyle = rg(x, X - 2, -3, 1, 9, "#d6f0a0", "#7cc04a"); x.fill(); } }), prawn: () => sprite("prawn", 80, 70, x => { for (let i = 6; i >= 0; i--) { const a = 3.5 + i * .47, X = Math.cos(a) * 19, Y = Math.sin(a) * 19 + 5; ell(x, X, Y, 12.500 - i * .9, 10 - i * .6, a + 1.57); x.fillStyle = i % 2 ? "#ffa25c" : "#ff7f3a"; x.fill(); out(x, 2.4, "#8a2c08"); } for (const s of [-.4, .4]) { ell(x, 22 + s * 9, 14, 6, 11, s - .3); x.fillStyle = "#e8472b"; x.fill(); out(x, 2.2, "#8a2c08"); } const q = rng(5); for (let i = 0; i < 16; i++) { x.fillStyle = q() < .5 ? "#fff3c4" : "#5aa83c"; x.fillRect(-24 + q() * 44, -16 + q() * 26, 3, 3); } }), chili: () => sprite("chili", 72, 46, x => { x.beginPath(); x.moveTo(-22, -10); x.quadraticCurveTo(2, -20, 32, 9); x.quadraticCurveTo(4, 14, -20, 7); x.quadraticCurveTo(-29, -2, -22, -10); x.fillStyle = lg(x, 0, -16, 0, 12, "#ff6a4a", "#d5170f", "#8e0a06"); x.fill(); out(x, 2.6, "#560603"); x.beginPath(); x.moveTo(-14, -8); x.quadraticCurveTo(2, -12, 14, -3); out(x, 3.400, "rgba(255,255,255,.6)"); x.beginPath(); x.moveTo(-23, -2); x.quadraticCurveTo(-32, -4, -33, -13); out(x, 6, "#28540f"); x.beginPath(); x.moveTo(-23, -2); x.quadraticCurveTo(-32, -4, -33, -13); out(x, 3.400, "#5fae3a"); }) };
-  const plate = () => sprite("cplate", 150, 60, x => { ell(x, 0, 12, 58, 10); x.fillStyle = "rgba(30,5,0,.3)"; x.fill(); x.beginPath(); x.moveTo(-68, -8); x.quadraticCurveTo(-46, 22, -24, 22); x.lineTo(24, 22); x.quadraticCurveTo(46, 22, 68, -8); x.closePath(); x.fillStyle = lg(x, -68, 0, 68, 0, "#cdd6e2", "#ffffff", "#b9c4d4"); x.fill(); out(x, 3, "#24406e"); x.strokeStyle = "#2a5ba8"; x.lineWidth = 2.6; for (let i = -4; i <= 4; i++) { x.beginPath(); x.arc(i * 12, 9 - Math.abs(i) * 1.2, 4.500, 0, 5); x.stroke(); } ell(x, 0, -8, 68, 13); x.fillStyle = lg(x, 0, -20, 0, 5, "#e6ecf3", "#ffffff"); x.fill(); out(x, 3, "#24406e"); });
+  const plate = red => sprite(red ? "cplateRed" : "cplate", 150, 60, x => { ell(x, 0, 12, 58, 10); x.fillStyle = "rgba(30,5,0,.3)"; x.fill(); x.beginPath(); x.moveTo(-68, -8); x.quadraticCurveTo(-46, 22, -24, 22); x.lineTo(24, 22); x.quadraticCurveTo(46, 22, 68, -8); x.closePath(); x.fillStyle = lg(x, -68, 0, 68, 0, "#cdd6e2", "#ffffff", "#b9c4d4"); x.fill(); out(x, 3, "#24406e"); x.strokeStyle = "#2a5ba8"; x.lineWidth = 2.6; for (let i = -4; i <= 4; i++) { x.beginPath(); x.arc(i * 12, 9 - Math.abs(i) * 1.2, 4.500, 0, 5); x.stroke(); } ell(x, 0, -8, 68, 13); x.fillStyle = lg(x, 0, -20, 0, 5, "#e6ecf3", "#ffffff"); x.fill(); out(x, 3, "#24406e");
+    if (red) { x.fillStyle = "#d5261c"; rr(x,-16,-11,32,6,3); x.fill(); }
+  });
   // 別人送來的辣椒：三根從不同地方掉下來，看得到就閃得掉
   const hot = by => { if (fin || t > LEN - 2) return; const s = Math.random(); for (let i = 0; i < 3; i++) L.push({ at: t + .35 + i * .3, x: .12 + (s + i * .37) % 1 * .76, dr: 0, v: .6, kind: "chili", rot: Math.random() * 6, vr: 5 }); fx.pop(`${by}送你辣椒！`, e.W / 2, e.H * .32, "#ff8a70", 34); sfx("whoosh"); buzz([30, 30, 30]); }, gave = to => { fx.pop(`辣椒送給${to}！`, e.W / 2, e.H * .32, "#ffcf33", 34); sfx("whoosh"); };
   return { score: () => n, hot, sent: gave, end() { removeEventListener("keydown", kd); removeEventListener("keyup", kd); }, step(x, dt, W, H) { T += dt; pop = Math.max(0, pop - dt * 5); bad = Math.max(0, bad - dt * 2.4); if (key.ArrowLeft || key.KeyA) tx = Math.max(.08, tx - dt * 1.5); if (key.ArrowRight || key.KeyD) tx = Math.min(.92, tx + dt * 1.5); const ox = px; px = lerp(px, tx, 1 - .00000004 ** dt); tilt = lerp(tilt, clamp((px - ox) / Math.max(dt, .005) * .14, -.32, .32), 1 - .75 ** (60 * dt)); const py = H * .81, X0 = px * W, hw = Math.min(76, W * .17); if (e.live() && !fin) { t += dt; e.feel.clock(LEN-t);
@@ -846,31 +913,32 @@ function catchG(e) {
       L.push({ guest: marker, at: t, kind: "bean", x: L.length % 2 ? .32 : .68, dr: .16, v: .48, rot: 1, vr: 4 });
       marker = {};
     }
-    for (const b of L) { if (b.done || t < b.at) continue; const q = (t - b.at) * b.v, Y = -40 + q * H, X = clamp(b.x + Math.sin(q * 5 + b.rot) * b.dr * .4, .05, .95) * W; if (Y > py - 24 && Y < py + 48 && onPlate(X - X0, Y - py - 11 - pop * 4, hw, tilt)) { b.done = 1; if (b.kind === "chili") { if (pass.spend()) { fx.pop("蝦幫你擋辣", W / 2, py - 60, "#ffcf33", 30); continue; } n = Math.max(0, n - 3); combo = 0; bad = 1; fx.pop("好辣！−3", X, py - 60, "#ff8a70", 42); fx.burst(X, py - 20, 22, { c: ["#ff3a1c", "#ffb02e", "#ffe08a"], v: 300, l: .5, s: 9, up: 140 }); fx.shake(16); sfx("spicy"); buzz([60, 30, 60]); pile = []; } else { pass.earn(b.kind === "prawn"); combo++; e.feel.score(false); const m = 1 + Math.min(4, Math.floor(combo / 5)), v = (b.kind === "prawn" ? 5 : 1) * m; n += v; pop = 1; fx.pop("+" + v, X, py - 54, m > 1 || v > 4 ? "#ffcf33" : "#fff", 34 + m * 4); fx.burst(X, py - 18, 8, { c: b.kind === "prawn" ? ["#ffb27a", "#fff3c4"] : ["#b6e07a", "#e4f6b8"], v: 170, l: .35, s: 6, up: 90 }); sfx("combo", combo); if (combo % 5 === 0 && combo <= 20) { fx.pop(`${m} 倍`, W / 2, H * .5, "#ffcf33", 66); sfx("perfect", m * 3); } if (combo % 10 === 0) e.c.act("hot"); if (pile.length < 16) pile.push([b.kind, (Math.random() - .5) * 74, Math.random() * 3]); } } else if (Y > H + 30) { b.done = 1; if (!b.guest && b.kind === "bean") e.link?.send(Math.floor(t / 3), { sprite: it.bean() }); if (b.kind !== "chili") { if (combo > 4) sfx("back"); combo = 0; } } } if (t >= LEN) { fin = .001; e.lab = `${n} 分`; sfx("finish"); e.finish(n); } if (performance.now() - sent > 300) { sent = performance.now(); e.sess.send({ t: "pos", link: e.link?.packet, d: [n, 0, fin ? 1 : 0] }); } } else if (fin) fin += dt; const o = fx.off(); x.save(); x.translate(o[0], o[1]); shopWall(x, W, H); for (const b of L) { if (b.done || t < b.at) continue; const q = (t - b.at) * b.v, Y = -40 + q * H, X = clamp(b.x + Math.sin(q * 5 + b.rot) * b.dr * .4, .05, .95) * W; if (b.guest) { b.guest.x = X; b.guest.y = Y; ell(x, X, Y, 30, 30); x.lineWidth = 4; x.strokeStyle = "#ffcf33"; x.stroke(); } put(x, it[b.kind](), X, Y, .98, b.rot + b.vr * (t - b.at)); } { const A = e.who(e.me, "bust"), z = hw / 68; if (A) { x.save(); x.translate(X0 - tilt * 26, H * .885 - 24 * z + pop * 2); x.rotate(-tilt * .35); if (bad > .3) x.translate(Math.sin(T * 60) * 3, 0); A.draw(x, 0, 0, 290 * z, { a: Math.PI / 2 - clamp(tilt * 4, -.8, .8) }); x.restore(); } shopBar(x, W, H); } // 人站在檯子後面端著盤子
-    x.save(); x.translate(X0, py + 11 + pop * 4); x.rotate(tilt); x.scale(hw / 68, hw / 68); pile.forEach(([k, a], i) => put(x, it[k](), a * (1 - Math.floor(i / 6) * .22), -15 - Math.floor(i / 6) * 11, .56, i * 1.3)); put(x, plate(), 0, 4); x.restore(); fx.draw(x); if (bad > 0) { x.fillStyle = `rgba(255,50,20,${bad * .28})`; x.fillRect(-20, -20, W + 40, H + 40); } x.restore(); head(x, W, String(n), `剩 ${Math.max(0, Math.ceil(LEN - t))} 秒${pass.ready() ? " · 擋辣" : ""}${combo > 4 ? `　${1 + Math.min(4, Math.floor(combo / 5))} 倍` : ""}`, pop); if (fin > .4) over(x, e, W, H, fin - .4); else if (e.c.S.players.length < 8) board(x, e, 0, "", W);
-    else {
-      // 盤子下方留給對手分數。
-      let best, value = -1;
-      for (const p of e.c.S.players) if (p.on && p.id !== e.me && e.pos[p.id]?.d[0] > value) {
-        best = p; value = e.pos[p.id].d[0];
-      }
-      if (best) {
-        const name = [...best.name].slice(0, 3).join("");
-        label(x, name + " " + value + " 分", clamp(X0,64,W-64), H-18, 16, "#ffcf33", { w:900, f:BODY, o:INK, lw:4 });
-      }
-    } } };
+    while (first < L.length && L[first].done) first++;
+    for (let i = first; i < L.length; i++) { const b = L[i]; if (b.done || t < b.at) continue; const q = (t - b.at) * b.v, Y = -40 + q * H, X = clamp(b.x + Math.sin(q * 5 + b.rot) * b.dr * .4, .05, .95) * W; if (Y > py - 24 && Y < py + 48 && onPlate(X - X0, Y - py - 11 - pop * 4, hw, tilt)) { b.done = 1; if (b.kind === "chili") { if (pass.spend()) { fx.pop("蝦幫你擋辣", W / 2, py - 60, "#ffcf33", 30); continue; } n = Math.max(0, n - 3); combo = 0; bad = 1; fx.pop("好辣！−3", X, py - 60, "#ff8a70", 42); fx.burst(X, py - 20, 22, { c: ["#ff3a1c", "#ffb02e", "#ffe08a"], v: 300, l: .5, s: 9, up: 140 }); fx.shake(16); sfx("spicy"); buzz([60, 30, 60]); pile = []; } else { pass.earn(b.kind === "prawn"); combo++; e.feel.score(false); const m = 1 + Math.min(4, Math.floor(combo / 5)), extra = sweet() && b.kind === "bean" && Math.abs((X-X0)*Math.cos(tilt) + (Y-py-11-pop*4)*Math.sin(tilt)) <= hw*.24;
+        if (extra) centers++;
+        const v = (b.kind === "prawn" ? 5 : 1) * m + (extra ? 5 : 0); n += v; pop = 1; fx.pop("+" + v, clamp(X,40,W-40), py - 52 - combo % 2 * 43, extra || m > 1 || v > 4 ? "#ffcf33" : "#fff", extra ? 32 : 26); fx.burst(X, py - 18, 8, { c: b.kind === "prawn" ? ["#ffb27a", "#fff3c4"] : ["#b6e07a", "#e4f6b8"], v: 170, l: .35, s: 6, up: 90 }); sfx("combo", combo); if (combo % 5 === 0 && combo <= 20) { fx.pop(`${m} 倍`, W / 2, H * .5, "#ffcf33", 66); sfx("perfect", m * 3); } if (combo % 10 === 0) e.c.act("hot"); if (pile.length < 16) pile.push([b.kind, (Math.random() - .5) * 74, Math.random() * 3]); } } else if (Y > H + 30) { b.done = 1; if (!b.guest && b.kind === "bean") e.link?.send(Math.floor(t / 3), { sprite: it.bean() }); if (b.kind !== "chili") { if (combo > 4) sfx("back"); combo = 0; } } } if (t >= LEN) { fin = .001; e.lab = `${n} 分`; sfx("finish"); e.finish(n); } if (performance.now() - sent > 300) { sent = performance.now(); e.sess.send({ t: "pos", link: e.link?.packet, d: [n, centers, fin ? 1 : 0] }); } } else if (fin) fin += dt; const o = fx.off(); x.save(); x.translate(o[0], o[1]); shopWall(x, W, H); for (let i = first; i < L.length; i++) { const b = L[i]; if (b.done || t < b.at) continue; const q = (t - b.at) * b.v, Y = -40 + q * H, X = clamp(b.x + Math.sin(q * 5 + b.rot) * b.dr * .4, .05, .95) * W; if (b.guest) { b.guest.x = X; b.guest.y = Y; ell(x, X, Y, 30, 30); x.lineWidth = 4; x.strokeStyle = "#ffcf33"; x.stroke(); } put(x, it[b.kind](), X, Y, .98, b.rot + b.vr * (t - b.at)); } { const A = e.who(e.me, "bust"), z = hw / 68; if (A) { x.save(); x.translate(X0 - tilt * 26, H * .885 - 24 * z + pop * 2); x.rotate(-tilt * .35); if (bad > .3) x.translate(Math.sin(T * 60) * 3, 0); A.draw(x, 0, 0, 290 * z, { a: Math.PI / 2 - clamp(tilt * 4, -.8, .8) }); x.restore(); } shopBar(x, W, H); } // 人站在檯子後面端著盤子
+    x.save(); x.translate(X0, py + 11 + pop * 4); x.rotate(tilt); x.scale(hw / 68, hw / 68); pile.forEach(([k, a], i) => put(x, it[k](), a * (1 - Math.floor(i / 6) * .22), -15 - Math.floor(i / 6) * 11, .56, i * 1.3)); put(x, plate(sweet()), 0, 4); x.restore(); fx.draw(x); if (bad > 0) { x.fillStyle = `rgba(255,50,20,${bad * .28})`; x.fillRect(-20, -20, W + 40, H + 40); } x.restore(); head(x, W, String(n), `剩 ${Math.max(0, Math.ceil(LEN - t))} 秒${sweet() ? " · 紅線接豆 +5" : ""}${pass.ready() ? " · 擋辣" : ""}${combo > 4 ? `　${1 + Math.min(4, Math.floor(combo / 5))} 倍` : ""}`, pop); if (fin > .4) over(x, e, W, H, fin - .4); else chase(x,W,n); } };
 }
 
 // ═════ 疊蒸籠 ═════
 function stack(e) {
+  let gift = 0;
+  const chase = rival(e), double = () => e.g.finale && n >= 8 && gift < 3;
   const fx = e.fx, r = rng(e.seed), BH = 38, pass = savePlay(), levels = new Map(), S = [{ x: 0, w: 210 }]; let cur = null, n = 0, dead = 0, cam = 0, T = 0, perf = 0, cut = [], sent = 0, pop = 0, sway = 0, drop = null; const over1 = {}, spawn = () => { const s = r() < .5 ? -1 : 1; cur = { x: s * 200, d: -s, w: S[S.length - 1].w, v: 185 + Math.min(270, n * 9) + [0, -24, 24][(n + e.seed) % 3] }; }; spawn();
   const hit = v => { v?.preventDefault?.(); if (!e.live() || dead || !cur || drop) return; const b = S[S.length - 1], dx = cur.x - b.x, ad = Math.abs(dx), Y = -(S.length) * BH; if (ad >= cur.w) { if (pass.spend()) { perf = 0; fx.pop("救回來，再放！", 0, Y + 96, "#ffcf33", 32); sfx("hop2"); spawn(); return; } e.moment("第 " + (n+1) + " 層偏" + (dx < 0 ? "左" : "右") + "落空，" + (ad - cur.w < 12 ? "只差一點點" : "整籠放歪了"));
-      cut.push({ x: cur.x, w: cur.w, y: Y, vy: 0, vx: cur.d * 60, r: 0, vr: cur.d * 1.6 }); cur = null; dead = .001; e.lab = `${n} 層`; sfx("crash"); buzz([70, 40, 110]); fx.shake(14); e.finish(n); return; } n++; if (!(n % 2)) e.link?.send(n / 2 - 1); e.feel.score(); pop = 1; { const k = e.c.S.players.filter(p => p.on && p.id !== e.me && e.pos[p.id]?.d[0] === n - 1 && !over1[p.id]); for (const p of k) over1[p.id] = 1; if (n > 2 && k.length) fx.pop(`超過 ${k[0].name}${k.length > 1 ? ` 等 ${k.length} 人` : ""}`, b.x, Y - 84, "#9fe8c2", 26); if (n % 10 === 0) { fx.pop(`${n} 層`, b.x, Y - 120, "#ffcf33", 64); for (const q of [-1, 1]) fx.burst(b.x + q * 150, Y + 20, 26, { a: -Math.PI / 2 - q * .4, w: .8, v: 460, g: 620, k: "bit", c: ["#ffcf33", "#d5261c", "#2f9e5b", "#2f7fd0", "#fff3dc"], l: 1.6, s: 8 }); sfx("win"); } } if (ad < 7) { pass.earn(true); perf++; S.push({ x: b.x, w: Math.min(210, cur.w + (perf > 2 ? 9 : 0)), p: 1 }); fx.ring(b.x, Y + BH / 2, cur.w * .8, "#fff6d0", .4, 9); fx.pop(perf > 1 ? `完美 ${perf} 連` : "完美", b.x, Y + 104, "#ffcf33", 38 + Math.min(16, perf * 3)); fx.burst(b.x, Y + BH, 16, { c: ["#fff", "#ffe9a0"], v: 260, l: .4, s: 6 }); sfx("perfect", perf); buzz(20); } else { perf = 0; const w = cur.w - ad, x0 = b.x + dx / 2, s = Math.sign(dx); S.push({ x: x0, w: e.link?.use(() => {
+      cut.push({ x: cur.x, w: cur.w, y: Y, vy: 0, vx: cur.d * 60, r: 0, vr: cur.d * 1.6 }); cur = null; dead = .001; e.lab = `${n} 層`; sfx("crash"); buzz([70, 40, 110]); fx.shake(14); e.finish(n); return; }
+    const extra = double() && ad < 7;
+    if (extra) {
+      gift++; n++; S.push({ x: b.x, w: cur.w });
+      if (!(n % 2)) e.link?.send(n / 2 - 1);
+    }
+    n++; if (!(n % 2)) e.link?.send(n / 2 - 1); e.feel.score(); pop = 1; { const k = e.c.S.players.filter(p => p.on && p.id !== e.me && e.pos[p.id]?.d[0] === n - 1 && !over1[p.id]); for (const p of k) over1[p.id] = 1; if (n > 2 && k.length) fx.pop(`超過 ${k[0].name}${k.length > 1 ? ` 等 ${k.length} 人` : ""}`, b.x, Y - 84, "#9fe8c2", 26); if (!extra && n % 10 === 0) { fx.pop(`${n} 層`, b.x, Y - 120, "#ffcf33", 64); for (const q of [-1, 1]) fx.burst(b.x + q * 150, Y + 20, 26, { a: -Math.PI / 2 - q * .4, w: .8, v: 460, g: 620, k: "bit", c: ["#ffcf33", "#d5261c", "#2f9e5b", "#2f7fd0", "#fff3dc"], l: 1.6, s: 8 }); sfx("win"); } } if (ad < 7) { pass.earn(true); perf++; S.push({ x: b.x, w: Math.min(210, cur.w + (perf > 2 ? 9 : 0)), p: 1 }); fx.ring(b.x, Y + BH / 2, cur.w * .8, "#fff6d0", .4, 9); fx.pop(extra ? "加籠！+2" : perf > 1 ? `完美 ${perf} 連` : "完美", b.x, Y + (e.H < 450 ? 18 : 68), "#ffcf33", extra ? 30 : 34); fx.burst(b.x, Y + BH, 16, { c: ["#fff", "#ffe9a0"], v: 260, l: .4, s: 6 }); sfx("perfect", perf); buzz(20); } else { perf = 0; const w = cur.w - ad, x0 = b.x + dx / 2, s = Math.sign(dx); S.push({ x: x0, w: e.link?.use(() => {
       const k = Math.min(e.W / 420, 1.35);
       return { x: e.W / 2 + x0 * k, y: e.H * .78 + cam + (Y + BH / 2) * k, w: w * k };
     }) ? Math.min(cur.w, w + 24) : w }); cut.push({ x: x0 + s * (w / 2 + ad / 2), w: ad, y: Y, vy: -60, vx: s * 90, r: 0, vr: s * 3 }); fx.burst(x0 + s * w / 2, Y + BH / 2, 8, { c: ["#e8c98a", "#b98a48"], v: 150, l: .4, s: 6, g: 400 }); sfx("plate", n); } fx.burst(S[S.length - 1].x, Y + BH, 6, { k: "smoke", c: "#fff", v: 70, s: 15, l: .5 }); sway = (cur.d) * .012; spawn(); }; e.on("pointerdown", hit); const kd = v => { if (v.code === "Space" && !v.repeat) hit(v); }; addEventListener("keydown", kd);
   const bas = (x, w, top) => { const h = BH; x.fillStyle = lg(x, -w / 2, 0, w / 2, 0, "#a8743a", "#e9c58a", "#d8ab68", "#94602a"); x.beginPath(); x.moveTo(-w / 2, 6); x.lineTo(-w / 2, h - 4); x.quadraticCurveTo(-w / 2, h + 6, -w / 2 + 12, h + 6); x.lineTo(w / 2 - 12, h + 6); x.quadraticCurveTo(w / 2, h + 6, w / 2, h - 4); x.lineTo(w / 2, 6); x.closePath(); x.fill(); out(x, 3, "#4f2f0e"); x.fillStyle = "rgba(90,50,14,.55)"; x.fillRect(-w / 2 + 2, 12, w - 4, 3); x.fillRect(-w / 2 + 2, h - 5, w - 4, 3); x.strokeStyle = "rgba(90,50,14,.4)"; x.lineWidth = 1.6; for (let i = -w / 2 + 11; i < w / 2 - 4; i += 13) { x.beginPath(); x.moveTo(i, 16); x.lineTo(i + 7, h - 7); x.stroke(); } ell(x, 0, 6, w / 2, Math.min(13, w * .09)); x.fillStyle = "#d9b070"; x.fill(); out(x, 3, "#4f2f0e"); ell(x, 0, 6, Math.max(2, w / 2 - 7), Math.min(9, w * .06)); x.fillStyle = "#7d5222"; x.fill(); if (top) { const c = Math.max(1, Math.floor(w / 48)); for (let i = 0; i < c; i++) { const X = (i - (c - 1) / 2) * (w - 30) / c; ell(x, X, 2, Math.min(17, w * .3), 11.500); x.fillStyle = rg(x, X - 3, -3, 1, 17, "#ffffff", "#f3e8d4"); x.fill(); out(x, 2.200, "#8a7350"); for (let k = -2; k <= 2; k++) { x.beginPath(); x.moveTo(X, -8); x.quadraticCurveTo(X + k * 4, -5, X + k * 5, 1); out(x, 1.400, "#c4af88"); } } } };
-  return { score: () => n, end() { removeEventListener("keydown", kd); }, step(x, dt, W, H) { T += dt; pop = Math.max(0, pop - dt * 5); sway *= .2 ** dt; if (e.live() && !dead && cur) { cur.x += cur.d * cur.v * dt; if (Math.abs(cur.x) > 205) { cur.x = Math.sign(cur.x) * 410 - cur.x; cur.d *= -1; } } if (dead) dead += dt; if (e.live() && performance.now() - sent > 300) { sent = performance.now(); e.sess.send({ t: "pos", link: e.link?.packet, d: [n, 0, dead ? 1 : 0] }); } const k = Math.min(W / 420, 1.35), base = H * .78, want = Math.max(0, S.length * BH * k - H * .36); cam = lerp(cam, dead > .9 ? Math.max(0, want * .5) : want, 1 - .02 ** dt); const o = fx.off(), x0 = 0; x.save(); x.translate(o[0], o[1]); sky(x, W, H, cam, T); x.translate(W / 2, base + cam); x.rotate(sway * Math.sin(T * 9)); x.scale(k, k); x.fillStyle = lg(x, 0, BH, 0, 500, "#c0261c", "#6e0f0a"); rr(x, -330, BH + 4, 660, 900, 18); x.fill(); x.fillStyle = "#e6503c"; rr(x, -330, BH + 4, 660, 12, 6); x.fill(); x.strokeStyle = "#f0b64a"; x.lineWidth = 4; x.beginPath(); x.moveTo(-330, BH + 32); x.lineTo(330, BH + 32); x.stroke(); const from = Math.max(0, Math.floor((cam - H * .3) / k / BH) - 1); S.forEach((b, i) => { if (i < from) return; x.save(); x.translate(b.x, -i * BH); bas(x, b.w, i === S.length - 1); x.restore(); }); if (cur) { x.save(); x.translate(cur.x, -S.length * BH - 7 - Math.sin(T * 6) * 2); x.globalAlpha = .22; x.fillStyle = "#1c0a04"; ell(x, S[S.length - 1].x - cur.x, 14, S[S.length - 1].w * .42, 7); x.fill(); x.globalAlpha = 1; bas(x, cur.w, true); x.restore(); } for (const c of cut) { c.y += (c.vy + 650 * dt) * dt; c.vy += 1300 * dt; c.x += c.vx * dt; c.r += c.vr * dt; x.save(); x.translate(c.x, c.y + BH / 2); x.rotate(c.r); x.translate(0, -BH / 2); bas(x, Math.max(6, c.w), false); x.restore(); } cut = cut.filter(c => c.y < 900); if (fx.emit(16.8)) { const b = S[S.length - 1]; fx.add({ x: b.x + (Math.random() - .5) * b.w * .7, y: -S.length * BH + 20, k: "smoke", s: 17, c: "#ffffff", vy: -52, vx: (Math.random() - .5) * 18, l: 1.2 }); } levels.clear();
+  return { score: () => n, end() { removeEventListener("keydown", kd); }, step(x, dt, W, H) { T += dt; pop = Math.max(0, pop - dt * 5); sway *= .2 ** dt; if (e.live() && !dead && cur) { cur.x += cur.d * cur.v * dt; if (Math.abs(cur.x) > 205) { cur.x = Math.sign(cur.x) * 410 - cur.x; cur.d *= -1; } } if (dead) dead += dt; if (e.live() && performance.now() - sent > 300) { sent = performance.now(); e.sess.send({ t: "pos", link: e.link?.packet, d: [n, gift, dead ? 1 : 0] }); } const k = Math.min(W / 420, 1.35), base = H * .78, want = Math.max(0, S.length * BH * k - H * .36); cam = lerp(cam, dead > .9 ? Math.max(0, want * .5) : want, 1 - .02 ** dt);
+    if (!dead) cam = Math.max(cam, 133 + (S.length * BH + 22) * k - base); const o = fx.off(), x0 = 0; x.save(); x.translate(o[0], o[1]); sky(x, W, H, cam, T); x.translate(W / 2, base + cam); x.rotate(sway * Math.sin(T * 9)); x.scale(k, k); x.fillStyle = lg(x, 0, BH, 0, 500, "#c0261c", "#6e0f0a"); rr(x, -330, BH + 4, 660, 900, 18); x.fill(); x.fillStyle = "#e6503c"; rr(x, -330, BH + 4, 660, 12, 6); x.fill(); x.strokeStyle = "#f0b64a"; x.lineWidth = 4; x.beginPath(); x.moveTo(-330, BH + 32); x.lineTo(330, BH + 32); x.stroke(); const from = Math.max(0, Math.floor((cam - H * .3) / k / BH) - 1); S.forEach((b, i) => { if (i < from) return; x.save(); x.translate(b.x, -i * BH); bas(x, b.w, i === S.length - 1); x.restore(); }); if (cur) { x.save(); x.translate(cur.x, -S.length * BH - 7 - Math.sin(T * 6) * 2); x.globalAlpha = .22; x.fillStyle = "#1c0a04"; ell(x, S[S.length - 1].x - cur.x, 14, S[S.length - 1].w * .42, 7); x.fill(); x.globalAlpha = 1; bas(x, cur.w, true); x.restore(); } for (const c of cut) { c.y += (c.vy + 650 * dt) * dt; c.vy += 1300 * dt; c.x += c.vx * dt; c.r += c.vr * dt; x.save(); x.translate(c.x, c.y + BH / 2); x.rotate(c.r); x.translate(0, -BH / 2); bas(x, Math.max(6, c.w), false); x.restore(); } cut = cut.filter(c => c.y < 900); if (fx.emit(16.8)) { const b = S[S.length - 1]; fx.add({ x: b.x + (Math.random() - .5) * b.w * .7, y: -S.length * BH + 20, k: "smoke", s: 17, c: "#ffffff", vy: -52, vx: (Math.random() - .5) * 18, l: 1.2 }); } levels.clear();
     for (const p of e.c.S.players) {
       const v = e.pos[p.id]?.d[0];
       if (!p.on || p.id === e.me || !v || base + cam - v * BH * k < 130) continue;
@@ -878,7 +946,7 @@ function stack(e) {
       if (row) row.n++;
       else levels.set(v, { name:tvName(p.name), n:1 });
     }
-    levels.forEach((row,v) => { const Y = -v * BH; x.strokeStyle = "rgba(255,243,220,.7)"; x.lineWidth = 2.500; x.setLineDash([9, 9]); x.beginPath(); x.moveTo(-W, Y); x.lineTo(W, Y); x.stroke(); x.setLineDash([]); txt(x, `${row.n > 1 ? row.n + " 人" : row.name}　${v}`, W / 2 / k - 10, Y - 13, 16, "#fff3dc", { a: "right", w: 900, f: BODY, o: "rgba(22,8,4,.75)", lw: 4 }); }); fx.draw(x); x.restore(); head(x, W, String(n), pass.ready() ? "層 · 可重放" : "層", pop); if (dead > 1.1) over(x, e, W, H, dead - 1.1); } };
+    levels.forEach((row,v) => { const Y = -v * BH; x.strokeStyle = "rgba(255,243,220,.7)"; x.lineWidth = 2.500; x.setLineDash([9, 9]); x.beginPath(); x.moveTo(-W, Y); x.lineTo(W, Y); x.stroke(); x.setLineDash([]); txt(x, `${row.n > 1 ? row.n + " 人" : row.name}　${v}`, W / 2 / k - 10, Y - 13, 16, "#fff3dc", { a: "right", w: 900, f: BODY, o: "rgba(22,8,4,.75)", lw: 4 }); }); fx.draw(x); x.restore(); head(x, W, String(n), "層" + (pass.ready() ? " · 可重放" : "") + (double() ? " · 完美疊兩層" : ""), pop); if (!dead) chase(x,W,n); if (dead > 1.1) over(x, e, W, H, dead - 1.1); } };
 }
 
 // ═════ 拔河 ═════

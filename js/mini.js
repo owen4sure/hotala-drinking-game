@@ -56,14 +56,17 @@ function scores(e, game) {
     wait -= dt;
     if (wait <= 0 || done && !dead) {
       wait = .25;
-      if (!e.c.local) e.sess.send({ t: "pos", link: e.link?.packet, d: [n, 0, +done] });
+      if (!e.c.local) e.sess.send({ t: "pos", link: e.link?.packet, d: [n, e.held ? 1 : 0, +done] });
       rows = e.c.S.players.filter(p => p.on && p.id !== e.me && e.pos[p.id] && e.g.ids.includes(p.id))
         .sort((a, b) => e.pos[b.id].d[0] - e.pos[a.id].d[0]);
     }
     if (!done) {
-      if (rimY && rows.length) {
+      if (e.cheer?.until > performance.now()) {
+        label(x, e.cheer.name + "守住金圈", side ? side/2 : W/2, rimY || H*.55, 16, GOLD, hintStyle);
+      } else if (rimY && rows.length) {
         const p = rows[0];
-        label(x,[...p.name].slice(0,3).join("") + " " + game.fmt(e.pos[p.id].d[0]),W/2,rimY,16,GOLD,hintStyle);
+        const gap = n - e.pos[p.id].d[0];
+        label(x,[...p.name].slice(0,3).join("") + " " + game.fmt(e.pos[p.id].d[0]) + (gap ? (gap > 0 ? "　領先 " : "　差 ") + Math.abs(gap) : "　平手"),W/2,rimY,16,GOLD,hintStyle);
       } else if (side) board(x, side / 2, H * .52, side, 1, game === GAMES.tray ? 3 : 4);
       else board(x, W / 2, H - 29, W - 8, W >= 610 ? 3 : 2, W >= 610 ? 3 : 2);
       return;
@@ -214,6 +217,7 @@ export function tray(e) {
     t += dt; hit = Math.max(0, hit - dt); pop = Math.max(0, pop - dt); sayT = Math.max(0, sayT - dt);
     if (e.live() && !w.done) {
       acc += e.raw ?? dt;
+      w.finale = e.g.finale;
       // 撞擊時畫面停一拍，累積的時間在恢復時補算。
       if (fx.stop > 0) return;
       while (acc + 1e-10 >= .01 && !w.done) {
@@ -221,6 +225,7 @@ export function tray(e) {
         const until = w.next - w.tick, lost = w.lost, n = w.c.length;
         if (until === 1 && e.link?.use({ dx: w.dx, dy: w.dy, r: 166*k })) w.push *= .5;
         trayTick(w, hand.x, hand.y);
+        if (w.gold) e.held = true;
         if (e.link && w.tick % 400 === 200 && w.c.some(c => c.on && c.x * c.x + c.y * c.y <= .09)) e.link.send(Math.floor(w.tick / 400), { sprite: mug() });
         if (until === 61) { sfx("count"); buzz(16); }
         if (until === 1) { hit = .32; fx.stop = .045; fx.shake(9); sfx("cup"); buzz(34); }
@@ -242,7 +247,7 @@ export function tray(e) {
     for (let s = -1; s <= 1; s += 2) line(x, cx + s * (strip / 2 - 9), 0, cx + s * (strip / 2 - 9), H, 3, "#ee9235");
     x.save(); x.translate(cx + o[0], cy + o[1]); x.scale(k, k);
     x.save(); x.scale(1, .91); put(x, platter(), 0, 0);
-    if (e.link || w.lost && w.n === 1) oval(x, 0, 0, 43, 43, w.center ? "#ffe269aa" : "#77250066", 5, GOLD);
+    if (e.link || w.lost && w.n === 1 || w.finale && w.tick >= 5000) oval(x, 0, 0, 43, 43, w.center || w.gold ? "#ffe269aa" : "#77250066", 5, GOLD);
     if (edge > .65) { ell(x, 0, 0, 157, 157); stroke(x, 19, "rgba(216,30,6," + Math.min(.85, (edge - .65) * 2.4) + ")"); }
     x.restore();
     // 遠的先畫，近的蓋在上面。剛端上來的杯子從上面落下，掉出去的翻倒滑走
@@ -256,6 +261,10 @@ export function tray(e) {
       put(x, mug(), 0, -21); put(x, suds(), sl[0] + Math.sin(t * 5 + c.i), -35 + sl[1] + Math.sin(t * 7 + c.i * 2), 1, .09 * Math.sin(t * 6 + c.i) + sl[0] * .05);
       x.restore(); x.globalAlpha = a0;
     }
+    if (w.finale && w.tick >= 5000) {
+      ell(x,0,0,43,39); stroke(x,5,"#84250d");
+      stroke(x,3,w.gold ? "#fff6cf" : GOLD);
+    }
     if (warn) {
       const d = 104 + Math.sin(t * 24) * 8;
       put(x, arrow(), w.dx * d, w.dy * d * .91, 1, Math.atan2(w.dy * .91, w.dx));
@@ -268,7 +277,7 @@ export function tray(e) {
     sign(x, a, sy, 156 * u, 68 * u);
     label(x, score + " 元", a, sy, Math.round(Math.min(38 + pop * 20, score >= 100 ? 33 : 40) * u), GOLD, outline);
     label(x, `剩 ${Math.max(0, Math.ceil(TRAY_LIMIT - w.tick / 100))} 秒`, a, sy + 46 * u, Math.round(18 * u), PAPER, hintStyle);
-    const msg = sayT > 0 && say ? say : warn ? w.msg : edge > .65 ? "快拉回來" : w.center ? "守住了，雙倍" : w.lost && w.n === 1 ? "進金圈賺雙倍" : w.n > 1 ? `每秒賺 ${w.n} 元` : "穩住第一杯";
+    const msg = sayT > 0 && say ? say : warn ? w.msg : w.finale && w.tick >= 5000 ? w.gold ? "守住！每秒多 4 元" : "進金圈每秒多 4 元" : edge > .65 ? "快拉回來" : w.center ? "守住了，雙倍" : w.lost && w.n === 1 ? "進金圈賺雙倍" : w.n > 1 ? `每秒賺 ${w.n} 元` : "穩住第一杯";
     label(x, msg, wide ? b : cx, iy, Math.floor(Math.min(29 * u, ((wide ? side : W) - 18) / msg.length)), warn ? GOLD : PAPER, outline);
     // 水平珠跟著實際輸入跑，手指離開後會回正。
     const by = wide ? iy + 52 * u : sy;

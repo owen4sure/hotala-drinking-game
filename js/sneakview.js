@@ -52,7 +52,7 @@ function Know({ c }) {
 }
 const count = d => { const m = new Map(); d.forEach(k => m.set(k, (m.get(k) || 0) + 1)); return [...m]; };
 const Deck = ({ g, on, mine }) => html`<div class="rdk">${count(g.deck).map(([k, n]) => { const b = html`<${Face} k=${k}/><b>${ROLE[k][0]}</b>${n > 1 && html`<em>${n} 張</em>`}`; return on ? html`<button key=${k} class="o" aria-pressed=${mine === k} onClick=${() => { sfx("tap"); on(k); }}>${b}</button>` : html`<div key=${k} class="o">${b}</div>`; })}</div>`;
-const Claims = ({ c, clues }) => { const { g, me } = c; return html`<p class="hd2">大家說自己是誰</p><ul class="clm">${g.ids.map(i => { const k = g.claim[i]; return html`<li key=${i + (k || "")} data-clue=${clues?.includes(i) || undefined} class=${k ? "y" : ""}><img class="cup" src=${c.pic(c.P(i)?.av)} alt=""/><span>${i === me ? "你" : c.raw(i)}<small>${k ? ROLE[k][0] : "還沒說"}</small></span>${k && html`<${Face} k=${k}/>`}</li>`; })}</ul>`; };
+const Claims = ({ c, clues }) => { const { g, me } = c; return html`<p class="hd2">大家說自己是誰${g.suspects && "，按存疑，結算才揭曉"}</p><ul class="clm">${g.ids.map(i => { const k = g.claim[i]; return html`<li key=${i + (k || "")} data-clue=${clues?.includes(i) || undefined} class=${k ? "y" : ""}><img class="cup" src=${c.pic(c.P(i)?.av)} alt=""/><span>${i === me ? "你" : c.raw(i)}<small>${k ? ROLE[k][0] : "還沒說"}</small></span>${k && (!g.suspects || i === me) && html`<${Face} k=${k}/>`}${g.suspects && i !== me && html`<button class="cheer" aria-label=${"懷疑" + c.raw(i)} disabled=${g.suspects.includes(i)} onClick=${() => c.act("cheer", i)}>${g.suspects.includes(i) ? "可疑" : "存疑"}</button>`}</li>`; })}</ul>`; };
 
 export function sneak(c) {
   const { g, me } = c, inn = g.ids.includes(me), scr = c.sess.screen, who = scr || !inn, [up, show] = useState(false), [see, look] = useState(true), [pick, choose] = useState(null), left = useLeft(c), was = useRef(g.ph);
@@ -80,7 +80,8 @@ function End({ c }) {
   }, [g.r]);
   const hit = g.hit.map(i => `${c.raw(i)}（${ROLE[g.card[i]][0]}）`).join("、"), h = { goat: `${c.names(goat)} 就是想被投`, caught: `抓到了，${c.names(g.lose)} 喝兩口`, escape: `${c.names(th)} 偷喝成功`, none: "今晚沒有人偷喝", wrong: "冤枉好人了" }[g.how], q = { goat: "背鍋的一個人贏，其他人喝一口。", caught: "偷喝的最後在他手上。", escape: `${g.hit.length ? `你們投的是${hit}。` : "你們票太散，沒投到任何人。"}其他人喝一口。`, none: "偷喝的牌都沒人拿，你們也沒亂投人。大家都贏。", wrong: `偷喝的牌都沒人拿。投${g.hit.map(c.raw).join("、")}的人喝一口。` }[g.how];
   const moved = th.find(i => g.card0[i] !== "thief"), top = g.hit[0];
-  const moment = moved ? `${c.raw(moved)}原本是${ROLE[g.card0[moved]][0]}，天亮卻拿著偷喝牌。`
+  const suspect = g.suspect?.[0];
+  const moment = suspect ? `${g.suspect[1]} 人偷偷懷疑${c.raw(suspect)}，${g.card[suspect] === "thief" ? "這瓶果然沒白查！" : "結果他手上是" + ROLE[g.card[suspect]][0] + "！"}` : moved ? `${c.raw(moved)}原本是${ROLE[g.card0[moved]][0]}，天亮卻拿著偷喝牌。`
     : top ? `${g.hit.length > 1 ? g.hit.length + " 人並列最高票，各" : c.raw(top) + "拿到最高票，"} ${g.c[top]} 票。`
     : Object.keys(g.votes || {}).length ? "票全散了，沒有人拿到兩票。" : "這次沒有人投票。";
   const pk = i => /^m\d$/.test(i) && !g.ids.includes(i), say = ([i, a, x, y]) => a === "peek" ? html`<b>${c.raw(i)}</b>看了${x.map(([j, r], z) => html`${z ? "，" : ""}${pk(j) ? mid(j) : c.raw(j) + "的牌"}，是${ROLE[r][0]}`)}` : a === "swap" ? html`<b>${c.raw(i)}</b>跟${c.raw(x)}換牌，變成${ROLE[y][0]}` : a === "mix" ? html`<b>${c.raw(i)}</b>把${c.raw(x[0])}和${c.raw(x[1])}的牌對調` : html`<b>${c.raw(i)}</b>喝茫了，拿走${mid("m" + x)}，變成${ROLE[y][0]}`;

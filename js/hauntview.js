@@ -124,7 +124,7 @@ function scene(cv, api) {
   };
   const lane = (g, id, C, s) => { const n = g.ids.length, i = g.ids.indexOf(id), u = n < 2 ? 0 : (i * 2 / (n - 1) - 1); return C.vx + u * Math.min(C.w(s) * .72, W * .43 * Math.sqrt(s)) * (n < 4 ? .62 : 1); };
   const star = () => sprite("hstar", 40, 40, x => { x.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 8 : 17; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.closePath(); fil(x, "#ffcf33"); out(x, 3); });
-  const loop = n => { raf = requestAnimationFrame(loop); const raw = Math.min(.25, (n - last) / 1000); last = n; if (raw < .2) { slow += (raw * 1000 - slow) * .02; if (slow > 25 && D > 1) { cap = Math.max(1, D - .35); slow = 14; fit(); } } step(Math.min(.05, raw), n); for (const k in actor) if (actor[k].d.warm()) break; }; raf = requestAnimationFrame(loop);
+  const loop = n => { raf = requestAnimationFrame(loop); const raw = Math.max(0, Math.min(.25, (n - last) / 1000)); last = n; if (raw < .2) { slow += (raw * 1000 - slow) * .02; if (slow > 25 && D > 1) { cap = Math.max(1, D - .35); slow = 14; fit(); } } step(Math.min(.05, raw), n); for (const k in actor) if (actor[k].d.warm()) break; }; raf = requestAnimationFrame(loop);
   return () => { cancelAnimationFrame(raf); ro?.disconnect(); removeEventListener("resize", fit); };
 }
 

@@ -56,7 +56,10 @@ export const brow = {
     if (a === "mark" && (one || p === g.t || g.by.includes(p)) && x[0] === g.hit.length) { if (now - (g.at || 0) < (g.who === p ? 250 : 900)) return; g.hit.push(x[1] ? 1 : 0); g.at = now; g.who = p; this.deal(T, g); }
     if (a === "foul" && !one && T.on(p) && p !== g.t && !g.by.includes(p) && x === g.hit.length && (g.fw[p] || 0) < FOUL) { g.fw[p] = (g.fw[p] || 0) + 1; g.hit.push(2); g.at = now; g.who = p; this.deal(T, g); }
   },
-  pickCat(T, g, x) { T.go({ ph: "count", cat: x, endAt: T.now() + PREP * 1000, due: T.now() + PREP * 1000 }); },
+  pickCat(T, g, x) {
+    const due = T.now() + (g.ids.length >= 8 && !T.local ? 3 : PREP) * 1000;
+    T.go({ ph: "count", cat: x, endAt: due, due });
+  },
   open() {},
   bk: g => g.hit.length,
   bot(T, g, id) {
@@ -67,7 +70,7 @@ export const brow = {
     if (g.ph === "ready") return this.pickCat(T, g, T.pick(g.ops));
     if (g.ph === "count") { this.deal(T, g); return T.go({ ph: "play", at: 0, endAt: T.now() + g.len * 1000, due: T.now() + g.len * 1000 + 350 }); }
     if (g.ph === "play") {
-      return T.go({ ph: "recap", n: good(g.hit), q: g.q.slice(0, g.hit.length + 1), endAt: 0, due: T.local ? 0 : T.now() + (g.hit.length <= 10 && !g.hit.includes(2) ? 6 : REST) * 1000, till: T.now() + 25000 });
+      return T.go({ ph: "recap", n: good(g.hit), q: g.q.slice(0, g.hit.length + 1), endAt: 0, due: T.local ? 0 : T.now() + (g.hit.length <= 10 && !g.hit.includes(2) ? (g.ids.length >= 8 ? 4 : 6) : REST) * 1000, till: T.now() + 25000 });
     }
     if (g.ph === "recap") {
       const n = g.n; if (g.A) g.pt[g.A.includes(g.t) ? 0 : 1] += n; for (const i of [g.t, ...(g.A || g.ids.length < 3 ? [] : g.by)]) { const s = g.got[i] ||= [0, 0]; s[0] += n; s[1]++; }

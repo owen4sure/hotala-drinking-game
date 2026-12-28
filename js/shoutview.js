@@ -16,7 +16,7 @@ const plate = (x, X, Y, w, h, hot) => { rr(x, X, Y + 5, w, h, 16); fil(x, "rgba(
 
 export function shout(e) {
   const fx = e.fx, g = e.g, A = !!g.A, mk = A ? (g.B.includes(e.me) ? 1 : g.A.includes(e.me) ? 0 : -1) : g.order.includes(e.me) ? 0 : -1, me = e.see ? null : e.me, pan = g.pan, item = me ? pan[me] : [], mine = item.map(i => kinds(i) === "d" ? 3 : kinds(i) === "c" ? 1 : 0);
-  let T = 0, t = 0, at = 0, kit = [[0, 0, 0, 0], [0, 0, 0, 0]].slice(0, A ? 2 : 1), ord = {}, win = null, wt = 0, cur = null, inn = 0, gone = null, box = [], hot = [], held = {}, dn = [], pend = 0, lastTap = 0, feed = [], heat = [0, 0], foam = [], boomed = 0, tick = 99, jolt = {}, seenBot = new Set(), beepAt = 0;
+  let T = 0, t = 0, at = 0, kit = [[0, 0, 0, 0], [0, 0, 0, 0]].slice(0, A ? 2 : 1), ord = {}, win = null, wt = 0, cur = null, inn = 0, gone = null, box = [], hot = [], held = {}, dn = [], pend = 0, lastTap = 0, feed = [], heat = [0, 0], foam = [], boomed = 0, tick = 99, jolt = {}, seenBot = new Set(), callsDue = new Set(), beepAt = 0;
   const pics = {}; let made = -1;
   const raw = i => { const n = [...e.c.raw(i)]; return n.length > 5 ? n.slice(0, 4).join("") + "…" : n.join(""); }, crewOf = k => A ? k ? g.B : g.A : g.order;
   const say = (s, c = CREAM, l = 2.6) => { feed.unshift({ s, c, l, a: 0 }); feed.length = Math.min(feed.length, 3); };
@@ -82,8 +82,8 @@ export function shout(e) {
 
   return { off: [e.sess.on("w", m => {
     if (m.k !== "shout") return; t = m.t0; at = performance.now(); kit = m.kt; if (win === null && m.w !== null) win = m.w; m.e.forEach(ev); ord = {}; for (const i in m.o) ord[i] = m.o[i] ? { n: m.o[i][0], i: m.o[i][1], v: m.o[i][2], l: m.o[i][3], m: m.o[i][4], q: m.o[i][5] } : null;
-    if (me) { const o = ord[me]; if (o && cur?.n !== o.n) { cur = o; inn = 0; if (!gone || gone.t > .3) gone = null; sfx("card"); } else if (o) cur.l = o.l; else if (cur) cur = null; (m.p[me] || []).forEach((v, s) => { if (performance.now() - (held[s] || 0) > 700) mine[s] = v; }); for (const [i, o2] of Object.entries(ord)) if (o2 && o2.q === me && i !== me && e.c.P(i)?.bot && !seenBot.has(o2.n)) { seenBot.add(o2.n); setTimeout(() => sfx("emote"), 500); } }
-  })], end() { removeEventListener("keydown", kd); }, step(x, dt, W, H) {
+    if (me) { const o = ord[me]; if (o && cur?.n !== o.n) { cur = o; inn = 0; if (!gone || gone.t > .3) gone = null; sfx("card"); } else if (o) cur.l = o.l; else if (cur) cur = null; (m.p[me] || []).forEach((v, s) => { if (performance.now() - (held[s] || 0) > 700) mine[s] = v; }); for (const [i, o2] of Object.entries(ord)) if (o2 && o2.q === me && i !== me && e.c.P(i)?.bot && !seenBot.has(o2.n)) { seenBot.add(o2.n); const timer = setTimeout(() => { callsDue.delete(timer); sfx("emote"); }, 500); callsDue.add(timer); } }
+  })], end() { callsDue.forEach(t => clearTimeout(t)); callsDue.clear(); removeEventListener("keydown", kd); }, step(x, dt, W, H) {
     T += dt; inn = Math.min(1, inn + dt * 4); if (win !== null) wt += dt; if (gone && (gone.t += dt) > .6) gone = null; const go = e.g.ph === "play", low = H < 480, tv = e.sess.screen, paused = kit[Math.max(0, mk)][2]; if (go && win === null) { t += dt; for (const i in ord) if (ord[i] && !kit[A && g.B.includes(i) ? 1 : 0][2]) ord[i].l = Math.max(0, ord[i].l - dt); if (cur && cur !== ord[me] && !paused) cur.l = Math.max(0, cur.l - dt); }
     kit.forEach((K, i) => heat[i] = lerp(heat[i], K[1], 1 - .01 ** dt)); dn = dn.map(v => Math.max(0, (v || 0) - dt * 6)); foam = foam.filter(f => (f.l -= dt * .9) > 0); feed.forEach(f => { f.l -= dt; f.a += dt; }); feed = feed.filter(f => f.l > 0); for (const i in jolt) if (i[0] !== "s") jolt[i] *= .1 ** dt;
     if (pend && performance.now() - lastTap > 120) { e.sess.live({ k: "n", n: Math.min(8, pend) }); pend = 0; lastTap = performance.now(); } if (cur && cur.l < 3 && cur.l > 0 && !paused && go && win === null && performance.now() - beepAt > 500) { beepAt = performance.now(); sfx("tick"); }

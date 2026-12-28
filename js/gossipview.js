@@ -1,7 +1,7 @@
 // 說誰壞話的畫面：蓋著的秘密牌、起鬨的機率條、掀開或燒掉
 import { html, useEffect, useState } from "../vendor/preact.js";
 import { odds } from "../shared/gossip.js";
-import { Zh, Q, Gap, Pan, People, Wait, Dots, Next, SIPS } from "./play.js";
+import { Cheer, Moment, Zh, Q, Gap, Pan, People, Wait, Dots, Next, SIPS } from "./play.js";
 import { sfx, buzz } from "./audio.js";
 import { useLeft } from "./word.js";
 
@@ -25,11 +25,11 @@ export function Gossip({ c }) {
   if (g.ph === "end") {
     const pair = g.L.find(a => g.L.some(b => a.p === b.x && b.p === a.x));
     const top = g.tab.filter(r => r.n === g.tab[0].n), lock = g.L.filter(x => x.r === "safe").length;
-    return html`<${Gap}/><${Pan} c><h2>${!g.tab.length ? "沒有人敢講" : g.tab[0].n < 2 ? g.tab.length >= g.ids.length ? "大家都被講了一次" : g.tab.length > 4 ? `${g.tab.length} 個人被講了一次` : `${c.names(top.map(r => r.id))}被講了一次` : `${c.names(top.map(r => r.id))}最常被講`}</h2>${pair && html`<p class="tableCall">${c.nm(pair.p)}和${c.nm(pair.x)}互點了，原來都在想對方！</p>`}${g.tab.length > 0 && html`<p>${g.tab[0].n > 1 ? `被點了 ${g.tab[0].n} 次。` : ""}${lock ? `有 ${lock} 題永遠是秘密。` : "全部的題目都掀開了。"}</p>`}<ul class="li gosl">${g.L.map((x, i) => html`<li key=${i} class=${x.r}><img class="cup" src=${c.pic(c.P(x.x)?.av)} alt=""/><span><small>${c.nm(x.p)} 點了 <b>${c.nm(x.x)}</b></small>${x.r === "safe" ? "燒掉了" : Zh(x.q)}</span></li>`)}</ul><${Next} c=${c} t="再講一輪"/><//>`;
+    return html`<${Gap}/><${Pan} c><h2>${!g.tab.length ? "沒有人敢講" : g.tab[0].n < 2 ? g.tab.length >= g.ids.length ? "大家都被講了一次" : g.tab.length > 4 ? `${g.tab.length} 個人被講了一次` : `${c.names(top.map(r => r.id))}被講了一次` : `${c.names(top.map(r => r.id))}最常被講`}</h2>${g.bestShow || !pair ? html`<${Moment} c=${c}/>` : pair && html`<p class="tableCall">${c.nm(pair.p)}和${c.nm(pair.x)}互點了，原來都在想對方！</p>`}${g.tab.length > 0 && html`<p>${g.tab[0].n > 1 ? `被點了 ${g.tab[0].n} 次。` : ""}${lock ? `有 ${lock} 題永遠是秘密。` : "全部的題目都掀開了。"}</p>`}<ul class="li gosl">${g.L.map((x, i) => html`<li key=${i} class=${x.r}><img class="cup" src=${c.pic(c.P(x.x)?.av)} alt=""/><span><small>${c.nm(x.p)} 點了 <b>${c.nm(x.x)}</b></small>${x.r === "safe" ? "燒掉了" : Zh(x.q)}</span></li>`)}</ul><${Next} c=${c} t="再講一輪"/><//>`;
   }
   if (!e) return html`<${Gap}/>`;
   const v = g.ph === "flip" ? g.pc : c.local ? 50 : odds(boo, c.ids.length - 1), st = g.ph === "name" ? "shut" : g.ph === "flip" ? "shake" : e.r === "safe" ? "ash" : "open", last = g.i >= g.L.length - 1;
-  return html`<${Gap}/><${Card} key=${g.i} n=${`第 ${g.i + 1} 個，共 ${g.L.length} 個`} st=${st} q=${st === "open" ? e.q : ""} c=${c} e=${e}/><${Pan} c><div class="gosx">${g.ph === "show" ? html`<h2>${e.r === "buy" ? e.n === 0 ? `${c.nm(e.x)} 喝滿三口了，直接掀開` : `${c.nm(e.x)} 喝一口，掀開了` : e.r === "bust" ? e.n === 0 ? "被掀開了，但他已經喝滿三口" : `被掀開了，${c.nm(e.x)} 喝${SIPS(e.n ?? 2)}` : "沒掀開，題目保密"}</h2>${e.r === "safe" && html`<p>只有 ${c.nm(e.p)} 知道。${(e.bz || g.bo)?.length ? `${c.names(e.bz || g.bo)}起鬨失敗，喝一口。` : ""}</p>`}${!tv && (c.boss || mine) && html`<button class="b mt" disabled=${!ok} onClick=${() => { if (!c.flush()) { sfx("card"); c.act("more"); } }}>${last ? "看全部的題目" : "下一個"}</button>`}`
+  return html`<${Gap}/><${Card} key=${g.i} n=${`第 ${g.i + 1} 個，共 ${g.L.length} 個`} st=${st} q=${st === "open" ? e.q : ""} c=${c} e=${e}/><${Pan} c><div class="gosx">${g.ph === "show" ? html`<h2>${e.r === "buy" ? e.n === 0 ? `${c.nm(e.x)} 喝滿三口了，直接掀開` : `${c.nm(e.x)} 喝一口，掀開了` : e.r === "bust" ? e.n === 0 ? "被掀開了，但他已經喝滿三口" : `被掀開了，${c.nm(e.x)} 喝${SIPS(e.n ?? 2)}` : "沒掀開，題目保密"}</h2>${e.r === "safe" && html`<p>只有 ${c.nm(e.p)} 知道。${(e.bz || g.bo)?.length ? `${c.names(e.bz || g.bo)}起鬨失敗，喝一口。` : ""}</p>`}<${Cheer} c=${c}/>${!tv && (c.boss || mine) && html`<button class="b mt" disabled=${!ok} onClick=${() => { if (!c.flush()) { sfx("card"); c.act("more"); } }}>${last ? "看全部的題目" : "下一個"}</button>`}`
     : html`${g.ph === "flip" ? html`<${Meter} v=${v}/><p>先別笑，看題目會不會被掀開</p>` : mine ? html`${c.local && html`<p>${c.nm(e.x)}，你想知道題目嗎？</p>`}<div class="gosz"><button class="b red" onClick=${() => { sfx("clink"); c.act("buy"); }}>喝一口，掀開題目</button><button class="b pap" onClick=${() => { sfx("tap"); c.act("bet"); }}>裝沒事，掀開才喝兩口</button></div><${Meter} v=${v} n=${boo}/>${!c.local && html`<${Dots}>還有 ${left} 秒，不選就是裝沒事<//>`}`
     : html`<${Meter} v=${v} n=${boo}/>${tv ? html`<${Dots}>${c.nm(e.x)}正在考慮，還有 ${left} 秒<//>` : html`<button class="b mt" disabled=${me in g.v} onClick=${() => { sfx("cap"); buzz(15); c.act("boo"); }}>${me in g.v ? "已起鬨" : "起鬨"}</button><p>${e.p === me ? "題目只有你知道，別笑出來。" : "越多人起鬨越容易掀開。沒掀開，起鬨的喝一口。"}</p>`}`}`}</div><//>`;
 }

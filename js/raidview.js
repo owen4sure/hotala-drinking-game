@@ -113,7 +113,7 @@ function scene(cv, api) {
     // 血條和愛心
     if (g.ph !== "count" || t > 1200) { const w = Math.min(W * .7, 460 * U), hh = 17 * U, X = W / 2 - w / 2, Y = Math.max(44, 37 * U), k = clamp(shown / g.max, 0, 1); rr(x, X - 4, Y - 4, w + 8, hh + 8, 9 * U); fil(x, INK); rr(x, X, Y, w, hh, 6 * U); fil(x, "#4a2026"); if (k > .004) { rr(x, X, Y, Math.max(8, w * k), hh, 6 * U); fil(x, lg(x, 0, Y, 0, Y + hh, k < .35 ? "#ff8a5a" : "#ffb04a", k < .35 ? "#d5202a" : "#e0561c")); rr(x, X + 3, Y + 2.5, Math.max(2, w * k - 6), hh * .26, 3); fil(x, "rgba(255,255,255,.4)"); } txt(x, `${Math.max(0, Math.round(shown))} / ${g.max}`, W / 2, Y + hh / 2 + 1, tags ? 24 : 13.5 * U, "#fff", { f: BODY, w: 900, o: INK, lw: 4 }); for (let i = 0; i < HEARTS; i++) put(x, heart(i < hearts ? 1 : 0), W / 2 + (i - 1) * 34 * U, Y - 19 * U, U * .85 * (i < hearts && hearts === 1 ? 1 + Math.sin(T * 9) * .12 : 1)); }
   };
-  const loop = n => { raf = requestAnimationFrame(loop); const raw = Math.min(.25, (n - last) / 1000); last = n; if (raw < .2) { slow += (raw * 1000 - slow) * .02; if (slow > 25 && D > 1) { cap = Math.max(1, D - .35); slow = 14; fit(); } } step(Math.min(.05, raw), n); for (const k in acts) if (acts[k].d.warm()) break; }; raf = requestAnimationFrame(loop);
+  const loop = n => { raf = requestAnimationFrame(loop); const raw = Math.max(0, Math.min(.25, (n - last) / 1000)); last = n; if (raw < .2) { slow += (raw * 1000 - slow) * .02; if (slow > 25 && D > 1) { cap = Math.max(1, D - .35); slow = 14; fit(); } } step(Math.min(.05, raw), n); for (const k in acts) if (acts[k].d.warm()) break; }; raf = requestAnimationFrame(loop);
   return () => { clearTimeout(cheerTimer); cancelAnimationFrame(raf); ro?.disconnect(); removeEventListener("resize", fit); };
 }
 

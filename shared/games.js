@@ -147,9 +147,23 @@ function recoverScore(T, key, score) {
   if (key === "stack") return score + 1 + T.rnd(3);
   return score + (key === "roach" ? 2 : 3);
 }
+// 倒數時只收版本回覆，少一支就全桌沿用原分數。
+const finale = {
+  roach: "最後八秒，紅圈快蟑螂一隻六分。",
+  catch: "最後八秒，用盤心紅線接毛豆多五分。",
+  stack: "疊滿八層後，完美一次多送一層，最多送三層。",
+  run: "九十公尺後，單跳在最高點越過障礙，落地多兩公尺。",
+  tray: "最後十秒，任一杯心守在金圈裡，每秒多四元。"
+};
+export function joinFinale(T, id, round) {
+  const g = T.S.g;
+  if (g?.ph !== "count" || g.r !== round || g.finale !== false || !g.ids.includes(id)) return;
+  if (T.finale?.round !== round) T.finale = { round, seats: new Set() };
+  T.finale.seats.add(id);
+}
 const arcade = (key, d, cap, bot) => ({
   f: "arcade", min: 2, score: key, tm: [0, "rand", "pick"], o: ["個人賽", "隨機分隊", "自己選隊"], ...d,
-  how: [...d.how, "連線時，" + LINK[key][2] + "。分隊只傳給隊友。" + ({
+  how: [...d.how, ...(finale[key] ? [finale[key]] : []), "連線時，" + LINK[key][2] + "。分隊只傳給隊友。" + ({
     run: "最多八次，身上只能留一次。", rush: "每關一次，結算加分。", bang: "敲「傳」交棒，敲「接」接棒。每小節一次，結算加分。",
     catch: "金圈是朋友漏接的。每三秒至多一顆，最多八顆。", roach: "每兩秒至多一隻，最多八隻。",
     stack: "最多十次，整籠落空不能補。", tray: "第二秒起每四秒看一次杯心有沒有入金圈。", order: "最多十二次，每輪提示一次。"
@@ -157,9 +171,13 @@ const arcade = (key, d, cap, bot) => ({
   start(T, prev = {}) {
     // 保留整數種子，連玩時輪換開場。
     const r = T.rnd(999999996), part = prev.seed === undefined ? r % 3 : (prev.seed + 1) % 3;
-    return { ph: T.local ? "play" : "count", ids: T.ids, ...(!T.local && { links: {} }), seed: r - r % 3 + part + 3, due: T.local ? 0 : T.now() + 3400, ...T.split() }; },
+    return { ph: T.local ? "play" : "count", ...(finale[key] && { finale: T.S.mode !== "room" }), ids: T.ids, ...(!T.local && { links: {} }), seed: r - r % 3 + part + 3, due: T.local ? 0 : T.now() + 3400, ...T.split() }; },
   need(T, g) { return g.ph === "play" ? g.ids.filter(i => T.on(i)) : null; },
-  tick(T, g) { if (g.ph === "count") T.go({ ph: "play", due: T.now() + d.limit }); else { /* 手機睡著沒交分的，用最後看到的分數 */ g.ids.filter(i => T.on(i)).forEach(i => { const h = T.hint?.[i]; if (T.P(i).off && !(i in g.v)) (g.cut ||= {})[i] = 1; g.v[i] ??= h && h[0] === g.seed ? fair(T, g, d, cap, h[1]) : 0; }); } },
+  tick(T, g) { if (g.ph === "count") {
+    if (g.finale === false && T.finale?.round === g.r)
+      g.finale = g.ids.every(id => T.P(id)?.bot || T.finale.seats.has(id));
+    T.go({ ph: "play", due: T.now() + d.limit });
+  } else { /* 手機睡著沒交分的，用最後看到的分數 */ g.ids.filter(i => T.on(i)).forEach(i => { const h = T.hint?.[i]; if (T.P(i).off && !(i in g.v)) (g.cut ||= {})[i] = 1; g.v[i] ??= h && h[0] === g.seed ? fair(T, g, d, cap, h[1]) : 0; }); } },
   act(T, g, p, a, x) { if (a === "zap") return zap(T, g, p, x); if (a === "hot") return hot(T, g, p); if (a === "score" && g.ph === "play" && g.ids.includes(p) && !(p in g.v)) { if (Array.isArray(x)) {
       if (x[1] !== g.seed || x.length !== 4 || !Number.isFinite(x[0])) return;
       recordLink(T, p, x.slice(1)); x = x[0];
@@ -861,8 +879,11 @@ export const GAMES = {
       if (g.ph === "king" && a === "give" && who) return T.go({ ph: "do", to: x });
       if (g.ph === "do" && (a === "yes" || a === "no")) { if (a === "no" && T.on(g.to)) this.sip(T, g, [g.to], 2, "違抗國王"); return this.pass(T, g, { to: null, q: null }); }
       if (a !== "draw" || g.ph !== "play") return;
-      const c = g.deck.pop(), r = c % 13 + 1, o = { c, by: p, v: {}, step: g.full - g.deck.length }; if ([8, 11, 12].includes(r)) { g.on = { ...g.on, [r]: p }; g.cg = Object.fromEntries(Object.entries(g.cg || {}).filter(([k]) => !k.startsWith(String(r)))); } if (r === 13) g.kn++;
-      if (r === 13 && g.kn >= 4) { const m = (g.mate || []).filter(i => T.on(i)), lose = m.length === 2 && m.includes(p) ? [p, ...m.filter(i => i !== p)] : [p]; this.sip(T, g, [p], 2, "最後的國王"); return T.end({ c, by: p, lose, t: T.next(p) }); }
+      const calls = g.applause?.r === g.r ? g.applause.voters.length : 0;
+      const c = g.deck.pop(), r = c % 13 + 1;
+      if (calls) { g.betsK = (g.betsK || 0) + calls; if (r === 13) g.hitsK = (g.hitsK || 0) + calls; }
+      const o = { c, by: p, v: {}, step: g.full - g.deck.length }; if ([8, 11, 12].includes(r)) { g.on = { ...g.on, [r]: p }; g.cg = Object.fromEntries(Object.entries(g.cg || {}).filter(([k]) => !k.startsWith(String(r)))); } if (r === 13) g.kn++;
+      if (r === 13 && g.kn >= 4) { const m = (g.mate || []).filter(i => T.on(i)), lose = m.length === 2 && m.includes(p) ? [p, ...m.filter(i => i !== p)] : [p]; this.sip(T, g, [p], 2, "最後的國王"); return T.end({ c, by: p, lose, n: 2, t: T.next(p) }); }
       const all = r === 1 ? T.ids : r === 3 ? [p] : r === 5 ? [T.next(p, null, -1)] : r === 6 ? [T.next(p)] : null; if (all) this.sip(T, g, all, 1, C.KING[r][0]);
       if (r === 4 || r === 7) return T.go(T.local ? { ...o, ph: "lose" } : { ...o, ph: "slap", due: T.now() + 7000 });
       if (r === 11) return T.go({ ...o, ph: "rule", rule: "", L: [T.draw("krule", C.KRULE), T.draw("krule", C.KRULE), T.draw("krule", C.KRULE)] });
@@ -925,7 +946,10 @@ export const GAMES = {
     go(T, g, w) { T.ink = []; const n = [...w].length, now = T.now(), end = now + 80000, h = n < 2 ? [] : n < 4 ? [42000] : [42000, 62000]; T.go({ ph: "draw", word: w, at: now, endAt: end, op: [], hs: h.map(x => now + x), due: h.length ? now + h[0] : end }); },
     act(T, g, p, a, x) {
       if (a === "word" && g.ph === "choose" && p === g.t && g.w2[+x]) return this.go(T, g, g.w2[+x]);
-      if (a === "say" && g.ph === "draw" && p !== g.t && !(p in g.v)) { const s = text(x, 24), k = near(s, text(g.word, 24)); if (k < 0) return; if (T.S.nu) delete T.S.nu[p]; /* 中途來的人猜了就算下場 */ if (k === 2) { g.v[p] = Math.round((T.now() - g.at) / 1000); g.log = [...g.log, [p, null]].slice(-7); } else g.log = [...g.log, k ? [p, s, 1] : [p, s]].slice(-7); }
+      if (a === "say" && g.ph === "draw" && p !== g.t && !(p in g.v)) { const s = text(x, 24), k = near(s, text(g.word, 24)); if (k < 0) return; if (T.S.nu) delete T.S.nu[p]; /* 中途來的人猜了就算下場 */ if (k === 2) { g.v[p] = Math.round((T.now() - g.at) / 1000); g.log = [...g.log, [p, null]].slice(-7); } else {
+          g.miss = [(g.miss?.[0] || 0) + 1, p, s, g.op.length];
+          g.log = [...g.log, k ? [p, s, 1] : [p, s]].slice(-7);
+        } }
     },
     open(T, g) { const o = T.ids.filter(i => i !== g.t), bad = o.filter(i => !(i in g.v)), none = bad.length === o.length && !Object.keys(g.v).length; T.drink(none ? [g.t] : bad, none ? 2 : 1, none ? "沒人看得懂" : "沒猜出來"); if (!none) { const m = Math.min(...o.filter(i => i in g.v).map(i => g.v[i])); T.win([g.t, ...o.filter(i => g.v[i] === m)]); o.forEach(i => T.knew(i, g.t, i in g.v)); } T.end({ lose: none ? [g.t] : bad }); },
     tick(T, g) {
@@ -970,10 +994,10 @@ export const GAMES = {
       if (g.ph !== "show") { if (g.ph === "vote" && !Object.keys(g.v).length) return T.end({ lose: [], c: {}, sum: this.sum(g), printable: true, opt: null }); return this.open(T, g); }
       if (g.k + 1 < g.n) {
         const many = g.ids.length > 7, last = g.k + 2 === g.n;
-        const ms = last ? (many ? 5500 : 7000) : (many ? 2100 : 3500);
+        const ms = last ? (many ? 4300 : 7000) : (many ? 2100 : 3500);
         return T.go({ k: g.k + 1, due: T.now() + ms });
       }
-      if (g.b + 1 < g.books.length) return T.go({ b: g.b + 1, k: 0, due: T.now() + 3000 });
+      if (g.b + 1 < g.books.length) return T.go({ b: g.b + 1, k: 0, due: T.now() + (g.ids.length > 7 ? 2400 : 3000) });
       T.go({ ph: "vote", v: {}, ...clock(T, 40) });
     },
     gone() {},

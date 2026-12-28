@@ -40,13 +40,13 @@ export function client() {
   // 觀眾的代號只用來認回自己的分數，跟帳號無關
   const fanKey = () => { let k = store.get("fan"); if (!k) { k = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join(""); store.set("fan", k); } return k; };
   class Room extends Bus {
-    constructor(code, screen, fan) { super(); this.fan = !!fan; this.fans = { n: 0, top: [] }; this.my = null; this.code = code; this.mode = "room"; this.screen = !!screen; this.tv = 0; this.me = screen ? "tv" : me.id; this.S = null; this.ink = []; this.off = 0; this.up = false; this.tries = 0; this.open(); this.pg = setInterval(() => this.ping(), 5000); this.vis = () => { if (document.hidden) this.background = true; if (document.hidden && this.up && this.S?.g?.ph === "play" && rules.GAMES?.[this.S.game]?.live) this.live({ k: "halt" }); if (document.hidden || this.dead) return; if (this.up) { this.pong = Date.now(); this.ping(); return; } clearTimeout(this.rt); if (this.w?.readyState !== 0) this.open(); }; document.addEventListener("visibilitychange", this.vis); addEventListener("online", this.vis); this.gone = () => { if (this.up) this.lost(); }; addEventListener("offline", this.gone); }
+    constructor(code, screen, fan) { super(); this.fan = !!fan; this.fans = { n: 0, top: [] }; this.my = null; this.code = code; this.mode = "room"; this.screen = !!screen; this.tv = 0; this.me = screen ? "tv" : me.id; this.S = null; this.ink = []; this.off = 0; this.up = false; this.tries = 0; this.open(); this.pg = setInterval(() => this.ping(), 5000); this.vis = () => { if (document.hidden) this.background = true; if (document.hidden && this.up && this.S?.g?.ph === "play" && rules.GAMES?.[this.S.game]?.live) this.live({ k: "halt" }); if (document.hidden || this.dead) return; if (this.up) { this.pong = Date.now(); this.ping(); return; } clearTimeout(this.rt); if (!this.w || this.w.readyState >= 2) this.open(); }; document.addEventListener("visibilitychange", this.vis); addEventListener("online", this.vis); this.gone = () => { if (this.up) this.lost(); }; addEventListener("offline", this.gone); }
     now() { return Date.now() + this.off; }
     open() {
       if (this.dead) return; const w = this.w = new WebSocket(API.replace(/^http/, "ws") + "/ws?room=" + this.code); this.pong = Date.now();
       const retry = !!this.S; this.tab ??= uid(16);
-      w.onopen = () => this.w === w && w.send(this.fan ? JSON.stringify({ t: "fan", k: fanKey(), name: me.name }) : this.screen ? '{"t":"tv"}' : JSON.stringify({ t: "hi", delta: 1, tab: this.tab, retry, id: me.id, secret: me.secret, name: me.name, av: me.av, seen: rules.okSeen(store.get("seen")) }));
-      w.onmessage = e => { if (this.w !== w) return; let m = JSON.parse(e.data);
+      w.onopen = () => !this.dead && this.w === w && w.send(this.fan ? JSON.stringify({ t: "fan", k: this.fanId ??= fanKey(), name: me.name }) : this.screen ? '{"t":"tv"}' : JSON.stringify({ t: "hi", delta: 1, tab: this.tab, retry, id: me.id, secret: me.secret, name: me.name, av: me.av, seen: rules.okSeen(store.get("seen")) }));
+      w.onmessage = e => { if (this.dead || this.w !== w) return; let m = JSON.parse(e.data);
         if (m.t === "w" && ["floor", "splash", "race2"].includes(m.k)) {
           m = rules.expandFrame?.(m, this.frame);
           if (!m) return;
@@ -97,6 +97,7 @@ function start() {
   const home = get("front"), status = get("joining"), msg = get("message"), name = get("nickname"), code = get("number");
   const old = store.get("table"), prac = store.get("solo");
   if (old || (prac?.players?.some(p => !p.bot) && Date.now() - prac.seen < 12 * 3600e3)) {
+    early.resume = old ? "table" : "solo";
     get("resume").hidden = false;
     get("resume").textContent = old ? "繼續上次的輪流玩" : "繼續剛剛的練習";
   }

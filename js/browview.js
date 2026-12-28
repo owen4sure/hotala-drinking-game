@@ -1,4 +1,5 @@
 // 貼額頭的畫面：猜的人那支手機變成一張大字菜牌，搭檔看得到詞和按鈕，大螢幕只放人和秒數
+import { Cheer } from "./play.js";
 import { html, useState, useEffect, useRef, useMemo } from "../vendor/preact.js";
 import { CATS, PREP, FOUL, nod, sky } from "../shared/brow.js";
 import { teamName } from "../shared/engine.js";
@@ -67,7 +68,7 @@ function Side({ c }) {
   return html`<div class="bw1 bs"><div class="qtop"><b>${CATS[g.cat]}</b><span class="bgo">猜對 ${good(g.hit)}</span><${Clk} n=${n}/></div>
     <div class="bcd">${count ? html`<div class="qpp"><span>${act ? "準備好，馬上出題" : "準備開始"}</span></div>` : html`<div class="qpp" key=${i}><span style=${`--n:${Math.max(3, [...(w || "")].length)}`}>${w}</span></div>`}${tag}</div>
     <div class="bpr"><${Head} c=${c} i=${g.t}/></div>
-    ${act ? html`<p class="btp">不能講出詞裡的字，也不能講外文。</p><div class="bbt"><button class="b pap" disabled=${count || wait} onClick=${() => go(0)}>跳過</button><button class="b grn" disabled=${count || wait} onClick=${() => go(1)}>猜對了</button></div>` : html`<p class="btp">${g.by.length > 1 ? "他們" : c.nm(g.by[0])}講出詞裡的字，就按犯規。</p><button class="b red" disabled=${count || wait || left < 1} onClick=${foul}>${left < 1 ? "這一輪的犯規用完了" : `犯規！講出來了（剩 ${left} 次）`}</button>`}</div>`;
+    ${act ? html`<p class="btp">不能講出詞裡的字，也不能講外文。</p><div class="bbt"><button class="b pap" disabled=${count || wait} onClick=${() => go(0)}>跳過</button><button class="b grn" disabled=${count || wait} onClick=${() => go(1)}>猜對了</button></div>` : html`<p class="btp">${g.by.length > 1 ? "他們" : c.nm(g.by[0])}講出詞裡的字，就按犯規。</p><div class="browCalls"><${Cheer} c=${c}/><button class="b red" disabled=${count || wait || left < 1} onClick=${foul}>${left < 1 ? "已用完" : `犯規（剩 ${left} 次）`}</button></div>`}</div>`;
 }
 
 function Recap({ c }) {

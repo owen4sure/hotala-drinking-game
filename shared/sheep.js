@@ -29,6 +29,11 @@ export const sheep = {
   },
   lift(T, g, p) { const lie = g.last.c.some(c => !good(g, c)), t = lie ? g.last.p : p; g.pn[t] = (g.pn[t] || 0) + 1; T.go({ ph: "flip", by: p, lie: lie ? 1 : 0, t, must: 0, endAt: 0, due: T.now() + FLIP }); },
   drinkUp(T, g, x) {
+    if (g.applause?.r === g.r) {
+      const n = g.applause.voters.length;
+      if (x === g.bad) g.hitsCup = n;
+      else g.missesCup = (g.missesCup || 0) + n;
+    }
     const tr = g.tr.map((v, i) => i === x ? 1 : v); if (x !== g.bad) return T.go({ ph: "safe", tr, x, endAt: 0, due: T.now() + SAFE });
     T.drink([g.t], 2, "挑到高粱"); T.win(g.ids.filter(i => !g.pn[i])); T.end({ lose: [g.t], n: 2, tr, x, h: null, tab: g.ids.filter(i => T.P(i)).map(id => ({ id, n: g.fib[id] || 0, p: g.pn[id] || 0 })).sort((a, b) => b.n - a.n || a.p - b.p) });
   },

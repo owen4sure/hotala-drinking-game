@@ -49,6 +49,7 @@ function fuzz(k) {
   } finally { L.stop(); }
 }
 function series(k) {
+  assert.equal(typeof global.gc,"function","記憶體測試需要 node --expose-gc");
   const timers = () => process.getActiveResourcesInfo().filter(x => x==="Timeout").length;
   const base = timers(), heap = [];
   for (let i=1;i<=30;i++) {
@@ -60,9 +61,9 @@ function series(k) {
       assert.equal(L.tm,null);
     } finally { L.stop(); }
     assert.equal(timers(),base);
-    if (global.gc && !(i%5)) { global.gc(); heap.push(Math.round(process.memoryUsage().heapUsed/1024)); }
+    if (!(i%5)) { global.gc(); heap.push(Math.round(process.memoryUsage().heapUsed/1024)); }
   }
-  if (heap.length) assert(Math.max(...heap.slice(2))-heap[1]<2048,k);
+  assert(Math.max(...heap.slice(2))-heap[1]<2048,k);
   console.log(k,"亂按五類各一萬，30 局，殘留計時器",timers()-base,"每五局 KiB",heap);
 }
 function extra() {

@@ -328,3 +328,31 @@ try {
   assert.ok(peak <= 10);
   console.log("十人房連續位置、鬧場與同秒交分 PASS，單向每秒最高",peak,"則");
 } finally { Date.now = real; }
+
+// 倒數少一支回覆就全桌用舊規則，晚到或重送都不能改變本局。
+for (const k of ["run", "roach", "catch", "stack", "tray"]) {
+  for (const mixed of [false, true]) {
+    const T = new Table(freshState("room"));
+    let now = 1e12;
+    T.now = () => now;
+    for (let i = 0; i < 10; i++) T.addPlayer("p" + i, "人" + i, [0,0]);
+    T.act(T.S.host, "lob", k);
+    T.act(T.S.host, "start");
+    const g = T.S.g, r = g.r;
+    const server = Object.assign(Object.create(Room.prototype), { T });
+    const confirm = (id, round) => server.webSocketMessage({ deserializeAttachment: () => ({ id }) },
+      JSON.stringify({ t: "finale", r: round }));
+    for (const id of g.ids) await confirm(id, mixed && id === "p9" ? r+1 : r);
+    await confirm("p0", r);
+    now = g.due;
+    T.pump();
+    await confirm("p9", r);
+    for (const id of g.ids) assert.equal(T.viewFor(id).g.finale, !mixed);
+    now += 5000;
+    for (const id of g.ids) T.act(id, "score", mixed && id === "p9" ? 7 : [7,g.seed,0,0], g.r);
+    assert.equal(g.ph, "end");
+    assert.deepEqual(g.lose, []);
+    assert.ok(g.top.every(([,n]) => n === 7));
+  }
+}
+console.log("五款十人全新版、混版與延遲回覆 PASS");

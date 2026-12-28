@@ -146,6 +146,32 @@ export const teamMin = k => k === "cipher" || k === "shout" || k === "brow" ? 4 
 export const CUP = { duel: ["liar", "gun", "tank", "dodge", "splash", "race2", "floor", "brawl", "sumo", "tag", "seat", "react", "rush", "run", "roach", "catch", "stack", "bang", "tray", "order", "snake", "tug", "timer", "bowl", "mine", "bomb", "slide"], team: ["gun", "shout", "brow", "haunt", "tank", "dodge", "splash", "race2", "floor", "tug", "brawl", "sumo", "tag", "seat", "snake", "rush", "run", "roach", "catch", "stack", "bang", "tray", "order"], to: [5, 10, 15] };
 export const cupPool = (S, mode = S.cup?.mode) => (CUP[mode] || []).filter(k => !(S.mode === "local" && GAMES[k].phones) && !(S.mode === "solo" && NOBOT.includes(k)) && !((k === "shout" || k === "brow") && sides(S).some(l => l.length < 2)));
 
+// 每個笑點只收一次。只讓本人看自己的選擇，結算才公布最高票。
+const cheers = {
+  brow: (g, p) => g.ph === "play" && p !== g.t && !g.by.includes(p) &&
+    [g.hit.length, "這段重演", g.by[0], g.q[g.hit.length]],
+  chain: (g, p) => g.ph === "show" && g.books[g.b][g.k][0] !== p &&
+    [0, "這頁太歪", g.books[g.b][g.k][0], g.b, g.k],
+  gossip: (g, p) => g.ph === "show" && g.t !== p &&
+    [0, g.L[g.i].r === "safe" ? "好想知道" : "根本就是他", g.L[g.i].x, g.L[g.i].r],
+  soup: (g, p) => g.ph === "ask" && !g.lastCall && g.w && p !== g.t && p !== g.w &&
+    [0, "這題有料", g.w],
+  sheep: (g, p) => g.ph === "cup" && p !== g.t && g.tr.filter(v => !v).length > 1 &&
+    [0, "我押這杯是高粱", g.t],
+  king: (g, p) => g.ph === "play" && p !== g.t && g.v5 && [0, "我押下一張是 K", g.t],
+  draw(g, p) {
+    if (g.ph !== "draw" || !(p in g.v)) return;
+    if (g.miss && g.miss[3] === g.op.length)
+      return [g.miss[0], "笑翻「" + g.miss[2] + "」", g.miss[1], g.miss[2]];
+    return ["art" + g.op.length, g.op.length ? "畫家加油，快猜到了" : "這畫我給讚"];
+  }
+};
+function offer(S, g, p) {
+  if (S.mode === "local" || !cheers[S.game] || !(g.ids || S.st || []).includes(p)) return;
+  const item = cheers[S.game](g, p);
+  if (item) return { key: g.r + "." + item[0], label: item[1], item };
+}
+
 export class Table {
   constructor(S, { onEnd } = {}) {
     // 遊戲下架了，舊的桌子還停在那一款：回菜單
@@ -498,7 +524,7 @@ export class Table {
       // 房主人不在、手機卻還開著：一分半沒動靜，別人可以先接手。開桌的人隨時能拿回來
       case "lead": if (S.mode !== "room" || p === S.host || !this.on(p) || S.owner !== p && !this.away()) return false; S.owner ??= S.host; S.host = p; S.hostAt = this.now(); return true;
       case "same": return !!boss && S.mode === "room" && Array.isArray(x) && this.same(x[0], x[1]);
-      case "host": if (!boss || S.mode !== "room" || !this.on(x) || this.P(x).bot) return false; S.host = S.owner = x; return true;
+      case "host": if (!boss || S.mode !== "room" || !this.on(x) || this.P(x).off || this.P(x).bot) return false; S.host = S.owner = x; return true;
       case "pack": if (!boss) return false; S.pack = x; delete S.decks["x" + x?.kind]; return true;
     }
     const g = S.g; if (!S.game || !g || r !== g.r) return false;
@@ -512,7 +538,7 @@ export class Table {
       }
       this.onto(); return true;
     }
-    if (S.bench?.includes(p) && !(boss && (a === "next" && d.free || ["go", "open", "md", "mix", "more", "lv", "tovote", "said", "hurry"].includes(a)))) return false;
+    if (S.bench?.includes(p) && !(boss && (a === "next" && d.free || ["go", "open", "md", "mix", "more", "lv", "tovote", "said", "hurry", "closeTalk"].includes(a)))) return false;
     if (a === "next" && d.free) {
       if (S.game === "deep" && S.plan && S.plan.done + 1 >= S.plan.p[S.plan.i][1]) {
         if (!boss) return false;
@@ -523,6 +549,24 @@ export class Table {
     if (g.ph === "end") return false;
     // 時間已經到了，計時還沒跑：先結算，晚到的不算
     if (g.due && this.now() >= g.due || g.late && g.late[0] === r && this.now() >= g.late[1]) { this.pump(); return true; }
+    if (a === "cheer") {
+      if (!this.ids.includes(p) || this.local || g.endAt && this.now() >= g.endAt) return false;
+      if (S.game === "sneak" && g.ph === "talk") {
+        if (!g.ids.includes(p) || !g.ids.includes(x) || p === x || g.doubts?.[p]?.includes(x)) return false;
+        const votes = (g.doubts ||= {})[p] ||= [];
+        votes.push(x);
+        return true;
+      }
+      const o = offer(S, g, p);
+      if (!o || x !== o.key) return false;
+      if (g.applause?.key !== x) g.applause = { key: x, r, voters: [] };
+      const voters = g.applause.voters;
+      if (voters.includes(p)) return false;
+      voters.push(p);
+      if (o.item.length === 2) g.praise = (g.praise || 0) + 1;
+      else if (S.game !== "king" && S.game !== "sheep" && voters.length > (g.bestShow?.n || 0)) g.bestShow = { n: voters.length, item: o.item.slice(2) };
+      return true;
+    }
     if (a === "open") { if (!boss) return false; const n = d.need?.(this, g); if (n && Object.keys(g.v).length && !d.phones) d.open(this, g); }
     else { const mine = g.t === p; d.act?.(this, g, p, a, x); if (S.nu?.[p] && (mine || p in g.v && d.f !== "arcade")) delete S.nu[p]; }
     this.settle();
@@ -618,6 +662,20 @@ export class Table {
         if (!d.openV) g.v = Object.fromEntries(Object.entries(g.v).map(([k, x]) => [k, k === id ? x : 1]));
         d.hide?.(g, id, this);
       }
+      if (g.ph !== "end") {
+        const o = offer(S, S.g, id);
+        if (o) {
+          const voters = g.applause?.key === o.key ? g.applause.voters : [];
+          g.cheer = { key: o.key, label: o.label, n: voters.length, mine: voters.includes(id) };
+        }
+        delete g.bestShow;
+      }
+      if (S.game === "sneak" && g.ph === "talk" && g.ids.includes(id)) g.suspects = g.doubts?.[id] || [];
+      if (g.doubts && g.ph === "end") {
+        const counts = g.ids.map(i => [i, Object.values(g.doubts).filter(v => v.includes(i)).length]);
+        g.suspect = counts.sort((a, b) => b[1] - a[1])[0];
+      }
+      delete g.doubts; delete g.applause; delete g.miss;
       if (S.game === "chain") delete g.books;
       if (S.game === "letter" && g.late?.[0] === g.r && g.endAt) g.endAt = Math.min(g.endAt, g.late[1]);
       delete g.due; g.need = d.need && S.g.ph !== "end" ? (d.need(this, S.g) || []) : [];

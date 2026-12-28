@@ -263,8 +263,38 @@ const verdict = (c, h) => c.g.void ? "上場的人都斷線了，這局不算。
 const crowd = (c, lose) => lose.length > 3 && c.ids.every(i => lose.includes(i)) ? "全桌" : c.names(lose);
 const each = (c, ns) => { const L = Object.entries(ns).sort((a, b) => b[1] - a[1]), m = new Map(); L.forEach(([i, n]) => m.set(n, [...(m.get(n) || []), i])); return [...m].map(([n, w]) => `${c.names(w)}喝${SIPS(n)}`).join("，"); };
 // 中途才坐下或斷線的人這局不罰，要講清楚不然大家以為算錯
-function Moment({ c }) {
-  const line = replayLine(c);
+export function Cheer({ c }) {
+  const v = c.g.cheer;
+  if (!v || c.sess.screen || c.local) return null;
+  return html`<button class="cheer" disabled=${v.mine} onClick=${() => c.act("cheer", v.key)}>${v.label}${v.n ? " · " + v.n : ""}</button>`;
+}
+
+function encore(c) {
+  const { g, raw } = c, best = g.bestShow, [who, x, page] = best?.item || [], n = best?.n;
+  if (g.void) return "";
+  switch (c.S.game) {
+    case "brow": {
+      const top = g.log?.reduce((a, b) => !a || b.n > a.n ? b : a, null);
+      return n ? `${n} 人敲碗，請${raw(who)}再演一次「${x}」！` :
+        top && `${raw(top.t)}猜中 ${top.n} 個，${top.n ? "這段默契可以拿去報名綜藝節目了。" : "今晚大家都在演默劇？"}`;
+    }
+    case "chain": {
+      const book = g.sum?.[x ?? 0];
+      if (n) return `第 ${x + 1} 本第 ${page + 1} 頁，${raw(who)}一出手就歪了，${n} 人作證！`;
+      return book && `點的是「${book[0]}」，端來「${book[1]}」！`;
+    }
+    case "draw": {
+      const wrong = x || g.log?.find(v => v[1])?.[1];
+      return wrong ? `明明是「${g.word}」，「${wrong}」${n ? "卻逗笑了 " + n + " 人" : "也有人敢猜"}！` : `${raw(g.t)}的「${g.word}」，看懂的有 ${Object.keys(g.v).length} 人，請舉手認親！`;
+    }
+    case "sheep": return g.hitsCup ? `${g.hitsCup} 人押中高粱，這桌有裝透視眼？` : g.missesCup ? `喊了 ${g.missesCup} 次高粱，端來的全是茶！` : "";
+    case "soup": return !g.left && (n ? `${raw(who)}一問，${n} 人覺得有料，湯主差點被撈起來！` : `這鍋湯撈出 ${g.L.filter(a => a.a === 1).length} 個「不是」，湯主辛苦了！`);
+    case "gossip": return n ? x === "safe" ? `${raw(who)}的秘密燒了，${n} 人還在翻灰燼！` : `${n} 人說這題根本在寫${raw(who)}！` : !!g.L.length && `這桌傳了 ${g.L.length} 句八卦，菜都要涼了！`;
+    case "king": return g.betsK ? `全桌喊了 ${g.betsK} 次 K，喊中 ${g.hitsK || 0} 次。王位還是給了${raw(g.by)}！` : `${raw(g.by)}，恭喜登基，任期到這句唸完！`;
+  }
+}
+export function Moment({ c }) {
+  const line = encore(c) || replayLine(c);
   return line ? html`<p class="moment">${line}</p>` : null;
 }
 const Free = c => html`<${Moment} c=${c}/>${c.g.nap?.length ? html`<p>${c.names(c.g.nap)}發呆沒選，也喝一口。</p>` : null}${c.g.ex?.length ? html`<p>${c.names(c.g.ex)}中途才來或斷線了，這局不罰。</p>` : null}`;
@@ -427,7 +457,7 @@ export const VIEW = {
     useEffect(() => { if (g.ph !== "draw") return; const f = () => setL(Math.max(0, Math.ceil((g.endAt - c.sess.now()) / 1000))), h = setInterval(f, 250); f(); return () => clearInterval(h); }, [g.r]);
     const say = () => { if (t.trim()) { sfx("tap"); c.act("say", t); set(""); } };
     if (g.ph === "choose") return html`<${Gap}/><${Pan} c>${my ? html`<h2>挑一個詞來畫</h2><div class="pk w mt">${g.w2.map((w, i) => html`<button class="o big" onClick=${() => { sfx("ok"); c.act("word", i); }}>${w}</button>`)}</div>` : html`<h2>${c.nm(g.t)} 正在挑題目</h2><${Dots}>先看輪廓，畫個圈會是什麼？<//>`}<//>`;
-    return html`<div class="two2"><div class=${"dwh" + (!my && g.ph === "draw" ? " guessing" : "")} style="padding:0 16px 8px;display:flex;justify-content:space-between;align-items:baseline"><strong style="font:400 27px var(--sign)">${g.ph === "end" ? `答案是${g.word}` : my ? `畫「${g.word}」` : html`<span class="gwd" aria-label=${`${g.len} 個字` + (g.tip?.some(Boolean) ? "，提示 " + g.tip.map(x => x || "空").join("") : "")}>${(g.tip || Array(g.len).fill("")).map((x, i) => html`<i key=${i + x} class=${x ? "on" : ""}>${x}</i>`)}</span>`}</strong>${g.ph === "draw" && html`<span class="guessed">${Object.keys(g.v).length} 人猜中</span>`}${g.ph === "draw" && html`<strong style=${`font:400 32px var(--sign);color:${left < 11 ? "#ff7a5c" : "var(--yel)"}`}>${left}</strong>`}</div>${g.ph === "end" && c.sess.ink?.length > 0 ? html`<${Pic} key="pic" d=${c.sess.ink.map(m => [m.h, m.w, ...m.p])} play/>` : html`<${Pad} c=${c} my=${my && g.ph === "draw"} md=${g.md} key="pad"/>`}${html`<${Pan}>${g.ph === "end" ? html`<${Res} c=${c} n=${g.lose[0] === g.t ? 2 : 1} p=${g.lose[0] === g.t ? "沒人看得懂，畫家負責。" : g.lose.length ? "沒猜出來。" : "全部猜中，畫得真好。"}/>${g.log.some(q => q[1]) && html`<p class="c">猜過 ${g.log.filter(q => q[1]).slice(-3).map(q => q[1]).join("、")}</p>`}<${Next} c=${c} t="換下一位畫"/>${c.sess.ink?.length > 0 && html`<${Keep} c=${c} o=${() => ({ t: "酒後畫家", s: `這是「${g.word}」`, L: [{ who: `${c.raw(g.t)} 畫的`, d: c.sess.ink.map(s => [s.h, s.w, ...s.p]) }] })}/>`}` : html`<div class=${"log" + (my ? " dr" : "")} ref=${box} style=${my ? "height:118px;justify-content:flex-end;overflow:hidden" : "height:88px;justify-content:flex-end;overflow:hidden;margin-bottom:10px"}>${!g.log.length && html`<p>${my ? "大家的答案會出現在這裡" : "從輪廓猜答案，猜錯再試"}</p>`}${g.log.slice(my ? -4 : -3).map(([i, s, k]) => html`<span class=${s === null ? "g" : k ? "k" : ""}>${c.nm(i)} ${s === null ? "猜中了！" : s}${k ? html`<em>很接近！</em>` : ""}</span>`)}</div>${my ? null : me in g.v ? html`<${Dots}>你猜中了，等其他人<//>` : html`<div class="join mt"><input class="in" maxlength="24" placeholder="打字搶答" aria-label="你的答案" value=${t} onInput=${e => set(e.target.value)} onKeyDown=${e => e.key === "Enter" && !e.isComposing && say()}/><button class="b" style="flex-basis:88px" onClick=${say}>猜</button></div>`}`}<//>`}</div>`;
+    return html`<div class="two2"><div class=${"dwh" + (!my && g.ph === "draw" ? " guessing" : "")} style="padding:0 16px 8px;display:flex;justify-content:space-between;align-items:baseline"><strong style="font:400 27px var(--sign)">${g.ph === "end" ? `答案是${g.word}` : my ? `畫「${g.word}」` : html`<span class="gwd" aria-label=${`${g.len} 個字` + (g.tip?.some(Boolean) ? "，提示 " + g.tip.map(x => x || "空").join("") : "")}>${(g.tip || Array(g.len).fill("")).map((x, i) => html`<i key=${i + x} class=${x ? "on" : ""}>${x}</i>`)}</span>`}</strong>${g.ph === "draw" && html`<span class="guessed">${Object.keys(g.v).length} 人猜中${g.praise && my ? " · " + g.praise + " 次打氣" : ""}</span>`}${g.ph === "draw" && html`<strong style=${`font:400 32px var(--sign);color:${left < 11 ? "#ff7a5c" : "var(--yel)"}`}>${left}</strong>`}</div>${g.ph === "end" && c.sess.ink?.length > 0 ? html`<${Pic} key="pic" d=${c.sess.ink.map(m => [m.h, m.w, ...m.p])} play/>` : html`<${Pad} c=${c} my=${my && g.ph === "draw"} md=${g.md} key="pad"/>`}${html`<${Pan}>${g.ph === "end" ? html`<${Res} c=${c} n=${g.lose[0] === g.t ? 2 : 1} p=${g.lose[0] === g.t ? "沒人看得懂，畫家負責。" : g.lose.length ? "沒猜出來。" : "全部猜中，畫得真好。"}/>${g.log.some(q => q[1]) && html`<p class="c">猜過 ${g.log.filter(q => q[1]).slice(-3).map(q => q[1]).join("、")}</p>`}<${Next} c=${c} t="換下一位畫"/>${c.sess.ink?.length > 0 && html`<${Keep} c=${c} o=${() => ({ t: "酒後畫家", s: `這是「${g.word}」`, L: [{ who: `${c.raw(g.t)} 畫的`, d: c.sess.ink.map(s => [s.h, s.w, ...s.p]) }] })}/>`}` : html`<div class=${"log" + (my ? " dr" : "")} ref=${box} style=${my ? "height:118px;justify-content:flex-end;overflow:hidden" : "height:88px;justify-content:flex-end;overflow:hidden;margin-bottom:10px"}>${!g.log.length && html`<p>${my ? "大家的答案會出現在這裡" : "從輪廓猜答案，猜錯再試"}</p>`}${g.log.slice(my ? -4 : -3).map(([i, s, k]) => html`<span class=${s === null ? "g" : k ? "k" : ""}>${c.nm(i)} ${s === null ? "猜中了！" : s}${k ? html`<em>很接近！</em>` : ""}</span>`)}</div>${my ? null : me in g.v ? g.cheer ? html`<${Cheer} c=${c}/>` : html`<${Dots}>猜中了，等一下選最好笑的錯答<//>` : html`<div class="join mt"><input class="in" maxlength="24" placeholder="打字搶答" aria-label="你的答案" value=${t} onInput=${e => set(e.target.value)} onKeyDown=${e => e.key === "Enter" && !e.isComposing && say()}/><button class="b" style="flex-basis:88px" onClick=${say}>猜</button></div>`}`}<//>`}</div>`;
   },
   brow(c) {
     const { g } = c; if (g.ph !== "end") return html`<${BrowGame} c=${c}/>`;

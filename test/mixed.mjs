@@ -12,7 +12,7 @@ const git = (...args) => execFileSync("git", args, { maxBuffer: 32*1024*1024, st
 const old = resolve("../v88"), rev = "39d4a7e";
 let files;
 try { files = git("ls-tree","-rl",rev).toString().trim().split("\n"); }
-catch { console.log("NOT_RUN 缺少 Git 或",rev); process.exit(0); }
+catch { throw Error("無法讀取 Git 基準版本 " + rev); }
 const entries = files.map(line=>line.split("\t")).filter(([,f])=>/^(js|css|vendor|assets|shared|worker|icons)\/|^(index.html|manifest.webmanifest|package.json|sw.js)$/.test(f));
 const pack = git("show",...entries.map(([,f])=>rev+":"+f));
 let offset = 0;

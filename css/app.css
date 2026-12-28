@@ -2232,3 +2232,15 @@ body{font-size:1rem}
 @media (orientation:landscape) and (min-width:650px){
   #app .rc .lineup{grid-template-columns:repeat(5,minmax(0,1fr))}
 }
+/* 旁觀起鬨 */
+.cheer{display:block;max-width:100%;margin:5px auto;min-height:44px;padding:6px 14px;border:1px solid #b94425;border-radius:12px;background:#fff4d9;color:#942312;font:700 16px/1.25 var(--body,sans-serif);overflow-wrap:anywhere}
+.cheer:disabled{opacity:1;background:#a42b17;color:#fff4d9;border-color:#fff4d9}
+.browCalls,.bookCalls{display:flex;align-items:center;gap:8px;width:100%}
+.browCalls>*,.bookCalls>*{flex:1;min-width:0}
+.browCalls .b,.bookCalls .b{font-size:18px}
+.clm .cheer{flex:none;margin:0;min-width:44px;padding:3px 5px;font-size:14px}
+
+
+/* 大螢幕的八卦清單先留給題目，次數已在標題裡。 */
+#app .tvp:has(.gosl) .moment + p{display:none}
+#app .tvp .li.gosl{margin-top:6px;gap:0 16px}

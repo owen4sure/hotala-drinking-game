@@ -19,6 +19,17 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="呼乾啦">
 <script>
+// 舊版 Safari 缺少這兩個介面。
+if (!Object.hasOwn) Object.defineProperty(Object, "hasOwn", {
+  configurable: true, writable: true, value: function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+});
+if (!Array.prototype.at) Object.defineProperty(Array.prototype, "at", {
+  configurable: true, writable: true, value: function (i) {
+    i = Math.trunc(i) || 0;
+    if (i < 0) i += this.length;
+    return i >= 0 && i < this.length ? this[i] : undefined;
+  }
+});
 // LINE 裡的網頁聲音和螢幕常亮都不太靈，改用手機的瀏覽器開。參數是 LINE 官方的，用完就從網址拿掉
 (function () {
   var p = "openExternalBrowser", u; try { u = new URL(location.href); } catch (e) { return; }
@@ -284,11 +295,11 @@ main.home::before{position:fixed;inset:0;background:linear-gradient(90deg,transp
 // 載入失敗的保險：網路差時漏掉一個檔，整頁就起不來。這裡把每個檔一個一個補齊再重開，補不齊才請人按
 (function () {
   var k = "ht.retry", busy = 0, asked = 0, el = document.getElementById("boot"), here = function () { return !window.htOut && !window.htLoaded && !!document.getElementById("boot"); };
-  var ss = function (v) { try { if (v === undefined) return +sessionStorage.getItem(k) || 0; if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) {} return 9; };
+  var ss = function (v) { try { if (v === undefined) return +sessionStorage.getItem(k) || 0; if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); return 0; } catch (e) { return 9; } };
   var grab = function (u, n) { var c = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (c) c.abort(); }, 12000), again = function () { clearTimeout(t); if (n > 5) throw 0; return new Promise(function (r) { setTimeout(r, 300 * n * n); }).then(function () { return grab(u, n + 1); }); }; return fetch(u, { cache: n > 1 ? "reload" : "default", signal: c ? c.signal : undefined }).then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function () { clearTimeout(t); }, again); };
-  var ask = function () { busy = 0; asked = 1; el.innerHTML = '<button style="padding:14px 26px;border-radius:14px;border:0;font-size:17px;background:#ffcf33;color:#2a1610;font-weight:900">網路斷斷續續，點這裡再試</button>'; el.style.zIndex = 9; el.firstChild.onclick = function () { asked = 0; ss(0); fix(); }; };
+  var ask = function () { busy = 0; asked = 1; el.innerHTML = '<button style="padding:14px 26px;border-radius:14px;border:0;font-size:17px;background:#ffcf33;color:#2a1610;font-weight:900">網路斷斷續續，點這裡再試</button>'; el.style.zIndex = 9; el.firstChild.onclick = function () { asked = 0; if (ss(0)) location.reload(); else fix(); }; };
   function fix() {
-    if (busy || asked || !here()) return; busy = 1; var n = ss(); if (n > 3) return ask(); ss(n + 1);
+    if (busy || asked || !here()) return; busy = 1; var n = ss(); if (n > 3 || ss(n + 1)) return ask();
     var L = [].map.call(document.querySelectorAll('link[rel="modulepreload"]'), function (x) { return x.getAttribute("href"); }), all = L.length, ok = 0, bad = 0;
     var next = function () { var u = L.shift(); if (!u) return Promise.resolve(); return grab(u, 1).then(function () { ok++; }, function () { bad++; }).then(function () { if (here()) el.textContent = "網路有點慢，還在擺桌子 " + ok + " / " + all; return bad ? null : next(); }); };
     Promise.all([next(), next(), next(), next(), next(), next()]).then(function () { if (!here()) return; if (bad) return ask();
@@ -308,7 +319,7 @@ main.home::before{position:fixed;inset:0;background:linear-gradient(90deg,transp
   if (css.sheet) dressed(); else css.addEventListener("load", dressed);
   css.addEventListener("error", dress); addEventListener("load", function () { if (!css.sheet && !tries) dress(); });
   addEventListener("error", function (e) { var x = e.target; if (x && x.tagName && x.tagName !== "SCRIPT" && x.rel !== "modulepreload") return; fix(); }, true);
-  addEventListener("online", function () { asked = 0; fix(); }); setTimeout(function () { if (here() && !busy && !window.htReady) el.textContent = "網路有點慢，還在擺桌子"; }, 6000); var guard; window.htGuard = function () { clearTimeout(guard); guard = setTimeout(fix, 25000); }; window.htGuard();
+  addEventListener("online", function () { asked = 0; fix(); }); setTimeout(function () { if (here() && !busy && !asked && !window.htReady) el.textContent = "網路有點慢，還在擺桌子"; }, 6000); var guard; window.htGuard = function () { clearTimeout(guard); guard = setTimeout(fix, 25000); }; window.htGuard();
   // 模組仍在下載時不重抓整包，停滯才補。
   addEventListener("load", function () {
     function check() {

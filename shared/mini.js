@@ -61,13 +61,18 @@ export function trayTick(w, x, y) {
   let n = 0; for (const c of on) { if (c.x * c.x + c.y * c.y >= 1) { c.on = false; c.end = w.tick; w.lost++; } else n++; }
   // 掉杯後把獨杯拉回盤心，補回一杯的小費。
   w.center = n === 1 && w.lost > 0 && on.some(c => c.on && c.x * c.x + c.y * c.y <= .09);
+  if (w.finale && w.tick > (TRAY_LIMIT - 10) * 100) {
+    w.gold = on.some(c => c.on && c.x * c.x + c.y * c.y <= .09);
+    if (w.gold) w.sum += 4;
+  }
   w.sum += n + (w.center ? 1 : 0); w.n = n; w.done = !n || w.tick >= TRAY_LIMIT * 100;
 }
 export const trayScore = w => Math.floor(w.sum / 100);
 
 // 看見杯子的位置、速度後才反應，先顧最靠邊的那杯。每 60 毫秒修正一次手勢。
-export function balance(seed, hand, delay = 180, noise = .18, gain = 1) {
+export function balance(seed, hand, delay = 180, noise = .18, gain = 1, finale = false) {
   const w = newTray(seed), r = random(hand), lag = Math.round(delay / 10);
+  w.finale = finale;
   const input = new Float64Array((lag + 1) * 2);
   let x = 0, y = 0;
   while (!w.done) {
@@ -83,7 +88,7 @@ export function balance(seed, hand, delay = 180, noise = .18, gain = 1) {
   return { n: trayScore(w), t: w.tick / 100, lost: w.lost };
 }
 export function trayBot(T, g) {
-  const r = random(T.rnd(1e9)), b = balance(g.seed, T.rnd(1e9), 130 + r() * 110, .1 + r() * .2, .74 + r() * .48);
+  const r = random(T.rnd(1e9)), b = balance(g.seed, T.rnd(1e9), 130 + r() * 110, .1 + r() * .2, .74 + r() * .48, g.finale);
   return ["score", b.n, b.t * 1000];
 }
 

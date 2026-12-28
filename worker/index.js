@@ -3,7 +3,7 @@ import { Crowd } from "../shared/crowd.js";
 import { DurableObject } from "cloudflare:workers";
 import { Table, freshState, clean, uid } from "../shared/engine.js";
 import { okLook } from "../shared/look.js";
-import { GAMES } from "../shared/games.js";
+import { GAMES, joinFinale } from "../shared/games.js";
 import { recordLink } from "../shared/together.js";
 import { okSeen } from "../shared/content.js";
 import { Live, compactFrame } from "../shared/live.js";
@@ -146,7 +146,7 @@ export class Room extends DurableObject {
     if (this.positions?.round !== S.g?.r) this.positions = null;
     if (this.inkT && S.game === "draw" && S.g.ph === "end") this.saveInk();
     // 逐筆存分與鬧場，局中合併通知。最後一人交分或換局立即送出。
-    if (batch && GAMES[S.game]?.score && S.g?.ph === "play") {
+    if (batch === "cheer" || batch && GAMES[S.game]?.score && S.g?.ph === "play") {
       if (!this.arcTimer) this.arcTimer = setTimeout(() => this.pushState(), 250);
     } else this.pushState();
     this.ctx.storage.put("S", S); this.plan();
@@ -267,10 +267,11 @@ export class Room extends DurableObject {
       if (S.game === "likely" && S.g?.ph === "pick" && m.r === S.g.r && m.a === "vote" && S.bench?.includes(m.x))
         return w.send('{"t":"say","m":"他這局在旁觀，這票沒算，換個人投吧"}');
       const kicked = m.a === "kick" ? this.socks(m.x) : [], ok = this.T.act(id, m.a, m.x ?? null, m.r);
-      if (ok) { if (m.a === "kick" && !this.T.on(m.x)) kicked.forEach(o => { o.serializeAttachment({}); o.send('{"t":"kicked"}'); o.close(4002, "kicked"); }); this.changed(["score", "hot", "zap"].includes(m.a)); }
+      if (ok) { if (m.a === "kick" && !this.T.on(m.x)) kicked.forEach(o => { o.serializeAttachment({}); o.send('{"t":"kicked"}'); o.close(4002, "kicked"); }); this.changed(m.a === "cheer" && g === S.g && g.ph !== "end" && m.r === g.r ? "cheer" : ["score", "hot", "zap"].includes(m.a)); }
       if (m.a === "same") w.send(JSON.stringify({ t: "say", m: ok ? "接好了，紀錄都在" : "沒接成功，請再確認座位和遊戲進度" }));
       return;
     }
+    if (m.t === "finale") return joinFinale(this.T, id, m.r);
     if (m.t === "l") return this.L.msg(id, m);
     if (m.t === "e" && Number.isInteger(m.e) && m.e >= 0 && m.e < 12) return this.cast({ t: "e", p: id, e: m.e, to: this.T.P(m.to) ? m.to : null });
     if (m.t === "drank") return this.cast({ t: "drank", p: id }, id);
