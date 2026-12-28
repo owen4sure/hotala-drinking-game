@@ -325,7 +325,7 @@ function Intro({ c }) {
 }
 const Pass = ({ c, ok }) => html`<div class="gap" data-stage></div><div class="pan c"><img src=${pic(c.P(c.me)?.av)} alt="" style="width:92px;height:92px"/><p>手機交給</p><h2 style="font-size:50px">${c.raw(c.me)}</h2><p>其他人先不要偷看</p><button class="b mt" onClick=${() => { sfx("card"); ok(); }}>我是${c.raw(c.me)}，打開</button></div>`;
 // 對戰和比分數的遊戲，結束時先停在場上兩秒，看清楚最後發生什麼事，再換結算頁
-const HOLD = 2200, holds = k => GAMES[k]?.f === "arcade" && !["timer", "react"].includes(k);
+const HOLD = 2200, holds = k => GAMES[k]?.f === "arcade" && k !== "react";
 const FINISH = { brawl: "時間到，數瓶蓋", gun: "分出勝負", tank: "分出勝負", sumo: "時間到，算分數", splash: "分出勝負", floor: "分出勝負", dodge: "分出勝負", race2: "看看誰先到", tag: "分出勝負", seat: "分出勝負", snake: "分出勝負", tug: "分出勝負", shout: "廚房打烊" };
 // 只在公開階段配音，隱藏動作不依答案選音色
 const reveal = { fib: "seal", spy: "card", stroke: "seal", draw: "settle", cipher: "seal", chain: "card", letter: "card", know: "ding", wave: "settle", timer: "settle" };
@@ -410,8 +410,34 @@ function useHold(c) {
   if (stay) c = { ...z.c, over: FINISH[K0] || "大家都玩完了，算成績", sess: c.sess };
   return c;
 }
+// 清單超過可視範圍才提示，翻到底就收起
+function useListHint(game, phase) {
+  useLayoutEffect(() => {
+    const root = document.getElementById("app");
+    root.dataset.phase = phase;
+    return () => { delete root.dataset.phase; };
+  }, [phase]);
+  useEffect(() => {
+    if (game === "liar" || !["vote", "pick", "call", "bet", "recap", "res", "end", "pal", "judge"].includes(phase)) return;
+    const boxes = document.querySelectorAll("#app .pan:not(.splitResult), #app .books, #app .blr, #app .standings, #app .verdict, #app .bookVote, #app .bookNext, #app .rx.res");
+    if (!boxes.length) return;
+    const update = el => el.toggleAttribute("data-more", el.scrollTop + el.clientHeight + 2 < el.scrollHeight);
+    const scroll = e => update(e.currentTarget);
+    const size = new ResizeObserver(() => boxes.forEach(update));
+    boxes.forEach(el => {
+      el.addEventListener("scroll", scroll, { passive: true });
+      size.observe(el);
+      for (const child of el.children) size.observe(child);
+    });
+    return () => {
+      size.disconnect();
+      boxes.forEach(el => { el.removeEventListener("scroll", scroll); el.removeAttribute("data-more"); });
+    };
+  }, [game, phase, innerWidth >= 640 && innerHeight <= 500]);
+}
 function Play({ c }) {
   c = useHold(c);
+  useListHint(c.S.game, c.g.ph);
   useLayoutEffect(() => {
     if (c.g.ph !== "end") return;
     const root = document.getElementById("app"), live = document.getElementById("roundNotice");

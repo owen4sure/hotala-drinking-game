@@ -94,7 +94,8 @@ export function connectTable(e, key) {
         if (t >= 1) { active.splice(i, 1); continue; }
         x.save();
         x.globalAlpha = Math.min(1, (1 - t) * 5);
-        paint(x, W, H, e, key, v, e.fx.calm ? .48 : t);
+        if (key !== "roach" && key !== "tray" || !active.slice(i+1).some(q => q.out === v.out))
+          paint(x, W, H, e, key, v, e.fx.calm ? .48 : t);
         x.restore();
       }
     }
@@ -145,16 +146,27 @@ function paint(x, W, H, e, key, v, t) {
     x.fillStyle=paper; x.fillText(v.name,a,b+r+10,w-10);
   };
   const q = typeof v.target === "function" ? v.target() : v.target;
+  if (key === "tray") {
+    const wide = W >= H*1.35, k = Math.min(W/(wide?760:420),H/(wide?404:690),1.85);
+    const side = (W/2-202*k)/2;
+    const a = wide ? v.out ? W-side : side : W*(v.out ? .74 : .26), b = wide ? H*.86 : H-64;
+    const width = Math.min(154,wide ? side*2-8 : W*.46);
+    rr(x,a-width/2,b-15,width,30,10); x.fillStyle="#582514"; x.fill();
+    face(x,img,a-width/2+16,b,11);
+    x.font = "900 15px " + BODY; x.textAlign="center"; x.textBaseline="middle"; x.fillStyle=paper;
+    x.fillText(v.name,a+6,b,width-56);
+    const dir = v.out ? 1 : -1, tip = a+width/2-14;
+    x.beginPath(); x.moveTo(tip-5*dir,b-6); x.lineTo(tip+2*dir,b); x.lineTo(tip-5*dir,b+6); stroke(x,gold,3);
+    if (v.out) return;
+  }
   if (v.out) {
     const dir = q?.side === 0 ? -1 : 1;
     const y = key === "roach" || key === "catch" || key === "order" ? H-53 : key === "bang" ? H*.52 :
-      key === "rush" ? H*.69 : key === "tray" ? 52 : H*.27;
+      key === "rush" ? H*.69 : key === "run" ? H-59 : H*.27;
     const edge = dir === 1 ? W : 0, a = edge-dir*58;
-    const narrow = key === "tray" && W < H;
     tag(a,y,19);
     x.save();
-    if (narrow) x.translate(W-74+40*t, y+60);
-    else x.translate(edge-dir*(153-54*t),y);
+    x.translate(edge-dir*(153-54*t),y);
     x.scale(dir,1);
     for (const d of [-38,-26]) {
       x.beginPath(); x.moveTo(d,-7); x.lineTo(d+7,0); x.lineTo(d,7); stroke(x,red,7); stroke(x,gold,4);
@@ -195,7 +207,7 @@ function paint(x, W, H, e, key, v, t) {
   }
   if (key === "run") {
     const a = W*.28-56-20*(1-reach), b = clamp((q?.y ?? H*.74)-42,85,H-60);
-    tag(a,b-28,25); palm(x,a+30,b+7,1,-.6); glint(x,a+44,b-5);
+    tag(W-65, H-62,20); palm(x,a+30,b+7,1,-.6); glint(x,a+44,b-5);
     return;
   }
   if (key === "tray") {
@@ -203,8 +215,7 @@ function paint(x, W, H, e, key, v, t) {
     x.save(); x.translate(a,b); x.rotate(Math.atan2(q.dy,q.dx));
     x.beginPath(); x.arc(45,0,45+16*(1-reach),2.26,4.02); stroke(x,gold,7);
     palm(x,-12-18*(1-reach),6,1,-1.46); x.restore();
-    const side = a < W/2 ? -1 : 1;
-    tag(a + side*62, b + (b < H/2 ? 34 : -48)); return;
+    return;
   }
   if (key === "order") {
     if (!q.current) return;
@@ -221,4 +232,85 @@ function paint(x, W, H, e, key, v, t) {
   stroke(x,"#ae5720",2); glint(x,a,b-5);
   palm(x,hand,b,-dir,-.14);
   tag(hand,b+46);
+}
+
+// 只留本機這一局看過的事件，換手機或漏收時不補猜。
+const moments = new WeakMap();
+export function remember(c, text) {
+  const { sess, g, me, S } = c;
+  let r = moments.get(sess);
+  if (!r || r.seed !== g.seed || r.kind !== S.game) {
+    r = { seed:g.seed, kind:S.game, by:new Map() };
+    moments.set(sess, r);
+  }
+  r.by.set(me, text);
+}
+
+export function ownMoment(c) {
+  const r = moments.get(c.sess);
+  return r?.kind === c.S.game && r.seed === c.g.seed ? r.by.get(c.me) : "";
+}
+
+export function replayLine(c) {
+  const { sess, g, S, me } = c;
+  if (g.void || !Array.isArray(g.lose) || !g.lose.length) return "";
+  if (!["timer","seat","tag","floor"].includes(S.game) && moments.get(sess)?.kind !== S.game) return "";
+  const r = moments.get(sess), ids = c.local ? g.lose : g.lose.includes(me) ? [me] : [];
+  const lines = [];
+  for (const id of ids) {
+    const row = g.tab?.find(q => q?.id === id);
+    let text = r && r.seed === g.seed && r.kind === S.game && r.by.get(id);
+    if (S.game === "timer") {
+      const entry = g.tab?.find(q => q[0] === id);
+      if (entry && Number.isFinite(entry[1])) {
+        const d = entry[1] - g.goal;
+        text = "第 " + ((g.rd || 0)+1) + " 回合" + (!entry[1] ? "記為 0 秒" : !d ? "正好命中" :
+          (d < 0 ? "早了 " : "晚了 ") + (Math.abs(d)/100).toFixed(2) + " 秒");
+      }
+    }
+    if (S.game === "seat" && row?.rd && row.rd !== 99) text = "第 " + row.rd + " 輪沒搶到板凳";
+    if (!text && S.game === "tag" && row?.hp === 0 && row.time) text = "累計拿了 " + row.time + " 秒，最後鞭炮在手上炸開";
+    if (!text && S.game === "floor" && row?.out) text = "在 " + row.out.toFixed(1) + " 秒踩空出局";
+    if (text) lines.push((c.local ? c.raw(id) + " " : "你") + text + "。");
+  }
+  return lines.join(" ");
+}
+
+export function watchHits(c, m) {
+  const { me, S, raw } = c;
+  if (m.k !== S.game || !m.e?.length || c.over || m.r != null && m.r !== c.g.r) return;
+  for (const v of m.e) {
+    const [event, id, by] = v, mine = id === me;
+    let text;
+    switch (m.k) {
+      case "gun": case "brawl":
+        if (mine && event === "ko") text = by ? "最後被" + raw(by) + "放倒" : v[4] === 8 ? "被大鞭炮炸飛" : "";
+        break;
+      case "tag":
+        if (mine && event === "boom" && Number.isFinite(m.l)) text = "在倒數 " + Math.ceil(m.l) + " 秒時被鞭炮炸到";
+        break;
+      case "tank":
+        if (mine && event === "hit" && v[4] !== "guard") text = "第 " + m.rd + " 回合" +
+          (v[4] === "fire" ? "被火燒到" : by === me ? "炸到自己" : "被" + raw(by) + "擊破");
+        break;
+      case "floor":
+        if (event === "hit" && v[4] === me) text = "第 " + m.rd + " 局被" + raw(id) + "推了一把";
+        if (mine && event === "out") {
+          const prior = ownMoment(c);
+          const round = "第 " + m.rd + " 局";
+          text = (prior && prior.startsWith(round) ? prior + "，" : round) + "掉出底層";
+        }
+        break;
+      case "splash":
+        if (mine && event === "out") text = "第 " + m.rd + " 局" + (v[4] && v[4] !== me ? "被" + raw(v[4]) + "淘汰" : "出局");
+        break;
+      case "dodge":
+        if (event === "hit" && by === me) text = v[6] === "catch" ? "的球被" + raw(id) + "接住" : "被" + raw(v[4]) + "的球打中";
+        break;
+      case "snake":
+        if (mine && event === "die" && Number.isFinite(m.tm)) text = "在 " + m.tm.toFixed(1) + " 秒" + (v[5] ? "被煮熟" : by === "pot" ? "撞到鍋邊" : "撞上" + raw(by));
+        break;
+    }
+    if (text) remember(c, text);
+  }
 }

@@ -49,6 +49,13 @@ for (const [k, n, score] of [["tray", 134, "134 元"], ["order", 12, "12 道"]])
   T.drop(t, true); ok(g0()?.ph === "give" && g0().lone === a, "射的人離席後，點名不該被打斷");
   T.act(a, "give", rest[0], g0().r); ok(g0().ph === "end" && g0().hot === rest[0], "射的人離席後點不了名");
 }
+{ // 電腦想好要抓，喊的人剛好離席：它要重新想，不能停在那裡
+  const T = table(5); T.act("p0", "lob", "liar"); T.act("p0", "start"); const g = T.S.g, [a, b] = T.ids; g.t = b; g.bid = [9, 6, a]; T.bw = {};
+  T.botAt(b); T.bw[b].a = ["catch", null, 1500]; T.drop(a, true); clock += 2e4; T.pump(); clock += 2e4; T.pump();
+  ok(!T.S.g || T.S.g.ph === "end" || T.S.g.bid || T.dueAt() < Infinity, "吹牛骰有人離席後電腦不動了");
+  const U = table(5); U.act("p0", "lob", "liar"); U.act("p0", "start"); const h = U.S.g, y = U.ids[1]; h.t = y; h.bid = null; U.bw = {}; U.botAt(y); U.bw[y].a = ["catch", null, 1500]; U.bw[y].at = clock; U.pump(); clock += 9e3; U.pump();
+  ok(U.S.g.bid || U.S.g.ph === "end", "電腦的動作被退回後沒有重新想");
+}
 const stat = {};
 for (const k in GAMES) for (const n of [2, 3, 5, 8, 12]) {
   if (n < GAMES[k].min) continue; for (let o = 0; o < (GAMES[k].o?.length || 1); o++) {

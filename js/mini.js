@@ -61,7 +61,7 @@ function scores(e, game) {
         .sort((a, b) => e.pos[b.id].d[0] - e.pos[a.id].d[0]);
     }
     if (!done) {
-      if (side) board(x, side / 2, H * .52, side, 1, 4);
+      if (side) board(x, side / 2, H * .52, side, 1, game === GAMES.tray ? 3 : 4);
       else board(x, W / 2, H - 29, W - 8, W >= 610 ? 3 : 2, W >= 610 ? 3 : 2);
       return;
     }
@@ -224,6 +224,7 @@ export function tray(e) {
         else if (w.hit > .28 && t - sent > .09) { sent = t; sfx("clink", Math.min(1, w.hit)); buzz(8); }
         if (w.c.length > n && n) { sfx("ding"); pop = .4; say = `第 ${w.c.length} 杯來了`; sayT = 1.3; }
         if (w.lost > lost) {
+          e.moment("在 " + (w.tick/100).toFixed(1) + " 秒掉了 " + (w.lost-lost) + " 杯" + (!w.n ? "，盤子空了" : ""));
           for (const c of w.c) if (c.end === w.tick) fx.burst(c.x * 143, c.y * 130 - 10, w.n ? 26 : 44, { c: [WHITE, WHITE, "#ffd43c"], v: 235, up: 64, s: 5, g: 420, l: .65 });
           fx.shake(w.n ? 10 : 16); sfx("crash"); buzz(w.n ? [40, 20, 40] : [65, 30, 85]); say = w.n ? `掉了，剩 ${w.n} 杯` : ""; sayT = 1.3;
         }
@@ -258,20 +259,20 @@ export function tray(e) {
     }
     fx.draw(x); x.restore();
     e.feel?.clock(TRAY_LIMIT - w.tick/100);
-    const score = trayScore(w), a = wide ? side / 2 : cx, b = wide ? W - side / 2 : cx;
+    const score = trayScore(w), a = wide ? side / 2 : cx - 37, b = wide ? W - side / 2 : cx + 79;
     const u = wide ? Math.min(1.5, side / 175) : Math.min(1.4, W / 365, H / 700);
     const sy = wide ? H * .29 : H * .117, iy = wide ? H * .41 : Math.min(H * .78, H - 66 - 97 * u);
     sign(x, a, sy, 156 * u, 68 * u);
-    label(x, score + " 元", a, sy, Math.round((38 + pop * 20) * u), GOLD, outline);
+    label(x, score + " 元", a, sy, Math.round(Math.min(38 + pop * 20, score >= 100 ? 33 : 40) * u), GOLD, outline);
     label(x, `剩 ${Math.max(0, Math.ceil(TRAY_LIMIT - w.tick / 100))} 秒`, a, sy + 46 * u, Math.round(18 * u), PAPER, hintStyle);
     const msg = sayT > 0 && say ? say : warn ? w.msg : edge > .65 ? "快拉回來" : w.center ? "守住了，雙倍" : w.lost && w.n === 1 ? "進金圈賺雙倍" : w.n > 1 ? `每秒賺 ${w.n} 元` : "穩住第一杯";
-    label(x, msg, b, iy, Math.round(29 * u), warn ? GOLD : PAPER, outline);
+    label(x, msg, wide ? b : cx, iy, Math.floor(Math.min(29 * u, ((wide ? side : W) - 18) / msg.length)), warn ? GOLD : PAPER, outline);
     // 水平珠跟著實際輸入跑，手指離開後會回正。
-    const by = iy + 52 * u;
+    const by = wide ? iy + 52 * u : sy;
     oval(x, b, by, 26 * u, 26 * u, "#3e150e", 3, "#eab24f");
     line(x, b - 20 * u, by, b + 20 * u, by, 1.5, "#ffdfac88"); line(x, b, by - 20 * u, b, by + 20 * u, 1.5, "#ffdfac88");
     oval(x, b + w.ax * 19 * u, by + w.ay * 19 * u, 7 * u, 7 * u, GOLD, 2, WHITE);
-    label(x, hint, b, by + 45 * u, Math.round((wide ? 16 : 18) * u), PAPER, hintStyle);
+    label(x, hint, wide ? b : cx, wide ? by + 45 * u : iy + 38 * u, Math.round((wide ? 16 : 18) * u), PAPER, hintStyle);
     hud(x, dt, W, H, score, w.done, spill ? "全部灑光" : "端到打烊", wide ? side : 0);
   } };
 }
@@ -413,7 +414,9 @@ const pitch = [0, 2, 4, 7, 9, 12];
 export function order(e) {
   const w = newOrder(e.g.seed), fx = e.fx, g = {}, hud = scores(e, GAMES.order);
   let advised = 0, hintAt = -1, tap = -1, pop = 0, mistake = "", acc = 0;
-  const fail = text => { mistake = text; fx.shake(11); fx.stop = .065; sfx("bad"); buzz([50, 35, 70]); };
+  const fail = text => {
+    e.moment("第 " + w.round + " 輪第 " + (w.at+1) + " 道" + (text === "時間到" ? "沒趕上" : "點成" + DISH[tap]) + "，要點的是" + DISH[w.answer[w.at]]);
+    mistake = text; fx.shake(11); fx.stop = .065; sfx("bad"); buzz([50, 35, 70]); };
   e.on("pointerdown", v => {
     if (!e.live() || w.ph !== "answer") return;
     v.preventDefault();
@@ -463,11 +466,13 @@ export function order(e) {
     const o = fx.off(), arc = ph === "move" ? Math.sin(move * Math.PI) : 0;
     counter(x, W, H);
     x.save(); x.translate(o[0], o[1]);
+    if (!answering && !calling && ph !== "clear") x.globalAlpha = .58;
     for (let i = 0; i < 6; i++) {
       const a = w.old[i], b = w.slot[i];
       const X = lerp(colX(g, a), colX(g, b), move), Y = lerp(rowY(g, a), rowY(g, b), move);
       menuTile(x, g, i, X, Y + (a < b ? -1 : 1) * arc * 14 * u, i === lit ? pulse : 0, i === lit, cancel || ph === "retry", arc);
     }
+    x.globalAlpha = 1;
     fx.draw(x); x.restore();
 
     const mid = W / 2, y = (wide ? 34 : 94) * u;

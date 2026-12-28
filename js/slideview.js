@@ -145,7 +145,7 @@ function type(x, s, a, b, h, max, color = PAPER, align = "center") {
   x.font = `900 ${h}px ${BODY}`; x.textBaseline = "middle"; x.textAlign = align;
   x.fillStyle = color; x.fillText(s, a, b, max);
 }
-function scores(x, l, roster, id, turn, time) {
+function scores(x, l, roster, id, turn, time, me) {
   const { W, left, wide, row, board } = l, w = wide ? left - 14 : (W - 21) / 2;
   const h = row - 3, f = Math.min(h * .59, w * .083);
   for (let i = 0; i < roster.length; i++) {
@@ -153,15 +153,15 @@ function scores(x, l, roster, id, turn, time) {
     const text = active ? INK : PAPER;
     box(x, a, b + 2, w, h, 7, "#130805");
     box(x, a, b, w, h, 7, active ? GOLD : "#381a10", 1.8);
-    if (active) { rr(x, a + 2, b + 2, w - 4, h - 4, 5); ink(x, 1.3, "#fff1a8"); }
+    if (active || p.id === me) { rr(x, a + 2, b + 2, w - 4, h - 4, 5); ink(x, 1.5, active ? "#fff1a8" : GOLD); }
     const r = Math.min(h * .39, w * .085);
     oval(x, a + r + 5, y, r, r, p.color, 1.3);
     face(x, p, a + r + 5, y, r * 2.25);
     const X = a + 2 * r + 10;
-    type(x, p.name, X, y + 1, f, w - (X - a) - f * 5.4, text, "left");
+    type(x, p.id === me ? "你" : p.name, X, y + 1, f, w - (X - a) - f * 5.4, text, "left");
     type(x, p.on ? p.leftText : "離席", a + w - f * 3.9, y + 1, f * .8, f * 2.44, active ? "#762514" : "#f1c891");
     const jump = Math.max(0, 1 - (time - p.at) * 3);
-    label(x, p.n + "分", a + w - f * 1.37, y + 1, Math.round(f * 1.06), active ? "#a81a11" : GOLD, bold, 1 + jump * .23);
+    label(x, p.n + "分", a + w - f * 1.4, y + 1, Math.round(f * (wide ? 1.34 : 1.06)), active ? "#a81a11" : GOLD, bold, 1 + jump * (wide ? .08 : .23));
   }
   if (wide) label(x, turn, (left + 53) / 2, 34, Math.min(22, (left - 64) / 5), GOLD, rim);
 }
@@ -346,7 +346,7 @@ export function slide(e) {
     if (src) { img = new Image(); img.src = src; }
     return { id, name, img, color, base: coaster(color), width: [...name].length * 13 + 10, n: 0, at: -1 };
   }), players = new Map(roster.map(p => [p.id, p]));
-  let r, o, l, backdrop, sorted, turn, title, lastState, timer = 0, age = 0, drag, sent = false, lastPos = 0;
+  let r, o, l, backdrop, sorted, turn, title, lastState, queue, waiting, round, timer = 0, age = 0, drag, sent = false, lastPos = 0;
   const send = () => {
     if (e.sess.mode !== "room") return;
     e.sess.send({ t: "pos", d: drag ? [r, drag.x, drag.slope, drag.power] : [r, 0, 0, -1] });
@@ -383,10 +383,6 @@ export function slide(e) {
     if (l?.W !== W || l.H !== H) {
       l = layout(W, H, roster.length, e.sess.screen); backdrop = bar(l);
     }
-    if (lastState !== g) {
-      lastState = g;
-      for (const p of roster) p.on = !!e.c.P(p.id)?.on;
-    }
     if (aim && r === g.r && g.cups.length + 1 !== o.bodies.length) {
       // 非出手者離席時回合不變，重新取桌上的杯子。
       o = track(g, players); sorted = o.bodies.slice();
@@ -394,16 +390,25 @@ export function slide(e) {
     if (r !== g.r) {
       r = g.r; drag = null; sent = false; age = ms / 1000;
       o = track(g, players); sorted = o.bodies.slice();
-      const round = Math.floor(g.k / roster.length) + 1;
+      round = Math.floor(g.k / roster.length) + 1;
+      queue = (g.seq || g.order).map(i => players.get(i));
       turn = `第 ${round} 輪／${g.per}`;
       title = aim ? mine && !e.c.local ? "換你滑了" : "換 " + e.c.raw(id) + " 滑" : e.c.raw(id) + " 出手了";
       for (let i = 0; i < roster.length; i++) {
-        const p = roster[i], left = g.per - round + ((g.seq || g.order).indexOf(p.id) > g.k % roster.length || aim && id === p.id ? 1 : 0);
+        const p = queue[i], left = g.per - round + (i > g.k % roster.length || aim && id === p.id ? 1 : 0);
         p.leftText = "剩" + left + "杯";
       }
       if (aim && mine) { buzz(22); sfx("ding"); }
       if (!aim && ms < 180) sfx("throw");
     } else age = Math.max(age + dt, ms / 1000 - .13);
+    if (lastState !== g) {
+      lastState = g;
+      for (const p of roster) p.on = !!e.c.P(p.id)?.on;
+      const next = queue.slice(g.k % queue.length + 1).filter(p => p.on);
+      const ahead = next.indexOf(players.get(e.me));
+      waiting = !e.c.local && ahead >= 0 ? ahead ? `這杯後再等 ${ahead} 人` : "下一杯換你" :
+        next.length ? "下一杯換 " + next[0].name : round === g.per ? "最後一杯" : "本輪最後一杯";
+    }
     let power = null, slope = 0, hint = "";
     const b = o.cue;
     if (aim) {
@@ -415,9 +420,18 @@ export function slide(e) {
         b.x = clamp(d[1], -LIMIT, LIMIT); slope = clamp(d[2], -.49, .49); power = clamp(d[3], 0, 1);
       } else if (!sent) b.x = startX(g.cups, sweep(g.seed, g.k, ms));
       b.y = startY(g.cups, b.x);
-      hint = mine ? sent ? "出手了" : power === null ? e.tip : power ? "放開滑出去，拉回原位取消" : "往後拉，原地放開取消" : e.c.raw(id) + " 在瞄準";
+      hint = mine ? sent ? "出手了" : power === null ? e.tip : power ? "放開滑出去，拉回原位取消" : "往後拉，原地放開取消" : waiting;
     } else {
+      const wasDone = o.done;
       replay(o, age, l, fx);
+      if (!wasDone && o.done) {
+        for (const q of o.bodies) if (q.p.id === e.me) {
+          const n = q.fall < Infinity ? 0 : points(q.y);
+          if (q.fall < Infinity) e.moment?.(`第 ${round} 輪的杯子在${id === e.me ? "出手時" : e.c.raw(id) + "出手後"}摔破了`);
+          else if (q.old > n) e.moment?.(`第 ${round} 輪的杯子從 ${q.old} 分滑到 ${n} 分`);
+          else if (q === b && !n) e.moment?.(`第 ${round} 輪出手後，杯子停在得分區前`);
+        }
+      }
       hint = b.fall <= age * 120 ? "摔破啦！" : o.done ? points(b.y) ? "這杯拿 " + points(b.y) + " 分" : "差一點，這杯沒分" : "看它停在哪！";
     }
     for (const p of roster) p.total = 0;
@@ -438,7 +452,7 @@ export function slide(e) {
     for (const q of sorted) drawCup(x, q, l, age, fx, aim && q === b, power !== null);
     nameplates(x, sorted, aim ? b : null);
     fx.draw(x); x.restore();
-    scores(x, l, roster, id, turn, timer);
+    scores(x, l, queue, id, turn, timer, e.c.local ? null : e.me);
     e.feel?.clock(mine && !e.c.local ? (AIM-ms)/1000 : 0);
     header(x, l, title, turn, aim && !e.c.local ? Math.max(0, Math.ceil((AIM - ms) / 1000)) : -1, mine ? GOLD : PAPER);
     footer(x, l, hint, power);

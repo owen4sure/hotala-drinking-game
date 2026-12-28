@@ -367,7 +367,7 @@ export function tank(e) {
   const fx = e.fx, me = e.me, net = new TankClient(me), keys = {}, scars = [], tosses = [], bits = [], kick = {};
   const names = [], contact = [];
   const send = m => e.sess.live(m), raw = id => e.c.raw(id), team = i => teamName(e.c.S, i);
-  let joy, aim, mouse, t = 0, v, rd, toast, face = 0, rec = 0;
+  let joy, aim, mouse, t = 0, v, rd, toast, face = 0, rec = 0, follow;
   for (const id of [...(e.g.order || []), ...Object.keys(e.g.cpu || {})]) e.who?.(id, "bust"); // 倒數時先把每個人的圖備好
   const color = id => e.g.A ? COLORS[net.rows[id][10]] : id === me ? GOLD : COLORS[net.rows[id][10] % COLORS.length];
   const pt = event => { const r = e.el.getBoundingClientRect(); return [event.clientX - r.left, event.clientY - r.top]; };
@@ -443,7 +443,7 @@ export function tank(e) {
     fx.burst(X, Y, 10, { k: "smoke", c: "#432618", v: 193, s: 28, l: .62 });
     fx.ring(X, Y, 110, CREAM, .3, 16); sfx("boom");
     const mine = id === me || by === me; fx.shake(mine ? 17 : 6); fx.stop = mine ? .085 : .036;
-    if (id === me) buzz([48, 22, 64]); else if (by === me) e.feel?.score();
+    if (id === me) { follow = by; buzz([48, 22, 64]); } else if (by === me) e.feel?.score();
     if (id === me) { aim = joy = null; toast = { t: t + 1.45, text: by === me ? "轟到自己啦" : why === "fire" ? "烤焦了" : why === "mine" ? "踩到地雷" : "爆車啦" }; }
     else if (by === me) toast = { t: t + 1.3, text: "擊破" + short(raw(id)) };
   }
@@ -463,6 +463,9 @@ export function tank(e) {
   }
   function scene(x, m) {
     const a = aimAngle(), mine = net.my && net.pos[me] && !net.fallen[me];
+    // 爆車後跟著擊破自己的車，保留整張地圖讓人丟毛豆。
+    if (mine) follow = null;
+    else if (!follow || net.fallen[follow] || !net.pos[follow]) follow = net.ids.find(id => !net.fallen[id] && net.pos[id]);
     x.save(); x.translate(v.left, v.top); x.scale(v.z, v.z);
     for (const [X, Y] of scars) put(x, scorchS(), X, Y);
     for (const [X, Y, k, born] of m.items) {
@@ -485,13 +488,13 @@ export function tank(e) {
       drawTank(x, p, color(id), u[1], aimA, t * 10 + q[10], kick[id] || 0, shield, own, e.who?.(id, "bust"), net.ids.length >= 8);
     }
     // 四角標出自己的車，砲彈仍畫在最上層。
-    if (net.pos[me] && !net.fallen[me]) {
-      const [X,Y] = net.pos[me];
+    if (mine || follow) {
+      const [X,Y] = net.pos[mine ? me : follow];
       x.save(); x.translate(X,Y);
       for (let i=0; i<4; i++) {
         x.beginPath(); x.moveTo(18,34); x.lineTo(34,34); x.lineTo(34,18);
         x.lineWidth = 10; x.strokeStyle = INK; x.stroke();
-        x.lineWidth = 6; x.strokeStyle = GOLD; x.stroke(); x.rotate(Math.PI/2);
+        x.lineWidth = 6; x.strokeStyle = mine ? GOLD : CREAM; x.stroke(); x.rotate(Math.PI/2);
       }
       x.restore();
     }
@@ -542,7 +545,7 @@ export function tank(e) {
         continue;
       }
       x.globalAlpha = crowded ? .8 : 1;
-      words(x, name, v.left+tag.x*v.z, v.top+tag.y*v.z, size, CREAM, z);
+      words(x, name, v.left+tag.x*v.z, v.top+tag.y*v.z, size, id === follow ? GOLD : CREAM, z);
       x.globalAlpha = 1;
     }
   }
@@ -618,10 +621,19 @@ export function tank(e) {
       words(x, text, cx, cy + 20 * z, 15, GOLD, z * Math.min(1, 5 / text.length));
     } else {
       const Y = wide ? y - 12 * z : y - 8 * z;
-      put(x, fell ? itemS(5) : capS(), wide ? L : cx, Y - 26 * z, 1.15 * z, Math.sin(t * 4) * .16);
-      words(x, text, wide ? L : cx, Y + 22 * z, wide ? 16 : 21, GOLD, z);
-      words(x, "剩 " + rows.filter(q => !net.fallen[q[0]]).length + " 台", cx, wide ? cy : Y + 55 * z, 19, CREAM, z);
-      if (wide) words(x, fell ? "下回合再上" : G.MAPS[m.map], R, y, 16, CREAM, z);
+      const left = "剩 " + rows.filter(q => !net.fallen[q[0]]).length + " 台";
+      const target = follow ? "看 " + short(raw(follow)) : "觀戰中";
+      if (wide) {
+        put(x, fell ? itemS(5) : capS(), L, Y - 26 * z, 1.15 * z);
+        words(x, text, L, Y + 22 * z, 16, GOLD, z);
+        words(x, left, cx, cy, 19, CREAM, z);
+        words(x, target, R, y, 16, CREAM, z);
+      } else {
+        artBox(x, mid - 155*z, y - 47*z, 310*z, 94*z, 14, "#331510", 2, "#d89948");
+        put(x, fell ? itemS(5) : capS(), mid - 119*z, y, 1.12*z);
+        words(x, text, mid + 23*z, y - 17*z, 20, GOLD, z);
+        words(x, remain+" 秒　"+left+"　"+target, mid + 23*z, y + 18*z, 16, CREAM, z);
+      }
       if (wide && fell && toast?.t > t) words(x, toast.text, R, y + 32 * z, 16, GOLD, z);
     }
     if ((m.pause || m.end) && !net.wait.length && !net.shots.hits.some(h => !h.land)) {

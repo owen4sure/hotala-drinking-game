@@ -364,6 +364,8 @@ export class Table {
     const p = this.P(id); if (!p) return;
     const was = playing(this.S, p), nx = this.next(id, this.S.g?.ids);
     p.on = false; p.off = 0;
+    // 有人走了，電腦先想好的步數可能已經不成立。動作遊戲的成績照舊
+    for (const i in this.bw || {}) if (this.bw[i].a?.[0] !== "score") delete this.bw[i];
     delete this.S.wish[id];
     if (this.S.host === id) { const h = this.heir() || this.S.players.find(q => q.on && !q.bot); if (h) this.S.host = h.id; }
     if (left && this.S.owner === id) this.S.owner = this.S.host === id ? null : this.S.host;
@@ -548,7 +550,7 @@ export class Table {
     const w = this.bw[id];
     if (w?.key === key) return w.at;
     const a = d.bot(this, g, id);
-    this.bw[id] = { key, a, at: a ? this.now() + (a[2] ?? 900 + this.rnd(1600)) : 0 };
+    this.bw[id] = { key, a, n: w?.key === null ? w.n : 0, at: a ? this.now() + (a[2] ?? 900 + this.rnd(1600)) : 0 };
     return this.bw[id].at;
   }
   pump() {
@@ -559,7 +561,12 @@ export class Table {
       if (this.watch()) ch = true; if (g?.late && now >= g.late[1]) { this.hurry(); ch = true; continue; }
       if (g && g.ph !== "end") {
         const b = this.S.players.find(p => { if (!p.bot || !p.on) return false; const at = this.botAt(p.id); return at && now >= at; });
-        if (b) { const [a, x] = this.bw[b.id].a; this.bw[b.id].at = 0; this.act(b.id, a, x, g.r); ch = true; continue; }
+        if (b) {
+          const w = this.bw[b.id], [a, x] = w.a, was = JSON.stringify(g); w.at = 0; this.act(b.id, a, x, g.r); ch = true;
+          // 想好之後局面變了，這一手被退回：重新想，不然整桌停在他身上。最多三次
+          if (this.S.g === g && this.bw[b.id] === w && w.n < 3 && JSON.stringify(g) === was) this.bw[b.id] = { key: null, n: w.n + 1 };
+          continue;
+        }
       }
       const h = this.P(this.S.host), hr = this.heir(); if (h?.on && h.off && hr && now >= h.off + HOSTG) { this.S.host = hr.id; this.S.hostAt = now; ch = true; continue; }
       const gr = this.grace(), z = this.S.players.find(p => p.on && p.off && now >= p.off + gr);

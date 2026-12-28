@@ -339,10 +339,11 @@ const knobS = () => sprite("dodge:knob", 80, 84, x => {
   oval(x, 0, 6, 33, 33, "#8c391b", 4); oval(x, 0, 0, 33, 33, rg(x, -9, -13, 1, 49, "#fffdf3", "#ffdc93", "#cf7433"), 3);
   oval(x, -9, -14, 10, 6, "#fffefa");
 });
-function layout(W, H, see) {
+function layout(W, H, see, team) {
   const portrait = W < H, small = H < 480, tv = see && W >= 900;
-  const pad = tv ? 174 : see ? 16 : small ? W < 720 ? 100 : 125 : 133, top = small ? 54 : 82;
-  const space = H - top - (portrait && !see ? 154 : 10), squash = portrait ? .91 : .82;
+  const pad = tv ? 174 : see ? 16 : small ? W < 720 ? 100 : 125 : 133, top = small ? 54 : portrait ? team ? 76 : 61 : 82;
+  const space = H - top - (portrait && !see ? 154 : 10);
+  const squash = portrait ? clamp(space * 740 / (1140 * (W - 8)), .78, .95) : .82;
   const z = Math.min((W - (portrait ? 8 : pad * 2)) / (portrait ? 740 : 1140), space / ((portrait ? 1140 : 740) * squash));
   const bx = W - (portrait ? 76 : pad / 2), by = H - (portrait ? 82 : small ? 73 : 112);
   return { W, H, portrait, small, tv, z, squash, cx: W / 2, cy: top + space / 2, bx, by,
@@ -351,8 +352,11 @@ function layout(W, H, see) {
 function matchView(e) {
   const { me, fx, see } = e, team = !!e.g.A, map = e.g.map, net = new DodgeSync(me, team, map, m => e.sess.live(m));
   const keys = {}, order = [], pending = [], stick = 40, tn = i => teamName(e.c.S, i), who = i => i === me ? "你" : e.c.raw(i);
-  for (const id of [...(e.g.order || []), ...Object.keys(e.g.cpu || {})]) e.who?.(id, "run"); // 倒數時先把每個人的圖備好
-  let v = layout(e.W, e.H, see), T = 0, joy, aim, mouse, mx = 0, my = 0, focus = 0, pulse = 0, banner = "", bannerT = 0, rd = 0;
+  const rosterIds = [...(e.g.order || []), ...Object.keys(e.g.cpu || {})];
+  const holding = p => p?.hp && !p.away && p.row[5];
+  let carrier;
+  for (const id of rosterIds) e.who?.(id, "run");
+  let v = layout(e.W, e.H, see, team), T = 0, joy, aim, mouse, mx = 0, my = 0, focus = 0, pulse = 0, banner = "", bannerT = 0, rd = 0;
   const X = p => v.portrait ? p.y - D.H / 2 : p.x - D.W / 2, Y = p => (v.portrait ? D.W / 2 - p.x : p.y - D.H / 2) * v.squash;
   const angle = (dx, dy) => v.portrait ? Math.atan2(dx, -dy / v.squash) : Math.atan2(dy / v.squash, dx);
   const dir = a => { const t = a - (v.portrait ? TAU / 4 : 0); return Math.atan2(Math.sin(t) * v.squash, Math.cos(t)); };
@@ -472,27 +476,28 @@ function matchView(e) {
     if (!team && alive) for (let j = 0; j < 3; j++) oval(x, a + (j - 1) * 15, b + 39, 6, 6, j < p.hp ? GOLD : "#5c3729", 2);
     p.cap = stunned ? "接空" : guard ? "接！" : mine ? "你" : p.name;
   }
-  function badge(x, p) {
+  function badge(x, p, watching = false) {
     const mine = p.id === me, a = X(p), b = Y(p), z = p.hp ? 1 : .82;
     const width = [...p.cap].length * 23 + 26, sz = Math.min(mine ? Math.max(1.15,16/(23*v.z)) : v.W < 720 && v.small ? 1.23 : 1.13, 132 / width);
     const cx = clamp(a, -v.cx / v.z + width * sz / 2 + 6, v.cx / v.z - width * sz / 2 - 6);
-    const top = (v.small ? 62 : 73) - v.cy;
+    const top = (v.small ? 62 : team ? 85 : 73) - v.cy;
     const base = b - 86 * z, limit = top / v.z;
     let y = base < limit ? b + 62 : base;
     for (let i = 0; i < 4; i++) {
       let overlap = false;
-      for (const o of order) if (o !== p && !o.away && (o.named && Math.abs(o.ny - y) < 30 && Math.abs(o.nx - cx) < (o.nw + width * sz) * .45 ||
-        Math.abs(Y(o) - y) < 35 && Math.abs(X(o) - cx) < 28 + width * sz * .35)) { overlap = true; break; }
+      for (const o of order) if (o !== p && !o.away && (o.named && Math.abs(o.ny - y) < 40 && Math.abs(o.nx - cx) < (o.nw + width * sz) * .5 ||
+        Math.abs(Y(o) - y) < 44 && Math.abs(X(o) - cx) < 32 + width * sz * .5)) { overlap = true; break; }
       if (!overlap) break;
-      y -= 33; if (y < limit || y < base - 75) { y = b + (team ? 55 : 71); break; }
+      if (i === 3 && !mine) return;
+      y = i === 2 ? b + (team ? 55 : 71) : Math.max(limit, y - 38);
     }
     y = Math.min((v.H - v.cy - 12) / v.z, y);
     p.nx = cx; p.ny = y; p.nw = width * sz; p.named = true;
-    if (mine) {
+    if (mine || watching) {
       rr(x, cx - width*sz/2, y-16*sz, width*sz, 32*sz, 10*sz);
-      x.fillStyle = GOLD; x.fill();
+      x.fillStyle = mine ? GOLD : PAPER; x.fill();
     }
-    label(x, p.cap, cx, y + sz, 23, mine ? "#2a1610" : p.cap === "接空" ? GOLD : PAPER, { w: 900, f: BODY, o: mine ? GOLD : "rgba(28,10,4,.9)", lw: 5 }, sz);
+    label(x, p.cap, cx, y + sz, 23, mine || watching ? INK : p.cap === "接空" ? GOLD : PAPER, { w: 900, f: BODY, o: mine ? GOLD : watching ? PAPER : "rgba(28,10,4,.9)", lw: 5 }, sz);
     if (mine) { const j = y > b ? -1 : 1; x.beginPath(); x.moveTo(a - 8, y + 15 * j); x.lineTo(a + 8, y + 15 * j); x.lineTo(a, y + 24 * j); x.closePath(); fill(x, GOLD, 2); }
   }
   function ball(x, s) {
@@ -504,6 +509,7 @@ function matchView(e) {
     }
     if (s.fire) for (let j = -1; j <= 1; j += 2) put(x, riceS(s.k), -32, j * 8, .85, 0, .34);
     x.restore(); x.save(); x.translate(a, b); x.scale(1, v.squash);
+    ell(x, 0, 0, D.RAD + 4, D.RAD + 4); line(x, 5, PAPER);
     put(x, riceS(s.k, s.fire), 0, 0, D.RAD / 16, Math.sin(T * 19) * .35); x.restore();
   }
   function field(x, now, ev) {
@@ -528,6 +534,7 @@ function matchView(e) {
       const f = Math.max(0, 1 - t * 2), h = c[4] ? 210 * c[4] : 12 * Math.abs(Math.sin(t * 17)) * f;
       oval(x, a, y + 10, 23, 10, "#461d106d", 2.8, c[1] === 1 ? PAPER : GOLD);
       if (c[1] > 1) { ell(x, a, y + 8, 33 + Math.sin(T * 7) * 4, 18); line(x, 4, GOLD); }
+      ell(x, a, y - 6 - h, 23, 23); line(x, 5, PAPER);
       put(x, riceS(c[1]), a, y - 6 - h, 1.2 + .1 * f, Math.sin(T * 3 + c[0]) * .14);
     }
     order.sort((a, b) => Y(a) - Y(b));
@@ -535,7 +542,11 @@ function matchView(e) {
       p.name ??= [...who(p.id)].slice(0, 5).join(""); p.named = false;
       player(x, p, now);
     }
-    for (const p of order) if (!p.away) badge(x, p);
+    if (b && !b.away) badge(x,b);
+    if (b?.hp) carrier = null;
+    else if (!holding(carrier) || net.players[carrier.id] !== carrier) carrier = order.find(holding);
+    if (carrier) badge(x,carrier,true);
+    for (const p of order) if (p!==b && p!==carrier && !p.away) badge(x, p);
     for (const s of net.shots.L) if (s.mine || s.lag !== undefined) ball(x, s);
     // Shots 在碰到那一格移除球，仍要畫出最後一格的接觸點。
     for (const [k, s] of ev) if ((k === "touch" || k === "land") && s) ball(x, s);
@@ -547,7 +558,7 @@ function matchView(e) {
     e.feel?.clock(left);
     const sc = net.over ? m.sc : net.frame?.ph === "play" ? net.frame.sc : net.before;
     if (net.frame?.ph === "play") net.before = sc;
-    const clock = String(left), alive = a + b;
+    const clock = String(left), alive = net.frame ? a + b : rosterIds.length;
     x.save(); x.translate(W < 350 ? cx + 28 : cx, small ? 25 : tv ? 39 : 33); x.scale(s, s);
     box(x, -123, -21, 246, 45, 16, "#5b2115", 4);
     for (const i of [0, 1]) {
@@ -566,7 +577,7 @@ function matchView(e) {
       label(x, msg, cx, H - 143, 17, GOLD, rim);
       if (team) for (const i of [0, 1]) {
         const X = cx + (i ? 1 : -1) * 92, n = i ? b : a;
-        if (n) label(x, n + " 人", X, 72, 14, i ? "#ff9a80" : "#93d1ff", rim);
+        if (n) label(x, n + " 人", X, 66, 14, i ? "#ff9a80" : "#93d1ff", rim);
       }
     }
     else {
@@ -613,7 +624,7 @@ function matchView(e) {
     end() { if (!see) for (const k in listeners) removeEventListener(k, listeners[k]); },
     step(x, dt, W, H) {
       const resized = W !== v.W || H !== v.H;
-      if (resized) v = layout(W, H, see);
+      if (resized) v = layout(W, H, see, team);
       const now = performance.now(), rt = e.raw || dt; T += dt; bannerT -= dt;
       direction();
       const ev = net.step(now, rt, mx, my);

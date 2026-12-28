@@ -231,7 +231,7 @@ export function splash(e) {
   const keys = {}, ids = [...e.g.order, ...Object.keys(e.g.cpu || {})], backdrop = floor(map), chest = [null, crate(1,map), crate(2,map), crate(3,map)];
   for (const id of ids) e.who?.(id, "kid");
   const before = G.snap(G.fromGame(e.g, () => .36));
-  let t = 0, joy, press = 0, hint = "", hintT = 0, pattern, lastRound = 0;
+  let t = 0, joy, press = 0, hint = "", hintT = 0, pattern, lastRound = 0, follow;
   const name = id => id === me ? "你" : [...(e.g.cpu?.[id]?.name || e.c.raw(id))].slice(0,3).join("");
   function fire() { if (e.live()) net.press(); }
   function tap() { press = .16; buzz(10); sfx("tap"); }
@@ -299,7 +299,7 @@ export function splash(e) {
       if (k === "point") { if (id === net.players[me]?.row[10]) e.feel?.score(); sfx("win"); fx.stop = .08; }
     }
   }
-  const names = [];
+  const names = [], alive = p => p && !p.row[6] && !p.row[19];
   function player(x,p,crowded) {
     const q = p.row, id = p.id, mine = id === me, c = team ? COLORS[q[10]] : mine ? GOLD : "#ff5036";
     if (q[19]) return;
@@ -333,7 +333,7 @@ export function splash(e) {
     if (q[19] || q[6]) return;
     const crowded = people.length >= 8;
     const tag = (mine ? "你" : crowded ? [...name(id)].slice(0,2).join("") : name(id)) + (q[4] ? " "+Math.ceil(q[4]) : "");
-    const s = Math.max(mine?25:21,(mine?14:crowded?10:11)/z), width = s * [...tag].length + 12;
+    const s = Math.max(mine?25:21,(mine?16:p===follow?13:crowded?10:11)/z), width = s * [...tag].length + 12;
     const h = mine ? s*.8+8 : s*.65+4, above = Math.max(p.high,68+h), below = 26+h;
     const spot = freeTag(names,BW,BH,a,b,width/2+5,h,[-above,below,-above-42,below+42]);
     if (!spot) {
@@ -346,7 +346,7 @@ export function splash(e) {
       return;
     }
     const {x:cx,y} = spot;
-    x.globalAlpha = crowded && !mine ? .78 : 1;
+    x.globalAlpha = crowded && !mine && p!==follow ? .78 : 1;
     box(x,cx-width/2,y-s*.65,width,s*1.3,9,mine?GOLD:team?c:INK,4);
     word(x,tag,cx,y,s,mine||team?INK:CREAM);
     x.globalAlpha = 1;
@@ -408,9 +408,28 @@ export function splash(e) {
     }
     fx.draw(x);
     for (const p of people) if (!p.row[19] && !p.row[6]) names.push({ x:p.px, y:p.py-21, w:30, h:46 });
-    if (net.players[me]) badge(x,net.players[me],z,people);
-    for (const p of people) if (p.id!==me && p.row[4]) badge(x,p,z,people);
-    for (const p of people) if (p.id!==me && !p.row[4]) badge(x,p,z,people);
+    // 自己退到場邊後，白色框跟著仍在場上的人。
+    const self = net.players[me];
+    if (alive(self)) follow = null;
+    else if (!alive(follow) || net.players[follow.id] !== follow) follow = people.find(alive);
+    const focus = follow || self;
+    if (alive(focus)) {
+      const r = S*.52, c = follow ? CREAM : GOLD;
+      x.save(); x.translate(focus.px, focus.py);
+      for (let i=0;i<4;i++) {
+        x.beginPath(); x.moveTo(r*.42,r); x.lineTo(r,r); x.lineTo(r,r*.42);
+        stroke(x,10,INK); stroke(x,6,c); x.rotate(Math.PI/2);
+      }
+      x.restore();
+      badge(x,focus,z,people);
+    }
+    if (self?.row[6] && !self.row[19] && !self.fall) {
+      const r = 10/z;
+      oval(x,self.px,self.py+r,r,r,GOLD,4,INK);
+      word(x,"你",self.px,self.py+r,14/z,INK);
+    }
+    for (const p of people) if (p!==focus && p.row[4]) badge(x,p,z,people);
+    for (const p of people) if (p!==focus && !p.row[4]) badge(x,p,z,people);
   }
   function controls(x, left, right, y, r, row) {
     const dx = joy?.dx || 0, dy = joy?.dy || 0, k = r*.58/7;
@@ -445,7 +464,7 @@ export function splash(e) {
     const clue = side ? "丟小球讓對手變慢" : trapped ? p[14] ? "按一下戳破水泡" : team ? "靠向隊友求救" : "快連點掙脫" :
       team && p?.[14] && m.sc[mine]<m.sc[1-mine] && m.l>G.LIMIT-3 ? "落後隊每人送一根針" :
       hintT>0 ? hint : (m.rd===2 || !team && m.rd===3) && m.l>G.LIMIT-2.5 ? "加一球，多噴一格" : hot ? "要淹了，往中間跑" : active.some(q=>q[4] && q[10]===mine) ? "快碰隊友救人" : active.some(q=>q[4]) ? "快碰對手的水泡" : "炸箱子，轉彎躲水";
-    const info = p && !side ? "水球 "+p[5]+"  射程 "+p[8]+(p[14]?"  針":"")+(p[15]?"  踢":"") : "場上 "+active.length+" 人";
+    const info = p && !side ? "水球 "+p[5]+"  射程 "+p[8]+(p[14]?"  針":"")+(p[15]?"  踢":"") : "場上 "+active.length+" 人"+(follow?"  看 "+name(follow.id):"");
     const topY = small ? 70 : tall ? top-63 : 20*scale;
     function sign(a,b,width,text,size,c=RED) {
       box(x,a-width/2,b-size, width,size*2+4,9,"#300f09",3);
@@ -462,7 +481,7 @@ export function splash(e) {
       word(x,title,a,alt(139),Math.round(15*scale),GOLD,4);
       word(x,"先拿兩分",a,alt(168),Math.round(16*scale),CREAM,4);
       if (margin>200) put(x,lamp(),b,alt(67),.64*scale);
-      word(x,info,b,alt(132),Math.round((margin<164 ? 12 : 15)*scale),CREAM,4);
+      word(x,info,b,alt(132),Math.min(Math.floor((margin-12)/[...info].length),Math.round((margin<164 ? 12 : 15)*scale)),CREAM,4);
       word(x,clue,b,alt(171),Math.round((margin<164?15:18)*scale),GOLD,4);
       if (tv) {
         for (let j=0;j<active.length;j++) {
@@ -483,16 +502,16 @@ export function splash(e) {
     });
     word(x,String(seconds),mid,topY,31,seconds<10?"#ff8d65":CREAM,6,scale);
     if (small) {
-      word(x,clue,mid,top+BH*z+23,19,GOLD,4);
-      word(x,info,mid,top+BH*z+45,14,CREAM,4);
+      word(x,clue,mid,top+BH*z+22,18,GOLD,4);
+      word(x,info,mid,top+BH*z+43,14,CREAM,4);
     } else if (tall) {
       word(x,"先拿兩分",mid,topY+32,15,CREAM,4);
-      word(x,clue,mid,top+BH*z+39,21,GOLD,4);
-      word(x,info,mid,top+BH*z+70,16,CREAM,4);
+      word(x,clue,mid,top+BH*z+27,20,GOLD,4);
+      word(x,info,mid,top+BH*z+51,15,CREAM,4);
     }
     if (!see) {
-      const r = tall ? 54 : Math.min(55,margin*.32), a = tall ? 85 : margin/2;
-      controls(x,a,w-a,h-(tall?91:83),r,p);
+      const r = small ? 46 : tall ? 54 : Math.min(55,margin*.32), a = tall ? 76 : margin/2;
+      controls(x,a,w-a,h-(small?73:tall?91:83),r,p);
       if (e.feel?.hintAlpha && !trapped && !side) {
         x.globalAlpha = e.feel.hintAlpha;
         word(x,"拖著走",a,h-16,14,CREAM,3);
@@ -514,8 +533,8 @@ export function splash(e) {
       const dx = joy ? joy.dx : (keys.KeyD||0)-(keys.KeyA||0), dy = joy ? joy.dy : (keys.KeyS||0)-(keys.KeyW||0);
       const len = Math.hypot(dx,dy), strength = len && (!joy || joy.active) ? 1/len : 0;
       const ev = net.step(performance.now(),e.raw??dt,dx*strength,dy*strength);
-      const m = net.frame || before, tall = h>w, z = tall ? Math.min((w-20)/BW,(h-320)/BH) : Math.min((h-(see&&w>980?105:65))/BH,(w-264)/BW);
-      const top = tall ? h<640 ? 102 : (h-BH*z)/2-19 : (h-BH*z)/2+(see&&w>980?23:17);
+      const m = net.frame || before, tall = h>w, z = tall ? Math.min((w-16)/BW,(h-(h<640?272:320))/BH) : Math.min((h-(see&&w>980?105:56))/BH,(w-264)/BW);
+      const top = tall ? h<640 ? 97 : (h-BH*z)/2-19 : (h-BH*z)/2+(see&&w>980?23:17);
       if (lastRound!==m.rd) { lastRound=m.rd; hintT=0; fx.p.length=fx.t.length=0; }
       effects(ev);
       pattern ||= x.createPattern(fabric(),"repeat");

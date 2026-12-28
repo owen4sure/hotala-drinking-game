@@ -1,6 +1,6 @@
 // 定時炸彈：主題、亂入的規矩、丟出去、不算
 import { html, useState, useEffect } from "../vendor/preact.js";
-import { Pan, Gap, Res, Next, Dots, People } from "./play.js";
+import { Pan, Gap, Res, Next, People } from "./play.js";
 import { sfx, buzz, startTick, stopTick } from "./audio.js";
 
 const LIVE = 5500;
@@ -18,5 +18,5 @@ export function bomb(c) {
   useEffect(() => { if (!run) return; if (g.t === me) buzz(g.back ? [60, 40, 60] : 40); if (g.back) sfx("bad"); else if (neu) sfx("spicy"); }, [g.r]);
   if (g.ph === "end") return html`<${Gap} c=${c}/><${Pan} c><p>主題</p><h2>${g.q}</h2><div class="mt"><${Res} c=${c} p=${g.n > 1 ? `傳了 ${g.n} 手。` : ""}/></div><${Next} c=${c} t="下一顆炸彈"/><//>`;
   if (!run) return html`<${Gap} c=${c}/><${Pan} c><h2 style="font-size:39px">${g.q}</h2><p>從 ${c.nm(g.t)} 開始</p><button class="b red mt" onClick=${() => { sfx("spicy"); c.act("light"); }}>點燃引信</button><//>`;
-  return html`<${Gap} c=${c}/><${Pan} c><p>主題</p><h2 class=${"bmq" + (neu && g.tw.k === "swap" ? " new" : "")} key=${g.q}>${g.q}</h2>${g.tw && html`<p class=${"bmt " + g.tw.k} key=${g.tn}>${g.tw.t}</p>`}${my ? html`<p class="bmy">${g.back ? "大家說不算，再說一個！" : c.local ? `炸彈在 ${c.nm(g.t)} 手上` : "炸彈在你手上！"}</p>${pick ? html`<${People} c=${c} ids=${c.duo.filter(i => i !== g.t)} on=${i => c.act("pass", i)}/>` : html`<button class="b red mt bmb" onClick=${() => { sfx("whoosh"); c.act("pass"); }}>說完了，丟出去</button>`}` : html`<${Dots}>${g.back ? "退回去給" : "在"} ${c.nm(g.t)}${g.back ? "" : " 手上"}<//>`}<${Nope} c=${c}/><//>`;
+  return html`<${Gap} c=${c}/><${Pan} c>${my ? html`<p>主題</p>` : html`<p class="receiver" role="status">${g.back ? "退回給" : ""}<b>${c.nm(g.t)}</b> 接招</p>`}<h2 class=${"bmq" + (neu && g.tw.k === "swap" ? " new" : "")} key=${g.q}>${g.q}</h2>${g.tw && html`<p class=${"bmt " + g.tw.k} key=${g.tn}>${g.tw.t}</p>`}${my ? html`<p class="bmy">${g.back ? "大家說不算，再說一個！" : c.local ? `炸彈在 ${c.nm(g.t)} 手上` : "炸彈在你手上！"}</p>${pick ? html`<${People} c=${c} ids=${c.duo.filter(i => i !== g.t)} on=${i => c.act("pass", i)}/>` : html`<button class="b red mt bmb" onClick=${() => { sfx("whoosh"); c.act("pass"); }}>說完了，丟出去</button>`}` : null}<${Nope} c=${c}/><//>`;
 }

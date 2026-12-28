@@ -1,6 +1,6 @@
 // 三層蒸蛋糕。模擬手機也走 FloorSync，畫面不自行判出局。
 import { Playout, between, Walker, Crowd } from "./sync.js";
-import { TAU, clamp, lerp, rng, sprite, put, rr, ell, lg, rg, label, BODY } from "./fx.js";
+import { TAU, clamp, lerp, rng, sprite, put, rr, ell, lg, rg, label, BODY, freeTag } from "./fx.js";
 import { poseS } from "./arcade.js";
 import { sfx, buzz } from "./audio.js";
 import * as F from "../shared/floor.js";
@@ -303,7 +303,8 @@ export function floor(e) {
   }
   let joy, T=0, press=0, view=0, z=0, cx, cy, unit, cam=0, rd=0, hitPalm, lastFx=-2;
   const pc=matchMedia("(hover:hover) and (pointer:fine)").matches;
-  const drawList=[], bg=wood(), napkin=cloth(), rest=sticks(), dish=saucer(), tray=plate(), fist=palm();
+  const drawList=[], tags=[], bg=wood(), napkin=cloth(), rest=sticks(), dish=saucer(), tray=plate(), fist=palm();
+  let follow;
   const act = k => { if(!e.live() || e.see) return; if(net.press(k,performance.now())) press=1; };
   const key = v => {
     if(e.see || !["KeyW","KeyA","KeyS","KeyD","KeyE","Space"].includes(v.code)) return;
@@ -393,16 +394,18 @@ export function floor(e) {
     }
     x.restore();
   }
-  function name(x,p,W) {
+  function name(x,p,W,H) {
     if(p.z!==z && !p.drop) return;
-    const mine=p.id===me, t=mine?"你":(p.name??=[...e.c.raw(p.id)].slice(0,4).join(""));
-    const sz=mine?16:clamp(unit*31,11,15), w=mine?32:Math.max(30,sz*[...t].length+10);
-    const X=clamp(p.X,w/2+4,W-w/2-4),Y=Math.max(p.tagY,55);
-    if(!mine && net.P && Math.abs(X-net.players[me].X)<w/2+22 && Math.abs(Y-net.players[me].tagY)<36) return;
+    const mine=p.id===me, focus=mine||p===follow, t=mine?"你":(p.name??=[...e.c.raw(p.id)].slice(0,drawList.length>=8?2:4).join(""));
+    const sz=focus?16:clamp(unit*31,11,15), w=mine?32:Math.max(30,sz*[...t].length+10);
+    const gap=p.tagY-p.Y-4, spot=freeTag(tags,W,H,p.X,p.Y,w/2+3,sz/2+5,[gap,24,gap-24]);
+    if(!spot && !focus)return;
+    const X=spot?.x??clamp(p.X,w/2+3,W-w/2-3),Y=spot?.y??clamp(p.tagY,tags[0].h+14,H-tags[1].h-14);
+    if(!spot)tags.push({x:X,y:Y,w:w/2+3,h:14});
     const c=e.g.A?(p.tm?RED:BLUE):INK;
-    box(x,X,Y,w,sz+6,6,mine?GOLD:c,2,mine&&e.g.A?c:INK);
-    word(x,t,X,Y+1,sz,mine?INK:PAPER,"");
-    if(mine){path(x,[X-4,Y+10,X,Y+16,X+4,Y+10]);fill(x,GOLD);}
+    box(x,X,Y,w,sz+6,6,focus?GOLD:c,2,focus&&e.g.A?c:INK);
+    word(x,t,X,Y+1,sz,focus?INK:PAPER,"");
+    if(focus){const d=Y<p.Y?1:-1;path(x,[X-4,Y+10*d,X,Y+16*d,X+4,Y+10*d]);fill(x,GOLD);}
   }
   function hand(x,s) {
     const p=net.players[s.o], X=cx+s.x*unit,Y=cy+s.y*unit*PITCH;
@@ -441,7 +444,7 @@ export function floor(e) {
     word(x,"第 "+m.rd+" 局",-94,0,16); word(x,sec+" 秒",0,0,19,sec<=10?"#ff7953":GOLD);
     word(x,"剩 "+alive+" 人",92,0,16); x.restore();
     e.feel?.clock(m.ph==="play" ? F.LIMIT-net.age : 0);
-    const status= !self?"觀戰中":watch?"你出局了":self.row[5]?"可以再跳一次":net.age<5?"往亮磚走":z===2?"踩空就出局":"撐到最後";
+    const status=follow?(self?"出局，看":"看 ")+follow.name:!self?"觀戰中":watch?"你出局了":self.row[5]?"可以再跳一次":net.age<5?"往亮磚走":z===2?"踩空就出局":"撐到最後";
     const sc=e.g.A?"藍 "+score[0]+" 比 "+score[1]+" 紅":self?"你拿 "+score[self.tm]+" 分":"先拿兩分";
     if(wide) {
       const left=Math.max(63,edge),right=W-left;
@@ -511,6 +514,7 @@ export function floor(e) {
         drawList.push(p); if(p.z<3){focus=Math.min(focus,p.z);alive++;}
       }
       z=watch?Math.min(2,focus):Math.min(2,self.z);
+      follow=watch?drawList.find(p=>p.z===z):null;
       if(rd!==net.latest.rd){rd=net.latest.rd;cam=z;fx.p.length=fx.t.length=0;hitPalm=null;}
       const dest=self?.drop&&self.z<3?z-clamp((self.drop-net.clock)/F.DROP,0,1):z;
       cam=lerp(cam,dest,1-Math.exp(-dt*19));
@@ -518,9 +522,17 @@ export function floor(e) {
       for(let i=2;i>=0;i--)layer(x,i);
       for(const v of ev)effect(v);
       drawList.sort((a,b)=>(a.z===z)-(b.z===z)||a.y-b.y);
-      for(const p of drawList)player(x,p);
-      for(const p of drawList)if(p!==self)name(x,p,W);
-      if(!watch)name(x,self,W);
+      tags.length=0;
+      const head=wide?45*Math.min(1.48,H/400):H<640?123:144;
+      const foot=wide?H-(watch&&self?55:0):Math.min(H*.705,H-190)-19;
+      tags.push({x:cx,y:0,w:cx,h:head},{x:cx,y:H,w:cx,h:H-foot});
+      for(const p of drawList){
+        player(x,p);
+        if(p.z===z)tags.push({x:p.X,y:(p.Y+p.tagY)/2+8,w:15,h:(p.Y-p.tagY)/2-2});
+      }
+      const primary=watch?follow:self;
+      if(primary)name(x,primary,W,H);
+      for(const p of drawList)if(p!==primary)name(x,p,W,H);
       for(const s of net.hands.values()) hand(x,s);
       if(hitPalm && T-lastFx<.07)hand(x,hitPalm);
       fx.draw(x);x.restore();hud(x,W,H,wide,self,watch,alive);
