@@ -65,7 +65,7 @@ export function bang(e) {
           const late = e.c.local ? 0 : Math.max(0, e.sess.now() - e.g.since); t0 = performance.now() - late;
           while (from < N.length && clock() - N[from].t > GOOD) from++;
         }
-        t = clock();
+        t = clock(); e.feel?.clock(C.end-t);
         if (e.dj() && !stop) { heard = false; stop = jam(C.tune, BARS + 1, () => { heard = true; return clock(); }); }
         while (from < N.length && (N[from].done || t - N[from].t > GOOD)) { const n = N[from++]; if (!n.done) { n.lost = 1; if (combo > 9) sfx("back"); combo = 0; miss = 1; say("漏了", n.l, "#ff9a86", 24); } }
         if (!fin && t > C.end + .35) { fin = .001; e.lab = `${sc} 分`; sfx("win"); e.finish(sc); }

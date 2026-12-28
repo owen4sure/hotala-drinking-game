@@ -443,7 +443,7 @@ export function tank(e) {
     fx.burst(X, Y, 10, { k: "smoke", c: "#432618", v: 193, s: 28, l: .62 });
     fx.ring(X, Y, 110, CREAM, .3, 16); sfx("boom");
     const mine = id === me || by === me; fx.shake(mine ? 17 : 6); fx.stop = mine ? .085 : .036;
-    if (mine) buzz([48, 22, 64]);
+    if (id === me) buzz([48, 22, 64]); else if (by === me) e.feel?.score();
     if (id === me) { aim = joy = null; toast = { t: t + 1.45, text: by === me ? "轟到自己啦" : why === "fire" ? "烤焦了" : why === "mine" ? "踩到地雷" : "爆車啦" }; }
     else if (by === me) toast = { t: t + 1.3, text: "擊破" + short(raw(id)) };
   }
@@ -566,6 +566,7 @@ export function tank(e) {
       x.restore();
     };
     const remain = Math.max(0, Math.ceil(Math.min(m.limit - m.time, m.l)));
+    e.feel?.clock(remain);
     const timer = (X, Y) => {
       words(x, "第 " + rd + " 回合", X, Y - 26 * z, 15, GOLD, z);
       words(x, remain + " 秒", X, Y + 2 * z, 28, remain < 5 ? "#ff8057" : CREAM, z);
@@ -594,7 +595,11 @@ export function tank(e) {
         const dx = q && !q.mouse ? q.x - q.x0 : 0, dy = q && !q.mouse ? q.y - q.y0 : 0, k = Math.min(.57, 26 / (Math.hypot(dx, dy) || 1)) * z;
         put(x, stickS(c, false), X, y, z); put(x, stickS(c, true), X + dx * k, y + dy * k, z * (q ? .91 : 1));
         words(x, name, X + dx * k, y + dy * k - z, 24, CREAM, z);
-        words(x, sub, X, y + 82 * z, 15, "#ffe3aa", z);
+        if (e.feel?.hintAlpha) {
+          x.globalAlpha = e.feel.hintAlpha;
+          words(x, sub, X, y + 82 * z, 15, "#ffe3aa", z);
+          x.globalAlpha = 1;
+        }
       };
       const d = wide ? L : mid - 116 * z;
       stick(joy, d, "#f4b33c", "走", "拖著走"); stick(aim, W - d, "#eb3924", "射", "放開射");

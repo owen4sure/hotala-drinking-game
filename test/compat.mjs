@@ -189,3 +189,7 @@ await check("R5-10 連續釋放有間隔和上限，回前景恢復", async () =
   }
   assert.ok(calls > 1 && calls <= 4); const n = calls; await events.visibilitychange(); assert.equal(calls, n + 1);
 });
+await check("舊 iPhone 讀不懂的語法一個都不能有（一出現整頁打不開）", async () => {
+  const { readdirSync } = await import("node:fs");
+  for (const d of ["js", "shared"]) for (const f of readdirSync(new URL("../" + d, import.meta.url))) if (f.endsWith(".js")) assert.ok(!/\(\?<[=!]/.test(read(d + "/" + f)), d + "/" + f + " 用了向後查找");
+});

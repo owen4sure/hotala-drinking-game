@@ -40,6 +40,7 @@ export function tug(e) {
     const t = clock(), go = e.g.ph === "play", low = H < 480, tv = e.sess.screen, big = tv ? 1.35 : 1;
     if (pend && performance.now() - last > 110) { e.sess.live({ k: "n", n: Math.min(8, pend) }); pend = 0; last = performance.now(); }
     let nb = 0; while (nb < 18 && t > BEATS[nb] + .001) nb++; if (go && nb - 1 > seen && t < MASH) { seen = nb - 1; if (win === null) { sfx("bowl"); if (!(thump > .3)) thump = .35; } if (seen > 1 && mine && !e.see && !((seen - 2) in got)) combo = 0; }
+    e.feel?.clock(go && win === null ? END-t : 0);
     if (go && t > MASH - .9 && !mode) { mode = 1; e.tune("fight"); } if (mode === 1 && t >= MASH) { mode = 2; if (win === null) { sfx("go"); fx.shake(10); buzz([40, 30, 60]); } } if (mode === 2 && win === null) { const n = Math.ceil(END - t); if (n < tick && n > 0 && n < 4) { tick = n; sfx("count"); } }
     const G = low ? H * .54 : tv ? H * .57 : H * .47, N = Math.max(side[0].length, side[1].length), gap = N > 5 ? 32 : N > 3 ? 37 : 45; Z = clamp((W / 2 - 6) / (PW * 2 - 4 + (N - 1) * gap + 24), .6, low ? Math.min(1.25, H / 320) : 1.75); if (!low) Z = Math.min(Z, H * .3 / 118);
     const o = fx.off(), cx = W / 2, jit = go && win === null ? Math.sin(T * 44) * 1.2 : 0, u = win ? win * Math.min(1, wt / .5) * 26 + win * Math.max(0, wt - .35) * (260 + N * 30) : 0; const S = show / 100 * (PW + 4) + u;

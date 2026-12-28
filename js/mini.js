@@ -254,6 +254,7 @@ export function tray(e) {
       put(x, arrow(), w.dx * d, w.dy * d * .91, 1, Math.atan2(w.dy * .91, w.dx));
     }
     fx.draw(x); x.restore();
+    e.feel?.clock(TRAY_LIMIT - w.tick/100);
     const score = trayScore(w), a = wide ? side / 2 : cx, b = wide ? W - side / 2 : cx;
     const u = wide ? Math.min(1.5, side / 175) : Math.min(1.4, W / 365, H / 700);
     const sy = wide ? H * .29 : H * .117, iy = wide ? H * .41 : Math.min(H * .78, H - 66 - 97 * u);
@@ -422,7 +423,7 @@ export function order(e) {
       fx.burst(cx, cy, ok ? 10 : 16, { c: ok ? [GOLD, WHITE] : [RED, PAPER], k: "bit", s: 10, v: g.h * 1.4, g: 280, l: .39 });
       if (!ok) fail("點錯啦");
       else {
-        sfx("combo", pitch[i]); buzz(13); fx.ring(cx, cy, g.h * .52, WHITE, .27, 5);
+        sfx("combo", pitch[i]); e.feel?.score(false); fx.ring(cx, cy, g.h * .52, WHITE, .27, 5);
         if (w.ph === "clear") { sfx("coin"); fx.stop = .04; }
       }
       break;
@@ -470,6 +471,7 @@ export function order(e) {
 
     const ry = wide ? y : 32 * u, rx = wide ? (W - sw) / 4 + 27 : W * .31, sx = wide ? W - (W - sw) * .33 : W * .6;
     label(x, "第 " + w.round + " 輪", rx, ry, Math.round(23 * u), PAPER, outline);
+    e.feel?.clock(ORDER_LIMIT-w.time);
     label(x, GAMES.order.fmt(w.score), sx, ry, Math.round(27 * u), GOLD, outline);
     for (let i = 0; i < 2; i++) put(x, heart(), W - (24 + i * 31) * u, ry, u, 0, i < w.lives ? 1 : .28);
 

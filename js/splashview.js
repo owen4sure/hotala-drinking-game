@@ -272,7 +272,7 @@ export function splash(e) {
   };
   function effects(ev) {
     let sprayed = false;
-    for (const [k,id,a,b] of ev) {
+    for (const [k,id,a,b,by] of ev) {
       if (id === me && (k === "put" || k === "help")) tap();
       if (k === "jet") {
         if (!sprayed) { sfx("spray"); fx.shake(4); sprayed = true; }
@@ -288,14 +288,15 @@ export function splash(e) {
           for (const pop of fx.t) if (Math.abs(pop.x-x)<115 && Math.abs(pop.y-y)<42) y=pop.y<110 ? pop.y+48 : pop.y-48;
           fx.pop(k === "save" ? "得救！" : "出局！",x,y,GOLD,32);
         }
-        if (id === me) { fx.stop = .065; fx.shake(10); buzz(45); sfx(k === "out" ? "ko" : k === "hit" ? "squish" : "ding"); }
+        if (by === me && id !== me && k === "hit") { e.feel?.impact(false); buzz(12); }
+        if (id === me) { if (k !== "save") e.feel?.impact(true); fx.stop = .065; fx.shake(10); buzz(k === "save" ? [12,38,12] : k === "out" ? [48,25,75] : 38); sfx(k === "out" ? "ko" : k === "hit" ? "squish" : "ding"); }
       }
       if (k === "item") {
         fx.burst(X(a),Y(a),9,{c:GOLD, k:"bit", v:115});
         if (id === me) { hint = G.ITEMS[b-1]; hintT = 1.2; sfx("coin"); buzz(12); }
       }
       if (k === "flood") { sfx("pour"); fx.shake(6); }
-      if (k === "point") { sfx("win"); fx.stop = .08; }
+      if (k === "point") { if (id === net.players[me]?.row[10]) e.feel?.score(); sfx("win"); fx.stop = .08; }
     }
   }
   const names = [];
@@ -335,7 +336,15 @@ export function splash(e) {
     const s = Math.max(mine?25:21,(mine?14:crowded?10:11)/z), width = s * [...tag].length + 12;
     const h = mine ? s*.8+8 : s*.65+4, above = Math.max(p.high,68+h), below = 26+h;
     const spot = freeTag(names,BW,BH,a,b,width/2+5,h,[-above,below,-above-42,below+42]);
-    if (!spot) return;
+    if (!spot) {
+      // 角落擠滿人時，自己的標記留在腳下。
+      if (mine) {
+        const r = 8/z, y = Math.min(BH-r,b+12);
+        oval(x,a,y,r,r,GOLD,3,INK);
+        word(x,"你",a,y,12/z,INK);
+      }
+      return;
+    }
     const {x:cx,y} = spot;
     x.globalAlpha = crowded && !mine ? .78 : 1;
     box(x,cx-width/2,y-s*.65,width,s*1.3,9,mine?GOLD:team?c:INK,4);
@@ -430,6 +439,7 @@ export function splash(e) {
     const p = net.players[me]?.row, mine = p?.[10], side = p?.[6], trapped = p?.[4], active = m.b.filter(b=>!b[6]&&!b[19]);
     const seconds = Math.ceil(m.l), title = G.MAPS[map]+"  第 "+m.rd+" 局";
     const nameOf = i => team ? teamName(e.c.S,i) : name(m.b.find(q=>q[10]===i)[0]);
+    e.feel?.clock(seconds);
     const first = m.sc.indexOf(Math.max(...m.sc));
     const hot = m.flood || seconds <= G.LIMIT-27;
     const clue = side ? "丟小球讓對手變慢" : trapped ? p[14] ? "按一下戳破水泡" : team ? "靠向隊友求救" : "快連點掙脫" :
@@ -482,6 +492,12 @@ export function splash(e) {
     if (!see) {
       const r = tall ? 54 : Math.min(55,margin*.32), a = tall ? 85 : margin/2;
       controls(x,a,w-a,h-(tall?91:83),r,p);
+      if (e.feel?.hintAlpha && !trapped && !side) {
+        x.globalAlpha = e.feel.hintAlpha;
+        word(x,"拖著走",a,h-16,14,CREAM,3);
+        word(x,"點一下",w-a,h-16,14,CREAM,3);
+        x.globalAlpha = 1;
+      }
     }
     if (m.pause && m.pause<(m.end?1.28:.83)) {
       const text = m.last<0 ? "平手" : nameOf(m.last)+(m.end?"贏了！":"拿一分！");

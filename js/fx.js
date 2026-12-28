@@ -23,16 +23,84 @@ export const label = (x, t, X, Y, s, c, o = {}, z = 1) => {
   if (!q || stale(q)) { if (tc.size > 260) for (const z of [...tc.keys()].slice(0, 130)) tc.delete(z); const D = 2, lw = o.lw || s * .2; q = document.createElement("canvas"); const m = watch(q.getContext("2d"), q); m.font = `${o.w || 400} ${s}px ${o.f || SIGN}`; q.W = Math.ceil(m.measureText(t).width + lw * 2 + 6); q.H = Math.ceil(s * 1.5 + lw * 2); q.width = q.W * D; q.height = q.H * D; m.scale(D, D); m.translate(q.W / 2, q.H / 2); txt(m, t, 0, 0, s, c, { ...o, a: "center" }); q.p = lw + 3; tc.set(k, q); }
   const w = q.W * z, h = q.H * z; x.drawImage(q, o.a === "left" ? X - q.p * z : o.a === "right" ? X - w + q.p * z : X - w / 2, Y - h / 2, w, h);
 };
+// 只讀畫面事件，不送出操作。
+export class Feedback {
+  constructor(buzz, calm) {
+    this.buzz = buzz;
+    this.calm = calm;
+    this.chain = this.ttl = this.flash = this.hint = 0;
+  }
+  clock(seconds) {
+    const s = Math.ceil(seconds);
+    if (s === this.seconds) return;
+    this.seconds = s;
+    if (s === 10 || s === 3 || s === 2 || s === 1) this.buzz(s === 10 ? [12, 70, 12] : 10);
+  }
+  get hintAlpha() {
+    return this.used ? Math.max(0, this.hint * 4) : 1;
+  }
+  impact(hurt) {
+    this.color = hurt ? "#f45339" : "#fff3dc";
+    this.flash = hurt ? .3 : .14;
+  }
+  score(show = true) {
+    this.chain = this.combo > 0 ? this.chain + 1 : 1;
+    this.combo = 2.4;
+    this.color = "#ffcf33";
+    this.flash = .22;
+    if (show && this.chain >= 2) this.note("連拿 " + this.chain + " 次", this.color);
+    this.buzz(this.chain > 1 ? [18, 24, 32] : 16);
+  }
+  note(text, color, duration = 1) {
+    this.text = text; this.paper = color; this.ttl = duration;
+  }
+  down(seconds, why) {
+    if (seconds > 0) {
+      this.combo = 0;
+      this.fell = true;
+      this.note(why + "　" + Math.ceil(seconds) + " 秒回場", "#fff3dc");
+    } else if (this.fell) {
+      this.fell = false;
+      this.note("回來了！", "#ffcf33");
+      this.buzz([12, 38, 12, 38, 24]);
+    }
+  }
+  step(dt) {
+    if (this.combo > 0) this.combo -= dt;
+    if (this.ttl > 0) this.ttl -= dt;
+    if (this.flash > 0) this.flash -= dt;
+    if (this.hint > 0) this.hint -= dt;
+  }
+  draw(x, W, H) {
+    const s = this.seconds;
+    if (s > 0 && s <= 10) {
+      x.fillStyle = "#931d16"; x.fillRect(0,0,W,5);
+      x.fillStyle = s <= 3 ? "#ff7145" : "#ffcf33";
+      x.fillRect(W*(10-s)/20,0,W*s/10,5);
+    }
+    if (this.flash > 0) {
+      x.fillStyle = this.color;
+      x.fillRect(0,H*.27,4,H*.46); x.fillRect(W-4,H*.27,4,H*.46);
+    }
+    if (this.ttl > 0) {
+      const w = Math.min(W-24, 30 + [...this.text].length*16), y = H-28;
+      x.save(); x.globalAlpha = this.calm ? 1 : Math.min(1,this.ttl*5);
+      rr(x,(W-w)/2,y-17,w,34,10); x.fillStyle="#43150e"; x.fill();
+      txt(x,this.text,W/2,y,16,this.paper,{w:900,f:BODY});
+      x.restore();
+    }
+  }
+}
 export class FX {
   constructor() { this.p = []; this.t = []; this.sh = 0; this.stop = 0; this.calm = matchMedia("(prefers-reduced-motion: reduce)").matches; }
   add(o) { if (this.p.length > 420) this.p.shift(); this.p.push({ vx: 0, vy: 0, g: 0, r: 0, vr: 0, s: 5, c: "#fff", k: "o", d: 1, l: .5, ...o, L: o.l || .5 }); }
-  burst(X, Y, n, o = {}) { for (let i = 0; i < n; i++) { const a = o.a !== undefined ? o.a + (Math.random() - .5) * (o.w || 1) : Math.random() * TAU, v = (o.v || 160) * (.3 + Math.random() * .9), c = Array.isArray(o.c) ? o.c[Math.random() * o.c.length | 0] : o.c || "#fff"; this.add({ x: X, y: Y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - (o.up || 0), g: o.g || 0, s: (o.s || 5) * (.5 + Math.random()), c, k: o.k || "o", l: (o.l || .5) * (.6 + Math.random() * .7), r: Math.random() * TAU, vr: (Math.random() - .5) * 14, d: o.d ?? .94 }); } }
+  burst(X, Y, n, o = {}) { if (this.calm) n = Math.min(3,n); for (let i = 0; i < n; i++) { const a = o.a !== undefined ? o.a + (Math.random() - .5) * (o.w || 1) : Math.random() * TAU, v = (o.v || 160) * (.3 + Math.random() * .9), c = Array.isArray(o.c) ? o.c[Math.random() * o.c.length | 0] : o.c || "#fff"; this.add({ x: X, y: Y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - (o.up || 0), g: o.g || 0, s: (o.s || 5) * (.5 + Math.random()), c, k: o.k || "o", l: (o.l || .5) * (.6 + Math.random() * .7), r: Math.random() * TAU, vr: (Math.random() - .5) * 14, d: o.d ?? .94 }); } }
   ring(X, Y, r, c = "#fff", l = .35, w = 6) { this.p.push({ x: X, y: Y, k: "ring", s: r, c, l, L: l, w, vx: 0, vy: 0, g: 0, d: 1 }); }
   pop(t, X, Y, c = "#fff", s = 26, o = "#2a1610") { this.t.push({ t, x: X, y: Y, c, s, o, l: .85, L: .85 }); if (this.t.length > 26) this.t.shift(); }
   shake(v) { if (!this.calm) this.sh = Math.max(this.sh, v); }
-  step(dt) { this.sh *= .0008 ** dt; for (const p of this.p) { p.l -= dt; p.vy += p.g * dt; const f = p.d ** (dt * 60); p.vx *= f; p.vy *= f; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt; } this.p = this.p.filter(p => p.l > 0); for (const t of this.t) { t.l -= dt; t.y -= 52 * dt * t.l * 1.6; } this.t = this.t.filter(t => t.l > 0); }
+  step(dt) { this.sh *= .0008 ** dt; for (const p of this.p) { p.l -= dt; p.vy += p.g * dt; const f = p.d ** (dt * 60); p.vx *= f; p.vy *= f; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt; } this.p = this.p.filter(p => p.l > 0); for (const t of this.t) { t.l -= dt; if (!this.calm) t.y -= 52 * dt * t.l * 1.6; } this.t = this.t.filter(t => t.l > 0); }
   off() { return this.sh > .3 ? [(Math.random() - .5) * this.sh, (Math.random() - .5) * this.sh] : [0, 0]; }
-  draw(x) { for (const p of this.p) { const k = p.l / p.L; if (p.k === "ring") { x.globalAlpha = k; x.strokeStyle = p.c; x.lineWidth = p.w * k; x.beginPath(); x.arc(p.x, p.y, p.s * (1 - k * k), 0, TAU); x.stroke(); continue; } x.globalAlpha = Math.min(1, k * 2.2); x.fillStyle = p.c; if (p.k === "o") { x.beginPath(); x.arc(p.x, p.y, p.s * (.35 + k * .65), 0, TAU); x.fill(); } else if (p.k === "smoke") { x.globalAlpha = k * .42; x.beginPath(); x.arc(p.x, p.y, p.s * (1.7 - k * .9), 0, TAU); x.fill(); } else { x.save(); x.translate(p.x, p.y); x.rotate(p.r); if (p.k === "bit") x.fillRect(-p.s / 2, -p.s / 3, p.s, p.s * .66); else { x.beginPath(); x.moveTo(-p.s * .7, p.s * .5); x.lineTo(0, -p.s); x.lineTo(p.s * .6, p.s * .6); x.fill(); } x.restore(); } } x.globalAlpha = 1; for (const t of this.t) { const k = 1 - t.l / t.L, z = k < .16 ? .4 + k / .16 * .85 : k < .28 ? 1.25 - (k - .16) / .12 * .25 : 1; x.globalAlpha = Math.min(1, t.l / t.L * 3); label(x, t.t, t.x, t.y, t.s, t.c, { o: t.o }, z); } x.globalAlpha = 1; }
+  draw(x) { for (const p of this.p) { const k = p.l / p.L; if (p.k === "ring") { x.globalAlpha = k; x.strokeStyle = p.c; x.lineWidth = p.w * k; x.beginPath(); x.arc(p.x, p.y, p.s * (1 - k * k), 0, TAU); x.stroke(); continue; } x.globalAlpha = Math.min(1, k * 2.2); x.fillStyle = p.c; if (p.k === "o") { x.beginPath(); x.arc(p.x, p.y, p.s * (.35 + k * .65), 0, TAU); x.fill(); } else if (p.k === "smoke") { x.globalAlpha = k * .42; x.beginPath(); x.arc(p.x, p.y, p.s * (1.7 - k * .9), 0, TAU); x.fill(); } else { x.save(); x.translate(p.x, p.y); x.rotate(p.r); if (p.k === "bit") x.fillRect(-p.s / 2, -p.s / 3, p.s, p.s * .66); else { x.beginPath(); x.moveTo(-p.s * .7, p.s * .5); x.lineTo(0, -p.s); x.lineTo(p.s * .6, p.s * .6); x.fill(); } x.restore(); } } x.globalAlpha = 1; for (const t of this.t) { const k = 1 - t.l / t.L, z = this.calm ? 1 : k < .16 ? .4 + k / .16 * .85 : k < .28 ? 1.25 - (k - .16) / .12 * .25 : 1; x.globalAlpha = Math.min(1, t.l / t.L * 3); label(x, t.t, t.x, t.y, t.s, t.c, { o: t.o }, z); } x.globalAlpha = 1; }
 }
 export const bottleS = (c = "#1c7a48") => sprite("btl" + c, 26, 62, x => { x.lineJoin = "round"; x.beginPath(); x.moveTo(-4, -28); x.lineTo(4, -28); x.lineTo(4.4, -15); x.quadraticCurveTo(10, -9, 10, -1); x.lineTo(10, 25); x.quadraticCurveTo(10, 28.500, 7, 28.500); x.lineTo(-7, 28.500); x.quadraticCurveTo(-10, 28.500, -10, 25); x.lineTo(-10, -1); x.quadraticCurveTo(-10, -9, -4.4, -15); x.closePath(); x.fillStyle = lg(x, -10, 0, 10, 0, shade(c, -.42), shade(c, .12), c, shade(c, -.5)); x.fill(); x.strokeStyle = shade(c, -.68); x.lineWidth = 2; x.stroke(); x.fillStyle = "#fbf0d6"; x.fillRect(-9.2, 3, 18.4, 14); x.fillStyle = "#d5261c"; x.fillRect(-9.2, 3, 18.4, 3); x.fillRect(-9.2, 14, 18.4, 3); txt(x, "乾", 0, 10.4, 8, "#d5261c"); x.fillStyle = "#e0b03a"; rr(x, -5.4, -31, 10.8, 5, 1.6); x.fill(); x.stroke(); x.fillStyle = "rgba(255,255,255,.5)"; rr(x, -7.4, -4, 2.4, 6, 1); x.fill(); rr(x, -7.4, 18.500, 2.4, 6, 1); x.fill(); });
 export const capS = () => sprite("cap", 34, 34, x => { x.beginPath(); for (let i = 0; i <= 84; i++) { const a = i / 84 * TAU, r = 14 + Math.cos(a * 21) * .9; x[i ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r); } x.fillStyle = lg(x, -10, -12, 10, 12, "#ffe9a0", "#e0a92c", "#a86d0e"); x.fill(); x.strokeStyle = "#6e4306"; x.lineWidth = 1.5; x.stroke(); ell(x, 0, 0, 10.4, 10.4); x.fillStyle = rg(x, -3, -4, 1, 13, "#f0503f", "#c4201a"); x.fill(); txt(x, "乾", 0, .8, 12.500, "#ffe7ae"); x.beginPath(); x.arc(0, 0, 8.8, 3.6, 4.7); x.strokeStyle = "rgba(255,255,255,.6)"; x.lineWidth = 1.6; x.stroke(); });

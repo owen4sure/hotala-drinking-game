@@ -221,6 +221,38 @@ function scenery(m, map) {
       shops.push({ ...q, a: q.road + (side < 0 ? 0 : Math.PI), j: i % 3 });
     }
   }
+  // 路面固定，讓畫布裁切視野外的路段。
+  const trace = (draw, fill, stroke, width) => {
+    const path = typeof Path2D === "function" ? new Path2D() : null;
+    if (path) draw(path);
+    return x => {
+      if (!path) { x.beginPath(); draw(x); }
+      if (fill) { x.fillStyle = fill; if (path) x.fill(path); else x.fill(); }
+      if (stroke) {
+        x.lineWidth = width; x.strokeStyle = stroke;
+        if (path) x.stroke(path); else x.stroke();
+      }
+    };
+  };
+  const bands = [[0,1,"#be8861"],[2,3,CREAM],[4,5,["#564846","#525559","#675146"][map]],[6,7,"#bf3826"]];
+  const road = bands.map(([l,r,c]) => trace(path => {
+    path.moveTo(edges[0][l].x,edges[0][l].y);
+    for (let i=1;i<=N;i++) path.lineTo(edges[i][l].x,edges[i][l].y);
+    for (let i=N;i>=0;i--) path.lineTo(edges[i][r].x,edges[i][r].y);
+    path.closePath();
+  },c,l!==6 && INK,4));
+  for (const [a,b] of [[2,4],[3,5],[6,7],[8,8],[9,9]]) {
+    road.push(trace(path => {
+      for(let i=0;i<N;i++) {
+        if(!(i%(a===b?3:2))) continue;
+        const e=edges[i], f=edges[i+1];
+        path.moveTo(e[a].x,e[a].y);
+        if(a!==b){path.lineTo(e[b].x,e[b].y);path.lineTo(f[b].x,f[b].y);}
+        path.lineTo(f[a].x,f[a].y);
+        if(a!==b) path.closePath();
+      }
+    },a!==b && (a===6?CREAM:RED),a===b && "#fbe4c23b",3));
+  }
   const finish = G.point(m, 0);
   return (x, X, Y, w, h, t) => {
     const inView = (p, pad = 122) => Math.abs(p.x - X) < w + pad && Math.abs(p.y - Y) < h + pad;
@@ -230,29 +262,8 @@ function scenery(m, map) {
       const sign = Math.abs(p.x-X)<w-82 && Math.abs(p.y-Y)<h-100;
       put(x, stall(map,p.j,Math.cos(p.a)<0,sign), p.x,p.y,1,p.a);
     }
-    const band = (l, r, c, line) => {
-      x.beginPath(); x.moveTo(edges[0][l].x, edges[0][l].y);
-      for (let i = 1; i <= N; i++) x.lineTo(edges[i][l].x, edges[i][l].y);
-      for (let i = N; i >= 0; i--) x.lineTo(edges[i][r].x, edges[i][r].y);
-      x.closePath(); ink(x, c, line ? 4 : 0);
-    };
-    band(0,1,"#be8861",true); band(2,3,CREAM,true); band(4,5,["#564846","#525559","#675146"][map],true);
-    band(6,7,"#bf3826");
-    // 同色路標一起畫，只送出鏡頭附近的線段。
-    for (const [a,b] of [[2,4],[3,5],[6,7],[8,8],[9,9]]) {
-      x.beginPath();
-      for (let i = 0; i < N; i++) {
-        if (!(i % (a === b ? 3 : 2))) continue;
-        const e = edges[i], f = edges[i+1];
-        if (Math.abs(e[a].x-X) > w+100 || Math.abs(e[a].y-Y) > h+100) continue;
-        x.moveTo(e[a].x,e[a].y);
-        if (a !== b) { x.lineTo(e[b].x,e[b].y); x.lineTo(f[b].x,f[b].y); }
-        x.lineTo(f[a].x,f[a].y);
-        if (a !== b) x.closePath();
-      }
-      if (a === b) ink(x,null,3,"#fbe4c23b");
-      else ink(x,a===6?CREAM:RED);
-    }
+    x.lineJoin=x.lineCap="round";
+    for (const paint of road) paint(x);
     for(const p of grit) if(inView(p,56)) put(x,roadSign("grit"),p.x,p.y,1,p.road);
     for (const p of marks) if (inView(p,36)) put(x, roadSign("arrow"), p.x,p.y,.9,p.road);
     if (Math.abs(X) < w + 90 && Math.abs(Y - finish.y) < h + 220) {
@@ -392,7 +403,8 @@ export function race2(e) {
     const own=id===focus, contact=k==="bump" && v[2]===focus;
     if(k==="hit" || k==="bump" || k==="cart" || k==="wall") {
       p.pop=1; fx.burst(p.x,p.y,12,{c:[CREAM,GOLD,RED],k:"tri",v:220,l:.36,s:10});
-      if(own||contact){fx.shake(k==="hit"?13:6); fx.stop=k==="hit" ? .065 : .026; sfx("hit"); buzz(k==="hit"?45:14);}
+      if(k==="hit" && v[3]===me && !own){e.feel?.impact(false);buzz(12);}
+      if(own||contact){e.feel?.impact(true);fx.shake(k==="hit"?13:6); fx.stop=k==="hit" ? .065 : .026; sfx("hit"); buzz(k==="hit"?45:14);}
     }
     if(k==="finish") {
       fx.burst(p.x,p.y,85,{k:"bit",c:[GOLD,RED,CREAM,"#7bdddb"],s:16,l:1.5,v:320,g:400,up:170});
@@ -415,9 +427,14 @@ export function race2(e) {
       if(!p) return;
       for(const v of ev) event(v,p.id);
       const q=p.q, lap=q[13]>=m.L?2:1, z=clamp(Math.min(W,H)/(W>H?565:500),.5,1.22);
+      e.feel?.clock(M.l);
       if(lap===2&&!final){heat(true);final=true;}
       if(final&&!q[23]&&(beat-=dt)<=0){beat=.38;sfx("step");}
-      if(rank && rank!==q[5] && own && !q[23]){jump=1;sfx(rank>q[5]?"ding":"tap");}
+      if(rank && rank!==q[5] && own && !q[23]){
+        if(rank>q[5]) e.feel?.score(false);
+        jump=fx.calm ? 0 : 1;
+        sfx(rank>q[5]?"ding":"tap");
+      }
       rank=q[5]; jump=Math.max(0,jump-dt*3.2); life-=dt; slow=Math.max(0,slow-dt);
       t+=dt*(slow ? .28 : 1);
       const look=q[23]?0:Math.min(137,W*.166/z), ax=p.x+look*Math.cos(p.a), ay=p.y+Math.min(look,H*.15/z)*Math.sin(p.a);
@@ -462,7 +479,7 @@ export function race2(e) {
       for(const b of L) if(b!==own) oval(x,X+b.x*.026*scale,Y+b.y*.033*scale,4,4,color(b.q),1.5,CREAM);
       if(own) oval(x,X+p.x*.026*scale,Y+p.y*.033*scale,6,6,GOLD,2,INK);
       box(x,68,13,slim?184:229,58,14,INK,3,GOLD); box(x,72,17,77,50,10,RED);
-      word(x,rank+" 名",111,43,27,GOLD,1+jump*.17);
+      word(x,rank===1 && !q[23] ? "領先" : rank+" 名",111,43,27,GOLD,1+jump*.17);
       word(x,m.name+"  "+lap+"/2",slim?200:222,31,slim?16:19);
       word(x,(M.first?"剩 ":"")+Math.ceil(M.l)+" 秒",slim?200:222,54,16,GOLD);
       if(see && W>=620) {
@@ -474,7 +491,16 @@ export function race2(e) {
           word(x,[...e.c.raw(b.id)].slice(0,4).join(""),103,y,16);
         }
       }
-      if(!see && own && !q[23]) controls(x,W,H,turn,drift,q,net.P?.b.charge||0);
+      if(!see && own && !q[23]) {
+        controls(x,W,H,turn,drift,q,net.P?.b.charge||0);
+        if (e.feel?.hintAlpha) {
+          const {a,b,d,y,z} = wheel(W,H);
+          x.globalAlpha = e.feel.hintAlpha;
+          word(x,"按住轉向",(a+b)/2,y+51*z,14);
+          word(x,"放開加速",d-99*z,y+39*z,14,GOLD);
+          x.globalAlpha = 1;
+        }
+      }
       const reverse=Math.cos(p.a-G.point(m,q[13]).road)<-.18;
       const text=reverse?"跑反了！":life>0?banner:q[23]?"已送達":M.first?"快衝線！":"";
       if(text) word(x,text,W/2,slim?116:95,28,GOLD,1+Math.max(0,life-1)*.18);

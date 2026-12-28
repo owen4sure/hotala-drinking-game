@@ -418,12 +418,12 @@ export function floor(e) {
     if(k==="hit"){
       hitPalm=i; lastFx=T;
       fx.burst(X,Y,15,{c:[GOLD,PAPER,RED],v:165,l:.24,k:"tri"}); fx.ring(X,Y,32,GOLD,.19,5);
-      sfx("hit"); fx.shake(mine?10:4); if(mine || i.o===me) { buzz(22); fx.stop=.044; }
+      sfx("hit"); fx.shake(mine?10:4); if(mine || i.o===me) { buzz(mine?32:12); fx.stop=.044; }
     }
     if(k==="land" && F.tile(net.g,p.z,p.x,p.y)?.at>net.age){p.landed=T;fx.burst(X,Y,12,{k:"smoke",c:PAPER,v:94,l:.38,s:10}); if(mine){sfx("land");fx.shake(7);buzz(18);}}
     if(k==="out" || k==="fall"){
       fx.burst(X,Y,10,{c:[PAPER,"#cf7328",GOLD],v:80,g:180,k:"bit",l:.36});
-      if(mine){sfx("whoosh");buzz(30);if(k==="out")sfx("ko");}
+      if(mine){sfx("whoosh");buzz(k==="out"?[48,25,75]:30);if(k==="out")sfx("ko");}
     }
     if(k==="trap" && net.g.tiles[i].z===z) { sfx("tick"); const c=net.g.tiles[i].c; fx.ring(cx+c.x*unit,cy+c.y*unit*PITCH,28,RED); }
     if(!mine) return;
@@ -440,6 +440,7 @@ export function floor(e) {
     box(x,-94,0,86,29,10,RED);
     word(x,"第 "+m.rd+" 局",-94,0,16); word(x,sec+" 秒",0,0,19,sec<=10?"#ff7953":GOLD);
     word(x,"剩 "+alive+" 人",92,0,16); x.restore();
+    e.feel?.clock(m.ph==="play" ? F.LIMIT-net.age : 0);
     const status= !self?"觀戰中":watch?"你出局了":self.row[5]?"可以再跳一次":net.age<5?"往亮磚走":z===2?"踩空就出局":"撐到最後";
     const sc=e.g.A?"藍 "+score[0]+" 比 "+score[1]+" 紅":self?"你拿 "+score[self.tm]+" 分":"先拿兩分";
     if(wide) {
@@ -476,8 +477,10 @@ export function floor(e) {
       const cd=self.row[13]-net.clock;
       if(cd>0){x.beginPath(); x.arc(W-bx,by,52*f,-TAU/4,TAU*cd/1.5-TAU/4);line(x,4,"#fff9c0");}
 
+      x.globalAlpha=e.feel?.hintAlpha ?? 1;
       word(x,pc?"WASD":"拖著走",bx,by+77*f,15*f);
       word(x,pc?"空白鍵跳，E 推":push?"推開對手":"靠近就推",W-bx,by+77*f,15*f);
+      x.globalAlpha=1;
     } else if(self && watch) {
       const t=Math.ceil(self.row[15]-net.clock), msg=t>0?t+" 秒後可拆磚":"點一塊磚，讓它掉下去";
       box(x,W/2,H-34,233,40,13,INK,2,GOLD); word(x,msg,W/2,H-34,17,GOLD);

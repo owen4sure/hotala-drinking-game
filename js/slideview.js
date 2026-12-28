@@ -436,6 +436,7 @@ export function slide(e) {
     nameplates(x, sorted, aim ? b : null);
     fx.draw(x); x.restore();
     scores(x, l, roster, id, turn, timer);
+    e.feel?.clock(mine && !e.c.local ? (AIM-ms)/1000 : 0);
     header(x, l, title, turn, aim && !e.c.local ? Math.max(0, Math.ceil((AIM - ms) / 1000)) : -1, mine ? GOLD : PAPER);
     footer(x, l, hint, power);
   } };

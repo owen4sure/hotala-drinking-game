@@ -91,7 +91,7 @@ export function rush(e) {
     T += dt; pop = Math.max(0, pop - dt * 4); flash = Math.max(0, flash - dt * 3);
     side = W > H * 1.1; K = side ? Math.min((H - 24) / 430, W * .5 / 360) : Math.min((W - 8) / 360, (H - 238) / 430, 1.5); CX = W / 2; CY = side ? H / 2 + 4 : 162 + 215 * K + Math.max(0, (H - 238 - 430 * K) * .4);
     const play = e.g.ph === "play" && (e.see || e.live());
-    if (play && !fin) { const old = w.i; if (e.c.local) base += e.raw ?? dt; else base = Math.max(base, (e.sess.now() - e.g.since) / 1000); tick(w, base); if (old !== w.i && w.T[old].ok === null) hit(w.T[old]);
+    if (play && !fin) { const old = w.i; if (e.c.local) base += e.raw ?? dt; else base = Math.max(base, (e.sess.now() - e.g.since) / 1000); tick(w, base); e.feel?.clock(w.len-w.t); if (old !== w.i && w.T[old].ok === null) hit(w.T[old]);
       const q = cur(w); if (q.i !== seen) { seen = q.i; done = -1; last = 9; sfx(q.i === DOUBLE ? "perfect" : "whoosh", 3); if (q.i === DOUBLE && !e.see) fx.pop("最後三關，雙倍", W / 2, CY + 150 * K, GOLD, 40); }
       if (q.ok !== null && done !== q.i) { done = q.i; hit(q); sent = 0; }
       const left = q.at + q.len - w.t; if (q.ok === null && left < 1.2 && Math.ceil(left / .3) < last) { last = Math.ceil(left / .3); if (left > 0) sfx("tick"); }

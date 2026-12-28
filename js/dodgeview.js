@@ -436,7 +436,10 @@ function matchView(e) {
     fx.pop(say, clamp(a, -v.cx / v.z + 110, v.cx / v.z - 110), Math.max(b - 52, -v.cy / v.z + 120), c, 37);
     if (saved) { const o = net.players[saved]; fx.ring(X(o), Y(o), 90, "#92ff89"); banner = who(saved) + "回來了！"; bannerT = 1.3; }
     if (what === "catch" && hurt) { const o = net.players[hurt]; fx.burst(X(o), Y(o), 12, { c: GOLD, k: "bit" }); }
-    if (hurt === me || from === me || id === me) buzz(fire ? [40, 30, 60] : 26);
+    if (saved === me) buzz([12,38,12]);
+    else if (hurt === me) buzz(net.players[me].hp ? 36 : [48,25,75]);
+    else if (hurt && (what === "catch" ? id : from) === me) e.feel?.score();
+    else if (from === me || id === me) buzz(fire ? [18,22,32] : 14);
     sfx(what === "catch" ? "perfect" : what === "pass" ? "ding" : what === "ice" ? "clink" : fire ? "smash" : "hit");
     fx.shake(fire ? 12 : 5); if (fire || hurt && !net.players[hurt].hp) fx.stop = fire ? .085 : .05;
   }
@@ -470,7 +473,7 @@ function matchView(e) {
   }
   function badge(x, p) {
     const mine = p.id === me, a = X(p), b = Y(p), z = p.hp ? 1 : .82;
-    const width = [...p.cap].length * 23 + 26, sz = Math.min(v.W < 720 && v.small ? 1.23 : 1.13, 132 / width);
+    const width = [...p.cap].length * 23 + 26, sz = Math.min(mine ? Math.max(1.15,14/(23*v.z)) : v.W < 720 && v.small ? 1.23 : 1.13, 132 / width);
     const cx = clamp(a, -v.cx / v.z + width * sz / 2 + 6, v.cx / v.z - width * sz / 2 - 6);
     const top = (v.small ? 62 : 73) - v.cy;
     const base = b - 86 * z, limit = top / v.z;
@@ -536,6 +539,7 @@ function matchView(e) {
   function hud(x, now, a, b) {
     const { W, H, portrait, cx, bx, by, rx, ry, size, tv, small } = v, m = net.latest;
     const s = tv ? 1.3 : small ? .88 : 1, p = net.players[me], left = Math.ceil(m?.l ?? (team ? 36 : 100));
+    e.feel?.clock(left);
     const sc = net.over ? m.sc : net.frame?.ph === "play" ? net.frame.sc : net.before;
     if (net.frame?.ph === "play") net.before = sc;
     const clock = String(left), alive = a + b;
@@ -591,6 +595,12 @@ function matchView(e) {
     if (ball) put(x, riceS(ball, power === 1), bx + 33 * size, by - 36 * size, size);
     if (power > 0) arc(x, bx, by, 53 * size, power, GOLD, 6);
     put(x, keyS("翻滾", PAPER), rx, ry, size * .71, 0, cd || !p.hp ? .45 : 1);
+    if (e.feel?.hintAlpha && p.hp) {
+      x.globalAlpha = e.feel.hintAlpha;
+      label(x,"拖著走",jx,H-13,14,PAPER,rim);
+      label(x,ball ? "放開丟" : "點一下接",bx,H-13,14,PAPER,rim);
+      x.globalAlpha = 1;
+    }
     if (cd) arc(x, rx, ry, 38 * size, 1 - cd / 2, GOLD, 5);
   }
   return {
