@@ -164,7 +164,17 @@
   css.addEventListener("error", dress); addEventListener("load", function () { if (!css.sheet && !tries) dress(); });
   addEventListener("error", function (e) { var x = e.target; if (x && x.tagName && x.tagName !== "SCRIPT" && x.rel !== "modulepreload") return; fix(); }, true);
   addEventListener("online", function () { asked = 0; fix(); }); setTimeout(function () { if (here() && !busy) el.textContent = "網路有點慢，還在擺桌子"; }, 6000); setTimeout(fix, 25000);
-  addEventListener("load", function () { setTimeout(function () { if (here()) fix(); else ss(null); }, 2500); });
+  // 模組仍在下載時不重抓整包，停滯才補。
+  addEventListener("load", function () {
+    function check() {
+      if (!here()) return ss(null);
+      var now = performance.now(), active = performance.getEntriesByType("resource").some(function (r) {
+        return r.name.indexOf(".js") >= 0 && now - r.responseEnd < 3000;
+      });
+      if (active) setTimeout(check, 3000); else fix();
+    }
+    setTimeout(check, 3000);
+  });
 })();
 </script>
 <script type="module" src="js/app.js"></script>

@@ -93,7 +93,9 @@ let lastSip, sipQ = [], sipTs = []; const sipOff = () => { sipTs.forEach(clearTi
 // 菜單上的分類：同場對打的自己一類
 const catOf = k => GAMES[k].live || k === "slide" ? "vs" : GAMES[k].f;
 // 動作遊戲的說明先放一小段真的畫面，載不到就不顯示
-const Clip = ({ k }) => GAMES[k].f === "arcade" || GAMES[k].clip ? html`<picture class="clip" key=${k}><source media="(prefers-reduced-motion: reduce)" srcset=${`assets/pv/${k}-s.webp`}/><img src=${`assets/pv/${k}.webp`} width="448" height="252" alt="" decoding="async" onError=${e => e.target.parentNode.remove()}/></picture>` : null;
+// 慢網先讓出頻寬給操作畫面。
+const stillClip = navigator.connection?.saveData || navigator.connection?.downlink < 1 || performance.getEntriesByType?.("resource").some(r => r.name.endsWith("/js/app.js") && r.duration > 2500);
+const Clip = ({ k }) => GAMES[k].f === "arcade" || GAMES[k].clip ? html`<picture class="clip" key=${k}><source media="(prefers-reduced-motion: reduce)" srcset=${`assets/pv/${k}-s.webp`}/><img src=${`assets/pv/${k}${stillClip ? "-s" : ""}.webp`} width="448" height="252" alt="" decoding="async" onError=${e => e.target.parentNode.remove()}/></picture>` : null;
 const RUSH = k => GAMES[k].f === "arcade" || ["draw", "bomb", "chain", "cipher", "stroke", "sneak", "haunt", "raid", "quip", "sign", "brow"].includes(k);
 // 房主的手機比較新，開了這支手機還不認得的遊戲
 const stale = S => [S.game, S.lob === "water" ? null : S.lob, S.cup?.k].some(k => k && !GAMES[k]);
@@ -126,7 +128,7 @@ function onState(s) {
   if (App.sheet?.n === "sug" && S.host === s.me) App.sheet = null;
   if (S.game && App.toast === lockTip) App.toast = null;
   s.lastGame = S.game;
-  if (S.rcp) sipOff(); if (S.lob !== App.drawn || S.game) App.drawn = null; /* 還在翻說明，房主已經開了別款：收起來 */ if ((App.sheet?.n === "how" && App.sheet.p?.pick || App.sheet?.n === "sug") && (S.lob || S.game && S.g?.ph !== "end" && !GAMES[S.game].free || S.rcp)) App.sheet = null; views().then(m => { const names = S.players.map(p => p.name).join(""); m?.warm(S.lob, names); m?.warm(S.game, names); }); if (S.game && S.g && S.g.ph !== "end" && RUSH(S.game) && (App.sip || sipQ.length || sipTs.length) && S.g.r !== App.sipR) sipOff(); if (App.sip && s.mode !== "local" && S.g && S.g.ph !== "end" && S.g.r !== App.sipR && !App.sip.who.includes(s.me)) App.sip = null;
+  if (S.rcp) sipOff(); if (S.lob !== App.drawn || S.game) App.drawn = null; /* 還在翻說明，房主已經開了別款：收起來 */ if ((App.sheet?.n === "how" && App.sheet.p?.pick || App.sheet?.n === "sug") && (S.lob || S.game && S.g?.ph !== "end" && !GAMES[S.game].free || S.rcp)) App.sheet = null; if ([S.lob, S.game].some(k => GAMES[k]?.f === "arcade" || GAMES[k]?.live)) views().then(m => { const names = S.players.map(p => p.name).join(""); m?.warm(S.lob, names); m?.warm(S.game, names); }); if (S.game && S.g && S.g.ph !== "end" && RUSH(S.game) && (App.sip || sipQ.length || sipTs.length) && S.g.r !== App.sipR) sipOff(); if (App.sip && s.mode !== "local" && S.g && S.g.ph !== "end" && S.g.r !== App.sipR && !App.sip.who.includes(s.me)) App.sip = null;
   Mc.follow(s, toast); const id = S.sip?.id || null; if (lastSip === undefined) { lastSip = id; return; } if (id === lastSip) return; lastSip = id; if (!id) return; App.sipR = S.g?.r;
   const o = { ...S.sip, k: id }, r0 = S.g?.r; const show = () => { sipNow = null; if (App.sess !== s) return; /* 已經換下一題：要喝的人照樣喝，其他人不要被上一題的畫面蓋住 */ if (s.S?.g?.r !== r0 && s.mode !== "local" && !o.who.includes(s.me)) return; Mc.tell(s, o); sipQ = sipQ.filter(q => s.mode === "local" || q.who.includes(s.me)); sipQ.push(o); nextSip(); }; sipNow = () => { clearTimeout(h); show(); }; const h = setTimeout(show, later(S)); sipTs.push(h);
 }
@@ -653,5 +655,5 @@ function route() { let h = ""; try { h = decodeURIComponent(location.hash.slice(
 render(html`<${Root}/>`, document.getElementById("app")); route(); addEventListener("hashchange", route); addEventListener("resize", upd);
 // 螢幕鍵盤跳出來時，把整個畫面縮到鍵盤上面，輸入框和題目都看得到
 { const v = window.visualViewport, el = document.documentElement; let was = 0; const f = () => { const kb = v.scale < 1.05 && innerHeight - v.height > 120 ? 1 : 0; if (!kb && !was) return; was = kb; if (kb) { el.style.setProperty("--kt", Math.round(v.offsetTop) + "px"); el.style.setProperty("--kh", Math.round(v.height) + "px"); } else { el.style.removeProperty("--kt"); el.style.removeProperty("--kh"); } el.classList.toggle("kb", !!kb); requestAnimationFrame(upd); }; if (v) { v.addEventListener("resize", f); v.addEventListener("scroll", f); } }
-document.getElementById("boot")?.remove(); setTimeout(() => { window.fontGo?.(); views(); }, 60); document.fonts?.ready.then(upd); document.fonts?.addEventListener?.("loadingdone", upd); /* Safari 不一定通知 */ window.fontCss?.then(() => { for (const t of [500, 1500, 4000]) setTimeout(upd, t); }); document.addEventListener("gesturestart", e => e.preventDefault());
+document.getElementById("boot")?.remove(); setTimeout(() => window.fontGo?.(), 60); document.fonts?.ready.then(upd); document.fonts?.addEventListener?.("loadingdone", upd); /* Safari 不一定通知 */ window.fontCss?.then(() => { for (const t of [500, 1500, 4000]) setTimeout(upd, t); }); document.addEventListener("gesturestart", e => e.preventDefault());
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});

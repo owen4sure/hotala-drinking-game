@@ -11,7 +11,18 @@ import { one, paint as ink, replay, usePen, Tools } from "./ink.js";
 // 倒數。歸零的時候叫一次 zero
 export function useLeft(c, zero) {
   const end = c.g.endAt || 0, [n, set] = useState(() => Math.max(0, Math.ceil((end - c.sess.now()) / 1000))), z = useRef(); z.current = zero;
-  useEffect(() => { if (!end) return; let done = false; const f = () => { const v = Math.max(0, Math.ceil((end - c.sess.now()) / 1000)); set(o => { if (v !== o && v < 6 && v > 0) sfx("tick"); return v; }); if (!v && !done) { done = true; z.current?.(); } }, h = setInterval(f, 200); f(); return () => clearInterval(h); }, [end]);
+  useEffect(() => {
+    if (!end) return;
+    let timer;
+    const tick = () => {
+      const ms = end - c.sess.now(), v = Math.max(0, Math.ceil(ms / 1000));
+      set(o => { if (v !== o && v < 6 && v > 0) sfx("tick"); return v; });
+      if (!v) { z.current?.(); return; }
+      timer = setTimeout(tick, ms - (v - 1) * 1000 + 1);
+    };
+    tick();
+    return () => clearTimeout(timer);
+  }, [end]);
   return n;
 }
 export const Clock = ({ c }) => { const n = useLeft(c); return c.g.endAt > 0 && html`<${Clk} n=${n}/>`; };

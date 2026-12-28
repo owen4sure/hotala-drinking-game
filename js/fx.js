@@ -5,8 +5,8 @@ export const rng = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imu
 export const HUES = ["#e8472b", "#2f7fd0", "#f0a81f", "#2f9e5b", "#a04fc0", "#ef6fa0", "#1fa9a5", "#8a5a3a", "#6b7bd6", "#b7c53a", "#d98a5a", "#5b6470"];
 const cache = new Map();
 // 以原點為中心的圖，畫一次之後重複貼
-export function sprite(key, w, h, draw, q = 3) { let c = cache.get(key); if (!c || stale(c)) { c = document.createElement("canvas"); c.width = Math.ceil(w * q); c.height = Math.ceil(h * q); const x = watch(c.getContext("2d"), c); x.scale(q, q); x.translate(w / 2, h / 2); draw(x, w, h); c.W = w; c.H = h; cache.set(key, c); } return c; }
-export const put = (x, s, X, Y, k = 1, r = 0, a = 1) => { if (a <= 0) return; const o = x.globalAlpha; x.globalAlpha = o * a; if (r) { x.save(); x.translate(X, Y); x.rotate(r); x.drawImage(s, -s.W * k / 2, -s.H * k / 2, s.W * k, s.H * k); x.restore(); } else x.drawImage(s, X - s.W * k / 2, Y - s.H * k / 2, s.W * k, s.H * k); x.globalAlpha = o; };
+export function sprite(key, w, h, draw, q = (globalThis.devicePixelRatio || 1) > 1 ? 3 : 2) { let c = cache.get(key); if (!c || stale(c)) { c = document.createElement("canvas"); c.width = Math.ceil(w * q); c.height = Math.ceil(h * q); const x = watch(c.getContext("2d"), c); x.scale(q, q); x.translate(w / 2, h / 2); draw(x, w, h); c.W = w; c.H = h; cache.set(key, c); } return c; }
+export const put = (x, s, X, Y, k = 1, r = 0, a = 1) => { if (a <= 0) return; const o = a === 1 ? 1 : x.globalAlpha; if (a !== 1) x.globalAlpha = o * a; if (r) { x.save(); x.translate(X, Y); x.rotate(r); x.drawImage(s, -s.W * k / 2, -s.H * k / 2, s.W * k, s.H * k); x.restore(); } else x.drawImage(s, X - s.W * k / 2, Y - s.H * k / 2, s.W * k, s.H * k); if (a !== 1) x.globalAlpha = o; };
 export const shade = (c, k) => { const n = parseInt(c.slice(1), 16), f = v => clamp(Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k)), 0, 255); return `rgb(${f(n >> 16)},${f(n >> 8 & 255)},${f(n & 255)})`; };
 export const rr = (x, X, Y, w, h, r) => { x.beginPath(); if (x.roundRect) return x.roundRect(X, Y, w, h, r); const q = Math.min(r, w / 2, h / 2); x.moveTo(X + q, Y); x.arcTo(X + w, Y, X + w, Y + h, q); x.arcTo(X + w, Y + h, X, Y + h, q); x.arcTo(X, Y + h, X, Y, q); x.arcTo(X, Y, X + w, Y, q); x.closePath(); };
 export const ell = (x, X, Y, a, b, r = 0) => { x.beginPath(); x.ellipse(X, Y, a, b, r, 0, TAU); };
@@ -96,6 +96,8 @@ export class FX {
   constructor() { this.p = []; this.t = []; this.sh = 0; this.stop = 0; this.calm = matchMedia("(prefers-reduced-motion: reduce)").matches; }
   add(o) { if (this.p.length > 420) this.p.shift(); this.p.push({ vx: 0, vy: 0, g: 0, r: 0, vr: 0, s: 5, c: "#fff", k: "o", d: 1, l: .5, ...o, L: o.l || .5 }); }
   burst(X, Y, n, o = {}) { if (this.calm) n = Math.min(3,n); for (let i = 0; i < n; i++) { const a = o.a !== undefined ? o.a + (Math.random() - .5) * (o.w || 1) : Math.random() * TAU, v = (o.v || 160) * (.3 + Math.random() * .9), c = Array.isArray(o.c) ? o.c[Math.random() * o.c.length | 0] : o.c || "#fff"; this.add({ x: X, y: Y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - (o.up || 0), g: o.g || 0, s: (o.s || 5) * (.5 + Math.random()), c, k: o.k || "o", l: (o.l || .5) * (.6 + Math.random() * .7), r: Math.random() * TAU, vr: (Math.random() - .5) * 14, d: o.d ?? .94 }); } }
+  // 白圈只表示彈道接觸，黃色命中和扣血等裁判。
+  glance(X, Y) { if (!this.calm) this.ring(X, Y, 27, "#fff6dc", .21, 4); }
   // 命中當格就畫完整範圍，之後只淡出。
   contact(X, Y, r) { this.p.push({ x: X, y: Y, k: "ring", s: r, full: true, c: "#ffcf33", l: .14, L: .14, w: 4, vx: 0, vy: 0, g: 0, d: 1 }); }
   ring(X, Y, r, c = "#fff", l = .35, w = 6) { this.p.push({ x: X, y: Y, k: "ring", s: r, c, l, L: l, w, vx: 0, vy: 0, g: 0, d: 1 }); }

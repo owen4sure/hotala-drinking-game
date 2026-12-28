@@ -1445,3 +1445,5 @@ body{font-size:1rem}
  #app .tmh .num{font-size:clamp(38px,7vw,58px)!important}
  #app .tmh .b{padding-inline:6px}
 }
+
+.tp1 .retryView{pointer-events:auto}

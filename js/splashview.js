@@ -443,6 +443,7 @@ export function splash(e) {
     const first = m.sc.indexOf(Math.max(...m.sc));
     const hot = m.flood || seconds <= G.LIMIT-27;
     const clue = side ? "丟小球讓對手變慢" : trapped ? p[14] ? "按一下戳破水泡" : team ? "靠向隊友求救" : "快連點掙脫" :
+      team && p?.[14] && m.sc[mine]<m.sc[1-mine] && m.l>G.LIMIT-3 ? "落後隊每人送一根針" :
       hintT>0 ? hint : (m.rd===2 || !team && m.rd===3) && m.l>G.LIMIT-2.5 ? "加一球，多噴一格" : hot ? "要淹了，往中間跑" : active.some(q=>q[4] && q[10]===mine) ? "快碰隊友救人" : active.some(q=>q[4]) ? "快碰對手的水泡" : "炸箱子，轉彎躲水";
     const info = p && !side ? "水球 "+p[5]+"  射程 "+p[8]+(p[14]?"  針":"")+(p[15]?"  踢":"") : "場上 "+active.length+" 人";
     const topY = small ? 70 : tall ? top-63 : 20*scale;

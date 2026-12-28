@@ -36,7 +36,7 @@ import { SignGame, SignEnd } from "./signview.js";
 import { BrowGame, Log } from "./browview.js";
 import { likely, never, minor } from "./voteview.js";
 import { know, wave, deep } from "./talkview.js";
-// 動作遊戲的程式很大，首頁先出來，再在背景載。瀏覽器會記住失敗的下載，重抓沒用就得重整：
+// 動作遊戲的程式很大，選款時在背景載。瀏覽器會記住失敗的下載，重抓沒用就得重整：
 // 只在人已經等在遊戲門口、網路也通了才重整（桌號在網址上，會自己坐回去），不會打斷正在打名字的人
 let AR = null, wait, need = 0; const get = () => import("./arcade.js").then(m => { try { sessionStorage.removeItem("ht.view"); } catch {} return AR = m; });
 export const views = () => wait ??= get().catch(async () => { for (;;) { await new Promise(r => setTimeout(r, 1500)); try { return await get(); } catch {} if (!need || !await fetch("js/arcade.js").then(r => r.ok, () => 0)) continue; try { const n = +sessionStorage.getItem("ht.view") || 0; if (n < 6) { sessionStorage.setItem("ht.view", n + 1); location.reload(); await new Promise(() => {}); } } catch {} } });

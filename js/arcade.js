@@ -4,15 +4,7 @@ import { LINK, neighbor, countLinks } from "../shared/together.js";
 import { html, useEffect, useRef, useState } from "../vendor/preact.js";
 import { clearSprites, arrows, edgeMarks, Feedback, FX, TAU, clamp, lerp, rng, HUES, sprite, put, shade, rr, ell, lg, rg, txt, bottleS, capS, label, SIGN, BODY } from "./fx.js";
 import { clearGlyphs, watch, stale } from "./type.js";
-import { slide } from "./slideview.js";
-import { tank } from "./tankview.js";
-import { splash } from "./splashview.js";
-import { floor } from "./floorview.js";
-import { dodge } from "./dodgeview.js";
-import { race2 } from "./raceview.js";
-import { gun } from "./gunview.js";
 import { clearBackdrops, sky, kitchen, kitchenTop, shopWall, shopBar } from "./backdrop.js";
-import { bang } from "./bangview.js";
 import { onPlate, savePlay } from "../shared/mini.js";
 import { GAMES, sideOf } from "../shared/games.js";
 import * as A from "../shared/arena.js";
@@ -23,9 +15,6 @@ import * as ST from "../shared/seat.js";
 import { Worm, Playout, Walker, Ring, between, Shots, Crowd } from "./sync.js";
 import { sfx, buzz, music, heat, countdown, isMuted, hasMusic } from "./audio.js";
 import { tray, order, askTilt } from "./mini.js";
-import { rush } from "./rushview.js";
-import { tug } from "./tugview.js";
-import { shout } from "./shoutview.js";
 import { teamName } from "../shared/engine.js";
 import { Zap, canZap, splat } from "./zap.js";
 
@@ -71,7 +60,22 @@ export function clearArt() {
   if (potC) { potC.width = 0; potC = null; }
 }
 
-export function Arcade({ c, kind }) {
+// 選款就預載，直接入局的手機也走同一個入口。
+async function load(k) {
+  if (!KIND[k] && VIEWS[k]) KIND[k] = (await import(`./${VIEWS[k]}view.js`))[k];
+}
+export function Arcade(p) {
+  const [, update] = useState(0), [failed, fail] = useState(false);
+  useEffect(() => {
+    if (KIND[p.kind]) return;
+    let active = true;
+    load(p.kind).then(() => { if (active) update(n => n+1); }, () => { if (active) fail(true); });
+    return () => { active = false; };
+  }, [p.kind]);
+  if (KIND[p.kind]) return html`<${Board} ...${p}/>`;
+  return html`<div class="arc"><div class="tp1">${failed ? html`<button class="b retryView" onClick=${() => location.reload()}>重新載入遊戲</button>` : "遊戲載入中"}</div></div>`;
+}
+function Board({ c, kind }) {
   const port = usePort();
   const turn = c.g.ph === "aim" || c.g.ph === "roll";
   const paired = LINK[kind] && c.g.links && !c.local && !outside(c) && !!neighbor(c.g, c.me, 1);
@@ -103,7 +107,7 @@ export function Arcade({ c, kind }) {
       }
     };
     const offs = [c.sess.on("pos", m => env.pos[m.p] = { d: m.d, at: performance.now() })]; if (paired) offs.push(connectTable(env, kind)); const G = a.G = KIND[kind](env); offs.push(...(G.off || []));
-    const loop = t => { raf = requestAnimationFrame(loop); let dt = Math.min(.05, (t - last) / 1000); env.raw = Math.min(.25, (t - last) / 1000); last = t; if (!(W > 0 && H > 0) || !Number.isFinite(dt) || dt < 0) return; if (env.raw < .2) { slow += (env.raw * 1000 - slow) * .02; if (slow > 25 && B > low) { cap = Math.max(low, B - .35); slow = 14; fit(); } } if (fx.stop > 0) { fx.stop -= dt; dt *= .08; } fx.step(dt); x.setTransform(D, 0, 0, D, 0, 0); if (G.score && !a.sent && env.live() && !a.c.local && a.c.sess.now() - a.c.g.since > GAMES[kind].limit - 1500) env.finish(G.score()); feel.step(env.raw); G.step(x, dt, W, H); env.link?.draw(x, W, H);
+    const loop = t => { raf = requestAnimationFrame(loop); if (document.hidden) { last = t; return; } let dt = Math.min(.05, (t - last) / 1000); env.raw = Math.min(.25, (t - last) / 1000); last = t; if (!(W > 0 && H > 0) || !Number.isFinite(dt) || dt < 0) return; if (env.raw < .2) { slow += (env.raw * 1000 - slow) * .02; if (slow > 25 && B > low) { cap = Math.max(low, B - .35); slow = 14; fit(); } } if (fx.stop > 0) { fx.stop -= dt; dt *= .08; } fx.step(dt); x.setTransform(D, 0, 0, D, 0, 0); if (G.score && !a.sent && env.live() && !a.c.local && a.c.sess.now() - a.c.g.since > GAMES[kind].limit - 1500) env.finish(G.score()); feel.step(env.raw); G.step(x, dt, W, H); env.link?.draw(x, W, H);
       if (!a.c.over && !a.sent) {
         if ((kind === "stack" || kind === "run") && !a.c.local && env.live())
           feel.clock((GAMES[kind].limit - (a.c.sess.now()-a.c.g.since))/1000);
@@ -245,7 +249,7 @@ function brawl(e) {
       }
       // 子彈：碰到人才演扣血
       if (S) for (const [k, s, h, X, Y] of shots.step(rt, tm, sv, S.b.b.map(b => b[0]), id => { const b = S.b.b.find(q => q[0] === id); return !b || (id === me ? down > 0 : b[6] > 0) && !shots.dying(id) ? null : at(id); }, (o, id) => { const a = body(o), b = body(id); return o !== id && a && b && a[10] !== b[10]; })) {
-        if (k === "boom") { fx.contact(X, Y, s.rad); boomFx(X, Y); } if (k === "gone") splash(s, X, Y); if (k === "touch") { if (s.thru) splash(s, X, Y); if (s.mine) sfx("tick"); } if (k === "land") {
+        if (k === "boom") { fx.contact(X, Y, s.rad); boomFx(X, Y); } if (k === "gone") splash(s, X, Y); if (k === "touch") { if (s.thru) splash(s, X, Y); if (s.mine) { sfx("tick"); fx.glance(X, Y); } } if (k === "land") {
           if (s && !s.T && !s.blast) fx.contact(s.x, s.y, s.rad);
           if (h.replay) {
             const { x, y, r, px, py } = h.replay, q = move[h.id];
@@ -717,12 +721,13 @@ function tag(e, seat) {
   };
   function ban(x, W, H, rt) { banner.l -= rt; if (seat && banner.map) { if (banner.l <= 0) banner = null; return; } banner.t0 = (banner.t0 || 0) + rt; const k = Math.min(1, banner.t0 * 6), n = [...banner.t].length; x.globalAlpha = Math.max(0, Math.min(1, banner.l * 3)); label(x, banner.t, W / 2, banner.map ? 74 : H * .22, banner.map ? 16 : Math.min(36, (W - 50) / n), "#ffcf33", { o: INK, lw: 5 }, banner.map || fx.calm ? 1 : 1.5 - k * .5); if (banner.s) label(x, banner.s, W / 2, H * .22 + 42, 20, "#fff3dc", { w: 900, f: BODY, o: "rgba(42,22,16,.85)", lw: 6 }); x.globalAlpha = 1; if (banner.l <= 0) banner = null; }
 }
-const KIND = { shout, rush, tray, order, slide, gun, tank, dodge, splash, race2, floor, brawl, tag, seat: e => tag(e, 1), sumo, snake, run, roach, catch: catchG, stack, tug, bang };
+const KIND = { tray, order, brawl, tag, seat: e => tag(e, 1), sumo, snake, run, roach, catch: catchG, stack };
 // 選了遊戲就先把畫面上會出現的字載好，不要開打了才從系統字跳成招牌字。畫面寫在別的檔案的，連那個檔案裡的字一起
 const VIEWS = { bang: "bang", dodge: "dodge", floor: "floor", gun: "gun", race2: "race", rush: "rush", shout: "shout", slide: "slide", splash: "splash", tank: "tank", tug: "tug" }, warmed = new Set(), had = new Set();
 const han = s => s.replace(/^\s*\/\/.*$|\s\/\/ .*$|\/\*.*?\*\//gm, "").match(/[\u4e00-\u9fff]/g) || [];
 const glyphs = async s => { await window.fontCss; const t = [...new Set(s)].filter(c => !had.has(c)).join(""); if (!t) return; for (const c of t) had.add(c); for (const f of [`40px ${SIGN}`, `900 13px ${BODY}`]) document.fonts.load(f, t).catch(() => {}); };
 export const warm = async (k, names = "") => {
+  if (!KIND[k] && VIEWS[k]) { try { await load(k); } catch { return; } }
   if (!KIND[k] || !document.fonts?.load) return; glyphs(names + "你是藍隊紅準備拉開始喝口手指拖曳調整方向點一下感應拿穩機0123456789" + (k === "race2" ? "道具可樂滷蛋油漬護罩蚵仔煎" : "")); if (warmed.has(k)) return; warmed.add(k);
   const more = VIEWS[k] ? await fetch(new URL(`./${VIEWS[k]}view.js`, import.meta.url)).then(r => r.text()).catch(() => "") : ""; glyphs(han(KIND[k].toString() + (k === "seat" ? tag.toString() : "") + GAMES[k].n + more));
 };

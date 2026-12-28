@@ -67,9 +67,9 @@ export class Stage {
     if (this.ring.visible && !this.calm) { this.ring.scale.setScalar(1 + Math.sin(this.t * 4) * .04); this.mark.rotation.y = this.t * 2.4; this.mark.position.y = 5.1 + Math.sin(this.t * 4) * .14; }
     if (!this.lost && this.dirty > 0) { this.dirty--; this.place(); this.r.render(this.s, this.c); this.tags(); }
   }
-  // 桌邊的人會呼吸、眨眼、看來看去。沒別的事的時候一秒只畫 24 張，手機不會燙
+  // 桌邊的人會呼吸、眨眼、看來看去。沒別的事的時候一秒只畫 15 張，手機不會燙
   live(dt) {
-    this.idle = (this.idle || 0) + dt; let hot = this.dirty > 0; for (const s of this.seat.values()) if (s.g.userData.busy()) hot = true; if (hot) this.dirty = Math.max(this.dirty, 1); if (this.calm ? !hot : !hot && this.idle < .041) return; const d = Math.min(.1, this.idle); this.idle = 0; if (!this.seat.size) return;
+    this.idle = (this.idle || 0) + dt; let hot = this.dirty > 0; for (const s of this.seat.values()) if (s.g.userData.busy()) hot = true; if (hot) this.dirty = Math.max(this.dirty, 1); if (this.calm ? !hot : !hot && this.idle < .066) return; const d = Math.min(.1, this.idle); this.idle = 0; if (!this.seat.size) return;
     for (const [id, s] of this.seat) {
       const u = s.u;
       if (!this.calm && s.restAt && this.t >= s.restAt && !u.sleep && !u.busy()) {

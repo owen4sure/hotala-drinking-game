@@ -1,7 +1,7 @@
 // 連線房間、單機輪流、電腦練習，三種玩法對畫面來說長得一樣。
 import { Table, freshState, uid } from "../shared/engine.js";
 import { doodle, subjects } from "../shared/sign.js";
-import { Live } from "../shared/live.js";
+import { Live, expandFrame } from "../shared/live.js";
 import { GAMES } from "../shared/games.js";
 import { botLink, recordLink } from "../shared/together.js";
 import { BANK, mark, okSeen } from "../shared/content.js";
@@ -51,8 +51,13 @@ export class Room extends Bus {
   open() {
     if (this.dead) return; const w = this.w = new WebSocket(API.replace(/^http/, "ws") + "/ws?room=" + this.code); this.pong = Date.now();
     const retry = !!this.S; this.tab ??= uid(16);
-    w.onopen = () => this.w === w && w.send(this.fan ? JSON.stringify({ t: "fan", k: fanKey(), name: me.name }) : this.screen ? '{"t":"tv"}' : JSON.stringify({ t: "hi", tab: this.tab, retry, id: me.id, secret: me.secret, name: me.name, av: me.av, seen: okSeen(store.get("seen")) }));
-    w.onmessage = e => { if (this.w !== w) return; const m = JSON.parse(e.data);
+    w.onopen = () => this.w === w && w.send(this.fan ? JSON.stringify({ t: "fan", k: fanKey(), name: me.name }) : this.screen ? '{"t":"tv"}' : JSON.stringify({ t: "hi", delta: 1, tab: this.tab, retry, id: me.id, secret: me.secret, name: me.name, av: me.av, seen: okSeen(store.get("seen")) }));
+    w.onmessage = e => { if (this.w !== w) return; let m = JSON.parse(e.data);
+      if (m.t === "w" && ["floor", "splash", "race2"].includes(m.k)) {
+        m = expandFrame(m, this.frame);
+        if (!m) return;
+        this.frame = m;
+      }
       if (m.t === "s" && m.S) { if (!this.up) this.pong = Date.now(); if (!this.sync) this.off = m.now - Date.now(); const back = !this.up; this.S = m.S; this.tv = m.tv || 0; this.fans = m.fans || this.fans; if (m.my) this.my = m.my; if (!this.screen) noteSeen(m.S); this.up = true; this.tries = 0; if (m.S.game !== "draw" || m.S.g?.ph !== "draw" && m.S.g?.ph !== "end") this.ink = []; this.redo(back); if (back) this.emit("back"); this.emit("s"); if (!this.sync) this.ping(); }
       else if (m.t === "my") { this.my = m.my; this.emit("s"); }
       else if (m.t === "pos" && m.batch) {
@@ -88,6 +93,9 @@ export class Here extends Bus {
   constructor(mode, players, saved) {
     super(); this.mode = mode; this.up = true; this.off = 0; this.lag = 0; const S = saved || freshState(mode); this.T = new Table(S);
     if (!saved) players.forEach(p => this.T.addPlayer(p.id, p.name, p.av, p.bot)); this.L = new Live(this.T, m => this.emit(m.t, m), () => this.changed());
+    this.visibility = () => this.L.schedule(document.hidden);
+    globalThis.document?.addEventListener?.("visibilitychange", this.visibility);
+    if (globalThis.document?.hidden) this.visibility();
     if (mode === "solo") { this.me = (saved ? S.players.find(p => !p.bot) : players[0]).id; S.host = this.me; } else S.host = S.players[0]?.id; S.qz = { [S.players[0]?.id]: okSeen(store.get("seen")) }; /* 即時對戰的場地沒有存，接回來就重新倒數 */ if (saved && S.g?.ph === "play" && GAMES[S.game]?.live) this.T.begin(S.game, S.g); if (saved) this.L.sync(); this.sel(); this.S = this.T.viewFor(this.me); this.keep(); this.plan();
   }
   keep() { this.T.S.seen = Date.now(); store.set(this.mode === "local" ? "table" : "solo", this.T.S); }
@@ -152,5 +160,5 @@ export class Here extends Bus {
     }
     if (S.game === "order" && w.a[3]) { this.emit("pos", { p: p.id, d: [w.a[3].filter(t => t <= s * 1000).length, 0, +end] }); continue; }
     this.emit("pos", { p: p.id, d: run ? [Math.floor(px / 50), end ? 0 : Math.round(Math.max(0, Math.sin(s * 2.4 + p.id.charCodeAt(3))) * 90), end ? 1 : 0, Math.round(px)] : [Math.floor(n * k), 0, end ? 1 : 0] }); } }
-  close() { this.dead = true; this.picture = this.ink = null; clearTimeout(this.tm); this.L.stop(); } leave() { store.set(this.mode === "local" ? "table" : "solo", null); this.close(); }
+  close() { this.dead = true; this.picture = this.ink = null; clearTimeout(this.tm); this.L.stop(); globalThis.document?.removeEventListener?.("visibilitychange", this.visibility); } leave() { store.set(this.mode === "local" ? "table" : "solo", null); this.close(); }
 }

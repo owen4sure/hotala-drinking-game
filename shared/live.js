@@ -44,7 +44,16 @@ export class Live {
     if (this.kind === "gun") this.w = GN.newGun([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: g.tms[id] ?? 0 })), { md: g.md, n: g.nt, map: g.map || 0 });
     if (this.kind === "tug") { this.w = TU.newTug(g.A, g.B, g.boost); this.w.t = Math.max(0, Date.now() - g.since) / 1000; }
     if (this.kind === "shout") this.w = SH.newShout(g.A ? [g.A, g.B] : [g.order], g.pan, g.hard);
-    this.last = Date.now(); this.n = 0; this.tm = setInterval(() => this.loop(), 1000 / HZ);
+    this.last = Date.now(); this.n = 0; this.schedule();
+  }
+  // 只暫停單機模擬，節拍遊戲沿用真實時間。
+  schedule(hidden = this.hidden) {
+    this.hidden = hidden;
+    if (hidden && !BEAT.has(this.kind)) { clearInterval(this.tm); this.tm = null; }
+    else if (this.kind && !this.tm) {
+      this.last = Date.now();
+      this.tm = setInterval(() => this.loop(), 1000 / HZ);
+    }
   }
   stop() { clearInterval(this.tm); this.tm = null; this.key = null; this.sig = null; this.pre = false; this.kind = null; this.w = null; }
   done(r) {
@@ -164,4 +173,41 @@ export class Live {
     if (this.kind === "tug") { if (m.k === "h") TU.hit(w, id, m.n, m.s); if (m.k === "n") TU.mash(w, id, m.n); }
     if (this.kind === "shout") { if (m.k === "c") SH.press(w, id, m.n, m.s); if (m.k === "n") SH.tap(w, id, m.n); }
   }
+}
+
+// 只壓公開快照。每秒重送完整資料，座位、場次變更也從頭送。
+export function compactFrame(m, prev) {
+  if (!prev || m.k !== prev.k || m.r !== prev.r || m.rd !== prev.rd ||
+      m.b.length !== prev.b.length || m.b.some((row,i) => row[0] !== prev.b[i][0] || row.length !== prev.b[i].length)) return m;
+  const out = { ...m, base: prev.at };
+  if (m.k === "splash") {
+    if (m.grid === prev.grid) delete out.grid;
+    if (m.items === prev.items) delete out.items;
+  }
+  out.b = m.b.map((row,i) => {
+    const a = prev.b[i], values = [0];
+    for (let j = 1; j < row.length; j++) if (row[j] !== a[j]) {
+      values[0] |= 1 << j;
+      values.push(row[j]);
+    }
+    return values;
+  });
+  return out;
+}
+
+export function expandFrame(m, prev) {
+  if (m.base === undefined) return m;
+  if (!prev || prev.at !== m.base || prev.k !== m.k) return null;
+  const out = { ...m };
+  delete out.base;
+  if (m.k === "splash") {
+    out.grid = m.grid ?? prev.grid;
+    out.items = m.items ?? prev.items;
+  }
+  out.b = m.b.map((values,i) => {
+    const row = prev.b[i].slice();
+    for (let j = 1, n = 1; j < row.length; j++) if (values[0] & (1 << j)) row[j] = values[n++];
+    return row;
+  });
+  return out;
 }

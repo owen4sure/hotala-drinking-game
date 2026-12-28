@@ -34,7 +34,8 @@ function reset(w) {
       w.grid[j] = w.grid[mirror] = w.grid[N-1-j] = w.grid[N-1-mirror] = 0;
     }
     Object.assign(b, { home, x: X(home), y: Y(home), vx: 0, vy: 0, mx: 0, my: 0, n: 0, nt: 0, lead: 0, a: side ? Math.PI : 0,
-      cap: 1 + boost, range: 2 + boost, fast: 0, kick: 0, pin: 0, count: 0, slow: 0, down: 0, bubble: 0, struggle: 0, safe: 0, cd: 0,
+      cap: 1 + boost, range: 2 + boost, fast: 0, kick: 0, pin: w.team && w.sc[team] < w.sc[1 - team] ? 1 : 0,
+      count: 0, slow: 0, down: 0, bubble: 0, struggle: 0, safe: 0, cd: 0,
       th: w.rnd() * .2, rank: w.rnd(), pts: 0, hs: [] });
   }
   w.ev.push(["round", w.rd]);

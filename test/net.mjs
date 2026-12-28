@@ -57,11 +57,11 @@ export function chase({ one, jit, secs = 50, seed = 5, map = 0, G = TG }) {
   errs.sort((a, b) => a - b); return { tug: tug / M, jump: jump / N, err: +errs[errs.length >> 1].toFixed(1), err9: +errs[errs.length * .9 | 0].toFixed(1), dashes, game };
 }
 // 打擊判定：兩支手機互相射擊，看每次扣血時，畫面上子彈是不是真的碰到人；還有看起來碰到了，伺服器卻說沒中的有多少
-export function duel({ one, jit, secs = 90, seed = 5, f = "shrimp", rew = 1, spike = 0, gun }) {
+export function duel({ one, jit, secs = 90, seed = 5, f = "shrimp", rew = 1, spike = 0, gun, transit }) {
   const gg = gun !== undefined, nade = gun === 9, X = gg ? GN : A, R = rng(seed), ids = ["a", "b"], w = gg ? GN.newGun(ids.map((id, i) => ({ id, f, tm: i })), { md: 0, n: 0, map: 1, rnd: R }) : A.newWorld(ids.map(id => ({ id, f })), 0, 0), SK = 55555, q = []; w.left = 1e4; w.caps = [];
   const times = [], O = { hits: 0, far: 0, old: 0, bend: [], touch: 0, miss: 0, tv: 0, mv: 0, jump: 0, N: 0, freeze: 0 };
   const C = ids.map((me, i) => ({ me, foe: ids[1 - i], up: 0, dn: 0, play: new Playout(), buf: [], P: null, my: null, crowd: new Crowd(), pos: {}, S: new Shots(me, gg ? GN.fly : A.flyShot, A.R), tag: 0, mv: [0, 0], turn: 0, cool: 1 + i * .3, touched: [], confirmed: new Set(), stall: 0 }));
-  const delay = () => one - Math.log(1 - R()) * jit, F = gg ? nade ? { range: GN.NADE.range, rad: GN.NADE.rad, spd: 500 } : GN.GUNS[gun] : A.FIGHTERS[f];
+  const delay = transit || (() => one - Math.log(1 - R()) * jit), F = gg ? nade ? { range: GN.NADE.range, rad: GN.NADE.rad, spd: 500 } : GN.GUNS[gun] : A.FIGHTERS[f];
   if (gg) w.goal = 1e9;
   const recv = (c, m, now) => {
     c.play.push(m.at, now); c.buf.push(m); if (c.buf.length > 40) c.buf.shift(); const b = m.b.find(r => r[0] === c.me); c.my = b; if (!c.P) c.P = new Walker(b); if (b[6] > 0) { c.P.warp(b[1], b[2]); c.wasUp = 0; } else { if (!c.wasUp) { c.P.warp(b[1], b[2]); c.wasUp = 1; } c.play.echo(c.P.ack(b, now)); }

@@ -6,7 +6,7 @@ import { okLook } from "../shared/look.js";
 import { GAMES } from "../shared/games.js";
 import { recordLink } from "../shared/together.js";
 import { okSeen } from "../shared/content.js";
-import { Live } from "../shared/live.js";
+import { Live, compactFrame } from "../shared/live.js";
 
 const ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const code = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => ABC[x % ABC.length]).join("");
@@ -117,7 +117,26 @@ export class Room extends DurableObject {
     return new Response(null, { status: 101, webSocket: a });
   }
   socks(id) { return this.ctx.getWebSockets().filter(w => w.deserializeAttachment()?.id === id); }
-  cast(m, except) { const s = JSON.stringify(m); for (const w of this.ctx.getWebSockets()) { const t = w.deserializeAttachment(); if (t?.tv || t?.fan || t?.id && t.id !== except) try { w.send(s); } catch {} } }
+  cast(m, except) {
+    const compress = m.t === "w" && ["floor", "splash", "race2"].includes(m.k);
+    const prev = this.frame;
+    const packet = compress && prev && m.at - this.fullAt < 1000 ? compactFrame(m, prev) : m;
+    if (compress) {
+      if (packet === m) this.fullAt = m.at;
+      this.frame = m;
+      this.sent ??= new WeakMap();
+    }
+    let full, small;
+    for (const w of this.ctx.getWebSockets()) {
+      const t = w.deserializeAttachment();
+      if (!t?.tv && !t?.fan && !(t?.id && t.id !== except)) continue;
+      try {
+        const delta = packet !== m && t.delta && this.sent.get(w) === prev.at;
+        w.send(delta ? (small ??= JSON.stringify(packet)) : (full ??= JSON.stringify(m)));
+        if (compress && t.delta) this.sent.set(w, m.at);
+      } catch { this.sent?.delete(w); }
+    }
+  }
   changed(batch = false) {
     const S = this.T.S; S.v++; S.seen = Date.now(); this.C.settle(); this.L.sync();
     if (this.positions?.round !== S.g?.r) this.positions = null;
@@ -213,7 +232,7 @@ export class Room extends DurableObject {
       for (const i in tabs) if (!this.T.P(i)) delete tabs[i];
       (this.T.S.qz ||= {})[me.id] = okSeen(m.seen);
       for (const o of this.socks(me.id)) { try { o.serializeAttachment({}); o.send('{"t":"moved"}'); o.close(4001, "moved"); } catch {} }
-      w.serializeAttachment({ id: me.id, born: at.born }); this.changed(); if (this.T.ink.length) w.send(JSON.stringify({ t: "ink", all: this.T.ink })); return;
+      w.serializeAttachment({ id: me.id, born: at.born, delta: m.delta === 1 }); this.changed(); if (this.T.ink.length) w.send(JSON.stringify({ t: "ink", all: this.T.ink })); return;
     }
     const id = at.id, who = id && this.T.P(id); if (!who) return;
     // 手機只是睡著又醒來：連線還在，直接當他回來了

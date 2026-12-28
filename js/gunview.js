@@ -97,6 +97,7 @@ export function gun(e) {
         const hv = clamp((me1 ? my[4] : b[4]) + shots.hp(b[0], me1 ? Infinity : S.b.at), 0, G.HP); q.hv = hv; q.hp = hv > q.hp ? hv : lerp(q.hp, hv, 1 - .004 ** rt);
       }
       if (S) for (const [k, s, h, X, Y] of shots.step(rt, tm0, sv, S.b.b.map(b => b[0]), id => { const b = S.b.b.find(q => q[0] === id); return !b || (id === me ? down > 0 : b[6] > 0) && !shots.dying(id) ? null : at(id); }, (o, id) => { const a = body(o), b = body(id); return o !== id && a && b && a[10] !== b[10]; })) {
+        if (k === "touch" && s.mine) fx.glance(X, Y);
         if (k === "boom") { fx.contact(X, Y, s.rad); boomFx(X, Y, s.rad); } if (k === "gone") { if (s.blast) boomFx(X, Y, s.blast); else fx.burst(X, Y, s.g === 4 ? 4 : 5, { c: s.g === 4 ? ["#fff", "#fff3c4"] : ["#ffe9a0", "#fff"], v: 130, l: .22, s: 5 }); } if (k === "land") {
           if (s && !s.T && !s.blast) fx.contact(s.x, s.y, s.rad);
           if (h.replay) {
