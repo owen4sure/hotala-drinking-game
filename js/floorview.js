@@ -236,7 +236,6 @@ function plate() {
     x.fillStyle=rg(x,0,0,165,360,"#2a0f0ad9","#1f0b06a1"); x.fillRect(-360,-270,720,540); x.restore();
   }, 1.5);
 }
-const pieces = [];
 const ICING = [["#fff1a7","#f0a039","#aa4a18"],["#dcf798","#73bf67","#33724b"],["#ffc4cd","#d74753","#8e2335"]];
 function hex(x, y, f) {
   x.beginPath();
@@ -245,7 +244,7 @@ function hex(x, y, f) {
   }
   x.closePath();
 }
-function cake(z, kind, lit, dots = 0, dark = false) {
+function cake(pieces, z, kind, lit, dots = 0, dark = false) {
   const i = (((z * 4 + kind) * 3 + lit) * 4 + dots) * 2 + Number(dark);
   return pieces[i] ??= sprite("fl:c"+i, 84, 98, x => {
     const [top, edge, bottom] = lit ? ["#ffac4b", "#ef3319", "#87170e"] : kind === 3 ? ["#f9ebce","#c28c63","#754227"] : ICING[z];
@@ -303,6 +302,8 @@ export function floor(e) {
   }
   let joy, T=0, press=0, view=0, z=0, cx, cy, unit, cam=0, rd=0, hitPalm, lastFx=-2;
   const pc=matchMedia("(hover:hover) and (pointer:fine)").matches;
+  // 換款會釋放畫布，索引只留到這次離場
+  const pieces=[];
   const drawList=[], tags=[], bg=wood(), napkin=cloth(), rest=sticks(), dish=saucer(), tray=plate(), fist=palm();
   let follow;
   const act = k => { if(!e.live() || e.see) return; if(net.press(k,performance.now())) press=1; };
@@ -355,7 +356,7 @@ export function floor(e) {
       const warn=d<=(t.warn?1.001:t.at===t.end ? .9 : F.HOLD + .001), drop=clamp(-d*12.5,0,1);
       const wiggle=warn && !fx.calm ? Math.sin(T*57+j)*(.55+Math.max(0,.4-d)*4) : 0;
       const highlight=warn ? (t.warn || d<.21) && Math.sin(T*32)>0?2:1 : 0;
-      const art=cake(l,t.type,highlight,t.type===3?t.hp:0,delta>.45);
+      const art=cake(pieces,l,t.type,highlight,t.type===3?t.hp:0,delta>.45);
       put(x,art,t.c.x+wiggle,t.c.y*PITCH+drop*42,1-drop*.53,wiggle*.025,opacity*(1-drop));
     }
     x.restore();
@@ -460,7 +461,7 @@ export function floor(e) {
       for(let i=0;i<3;i++){
         const X=W/2+(i-1)*94,Y=Math.min(H*.705,H-190);
         box(x,X,Y,86,34,12,INK,2,i===z?GOLD:"#994526");
-        put(x,cake(i,0,0),X-22,Y-1,.29);
+        put(x,cake(pieces,i,0,0),X-22,Y-1,.29);
         word(x,LEVEL[i],X+12,Y,16,i===z?GOLD:"#dbb58f");
       }
     }
@@ -496,7 +497,7 @@ export function floor(e) {
   }
   return {
     off:[e.sess.on("back",()=>{net.rejoin=true;clear();}),e.sess.on("w",m=>{if(m.k==="floor" && m.r===e.g.r)net.push(m,performance.now());})],
-    end(){pieces.length=0;removeEventListener("keydown",key);removeEventListener("keyup",key);removeEventListener("blur",clear);},
+    end(){removeEventListener("keydown",key);removeEventListener("keyup",key);removeEventListener("blur",clear);},
     step(x,dt,W,H){
       const rt=e.raw||dt, wide=W>H, now=performance.now();
       T+=dt; press=Math.max(0,press-dt*6);
