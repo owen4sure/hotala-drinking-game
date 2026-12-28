@@ -14,6 +14,8 @@ import * as DG from "../shared/dodge.js";
 import * as RC from "../shared/race2.js";
 import * as FL from "../shared/floor.js";
 import * as GN from "../shared/gun.js";
+// 固定亂數種子，失敗的時候照印出來的種子就能原樣重跑：SEED=數字 node test/sim.mjs
+const SEED = +process.env.SEED || Math.floor(Math.random() * 2 ** 31); { let a = SEED >>> 0; const n = () => { a = a + 0x6d2b79f5 >>> 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return (t ^ t >>> 14) >>> 0; }; Math.random = () => n() / 2 ** 32; crypto.getRandomValues = A => { for (let i = 0; i < A.length; i++) A[i] = n(); return A; }; } console.log("種子", SEED);
 let clock = 1e12; Date.now = () => clock;
 let fail = 0; const ok = (c, m) => { if (!c) { fail++; if (fail < 25) console.log("失敗：" + m); } };
 const table = (n, mode = "room") => { const T = new Table(freshState(mode)); for (let i = 0; i < n; i++) T.addPlayer("p" + i, "玩家" + i, [0, 0], true); T.S.host = "p0"; return T; };

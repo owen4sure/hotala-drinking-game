@@ -3,6 +3,8 @@ export const SZ = 1700, SPD = 215, TURN = 4.6, GAP = 15, HR = 17, START = 13, LI
 const C0 = SZ / 2;
 // 六個人以上，開場十五秒內出局都能重生，不會一秒就坐著看
 export const CROWD = 6, EARLY = 15, BACK = 1.6, GHOST = 1.3;
+// 原地繞圈躲著不動太久，那裡會冒滾泡。先冒泡提醒，還不走就煮熟。鍋子縮到很小以後大家本來就擠，不算
+export const BOIL = 125, SIT = 3, WARN = 1.8, TIGHT = 330;
 export const inPit = s => s.alive || s.back > 0;
 export const radiusAt = t => Math.max(210, 800 - Math.max(0, t - 6) * 9.2);
 export function newPit(ids) {
@@ -24,11 +26,15 @@ export function stepPit(w, dt) {
     // 從離大家最遠的鍋邊回來，前一秒多撞不到人
     let a = 0, m = -1; for (let i = 0; i < 16; i++) { const q = i / 16 * Math.PI * 2, x = C0 + Math.cos(q) * R * .72, y = C0 + Math.sin(q) * R * .72, d = Math.min(1e4, ...L.map(o => Math.min(Math.hypot(o.x - x, o.y - y), ...o.b.map(p => Math.hypot(p[0] - x, p[1] - y))))); if (d > m) { m = d; a = q; } }
     const h = a + Math.PI * .64, x = C0 + Math.cos(a) * R * .72, y = C0 + Math.sin(a) * R * .72;
-    Object.assign(s, { x, y, a: h, want: h, len: START, d: 0, alive: true, t: 0, back: 0, gh: GHOST, b: Array.from({ length: START }, (_, k) => [x - Math.cos(h) * GAP * (k + 1), y - Math.sin(h) * GAP * (k + 1)]) }); w.ev.push(["back", s.id, Math.round(x), Math.round(y)]);
+    Object.assign(s, { x, y, a: h, want: h, len: START, d: 0, alive: true, t: 0, back: 0, gh: GHOST, sx: undefined, hot: 0, b: Array.from({ length: START }, (_, k) => [x - Math.cos(h) * GAP * (k + 1), y - Math.sin(h) * GAP * (k + 1)]) }); w.ev.push(["back", s.id, Math.round(x), Math.round(y)]);
+  }
+  for (const s of L) {
+    if (s.hot > 0) { if ((s.hot -= dt) <= 0) { s.hot = 0; s.cook = Math.hypot(s.x - s.sx, s.y - s.sy) < BOIL; s.sit = 0; s.sx = s.x; s.sy = s.y; } continue; }
+    if (s.sx === undefined || R < TIGHT || Math.hypot(s.x - s.sx, s.y - s.sy) > BOIL) { s.sx = s.x; s.sy = s.y; s.sit = 0; } else if ((s.sit += dt) > SIT) { s.hot = WARN; w.ev.push(["boil", s.id]); }
   }
   const dead = [], crowd = Object.keys(w.s).length >= CROWD;
   for (const s of L) {
-    let k = Math.hypot(s.x - C0, s.y - C0) > R - HR ? "pot" : null;
+    let k = Math.hypot(s.x - C0, s.y - C0) > R - HR || s.cook ? "pot" : null; s.cook = false;
     if (s.gh > 0) s.gh -= dt; else if (!k) for (const o of L) { if (o === s || o.gh > 0) continue; if (o.b.some(p => Math.hypot(p[0] - s.x, p[1] - s.y) < HR * 1.62)) { k = o.id; break; } if (Math.hypot(o.x - s.x, o.y - s.y) < HR * 1.7 && o.len >= s.len) { k = o.id; break; } }
     if (k) dead.push([s, k]);
   }
@@ -39,9 +45,10 @@ export function stepPit(w, dt) {
 }
 export function resultPit(w) { const left = Object.values(w.s).filter(inPit).sort((a, b) => b.n - a.n).map(s => s.id); return [...left, ...w.out].map(id => { const s = w.s[id]; return { id, n: s.n, k: s.k || 0, pot: s.pot || 0, t: Math.round(s.t || w.t), z: inPit(s) ? -1 : +s.t.toFixed(3) }; }); }
 const r = Math.round;
-export function snapPit(w) { const e = w.ev; w.ev = []; return { tm: +w.t.toFixed(2), s: Object.values(w.s).map(s => [s.id, r(s.x), r(s.y), +s.a.toFixed(2), s.alive ? 1 : 0, s.n, s.b.filter((_, i) => i % 2 === 0).flatMap(p => [r(p[0]), r(p[1])]), s.back > 0 ? +s.back.toFixed(1) : 0, s.gh > 0 ? 1 : 0]), f: w.food, e }; }
+export function snapPit(w) { const e = w.ev; w.ev = []; return { tm: +w.t.toFixed(2), s: Object.values(w.s).map(s => [s.id, r(s.x), r(s.y), +s.a.toFixed(2), s.alive ? 1 : 0, s.n, s.b.filter((_, i) => i % 2 === 0).flatMap(p => [r(p[0]), r(p[1])]), s.back > 0 ? +s.back.toFixed(1) : 0, s.gh > 0 ? 1 : 0]), f: w.food, h: Object.values(w.s).filter(s => s.alive && s.hot > 0).map(s => [r(s.sx), r(s.sy), +s.hot.toFixed(2), s.id]), e }; }
 export function botSnake(w, id, dt) {
   const s = w.s[id]; if (!s?.alive) return; s.th = (s.th || 0) - dt; if (s.th > 0) return; s.th = .09 + Math.random() * .08; const R = radiusAt(w.t);
+  if (s.hot > 0 && Math.hypot(s.x - s.sx, s.y - s.sy) < BOIL + 40) { const o = Math.atan2(C0 - s.y, C0 - s.x), far = Math.hypot(s.x - C0, s.y - C0) > 200; s.want = far ? o : s.a; return; }
   const danger = a => { let m = 1; for (let k = 1; k <= 5; k++) { const x = s.x + Math.cos(a) * 34 * k, y = s.y + Math.sin(a) * 34 * k; if (Math.hypot(x - C0, y - C0) > R - 42) return m / 6; for (const o of Object.values(w.s)) { if (o === s || !o.alive) continue; if (Math.hypot(o.x - x, o.y - y) < 48 || o.b.some(p => Math.hypot(p[0] - x, p[1] - y) < 38)) return m / 6; } m++; } return 1; };
   let f = null, d = 1e9; for (const q of w.food) { const z = Math.hypot(q[1] - s.x, q[2] - s.y) / q[3]; if (z < d) { d = z; f = q; } }
   const go = f ? Math.atan2(f[2] - s.y, f[1] - s.x) : Math.atan2(C0 - s.y, C0 - s.x); let best = go, bv = -9;

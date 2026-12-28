@@ -289,7 +289,7 @@ export const GAMES = {
   }),
   snake: versus({
     n: "酒蟲大戰", wide: 1, d: "大家同一鍋，撞到別人的身體就出局。", mins: 1, live: "snake",
-    how: ["手指往哪拖，酒蟲就往哪鑽。吃到酒滴會變長。", "頭撞到別人的身體或鍋邊就出局，鍋子會越縮越小。六個人以上，開場十五秒內出局都能重生。", "最早出局的人喝。撐到最後的是酒蟲王。"],
+    how: ["手指往哪拖，酒蟲就往哪鑽。吃到酒滴會變長。", "頭撞到別人的身體或鍋邊就出局，鍋子會越縮越小。六個人以上，開場十五秒內出局都能重生。", "在原地繞圈太久，那裡會冒滾泡，不快走就被煮熟。", "最早出局的人喝。撐到最後的是酒蟲王。"],
     tm: [0, "rand", "pick"], o: SOLO4, fill: 1,
     start(T) { return fill(T, { ph: "count", order: T.shuf(T.ids), seed: T.rnd(1e9), due: T.now() + 3400, ...T.split() }); },
     over(T, g, r) { if (g.A) { const w = 1 - sideOf(g, r[0].id); const z = [0, 1].map(k => Math.max(-1, ...r.filter(x => sideOf(g, x.id) === k).map(x => x.z))); return beat(T, g, r.every(x => x.z >= 0) && z[0] === z[1] ? [0, 0] : [w, 1 - w], "整隊先被清光", { tab: human(g, r) }); } /* 同一刻出局、分數又一樣，就一起算 */ const same = q => r.filter(x => x.z === q.z && x.n === q.n).map(x => x.id), last = same(r[r.length - 1]), lose = last.length === r.length ? [] : last; T.drink(lose, 1, "最早出局"); if (lose.length) T.win(same(r[0])); T.end({ lose, tab: r }); },

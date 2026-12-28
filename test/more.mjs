@@ -141,4 +141,6 @@ const tm = (L, dr) => { const T = mk(L.length, "timer"); for (let r = 0; r < 3; 
   { const T = R("tug", 3), g = G(T), one = g.A.length === 1 ? g.A[0] : g.B[0]; T.drop(one, false, true); clock += 5000; T.pump(); ok(!G(T) || G(T).A.length && G(T).B.length, "空隊開打"); }
 }
 
+{ const N = await import("../shared/snake.js"), w = N.newPit(["a", "b"]); let warn = 0, t = 0; Object.assign(w.s.a, { x: 700, y: 850, b: [] }); w.s.b.alive = true; while (w.s.a.alive && t++ < 900) { N.steer(w, "a", w.s.a.a + 1); Object.assign(w.s.b, { x: 1300, y: 850, b: [], sx: undefined }); N.stepPit(w, 1 / 30); if (N.snapPit(w).h.length) warn++; } ok(!w.s.a.alive && warn > 40 && t / 30 < 9, "原地繞圈還是最安全 " + t + " " + warn);
+  const q = N.newPit(["a", "b"]); Object.assign(q.s.a, { x: 700, y: 850, b: [] }); for (let i = 0; i < 170; i++) { N.steer(q, "a", q.s.a.hot > 0 ? 0 : q.s.a.a + 1); Object.assign(q.s.b, { x: 850, y: 300, b: [], sx: undefined }); N.stepPit(q, 1 / 30); } ok(q.s.a.alive, "看到滾泡走開還是死"); }
 console.log(bad ? `新規則：${bad} 個問題` : "新規則 ok"); process.exit(bad ? 1 : 0);
