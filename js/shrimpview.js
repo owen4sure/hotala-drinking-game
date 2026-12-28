@@ -2,7 +2,7 @@
 import { html, useState, useEffect, useLayoutEffect, useRef } from "../vendor/preact.js";
 import { Pan, Gap, Res, Next, Wait, SIPS } from "./play.js";
 import { useLeft } from "./word.js";
-import { SHRIMP } from "./models.js";
+import { SHRIMP } from "./flat.js";
 import { sfx, buzz } from "./audio.js";
 
 const K = ["一", "二", "三", "四", "五"], dot = i => html`<span class="sdt" style=${`background:${SHRIMP[i][0]}`}/>`;

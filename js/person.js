@@ -2,8 +2,7 @@
 import { rr } from "./fx.js";
 import * as T from "../vendor/three.js";
 import { TAU, tex, mesh, makeVessel } from "./models.js";
-import { VESSELS, DRINKS } from "../shared/engine.js";
-import { PARTS, lookOf } from "../shared/look.js";
+import { VESSELS, DRINKS, PARTS, lookOf } from "../shared/look.js";
 const V3 = (x, y, z) => new T.Vector3(x, y, z), clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, k) => a + (b - a) * k, sm = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); }, gs = (x, w) => Math.exp(-x * x / (w * w)), PI = Math.PI, D = PI / 180;
 const cache = {}, gc = (k, f) => cache[k] ??= f(), C = new T.Color(), C2 = new T.Color();
 const shade = (c, k) => "#" + C2.set(c).lerp(new T.Color(k < 0 ? "#1a0604" : "#fff"), Math.abs(k)).getHexString();

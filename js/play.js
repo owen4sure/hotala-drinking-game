@@ -30,7 +30,7 @@ import { useLeft, Clk, Pic, Dark } from "./word.js";
 import { Quip, best } from "./quipview.js";
 import { Gossip } from "./gossipview.js";
 import { Soup } from "./soupview.js";
-import { drawCardFace } from "./models.js";
+import { drawCardFace } from "./flat.js";
 import { sheep, Counter, pick as dish } from "./sheepview.js";
 import { SignGame, SignEnd } from "./signview.js";
 import { BrowGame, Log } from "./browview.js";

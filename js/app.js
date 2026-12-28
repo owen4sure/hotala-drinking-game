@@ -3,7 +3,8 @@ import { html, render, useState, useEffect, useLayoutEffect, useRef, useReducer 
 import qrcode from "../vendor/qrcode.js";
 import { GAMES, CATS, has } from "../shared/games.js";
 import { dishes, pace, course, PLANS, VESSELS, DRINKS, MAX, uid, clean, sides, teamMode, teamMin, sideMin, teamName, CUP, cupPool, NOBOT, canMerge, playing, available, LEAD, NAP } from "../shared/engine.js";
-import { Stage, portraits, HOME } from "./stage.js";
+import { flatStage, flatPortraits } from "./flat.js";
+import { early, stageFrame } from "./entry.js";
 import { PARTS, cast, randLook, lookOf } from "../shared/look.js";
 import { api, store, me, saveMe, Room, Here } from "./net.js";
 import { sfx, isMuted, setMuted, hasMusic, setMusic, buzz, music, countdown, pauseBand } from "./audio.js";
@@ -13,9 +14,6 @@ import { VIEW, SCENE, Dots, SIPWAIT, SIPS, views, clearViews } from "./play.js";
 import { sipCanvas } from "./sip.js";
 import * as Mc from "./host.js";
 
-// 在 LINE 裡打開的：先轉去手機的瀏覽器，這一頁停住，不然同一個人會坐兩個位子
-if (window.htOut) await window.htOut;
-
 const I = { back: "M15 5l-7 7 7 7", menu: "M4 7h16M4 12h16M4 17h16", close: "M6 6l12 12M18 6L6 18", say: "M4 5h16v11h-9l-5 4v-4H4z", share: "M12 15V4M8 7.500L12 4l4 3.500M5 12v8h14v-8", help: "M9 9.300a3 3 0 1 1 4.300 2.700c-.900.500-1.300 1.100-1.300 2v.4M12 17.900v.1", qr: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2M20 14v6h-6v-2" };
 const Ic = ({ n, l, on, b }) => html`<button class="ic" aria-label=${l} onClick=${() => { sfx("tap"); on(); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d=${I[n]}/></svg></button>`;
 const VN = ["啤酒杯", "把手杯", "紅酒杯", "一口杯", "威士忌杯", "竹杯", "茶杯", "養樂多"], DN = ["啤酒", "黑啤", "紅酒", "梅酒", "茶", "奶酒", "沙瓦", "開水"];
@@ -24,7 +22,18 @@ const HAND = { sheep: ["play"], liar: ["bid"], spy: ["word", "vote"], stroke: ["
 const PK = [["never", "我從來沒有", "例：在電影院睡著"], ["likely", "誰最有可能", "例：半夜突然說要去看海"], ["ask", "真心話", "例：最近一次說謊是什麼時候？"], ["dare", "大冒險", "例：學在座一個人講話"], ["quip", "填空亂掰", "例：老闆最怕員工說＿＿"], ["letter", "匿名信題目", "例：寫一件你後悔沒做的事"], ["bomb", "炸彈主題", "例：便利商店買得到的東西"], ["draw", "畫畫題目", "例：珍珠奶茶"]];
 const NAMES = store.get("names") || ["", "", ""], fmt = t => new Date(t).toLocaleDateString("zh-TW", { month: "long", day: "numeric", weekday: "short" }), url = c => location.origin + location.pathname + "#" + c, out = c => location.origin + location.pathname + "?openExternalBrowser=1#" + c; // 從 LINE 點這種連結，會直接用手機的瀏覽器開
 
-const stage = new Stage(document.getElementById("stage"), document.getElementById("tags")), shot = portraits(stage), pic = av => av ? shot(av) : ""; pic.dish = shot.dish;
+let stage = flatStage(document.getElementById("stage"), document.getElementById("tags")), shot = flatPortraits(), HOME;
+const pic = av => av ? shot(av) : "";
+pic.dish = (...args) => shot.dish(...args);
+
+function attach({ next, mod }) {
+  HOME = mod.HOME;
+  stage = next;
+  if (window.App === App) window.stage = stage;
+  stage.onChange = upd;
+  shot = mod.portraits(stage);
+  upd();
+}
 // 手指點一下就放開，抓不到的那一下不能讓整個操作斷掉
 { const P = Element.prototype, f = P.setPointerCapture; if (f) P.setPointerCapture = function (id) { try { f.call(this, id); } catch {} }; }
 const App = { sess: null, page: "home", toast: null, sheet: null, bubs: [], sip: null, night: null, up: () => {} }; if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) Object.assign(window, { App, stage });
@@ -49,8 +58,8 @@ function tableCode(value) {
   const link = text.match(/^(?:HTTPS?:\/\/[^#]*)?#([A-Z]{4})$/);
   return link ? link[1] : text.replace(/[\s-]/g, "");
 }
-function CodeEntry({ initial = "", tv = false }) {
-  const [code, set] = useState(initial), [error, warn] = useState(false);
+function CodeEntry({ initial = "", tv = false, draft = "" }) {
+  const [code, set] = useState(initial || draft), [error, warn] = useState(false);
   return html`<form class="join" onSubmit=${e => {
     e.preventDefault(); const k = tableCode(code);
     if (!/^[A-Z]{4}$/.test(k)) { warn(true); e.currentTarget.elements[0].select(); return; }
@@ -193,7 +202,7 @@ const Home = () => { const old = store.get("table"), prac = store.get("solo"), m
   return html`<div class="bar" style="justify-content:flex-end;position:absolute;right:0;top:var(--st);z-index:3"><button class="mec" onClick=${() => { sfx("tap"); sheet("prof"); }} aria-label="我的紀錄">${me.name ? html`<img class="cup" src=${pic(me.av)} alt=""/><span>${me.name}</span>` : html`<span style="padding-left:8px">取名選造型</span>`}</button></div>
   <header class="logo"><h1 aria-label="呼乾啦"><span>呼</span><span>乾</span><span>啦</span></h1><p>${Object.keys(GAMES).length} 款酒桌遊戲，一人一支手機</p></header><div class="gap" data-stage></div>
   <main class="home"><ol class="st3"><li>房主開桌</li><li>朋友掃碼入座</li><li>挑一款開玩</li></ol><button class="b" disabled=${App.wait} onClick=${() => { sfx("ok"); openRoom(); }}>${App.wait ? "開桌中" : "開一桌"}</button>
-  <${CodeEntry}/>
+  <${CodeEntry} draft=${early?.code}/>
   <div class="alt"><button class="lk" onClick=${() => { sfx("tap"); solo(); }}><b>跟電腦練</b><small>一個人先試玩</small></button><button class="lk" onClick=${() => { sfx("tap"); sheet("names"); }}><b>一支手機輪流玩</b><small>免開桌，輪流傳手機</small></button>${innerWidth >= 900 && html`<button class="lk" onClick=${() => { sfx("tap"); sheet("tv"); }}><b>當大螢幕</b><small>這台轉播給大家看</small></button>`}</div>
   ${old && html`<button class="b drk sm" onClick=${() => { sfx("ok"); sit(new Here("local", [], old), ""); }}>繼續上次的輪流玩</button>`}${more && html`<button class="b drk sm" onClick=${() => { sfx("ok"); sit(new Here("solo", [], prac), ""); }}>繼續剛剛的練習</button>`}<p class="fine">未滿十八歲請喝飲料。喝酒不開車。</p></main>`; };
 
@@ -331,7 +340,7 @@ const FINISH = { brawl: "時間到，數瓶蓋", gun: "分出勝負", tank: "分
 const reveal = { fib: "seal", spy: "card", stroke: "seal", draw: "settle", cipher: "seal", chain: "card", letter: "card", know: "ding", wave: "settle", timer: "settle" };
 const resultDelay = { far: 1500, fib: 1650, bowl: 1450, spy: 740, liar: 430, sheep: 950, mine: 660 };
 function useShow(c, stay) {
-  const { S, g, sess } = c, k = S.game, end = g.ph === "end";
+  const { S, sess } = c, g = c.g || { ph: "", v: {}, void: true }, k = S.game, end = g.ph === "end"; // 大螢幕在挑遊戲時還沒有這一局
   const flat = document.documentElement.classList.contains("no3d");
   const last = useRef(null);
   useEffect(() => {
@@ -715,7 +724,7 @@ function Root() {
       root.classList.toggle("wide", !!root.querySelector(".cph,.two2:not(.one),.sup"));
       root.classList.toggle("dimmed", !!root.querySelector(".sip.dim"));
     }
-    const wide = innerWidth >= 900 || s?.screen && !s.fan || innerHeight <= 480 && innerWidth > innerHeight, el = document.querySelector("[data-stage]") || (wide && !document.querySelector(".arc") ? document.querySelector("#app .bar") : null), b = el?.getBoundingClientRect(); stage.hidden = !el; stage.cv.style.visibility = stage.lb.style.visibility = el ? "" : "hidden"; if (b) { const h = Math.max(b.height, 190); stage.setFrame(wide ? { x: innerWidth * .02, y: innerHeight * .06, w: Math.max(200, b.left - innerWidth * .04), h: innerHeight * .88 } : { x: b.left, y: b.top, w: b.width, h }); }
+    const wide = innerWidth >= 900 || s?.screen && !s.fan || innerHeight <= 480 && innerWidth > innerHeight, el = document.querySelector("[data-stage]") || (wide && !document.querySelector(".arc") ? document.querySelector("#app .bar") : null), b = el?.getBoundingClientRect(); stage.hidden = !el; stage.cv.style.visibility = stage.lb.style.visibility = el ? "" : "hidden"; if (b) stage.setFrame(stageFrame(b, wide));
     if (!stage.ok || stage.lost || document.documentElement.classList.contains("no3d")) return; if (!c) { stage.dusk(0); if (scene !== "home") { scene = "home"; seatSig = ""; stage.mode = ""; stage.set("home"); } if (!seatSig) { seatSig = "home"; stage.seats(HOME(me.name ? me.av : null), "h0"); } return; }
     const L = S.players.filter(p => p.on), sig = c.me + "|" + L.map(p => [p.id, p.name, p.av, !!p.off, p.sips].join()).join("|"); if (sig !== seatSig) { if (seatSig && seatSig !== "home" && L.length > stage.seat.size) sfx("join"); seatSig = sig; stage.seats(L, c.local ? L[0]?.id : c.me); }
     const g = S.g, k = S.game, f = SCENE[k]; stage.dusk(k === "sneak" && g?.ph === "night"); stage.marks(g && g.ph !== "end" ? (g.need || []).filter(i => i in g.v) : [], g && g.ph !== "end" && !(k === "bottle" && g.ph === "spin") ? g.t || (g.ph === "ready" ? g.from : null) || null : null); const hid = c.local && g && HAND[k]?.includes(g.ph) && App.ack !== g.r + g.ph + c.me + (k === "letter" ? g.i : "");
@@ -735,8 +744,33 @@ function route() { let h = ""; try { h = decodeURIComponent(location.hash.slice(
     history.replaceState(null, "", location.pathname + location.search);
     sheet("lost", { r: "none", code: "" });
   } }
-render(html`<${Root}/>`, document.getElementById("app")); route(); addEventListener("hashchange", route); addEventListener("resize", upd);
+async function mount() {
+  await window.htStyle;
+  window.htLoaded = true;
+  await early.take();
+  const root = document.getElementById("app");
+  root.textContent = "";
+  render(html`<${Root}/>`, root);
+  if (early.focus) root.querySelector(".code")?.focus();
+  early.code = "";
+  if (early.reason) {
+    history.replaceState(null, "", location.pathname + location.search);
+    sheet(early.reason === "full" ? "full" : "lost", { code: early.room.code, r: early.reason });
+  } else if (early.room) sit(early.room, early.room.code);
+  else if (early.failed) toast("開桌失敗，請檢查網路再按開桌，或用一支手機輪流玩");
+  else if (early.action === "solo") solo();
+  else if (early.action === "resume") {
+    const old = store.get("table");
+    sit(new Here(old ? "local" : "solo", [], old || store.get("solo")), "");
+  } else if (early.action) sheet(early.action);
+  else route();
+  early.room = early.off = early.pending = early.take = early.finish = null;
+  window.htReady = null;
+  addEventListener("hashchange", route); addEventListener("resize", upd);
+  early.attach(attach);
+  early.attach = early.startStage = null;
 // 螢幕鍵盤跳出來時，把整個畫面縮到鍵盤上面，輸入框和題目都看得到
 { const v = window.visualViewport, el = document.documentElement; let was = 0; const f = () => { const kb = v.scale < 1.05 && innerHeight - v.height > 120 ? 1 : 0; if (!kb && !was) return; was = kb; if (kb) { el.style.setProperty("--kt", Math.round(v.offsetTop) + "px"); el.style.setProperty("--kh", Math.round(v.height) + "px"); } else { el.style.removeProperty("--kt"); el.style.removeProperty("--kh"); } el.classList.toggle("kb", !!kb); requestAnimationFrame(upd); }; if (v) { v.addEventListener("resize", f); v.addEventListener("scroll", f); } }
 document.getElementById("boot")?.remove(); setTimeout(() => window.fontGo?.(), 60); document.fonts?.ready.then(upd); document.fonts?.addEventListener?.("loadingdone", upd); /* Safari 不一定通知 */ window.fontCss?.then(() => { for (const t of [500, 1500, 4000]) setTimeout(upd, t); }); document.addEventListener("gesturestart", e => e.preventDefault());
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+mount().catch(() => { window.htLoaded = false; window.htFix(); });

@@ -39,6 +39,7 @@ try {
       await page.goto(origin+"/?guest=小東");
       await page.getByText("跟電腦練",{exact:true}).first().click({timeout:5000});
       // 沿用 second.mjs 的房間模擬，固定抽題與電腦行動。
+      await page.waitForFunction(() => window.App?.sess?.mode === "solo");
       const info = await page.evaluate(async ([k,room,target,ready])=>{
         const {cast} = await import("/shared/look.js");
         const real = App.sess;

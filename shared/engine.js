@@ -1,16 +1,14 @@
 // 一桌的狀態與流程。伺服器（連線房間）和瀏覽器（單機、練習）跑的是同一份。
 // 狀態 S 是純 JSON；g 是目前這一局。g.r 是回合代號，舊回合送來的動作一律不算。
 import { GAMES, has } from "./games.js";
+import { VESSELS, DRINKS, uid, clean } from "./look.js";
+export { VESSELS, DRINKS, uid, clean };
 import * as C from "./content.js";
 
-export const VESSELS = ["beer", "mug", "wine", "shot", "whisky", "bamboo", "tea", "yakult"];
-export const DRINKS = ["beer", "stout", "red", "plum", "tea", "milk", "sour", "water"];
 export const MAX = 12;
 const GRACE = 25000, HOSTG = 12500, SEATS = 24; // 斷線多久算離桌、多久先換人當房主、連離線的人最多記幾位
 
 const rnd32 = () => crypto.getRandomValues(new Uint32Array(1))[0];
-export const uid = (n = 12) => [...crypto.getRandomValues(new Uint8Array(n / 2))].map(x => x.toString(16).padStart(2, "0")).join("");
-export const clean = (s, n) => String(s ?? "").replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e]/g, " ").trim().slice(0, n);
 
 export const LAWMAX = 2, LEAD = 90000, WAIT = 15000;
 const HURRY = ["liar", "mine", "king", "bomb", "wave", "bottle"]; // 輪到誰就等誰、又沒有倒數的遊戲

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hant-TW">
+<html class="no3d" lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
@@ -18,8 +18,6 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="呼乾啦">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <script>
 // LINE 裡的網頁聲音和螢幕常亮都不太靈，改用手機的瀏覽器開。參數是 LINE 官方的，用完就從網址拿掉
 (function () {
@@ -27,15 +25,16 @@
   if (u.searchParams.has(p)) { u.searchParams.delete(p); history.replaceState(null, "", u.pathname + u.search + u.hash); return; }
   if (!/ Line\//.test(navigator.userAgent) || !/iPhone|iPad|Android/.test(navigator.userAgent)) return;
   try { if (sessionStorage.getItem("ht.stay")) return; } catch (e) {}
-  window.htOut = new Promise(function (go) {
+  window.htOut = true;
+  {
     // 等這一頁的結構好了再轉，太早轉會把這頁打斷，留在 LINE 裡的人只看到空白
     document.addEventListener("readystatechange", function f() {
       var b = document.getElementById("boot"); if (!b || document.readyState === "loading") return; document.removeEventListener("readystatechange", f);
       b.innerHTML = "正在嘗試用手機瀏覽器開啟<br><button style=\"margin-top:14px;padding:14px 22px;border:0;border-radius:14px;background:#ffcf33;color:#2a0d05;font:inherit\">沒跳轉？留在這裡玩</button>"; b.style.zIndex = 9;
-      b.lastChild.onclick = function () { b.textContent = "擺桌子中"; try { sessionStorage.setItem("ht.stay", "1"); } catch (e) { window.htOut = null; return go(); } location.reload(); };
+      b.lastChild.onclick = function () { b.textContent = "擺桌子中"; try { sessionStorage.setItem("ht.stay", "1"); } catch (e) { u.searchParams.set(p, "1"); return location.replace(u.href); } location.reload(); };
       u.searchParams.set(p, "1"); setTimeout(function () { location.replace(u.href); }, 60);
     });
-  });
+  }
 })();
 </script>
 <script>
@@ -44,13 +43,95 @@
 (function () {
   // 粗細分開要，每個檔只有合在一起的四分之一。中間的粗細用 600 頂
   var F = "https://fonts.googleapis.com/css2?display=swap&family=", C = "Chiron+GoRound+TC:wght@", mid = "100 700", get = function (u, w) { return fetch(F + u).then(function (r) { return r.ok ? r.text() : ""; }).then(function (t) { if (!t) return; var s = document.createElement("style"); s.textContent = w ? t.replace(/font-weight: \d+/g, "font-weight: " + w) : t; document.head[u.indexOf("&text=") > 0 ? "append" : "prepend"](s); return true; }).catch(function () {}); };
-  var T = "&text=" + encodeURIComponent("呼乾啦款酒桌遊戲，一人支手機開朋友掃碼入座挑玩的號跟電腦練個先熟悉法輪流大家共用這未滿十八歲請喝飲料。不車捏自己擺子中坐下你名字0123456789"); get("WDXL+Lubrifont+TC" + T); get(C + "600" + T, mid); get(C + "900" + T, "800 900");
+  window.smallFonts = function () { var T = "&text=" + encodeURIComponent("呼乾啦款酒桌遊戲，一人支手機開朋友掃碼入座挑玩的號跟電腦練個先熟悉法輪流大家共用這未滿十八歲請喝飲料。不車捏自己擺子中坐下你名字0123456789"); get("WDXL+Lubrifont+TC" + T); get(C + "600" + T, mid); get(C + "900" + T, "800 900"); };
   window.fontCss = new Promise(function (ok) { window.fontGo = function () { window.fontGo = function () {}; Promise.all([get("WDXL+Lubrifont+TC"), get(C + "600", mid), get(C + "900", "800 900"), get("LXGW+WenKai+TC:wght@700")]).then(function (v) { if (v[0] || v[1]) ok(); }); }; });
 })();
 </script>
-<link rel="stylesheet" href="css/app.css">
+<style>:root{--bg:#241009;--deep:#160804;--cream:#fff3dc;--paper:#fdf6e4;--paper2:#f3e6c8;--ink:#2a1610;--mute:#7d6553;--dim:#cbb196;--yel:#ffcf33;--yel2:#d9960f;--red:#d5261c;--red2:#93130d;--grn:#1f8a5b;--grn2:#0f5a39;--blu:#1d6aa8;--sign:"WDXL Lubrifont TC","PingFang TC","Microsoft JhengHei",sans-serif;--body:"Chiron GoRound TC","PingFang TC","Microsoft JhengHei",sans-serif;--hand:"LXGW WenKai TC","PingFang TC",serif;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--cream);font:500 16px/1.5 var(--body);-webkit-text-size-adjust:100%;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+button,input,textarea{font:inherit;color:inherit;border:0;background:none;border-radius:0}button{cursor:pointer;touch-action:manipulation}input,textarea{user-select:text;-webkit-user-select:text}
+#stage{position:fixed;inset:0;width:100%;height:100%;display:block}
+.no3d #stage,.no3d #tags{display:none}.no3d body{background:radial-gradient(90% 50% at 50% 30%,#b01c15,#3d0d08 70%,var(--bg))}
+#app{position:fixed;inset:0;max-width:520px;margin:auto;display:flex;flex-direction:column;padding-top:var(--st);pointer-events:none}#app>*{pointer-events:auto}
+.gap{flex:1 1 0;min-height:0;pointer-events:none!important}
+.b{--c:var(--yel);--e:var(--yel2);--t:var(--ink);position:relative;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:58px;padding:8px 18px 13px;border-radius:16px;background:var(--c);color:var(--t);font:900 20px/1.2 var(--body);letter-spacing:.02em;box-shadow:inset 0 -6px 0 var(--e),inset 0 2px 0 rgba(255,255,255,.42),0 5px 12px rgba(20,4,0,.32);transition:transform .07s,box-shadow .07s,filter .15s}
+.b.red{--c:var(--red);--e:var(--red2);--t:#fff6e6}.b.grn{--c:var(--grn);--e:var(--grn2);--t:#f3ffe9}.b.blu{--c:var(--blu);--e:#0f3f6a;--t:#eef7ff}.b.pap{--c:#fffaf0;--e:#dcc9a4;--t:var(--ink)}.b.drk{--c:#4a2a1e;--e:#2c150c;--t:var(--cream)}
+.b.sm{min-height:46px;font-size:16px;padding:5px 14px 9px;border-radius:13px;box-shadow:inset 0 -4px 0 var(--e),inset 0 2px 0 rgba(255,255,255,.35),0 3px 8px rgba(20,4,0,.25)}
+.lk{min-height:44px;padding:0 8px;font-weight:700;color:var(--cream);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px;text-decoration-color:rgba(255,243,220,.45)}
+.bar{display:flex;align-items:center;gap:8px;padding:10px 12px 6px;min-height:60px}.bar h1{flex:1;min-width:0;font:400 30px/1 var(--sign);letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 0 rgba(22,8,4,.75),0 0 12px rgba(22,8,4,.6)}
+.mec{display:flex;align-items:center;gap:6px;height:44px;padding:0 12px 0 4px;border-radius:13px;background:rgba(22,8,4,.62);font-weight:700;max-width:170px}.mec span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cup{width:36px;height:36px;object-fit:contain;flex:0 0 auto}
+.logo{padding:6vh 0 0;text-align:center;pointer-events:none}.logo h1{font:400 clamp(92px,29vw,138px)/.92 var(--sign);color:var(--yel);letter-spacing:-.01em;text-shadow:0 2px 0 #f0a51a,0 4px 0 #d9860f,0 6px 0 #a85a08,0 8px 0 #7a3a05,0 16px 26px rgba(0,0,0,.6)}.logo p{margin-top:14px;font-weight:700;font-size:17px;color:var(--cream);text-shadow:0 1px 6px rgba(0,0,0,.8)}
+.home{position:relative;padding:0 18px calc(14px + var(--sb));display:flex;flex-direction:column;gap:12px}.join{display:flex;gap:10px}.join .b{flex:0 0 108px;width:auto}
+.code{flex:1;min-width:0;height:58px;border-radius:16px;background:rgba(22,8,4,.78);text-align:center;font:400 32px/58px var(--sign);letter-spacing:.3em;text-indent:.3em;text-transform:uppercase;color:var(--cream);box-shadow:inset 0 0 0 2px rgba(255,243,220,.28)}.code::placeholder{color:rgba(255,243,220,.6);font:700 17px/58px var(--body);letter-spacing:0;text-transform:none}.code:focus{outline:0;box-shadow:inset 0 0 0 3px var(--yel)}
+.home .alt{display:flex;justify-content:center;gap:16px}.fine{text-align:center;font-size:13px;color:var(--dim)}
+main.home::before{content:"";position:absolute;z-index:-1;inset:-70px -50vw 0;background:linear-gradient(transparent,rgba(26,10,5,.82) 45%,rgba(26,10,5,.94));pointer-events:none}
+.st3{list-style:none;counter-reset:s;display:flex;justify-content:space-between;gap:6px;padding:0 4px}.st3 li{counter-increment:s;display:flex;align-items:center;gap:6px;font-weight:700;font-size:14.500px;color:var(--cream);white-space:nowrap}.st3 li::before{content:counter(s);width:22px;height:22px;border-radius:50%;background:var(--red);color:#fff6e6;font:900 13px/22px var(--body);text-align:center}
+.home .alt{gap:10px}.home .alt .lk{flex:1;min-height:58px;padding:8px 6px;border-radius:14px;background:rgba(22,8,4,.62);text-decoration:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.home .alt .lk b{font-size:16px}.home .alt .lk small{font-weight:500;font-size:12.500px;color:var(--dim)}
+@media(orientation:landscape) and (max-height:480px){
+#app{margin:0 0 0 auto;width:calc(56% + var(--sr));max-width:none;padding:0 var(--sr) 0 0}
+.bar{min-height:50px;padding:4px 10px 2px}.bar h1{font-size:25px}.ic{width:42px;height:42px}
+.logo{padding-top:10px}.logo h1{font-size:76px}.logo p{margin-top:8px;font-size:15px}.home{padding-bottom:calc(8px + var(--sb));gap:9px}.home>.b,.join .b{min-height:52px}.code{height:52px;line-height:52px}
+main.home::before{position:fixed;inset:0;background:linear-gradient(90deg,transparent 30%,rgba(26,10,5,.88) 62%)}}
+@media(max-width:520px){
+ .logo{padding-top:max(56px,7vh)}
+ .logo h1{font-size:clamp(68px,min(24vw,12vh),102px)}
+ .st3{padding:5px 8px;background:#241009db;border-radius:10px}
+ .st3 li{font-size:13px}
+}
+@media(max-height:600px) and (orientation:portrait){
+ .home{gap:8px}.logo{padding-top:12px}.logo h1{font-size:62px;text-align:left;padding-left:22px}
+ .mec{max-width:32vw}.logo p{margin-top:12px}
+}
+.no3d #app{--supper:url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 236" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"%3E%3Cdefs%3E%3Cg id="lamp"%3E%3Cpath stroke="%23efb862" d="M0 0v29m0 58v16m-4-16v12m8-12v12"/%3E%3Crect x="-13" y="27" width="26" height="61" rx="4" fill="%23ffbd48"/%3E%3Crect x="-24" y="32" width="48" height="51" rx="21" fill="%23db3b1d" stroke="%23ff9950"/%3E%3Cpath stroke="%23ffb64b" d="M-6 33q-15 23 0 49m12-49q15 23 0 49M0 33v49"/%3E%3C/g%3E%3Cg id="dumpling"%3E%3Cpath fill="%23e49340" d="M-29 0Q-7-49 26-6Q38 7 19 12Q0 19-24 9Q-32 6-29 0"/%3E%3Cpath fill="%23ffe8af" d="M-29 0Q-7-49 26-6Q6 14-29 0"/%3E%3Cpath stroke="%23bd6026" d="M-14-12l2 7M-4-17l4 9M7-15l6 7"/%3E%3C/g%3E%3C/defs%3E%3Cuse href="%23lamp" x="52" opacity=".8"/%3E%3Cuse href="%23lamp" transform="translate(365) scale(.85)" opacity=".8"/%3E%3Cellipse cx="210" cy="173" rx="191" ry="53" fill="%2357140d"/%3E%3Cellipse cx="210" cy="166" rx="191" ry="52" fill="%23992519" stroke="%23df6530"/%3E%3Cellipse cx="210" cy="166" rx="181" ry="46" stroke="%23bf4524"/%3E%3Cg fill="%23f8deb0" stroke="%23ffefc9"%3E%3Cpath d="M76 121h50q-3 30-25 30t-25-30"/%3E%3Cellipse cx="101" cy="121" rx="25" ry="7" fill="%23bd7031"/%3E%3Cpath d="M79 131q23 10 44 0" stroke="%2335545b"/%3E%3C/g%3E%3Cpath stroke="%23ffe6b5" opacity=".75" stroke-width="4" d="M183 91c11-13-14-19-3-33m27 27c18-22-17-25 3-48m23 52c-7-12 14-18 5-30"/%3E%3Cellipse cx="210" cy="182" rx="101" ry="19" fill="%2362160e"/%3E%3Cpath fill="%23c56d26" d="M116 126h188v40c0 41-188 41-188 0z"/%3E%3Cpath stroke="%23fbb351" d="M117 144c0 38 186 38 186 0M118 158c0 38 184 38 184 0"/%3E%3Cellipse cx="210" cy="126" rx="94" ry="30" fill="%23ffbc57"/%3E%3Cellipse cx="210" cy="124" rx="84" ry="23" fill="%238d3b15"/%3E%3Cuse href="%23dumpling" transform="translate(176 114) rotate(-12)"/%3E%3Cuse href="%23dumpling" transform="translate(238 112) rotate(8)"/%3E%3Cuse href="%23dumpling" transform="translate(153 131) rotate(12) scale(.8)"/%3E%3Cuse href="%23dumpling" transform="translate(206 133) rotate(-7)"/%3E%3Cuse href="%23dumpling" transform="translate(262 126) rotate(-15) scale(.8)"/%3E%3Cpath stroke="%23ffe399" stroke-width="5" d="M250 128l88-62m-81 65 89-55"/%3E%3Cellipse cx="326" cy="166" rx="29" ry="11" fill="%2353130c" stroke="%23ffe5ae" stroke-width="5"/%3E%3Cpath stroke="%23ff7941" d="M310 164l6 3m6-6 6 2m7 6 5-3"/%3E%3C/svg%3E')}
+.no3d #app :is(.gap[data-stage],.tvp>.gap):empty{position:relative;isolation:isolate}
+.no3d #app :is(.gap[data-stage],.tvp>.gap):empty::before{content:"";position:absolute;inset:4% 4%;background:center/contain no-repeat var(--supper)}
+@media(orientation:landscape) and (max-height:480px),(min-width:900px){
+ .no3d #app :is(.gap[data-stage],.tvp>.gap):empty::before{position:fixed;inset:5vh 57vw 5vh 1vw}
+}
+.no3d .logo h1{text-align:center;padding-inline:0}
+.no3d .logo p{background:none}
+@media(max-height:655px) and (orientation:portrait){
+ .no3d .logo h1{text-align:left;padding-left:7vw;font-size:min(17vw,65px)}
+ .no3d .mec{max-width:30vw}
+}
+#app .home .code::placeholder{color:#eddcc8;opacity:1}
+#app .home .alt .lk b{font-size:clamp(16px,1rem,20px);white-space:normal}
+#app .home .alt .lk small,.fine{font-size:clamp(13px,.84rem,16px);white-space:normal}
+#app main.home{min-height:0;overflow-x:hidden;overflow-y:auto;flex-shrink:1}
+#app main.home>*{flex-shrink:0}
+@media(max-height:500px){
+ #app .logo h1{font-size:60px}
+ #app .logo p{margin-top:4px}
+ #app main.home{gap:8px}
+ #app .home .alt .lk{min-height:44px;padding:4px}
+ #app .home .alt .lk small{font-size:14px}}
+#prof[hidden],#app[hidden],#front[hidden],#joining[hidden],#identify[hidden],#resume[hidden]{display:none}
+#joining{text-align:center;padding:18px 18px calc(28px + var(--sb))}
+#message{font-size:24px;color:var(--yel);margin-bottom:12px}
+#nickname{letter-spacing:0;font-size:20px;text-indent:0;text-transform:none}
+#boot:not(:empty){background:var(--bg);padding:10px;z-index:8}
+@media(max-height:600px) and (orientation:portrait){#app .logo h1{text-align:left;padding-left:22px;font-size:62px}}
+#app .home :is(button,input){min-height:44px;min-width:44px}
+#app .home .b{line-height:1.25}
+#app .logo h1 span{animation:none!important}
+#app #prof span{display:block}
+#app .bar #prof{padding-inline:4px 8px}
+@media(orientation:landscape) and (max-height:480px){#app .bar #prof{max-width:max(110px,15vw)}}
+@media(min-width:900px){#app{margin:0 5vw 0 auto;width:460px;padding-top:18px;padding-bottom:18px}}
+@media(max-width:899px){#app #tv{display:none}}
+#front .st3{padding-inline:8px}
+#front .alt{gap:10px}
+#front .st3 li{gap:6px}
+#app #prof{gap:6px}
+#headshot:not([src]){visibility:hidden}
+</style>
+<link rel="modulepreload" href="js/entry.js">
+<link rel="modulepreload" href="shared/look.js">
+<link rel="stylesheet" href="css/app.css" media="print" onload="this.media='all'">
+<link rel="modulepreload" href="js/flat.js">
+<template id="gameFiles">
 <link rel="modulepreload" href="js/app.js">
-<link rel="modulepreload" href="vendor/three.js">
 <link rel="modulepreload" href="js/art.js">
 <link rel="modulepreload" href="js/audio.js">
 <link rel="modulepreload" href="js/host.js">
@@ -59,14 +140,11 @@
 <link rel="modulepreload" href="js/icons.js">
 <link rel="modulepreload" href="js/mini.js">
 <link rel="modulepreload" href="js/seen.js">
-<link rel="modulepreload" href="js/models.js">
 <link rel="modulepreload" href="js/net.js">
-<link rel="modulepreload" href="js/person.js">
 <link rel="modulepreload" href="js/play.js">
 <link rel="modulepreload" href="js/podium.js">
 <link rel="modulepreload" href="js/keep.js">
 <link rel="modulepreload" href="js/sip.js">
-<link rel="modulepreload" href="js/stage.js">
 <link rel="modulepreload" href="js/word.js">
 <link rel="modulepreload" href="shared/arena.js">
 <link rel="modulepreload" href="shared/award.js">
@@ -127,7 +205,6 @@
 <link rel="modulepreload" href="shared/games.js">
 <link rel="modulepreload" href="shared/gun.js">
 <link rel="modulepreload" href="shared/live.js">
-<link rel="modulepreload" href="shared/look.js">
 <link rel="modulepreload" href="shared/mini.js">
 <link rel="modulepreload" href="shared/race2.js">
 <link rel="modulepreload" href="shared/seat.js">
@@ -139,17 +216,74 @@
 <link rel="modulepreload" href="shared/tank.js">
 <link rel="modulepreload" href="vendor/preact.js">
 <link rel="modulepreload" href="vendor/qrcode.js">
+</template>
 </head>
 <body>
 <canvas id="stage" aria-hidden="true"></canvas>
 <div id="tags" aria-hidden="true"></div>
-<div id="app"></div>
-<p id="boot" style="position:fixed;inset:auto 0 18vh;text-align:center;font-weight:700;color:#cbb196">擺桌子中</p>
+<div id="app" hidden>
+<div class="bar" style="justify-content:flex-end;position:absolute;right:0;top:var(--st);z-index:3"><button id="prof" class="mec" aria-label="我的紀錄"><img id="headshot" class="cup" alt="" hidden><span id="who">取名選造型</span></button></div>
+<header class="logo"><h1 aria-label="呼乾啦"><span>呼</span><span>乾</span><span>啦</span></h1><p>55 款酒桌遊戲，一人一支手機</p></header><div class="gap" data-stage></div>
+<main id="front" class="home"><ol class="st3"><li>房主開桌</li><li>朋友掃碼入座</li><li>挑一款開玩</li></ol><button id="open" class="b">開一桌</button>
+<form class="join" id="quick"><input id="number" class="code" maxlength="512" placeholder="朋友的桌號" aria-label="四個字母的桌號" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button class="b pap">入座</button></form>
+<div class="alt"><button id="solo" class="lk"><b>跟電腦練</b><small>一個人先試玩</small></button><button id="names" class="lk"><b>一支手機輪流玩</b><small>免開桌，輪流傳手機</small></button><button class="lk" id="tv"><b>當大螢幕</b><small>這台轉播給大家看</small></button></div>
+<button id="resume" class="b drk sm" hidden></button><p class="fine">未滿十八歲請喝飲料。喝酒不開車。</p></main>
+<section id="joining" hidden><p id="message" role="status"></p><form id="identify" class="join" hidden><input class="code" id="nickname" maxlength="8" placeholder="你的名字" aria-label="你的名字" required><button class="b">坐下</button></form><button class="lk" id="cancelName" hidden>回首頁</button></section>
+</div>
+<script>
+(function () {
+  var get = function (id) { return document.getElementById(id); }, form = get("quick"), input = get("number");
+  get("app").hidden = false;
+  try {
+    var own = JSON.parse(localStorage.getItem("ht.me") || sessionStorage.getItem("ht.me") || "null");
+    var guest = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).get("guest");
+    var name = guest || own && own.name;
+    get("headshot").hidden = !name;
+    get("who").textContent = name || "取名選造型";
+  } catch (e) {}
+  function send(k) {
+    if (window.htOut || form.intent) return;
+    get("prof").hidden = true;
+    form.intent = k;
+    if (window.htReady) return window.htReady(k);
+    get("front").hidden = true;
+    get("joining").hidden = false;
+    get("message").textContent = /^[A-Z]{4}$/.test(k) ? "正在入座 " + k : k === "open" ? "開桌中" : "正在準備";
+  }
+  ["open","prof","solo","names","resume","tv"].forEach(function (k) { get(k).onclick = function () { send(k); }; });
+  input.oninput = function () {
+    input.setCustomValidity("");
+    var t = input.value.normalize("NFKC").trim().toUpperCase(), link = t.match(/^(?:HTTPS?:\/\/[^#]*)?#([A-Z]{4})$/);
+    input.value = link ? link[1] : t.replace(/[\s-]/g, "");
+  };
+  form.onsubmit = function (e) {
+    e.preventDefault(); input.oninput();
+    if (/^[A-Z]{4}$/.test(input.value)) send(input.value);
+    else { input.setCustomValidity("請輸入四個英文字母"); input.reportValidity(); }
+  };
+  var h = location.hash.slice(1);
+  try {
+    var saved = JSON.parse(sessionStorage.getItem("ht.repair"));
+    sessionStorage.removeItem("ht.repair");
+    if (!h && saved && saved.path === location.pathname && Date.now() - saved.at < 60000) {
+      input.value = saved.code;
+      if (/^(open|solo|names|prof|resume|tv|[A-Z]{4})$/.test(saved.intent)) send(saved.intent);
+    }
+  } catch (e) {}
+  try { h = decodeURIComponent(h); } catch (e) {}
+  if (/^[A-Za-z]{4}$/.test(h) && !/Instagram|FBAN|FBAV|MicroMessenger| Line\//i.test(navigator.userAgent)) send(h.toUpperCase());
+  else if (h || window.htOut) {
+    get("front").hidden = true; get("joining").hidden = false;
+    get("message").textContent = /^(?:(tv|fan)\/)?[a-z]{4}$/i.test(h) ? "正在入座 " + h.slice(-4).toUpperCase() : "正在準備";
+  }
+})();
+</script>
+<p id="boot" style="position:fixed;inset:auto 0 18vh;text-align:center;font-weight:700;color:#cbb196"></p>
 <noscript><p style="position:fixed;inset:40% 20px auto;text-align:center">這個遊戲需要開啟 JavaScript。</p></noscript>
 <script>
 // 載入失敗的保險：網路差時漏掉一個檔，整頁就起不來。這裡把每個檔一個一個補齊再重開，補不齊才請人按
 (function () {
-  var k = "ht.retry", busy = 0, asked = 0, el = document.getElementById("boot"), here = function () { return !window.htOut && !!document.getElementById("boot"); };
+  var k = "ht.retry", busy = 0, asked = 0, el = document.getElementById("boot"), here = function () { return !window.htOut && !window.htLoaded && !!document.getElementById("boot"); };
   var ss = function (v) { try { if (v === undefined) return +sessionStorage.getItem(k) || 0; if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) {} return 9; };
   var grab = function (u, n) { var c = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (c) c.abort(); }, 12000), again = function () { clearTimeout(t); if (n > 5) throw 0; return new Promise(function (r) { setTimeout(r, 300 * n * n); }).then(function () { return grab(u, n + 1); }); }; return fetch(u, { cache: n > 1 ? "reload" : "default", signal: c ? c.signal : undefined }).then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function () { clearTimeout(t); }, again); };
   var ask = function () { busy = 0; asked = 1; el.innerHTML = '<button style="padding:14px 26px;border-radius:14px;border:0;font-size:17px;background:#ffcf33;color:#2a1610;font-weight:900">網路斷斷續續，點這裡再試</button>'; el.style.zIndex = 9; el.firstChild.onclick = function () { asked = 0; ss(0); fix(); }; };
@@ -157,13 +291,24 @@
     if (busy || asked || !here()) return; busy = 1; var n = ss(); if (n > 3) return ask(); ss(n + 1);
     var L = [].map.call(document.querySelectorAll('link[rel="modulepreload"]'), function (x) { return x.getAttribute("href"); }), all = L.length, ok = 0, bad = 0;
     var next = function () { var u = L.shift(); if (!u) return Promise.resolve(); return grab(u, 1).then(function () { ok++; }, function () { bad++; }).then(function () { if (here()) el.textContent = "網路有點慢，還在擺桌子 " + ok + " / " + all; return bad ? null : next(); }); };
-    Promise.all([next(), next(), next(), next(), next(), next()]).then(function () { if (!here()) return; if (bad) ask(); else location.reload(); });
+    Promise.all([next(), next(), next(), next(), next(), next()]).then(function () { if (!here()) return; if (bad) return ask();
+      var form = document.getElementById("quick");
+      if (form && !location.hash) try {
+        var intent = form.intent;
+        if (intent === "open" && window.htReady) intent = "";
+        sessionStorage.setItem("ht.repair", JSON.stringify({ path: location.pathname, code: document.getElementById("number").value, intent: intent, at: Date.now() }));
+      } catch (e) {}
+      location.reload(); });
   }
-  var css = document.querySelector('link[rel="stylesheet"][href*="css/app.css"]'), tries = 0, dress = function () { if (tries++ > 7) return; setTimeout(function () { var l = document.createElement("link"); l.rel = "stylesheet"; l.href = css.href + "?r=" + tries; l.onerror = dress; document.head.appendChild(l); }, 250 * tries * tries); };
+  window.htFix = fix;
+  var css = document.querySelector('link[rel="stylesheet"][href*="css/app.css"]'), tries = 0, dress = function () { if (tries++ > 7) return; setTimeout(function () { var l = document.createElement("link"); l.rel = "stylesheet"; l.href = css.href + "?r=" + tries; l.onerror = dress; l.onload = dressed; document.head.appendChild(l); }, 250 * tries * tries); };
   // 樣式檔可能在這段程式之前就已經失敗了
+  var dressed;
+  window.htStyle = new Promise(function (ok) { dressed = ok; });
+  if (css.sheet) dressed(); else css.addEventListener("load", dressed);
   css.addEventListener("error", dress); addEventListener("load", function () { if (!css.sheet && !tries) dress(); });
   addEventListener("error", function (e) { var x = e.target; if (x && x.tagName && x.tagName !== "SCRIPT" && x.rel !== "modulepreload") return; fix(); }, true);
-  addEventListener("online", function () { asked = 0; fix(); }); setTimeout(function () { if (here() && !busy) el.textContent = "網路有點慢，還在擺桌子"; }, 6000); setTimeout(fix, 25000);
+  addEventListener("online", function () { asked = 0; fix(); }); setTimeout(function () { if (here() && !busy && !window.htReady) el.textContent = "網路有點慢，還在擺桌子"; }, 6000); var guard; window.htGuard = function () { clearTimeout(guard); guard = setTimeout(fix, 25000); }; window.htGuard();
   // 模組仍在下載時不重抓整包，停滯才補。
   addEventListener("load", function () {
     function check() {
@@ -177,6 +322,7 @@
   });
 })();
 </script>
-<script type="module" src="js/app.js"></script>
+<template id="gameScript"><script type="module" src="js/app.js"></script></template>
+<script type="module" src="js/entry.js"></script>
 </body>
 </html>

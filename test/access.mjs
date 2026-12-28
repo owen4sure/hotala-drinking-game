@@ -115,6 +115,7 @@ try {
   }
   await matrix("home");
   await p.getByText("一支手機輪流玩",{exact:true}).click();
+  await p.locator(".sheetAction").waitFor();
   await p.keyboard.press("Tab");
   await shot("names");
   await p.keyboard.press("Shift+Tab");
@@ -164,6 +165,7 @@ try {
   // 練習桌走實際射龍門流程，兩邊都有人選
   await p.goto(base + "/?guest=小林");
   await p.getByText("跟電腦練",{exact:true}).click();
+  await p.waitForFunction(() => window.App?.sess?.mode === "solo");
   await act("lob","gate");
   await act("start");
   await p.evaluate(()=>{
