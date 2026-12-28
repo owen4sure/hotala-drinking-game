@@ -26,7 +26,11 @@ export function react(c) {
   useEffect(() => { if ((wait || go) && g.card) { sfx("card"); buzz(8); } if (g.ph === "res") { const n = g.add[me]; sfx(n > 0 ? "ding" : n < 0 ? "bad" : "tick"); } if (g.ph === "rule") sfx("whoosh"); }, [ck, g.ph]);
   if (go && rr.current !== ck) { rr.current = ck; t0.current = performance.now(); }
   if (old) return html`<${Gap}/>${g.ph === "end" && html`<${Pan}><${Next} c=${c}/><//>`}`;
-  if (g.ph === "end") return html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : "一樣快，沒人喝"} p=${g.lose.length ? "五回合總分最低的喝。" : ""}/><${Awards} c=${c} kind="react" rows=${g.top.map(([id, n]) => ({ id, n, ms: g.ms[id], bad: g.bad[id] || 0 }))} v=${r => r.n + " 分"}/><${Next} c=${c}/><//>`;
+  if (g.ph === "end") {
+    const tie = new Set(g.top.map(([, n]) => n)).size < g.top.length;
+    const p = tie ? "五回合總分最低的喝。最低分有好幾人就比總反應時間，最慢的喝，一樣慢就一起喝。" : "五回合總分最低的喝。";
+    return html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : "一樣快，沒人喝"} p=${g.lose.length ? p : tie ? "大家總分和總反應時間都一樣。" : ""}/><${Awards} c=${c} kind="react" rows=${g.top.map(([id, n]) => ({ id, n, ms: g.ms[id], bad: g.bad[id] || 0 }))} v=${r => tie ? `${r.n} 分，${r.ms} 毫秒` : r.n + " 分"}/><${Next} c=${c}/><//>`;
+  }
   if (g.ph === "rule") return html`<div class="slab snb rx rule"><${Head} g=${g}/><div class="rxe" key=${g.i}><div><${Card} c=${EX[g.k][0]} s=1/><em class="y">拍</em></div><div><${Card} c=${EX[g.k][1]} s=1/><em>別拍</em></div></div></div>`;
   if (g.ph === "res") return html`<div class="slab snb rx res"><${Head} g=${g}/><div class="rxa"><span>答案</span><${Card} c=${g.card} s=1/></div><${Tot} c=${c}/></div>`;
   const see = !g.ids.includes(me) || c.sess.screen, done = !see && (hit !== null || me in g.v), tap = e => { e.preventDefault(); if (done || see || !g.card) return; const ms = go ? performance.now() - t0.current : -1; set(ms); sfx(go ? "clink" : "bad"); buzz(go ? 40 : [60, 40, 60]); c.act("slap", ms); };

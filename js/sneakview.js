@@ -1,5 +1,5 @@
 // 誰偷喝：角色牌、晚上動手腳、天亮對質、投票、攤牌
-import { html, useState, useEffect, useRef } from "../vendor/preact.js";
+import { html, useState, useEffect, useLayoutEffect, useRef } from "../vendor/preact.js";
 import { ROLE } from "../shared/sneak.js";
 import { Pan, Gap, Wait, Next, Res } from "./play.js";
 import { useLeft, Clk } from "./word.js";
@@ -64,9 +64,17 @@ export function sneak(c) {
   return html`<${Gap}/><${End} c=${c}/>`;
 }
 // 攤牌：一張一張翻
+const flipMs = g => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : Math.min(260, 1700 / g.ids.length);
+// 翻完再一拍才公布結果，留一秒看裁決
+sneak.sipWait = g => g.ph === "end" ? (g.ids.length + 1) * flipMs(g) + 1000 : 350;
 function End({ c }) {
   const { g } = c, th = g.ids.filter(i => g.card[i] === "thief"), goat = g.ids.filter(i => g.hit.includes(i) && g.card[i] === "goat"), [n, set] = useState(0), all = n > g.ids.length;
-  useEffect(() => { if (matchMedia("(prefers-reduced-motion: reduce)").matches) return set(99); let i = 0; const h = setInterval(() => { set(++i); if (i <= g.ids.length) sfx("card"); else clearInterval(h); }, Math.min(260, 1700 / g.ids.length)); return () => clearInterval(h); }, [g.r]);
+  useLayoutEffect(() => {
+    const ms = flipMs(g); if (!ms) return set(g.ids.length + 1);
+    const timers = g.ids.map((_, i) => setTimeout(() => { set(i + 1); sfx("card"); }, (i + 1) * ms));
+    timers.push(setTimeout(() => set(g.ids.length + 1), (g.ids.length + 1) * ms));
+    return () => timers.forEach(h => clearTimeout(h));
+  }, [g.r]);
   const hit = g.hit.map(i => `${c.raw(i)}（${ROLE[g.card[i]][0]}）`).join("、"), h = { goat: `${c.names(goat)} 就是想被投`, caught: `抓到了，${c.names(g.lose)} 喝兩口`, escape: `${c.names(th)} 偷喝成功`, none: "今晚沒有人偷喝", wrong: "冤枉好人了" }[g.how], q = { goat: "背鍋的一個人贏，其他人喝一口。", caught: "偷喝的最後在他手上。", escape: `${g.hit.length ? `你們投的是${hit}。` : "你們票太散，沒投到任何人。"}其他人喝一口。`, none: "偷喝的牌都沒人拿，你們也沒亂投人。大家都贏。", wrong: `偷喝的牌都沒人拿。投${g.hit.map(c.raw).join("、")}的人喝一口。` }[g.how];
   const pk = i => /^m\d$/.test(i) && !g.ids.includes(i), say = ([i, a, x, y]) => a === "peek" ? html`<b>${c.raw(i)}</b>看了${x.map(([j, r], z) => html`${z ? "，" : ""}${pk(j) ? mid(j) : c.raw(j) + "的牌"}，是${ROLE[r][0]}`)}` : a === "swap" ? html`<b>${c.raw(i)}</b>跟${c.raw(x)}換牌，變成${ROLE[y][0]}` : a === "mix" ? html`<b>${c.raw(i)}</b>把${c.raw(x[0])}和${c.raw(x[1])}的牌對調` : html`<b>${c.raw(i)}</b>喝茫了，拿走${mid("m" + x)}，變成${ROLE[y][0]}`;
   return html`<${Pan} c>${all ? html`<${Res} c=${c} h=${h} p=${q}/>` : html`<h2>攤牌</h2><p>最後誰手上是什麼</p>`}<ul class="shw">${g.ids.map((i, z) => { const k = g.card[i], o = g.card0[i], op = z < n; return html`<li key=${i} class=${(op ? "op" : "") + (op && k === "thief" ? " th" : "")}><div>${op ? html`<${Face} k=${k}/>` : BACK}${g.c[i] > 0 && all && html`<em>${g.c[i]} 票</em>`}</div><b>${i === c.me ? "你" : c.raw(i)}</b><small>${op ? ROLE[k][0] : "　"}</small>${op && html`<small class="fr">${o !== k ? `本來是${ROLE[o][0]}` : "　"}</small>`}</li>`; })}</ul>${all && html`<${Next} c=${c} t="再來一晚"/><p class="mds mt">沒人拿的三張：${g.mid.map(k => ROLE[k][0]).join("、")}</p>${g.log.length > 0 && html`<ol class="nlg"><li class="hd">昨晚發生的事</li>${g.log.map(l => html`<li>${say(l)}</li>`)}</ol>`}`}<//>`;

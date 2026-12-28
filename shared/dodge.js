@@ -32,7 +32,7 @@ export function fromGame(g, rnd) {
 }
 function reset(b) {
   Object.assign(b, { vx: 0, vy: 0, mx: 0, my: 0, dash: 0, da: 0, guard: 0, stun: 0, ice: 0, safe: 0, ball: 0, since: -1, cd: 0, lock: 0 });
-  b.hs.length = 0;
+  b.protectedUntil = -1; b.hs.length = 0;
 }
 function startRound(w) {
   w.rd++; w.phase = "play"; w.left = w.team ? 36 : 100; w.shots.length = w.floor.length = 0;
@@ -189,13 +189,29 @@ function flight(w, dt) {
       s.stop = fly(s, h, s.target);
       const v = Math.hypot(s.vx, s.vy);
       for (const o of w.list) {
-        if (!active(o) || o.dash || o.safe || (o.tm === s.tm && (!s.side || o.ball || o.id === s.o))) continue;
+        if (!active(o) || s.evaded?.has(o) || (o.tm === s.tm && (!s.side || o.ball || o.id === s.o))) continue;
         const p = pos[o.id], dx = p.x - x, dy = p.y - y;
-        if (w.team && o.tm !== s.tm) w.near[s.tm] = Math.min(w.near[s.tm], (p.x - s.x) ** 2 + (p.y - s.y) ** 2);
+        if (w.team && o.tm !== s.tm && !o.dash && !o.safe) w.near[s.tm] = Math.min(w.near[s.tm], (p.x - s.x) ** 2 + (p.y - s.y) ** 2);
         const along = (dx * s.vx + dy * s.vy) / v, r2 = (R + RAD) ** 2 - ((dx * s.vy - dy * s.vx) / v) ** 2;
         if (r2 < 0 || along < 0 && dx * dx + dy * dy > (R + RAD) ** 2) continue;
-        const dist = Math.max(0, along - Math.sqrt(r2));
-        if (dist <= s.d - d + 1e-8) contacts.push({ s, o, t: dist / v, x, y, d });
+        const half = Math.sqrt(r2);
+        let dist = Math.max(0, along - half);
+        if (dist > s.d - d + 1e-8) continue;
+        // 同一個接觸點要落在回溯圈內，也不能超出現位圈太遠。
+        if (s.lag) {
+          const u = o.x - x, z = o.y - y, mid = (u * s.vx + z * s.vy) / v;
+          const now2 = (R + RAD + 10) ** 2 - ((u * s.vy - z * s.vx) / v) ** 2;
+          if (now2 < 0) continue;
+          const span = Math.sqrt(now2);
+          dist = Math.max(dist, mid - span);
+          if (dist > Math.min(along + half, mid + span, s.d - d) + 1e-8) continue;
+        }
+        const t = dist / v;
+        // 翻滾或保護期間穿過的球，不能在下一小步補中。
+        if (w.t - dt + i * h + t - (s.lag || 0) < o.protectedUntil) {
+          (s.evaded ??= new Set()).add(o); continue;
+        }
+        contacts.push({ s, o, t, x, y, d });
       }
     }
     contacts.sort((a, b) => a.t - b.t || (a.s.o < b.s.o ? -1 : a.s.o > b.s.o ? 1 : 0));
@@ -263,6 +279,7 @@ export function step(w, dt) {
   w.left = Math.max(0, w.left - dt);
   if (!w.left) return settle(w, true);
   for (const b of w.list) if (!b.away) {
+    if (b.dash || b.safe) b.protectedUntil = w.t - dt + Math.max(b.dash, b.safe);
     b.nt += dt; b.safe = Math.max(0, b.safe - dt); b.lock -= dt;
     move(b, dt, true);
   }

@@ -116,21 +116,27 @@ export class TankClient {
     }
     // 等反彈播完才讓 Shots 接手最後一段，避免自爆時彈珠從砲口折返。
     for (let j = 0; j < this.wait.length;) {
-      const { v, at, until } = this.wait[j], id = v[1], i = v[3], s = i && S.find(z => z.i === i), o = this.pos[id];
+      const { v, at, until } = this.wait[j], id = v[1], i = v[3], s = i && S.find(z => z.i === i);
       if (s && !s.dead && s.hops < v[7] && now < until) { j++; continue; }
-      // 先前擦過，等確認時車已開走，讓彈珠補完這段才爆。
-      if (s && o && Math.hypot(s.x - o[0], s.y - o[1]) > G.R + G.RAD) s.seen = s.seen.filter(q => q !== id);
       S.hit(id, 1, i, at, v); this.wait.splice(j, 1);
     }
     const events = [];
     while (this.late.length && this.late[0][0] <= t) events.push(this.late.shift()[1]);
     for (const v of S.step(dt, t, ahead, this.ids, id => this.pos[id], (o, id, s) => o === id ? !!s?.hops : this.rows[o][10] !== this.rows[id][10])) {
       const [kind, shot, h] = v;
+      // 彈珠已在畫面上碰過車，就在原接觸點爆開，不追著車補飛。
+      if (kind === "touch") shot.contact = { id: h, pos: this.pos[h].slice() };
       if (kind === "land") {
         const e = h.data, id = h.id;
         if (globalThis.HL && h.si) { const s = shot || S.find(z => z.i === h.si), p = this.pos[id]; HL.push(s && p ? +(Math.hypot(s.x - p[0], s.y - p[1]) - G.R - G.RAD).toFixed(1) : 999); }
         if (e[4] !== "guard") this.fallen[id] = true;
-        events.push(["land", id, e[2], e[4], this.pos[id] || e.slice(5), shot || (h.si && S.find(s => s.i === h.si))]);
+        const ball = shot || (h.si && S.find(s => s.i === h.si));
+        // 預測反彈路線不同時，改用伺服器記下的接觸位置。
+        if (!shot && h.si && ball?.contact?.id !== id && e[8] != null) {
+          events.push(["land", id, e[2], e[4], e.slice(5, 7), { i: h.si, hops: e[7], x: e[8], y: e[9], pierce: ball?.pierce }]);
+        } else {
+          events.push(["land", id, e[2], e[4], ball?.contact?.id === id ? ball.contact.pos : this.pos[id] || e.slice(5, 7), ball]);
+        }
       } else if (kind === "gone") events.push(["dust", shot.x, shot.y]);
     }
     return events;
@@ -388,7 +394,7 @@ export function tank(e) {
     for (const p of [joy, aim]) if (p?.id === event.pointerId) {
       p.x = x; p.y = y;
       const d = Math.hypot(x - p.x0, y - p.y0);
-      if (p === joy && d > 60) { p.x0 = x - (x - p.x0) * 60 / d; p.y0 = y - (y - p.y0) * 60 / d; }
+      if (p === joy && d > 42) { p.x0 = x - (x - p.x0) * 42 / d; p.y0 = y - (y - p.y0) * 42 / d; }
     }
   }
   function flash(id, a) {
@@ -425,7 +431,7 @@ export function tank(e) {
     }
     if (k !== "land") return;
     const [X, Y] = p;
-    if (shot) contact.push({ id, p, shot });
+    if (shot && shot.contact?.id !== id) contact.push({ id, p, shot });
     if (why === "guard") { fx.ring(X, Y, 88, "#7df9ff", .3, 12); fx.burst(X, Y, 14, { k: "tri", c: "#bcffff" }); sfx("clink"); return; }
     scars.push(p);
     for (let i = 0; i < 5; i++) {

@@ -102,6 +102,45 @@ for(const mode of ["duel","team"]) {
   for(const id of T.ids)T.lost(id);
   for(let i=0;i<65&&L.w;i++)tick();assert(T.S.g.void && !T.S.cnt.splash);
 }
+{
+  const w=field(),[a,b]=w.list,sent=[],n=new SplashSync(a.id,0,m=>sent.push(m));
+  const push=t=>n.push({at:t,...G.snap(w)},t);
+  push(0); assert(n.press()); assert(!n.press(),"同一幀不重複放球");
+  fire(w,a);push(33);run(w,.3);push(300);n.step(300,dt,0,0);
+  assert(!n.press(),"水球用完");a.cap++;push(333);assert(!n.press(),"腳下已有球");
+  place(a,71);n.rejoin=true;a.cd=.1;push(366);assert(!n.press(),"放球冷卻");
+  a.cd=0;push(400);assert(n.press());assert.equal(sent.filter(m=>m.k==="f").length,2);
+  a.bubble=5;push(433);assert(n.press(),"被困住還能掙脫");
+}
+{
+  const w=field(),[a,b]=w.list,n=new SplashSync(b.id,0,()=>{});
+  place(a,70);place(b,72);fire(w,a);place(a,55);w.balls[0].due=.05;
+  n.push({at:0,...G.snap(w)},0); n.step(0,dt,0,0);
+  assert(n.fuseAge>=.05 && !n.players[b.id].row[4],"預測先噴水，等確認才困住");
+  run(w,.05);n.push({at:50,...G.snap(w)},50);
+  const prev=n.players[b.id].x;
+  n.step(60,dt,1,0);
+  assert(n.players[b.id].x>prev,"水泡播放前仍可移動");
+}
+{
+  // 伺服器已關上通道，對帳後不能繼續在箱子裡走。
+  const w=field(), b=w.list[0], n=new SplashSync(b.id,0,()=>{});
+  place(b,57); b.y+=12;
+  n.push({at:0,...G.snap(w)},0);
+  for(let t=1;t<=10;t++) n.step(t*16,.016,0,1);
+  assert.equal(G.cell(n.players[b.id].x,n.players[b.id].y),70);
+  w.grid[70]=2; n.push({at:165,...G.snap(w)},165);
+  for(let t=11;t<=18;t++) n.step(t*16,.016,0,1);
+  assert.equal(G.cell(n.players[b.id].x,n.players[b.id].y),57);
+}
+// 右界只差一點。只有往外走且沒被牆擋住的人能閃開。
+for (const [x, wall, hit] of [[1,0,false], [0,0,true], [1,1,true]]) {
+  const w=field(), [a,b]=w.list;
+  place(a,70); fire(w,a); place(a,55); place(b,72); b.x+=25;
+  w.grid[73]=wall; w.balls[0].due=.01;
+  G.input(w,b.id,{k:"i",x,y:0,l:60}); G.step(w,.01);
+  assert.equal(!!b.bubble,hit);
+}
 for (const gap of [6,20,150,600]) {
   const w=field(),[a,b]=w.list,n=new SplashSync(b.id,0,()=>{});
   place(a,71);place(b,72);fire(w,a);place(a,42);w.balls[0].due=.05;

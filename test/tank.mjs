@@ -55,6 +55,27 @@ function lobby(n, opt, rnd) {
   console.log("坦克回歸 1 10 16 20", failed.length ? failed : "PASS");
   assert.deepEqual(failed, []);
 }
+// 歷史位置和現位都要在各自的範圍內。
+for (const [then, now, hit] of [[34, 67.2, false], [34, 46.1, false], [34, 45, true], [40, 20, false]]) {
+  const w = make(1), { a, b } = w.b;
+  w.grid.fill(0); w.t = 1;
+  Object.assign(a, { x: 180, y: 400 });
+  Object.assign(b, { x: 400, y: 400 + now, hs: [[.8, 400, 400 + then], [1, 400, 400 + then]] });
+  G.fire(w, "a", 0, 1, .2);
+  w.shots[0].x = 394;
+  G.step(w, dt);
+  assert.equal(!!b.down, hit, "彈珠距離 " + now);
+}
+{
+  const w = make(1), { a, b } = w.b;
+  w.grid.fill(0); w.t = 1;
+  Object.assign(a, { x: 400, y: 420, hs: [[.8, 400, 440], [1, 400, 440]] });
+  Object.assign(b, { x: 700, y: 700 });
+  G.fire(w, "a", 0, 1, .2);
+  Object.assign(w.shots[0], { x: 394, y: 400, hops: 1 });
+  G.step(w, dt);
+  assert(!a.down, "反彈打自己也要碰到回溯位置");
+}
 function checks() {
   const w = make(4), L = new Live({}, () => {}, () => {}); L.w = w; L.kind = "tank";
   const { a, b } = w.b;

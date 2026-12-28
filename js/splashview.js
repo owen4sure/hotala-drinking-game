@@ -7,7 +7,7 @@ import * as G from "../shared/splash.js";
 const { X, Y, W, H, S, R } = G, BW = W * S, BH = H * S;
 
 // 水柱一口氣噴滿整格。下一包已經困住也不能提早變水泡。
-// 碰撞包和地圖一起播放，若預測走得太遠，先滑回接觸點再播這一包。
+// 自己先看預測噴水，水泡和救援等伺服器確認。
 export class SplashSync {
   constructor(me, map, send) {
     this.me = me; this.send = send; this.buf = []; this.players = {};
@@ -16,7 +16,7 @@ export class SplashSync {
   }
   reset(m, now) {
     this.rejoin = false; this.stepped = now; this.buf.length = 0; this.play = new Playout(); this.crowd = new Crowd();
-    this.frame = m; this.players = {}; this.P = null; this.queue = []; this.jets = [];
+    this.frame = m; this.players = {}; this.P = null; this.queue = []; this.jets = []; this.nextPut = 0;
     for (const q of m.b) {
       this.players[q[0]] = { id: q[0], x: q[1], y: q[2], a: q[3], row: q, ph: 0, m: 0, hit: 0 };
       if (q[0] === this.me) {
@@ -42,18 +42,37 @@ export class SplashSync {
       } else this.queue.push(m);
     }
     this.latest = m; this.buf.push(m); if (this.buf.length > 45) this.buf.shift(); this.play.push(m.at, now);
-    const q = m.b.find(b => b[0] === this.me);
+    const q = this.self = m.b.find(b => b[0] === this.me);
     if (!q) return;
     const f = this.field;
     if (f.tiles !== m.grid) { f.tiles = m.grid; f.grid = Array.from(m.grid, Number); }
     f.occ.fill(0); f.flood = m.flood;
     for (const s of m.balls) f.occ[s[0]] = 1;
     const p = this.P;
-    if (q[6] || q[19] || m.pause) p.warp(q[1], q[2]); else this.play.echo(p.ack(q, now));
+    if (q[6] || q[19] || m.pause) p.warp(q[1], q[2]);
+    else {
+      this.play.echo(p.ack(q, now));
+      // 對帳位移不能把人移進隔壁的箱子或水球。
+      const i = G.cell(p.b.x, p.b.y);
+      if (i !== G.cell(q[1], q[2]) && (f.grid[i] || f.occ[i])) {
+        p.warp(q[1], q[2]); p.b.vx = q[20]; p.b.vy = q[21];
+      }
+    }
     Object.assign(p.b, { bubble: q[4], down: q[6], kick: q[15], fast: q[16], slow: q[17], away: q[19] });
   }
   sendInput(m) { return this.send({ ...m, rd: this.latest.rd, r: this.latest.r }); }
-  press() { return this.P && !this.latest.pause && !this.rejoin && this.sendInput({ k: "f", l: this.lag || 0 }) !== false; }
+  canPress() {
+    const q = this.self, m = this.latest;
+    if (!q || this.rejoin || m.pause || m.end || !m.l || q[19] || q[13] > 0) return false;
+    if (q[6]) return m.b.some(o => !o[6] && !o[19] && !o[4] && o[10] !== q[10]);
+    if (q[4]) return true;
+    return this.stepped >= this.nextPut && q[5] > 0 && G.free(this.field, G.cell(this.P.x, this.P.y));
+  }
+  press() {
+    if (!this.canPress() || this.sendInput({ k: "f", l: this.lag || 0 }) === false) return false;
+    if (!this.self[6] && !this.self[4]) this.nextPut = this.stepped + 200;
+    return true;
+  }
   step(now, dt, mx, my) {
     if (!this.latest) return [];
     if (now - this.stepped > 1500) { const m = this.latest; this.latest = null; this.push(m, now); dt = 0; }
@@ -62,13 +81,13 @@ export class SplashSync {
     const tm = due ? batch.at : time, { a, b, k } = between(this.buf, tm);
     this.lag = this.play.ahead(now) - tm;
     if (this.P && !this.latest.pause && !this.rejoin) {
-      const m = this.P.step(mx, my, now, dt); if (m) this.sendInput(m);
+      const m = this.P.step(mx, my, now, dt); if (m) this.sendInput({ ...m, l: Math.round(this.play.rtt) });
     }
     let ready = true;
     for (let i = 0; i < b.b.length; i++) {
       const q = b.b[i], id = q[0], p = this.players[id], mine = id === this.me;
       const pos = mine ? [this.P.x, this.P.y] : this.crowd.at(id, a.b[i], q, k, dt);
-      const impact = batch?.e.find(e => e[1] === id && ["hit", "out", "slow", "save"].includes(e[0]));
+      const impact = batch?.e.find(e => e[1] === id && ["hit", "out", "slow", "save"].includes(e[0]) && !(mine && e[0] === "hit"));
       const contact = batch?.e.find(e => e.length === 7 && e[4] === id);
       if ((impact || contact) && batch.at - tm < 75) {
         const f = clamp(1 - (batch.at - tm) / 75, 0, 1);
@@ -96,6 +115,7 @@ export class SplashSync {
       if (e[0] === "hit" || e[0] === "save") this.players[e[1]].hit = .26;
     }
     this.elapsed = clamp((tm - this.frame.at) / 1000, 0, .1);
+    this.fuseAge = this.P ? Math.max(0, (this.play.ahead(now) - this.frame.at) / 1000) : this.elapsed;
     return ev;
   }
 }
@@ -213,9 +233,8 @@ export function splash(e) {
   const before = G.snap(G.fromGame(e.g, () => .36));
   let t = 0, joy, press = 0, hint = "", hintT = 0, pattern, lastRound = 0;
   const name = id => id === me ? "你" : [...(e.g.cpu?.[id]?.name || e.c.raw(id))].slice(0,3).join("");
-  function fire() {
-    if (e.live() && net.press()) { press = .16; buzz(10); sfx("tap"); }
-  }
+  function fire() { if (e.live()) net.press(); }
+  function tap() { press = .16; buzz(10); sfx("tap"); }
   function pointer(v) {
     const rect = e.el.getBoundingClientRect(), a = v.clientX - rect.left, b = v.clientY - rect.top;
     v.preventDefault();
@@ -225,7 +244,11 @@ export function splash(e) {
       if (a > e.W/2) fire();
       else joy = { id: v.pointerId, x: a, y: b, dx: 0, dy: 0 };
     } else if (joy?.id === v.pointerId) {
-      if (v.type === "pointermove") { joy.dx = a - joy.x; joy.dy = b - joy.y; }
+      if (v.type === "pointermove") {
+        const dx = a - joy.x, dy = b - joy.y, len = Math.hypot(dx,dy), k = len > 7 ? 7/len : 1;
+        joy.active = len >= 7;
+        joy.dx = dx*k; joy.dy = dy*k; joy.x = a - joy.dx; joy.y = b - joy.dy;
+      }
       else joy = null;
     }
   }
@@ -240,10 +263,17 @@ export function splash(e) {
     for (const k in listeners) addEventListener(k, listeners[k]);
     for (const k of ["pointerdown","pointermove","pointerup","pointercancel","lostpointercapture"]) e.on(k, pointer);
   }
-  const apply = m => { if (m.k === "splash" && m.r === e.g.r) net.push(m, performance.now()); };
+  const apply = m => {
+    if (m.k !== "splash" || m.r !== e.g.r) return;
+    const old = net.self;
+    net.push(m, performance.now());
+    const q = net.self;
+    if (q && old && (q[18] > old[18] || q[6] && q[13] > old[13])) tap();
+  };
   function effects(ev) {
     let sprayed = false;
     for (const [k,id,a,b] of ev) {
+      if (id === me && (k === "put" || k === "help")) tap();
       if (k === "jet") {
         if (!sprayed) { sfx("spray"); fx.shake(4); sprayed = true; }
         for (const i of a) fx.burst(X(i),Y(i),5,{ c:["#fff",SKY,"#54efea"], v:150, l:.38, s:6, up:75, g:390 });
@@ -334,19 +364,25 @@ export function splash(e) {
       else if (warn && G.edge(i)===wet) put(x,water(true),X(i),Y(i),1,0,.32+.2*Math.sin(t*11));
     }
     for (const [i,left,range,id,d,rem] of m.balls) {
-      const time = Math.max(0,left-(net.elapsed||0)), k = Math.max(0,(rem-(net.elapsed||0))/.13);
+      const time = Math.max(0,left-(net.fuseAge||0)), k = Math.max(0,(rem-(net.elapsed||0))/.13);
       const a = X(i) - (d%W)*S*k, b = Y(i) - Math.trunc(d/W)*S*k;
       const pulse = Math.sin(t*(time<.65?27:11))*.08;
       if (time<.8) {
+        const warnCell = j => {
+          if (time) box(x,X(j)-S/2,Y(j)-S/2,S,S,0,"#ff311336",4,"#dc2e16aa");
+          else put(x,water(false),X(j),Y(j));
+        };
+        warnCell(i);
         for (const dir of [1,-1,W,-W]) {
           let j = i;
           for (let u=0;u<range;u++) {
             j = G.next(j,dir); if (j<0 || m.grid[j]==="1") break;
-            box(x,X(j)-29,Y(j)-29,58,58,8,"#ff311336",4,"#dc2e16aa");
+            warnCell(j);
             if (+m.grid[j] || m.balls.some(v=>v[0]===j)) break;
           }
         }
       }
+      if (!time) continue;
       x.save(); x.translate(a,b); x.scale(1+pulse,1-pulse); put(x,balloon(),0,0); x.restore();
       x.beginPath(); x.arc(a,b,28,-Math.PI/2,TAU*time/G.FUSE-Math.PI/2); stroke(x,5,time<.8?RED:id===me?GOLD:CREAM);
     }
@@ -367,7 +403,7 @@ export function splash(e) {
     for (const p of people) if (p.id!==me && !p.row[4]) badge(x,p,z,people);
   }
   function controls(x, left, right, y, r, row) {
-    const dx = joy?.dx || 0, dy = joy?.dy || 0, k = Math.min(1, r*.58/(Math.hypot(dx,dy)||1));
+    const dx = joy?.dx || 0, dy = joy?.dy || 0, k = r*.58/7;
     const cx = left + dx*k, cy = y + dy*k;
     oval(x,left,y+4,r,r,"#240b07",4);
     oval(x,left,y,r,r,"#80341a",4,"#e39a55");
@@ -379,7 +415,7 @@ export function splash(e) {
     oval(x,cx,cy+4,r*.53,r*.53,"#c38959",3);
     oval(x,cx,cy,r*.53,r*.53,CREAM,3);
     word(x,"走",cx,cy,Math.round(r*.45),INK);
-    const side = row?.[6], trapped = row?.[4], cd = side ? row[13] : 0, off = cd>0 || !side && !trapped && row?.[5]===0;
+    const side = row?.[6], trapped = row?.[4], cd = side ? row[13] : 0, off = !net.canPress();
     const b = y + press*32, text = side ? cd ? Math.ceil(cd)+" 秒" : "丟球" : trapped ? row[14] ? "用針" : team ? "求救" : "連點" : "放球";
     oval(x,right,y+6,r,r,"#852509",4);
     oval(x,right,b,r,r,off?"#a38e71":GOLD,4);
@@ -459,7 +495,7 @@ export function splash(e) {
     step(x,dt,w,h) {
       t+=dt; press=Math.max(0,press-dt); hintT-=dt;
       const dx = joy ? joy.dx : (keys.KeyD||0)-(keys.KeyA||0), dy = joy ? joy.dy : (keys.KeyS||0)-(keys.KeyW||0);
-      const len = Math.hypot(dx,dy), strength = len > (joy?7:0) ? 1/len : 0;
+      const len = Math.hypot(dx,dy), strength = len && (!joy || joy.active) ? 1/len : 0;
       const ev = net.step(performance.now(),e.raw??dt,dx*strength,dy*strength);
       const m = net.frame || before, tall = h>w, z = tall ? Math.min((w-20)/BW,(h-320)/BH) : Math.min((h-(see&&w>980?105:65))/BH,(w-264)/BW);
       const top = tall ? h<640 ? 102 : (h-BH*z)/2-19 : (h-BH*z)/2+(see&&w>980?23:17);

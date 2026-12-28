@@ -33,7 +33,7 @@ function reset(w) {
       const j = home + d, mirror = j + 12 - 2*(j%W);
       w.grid[j] = w.grid[mirror] = w.grid[N-1-j] = w.grid[N-1-mirror] = 0;
     }
-    Object.assign(b, { home, x: X(home), y: Y(home), vx: 0, vy: 0, mx: 0, my: 0, n: 0, nt: 0, a: side ? Math.PI : 0,
+    Object.assign(b, { home, x: X(home), y: Y(home), vx: 0, vy: 0, mx: 0, my: 0, n: 0, nt: 0, lead: 0, a: side ? Math.PI : 0,
       cap: 1 + boost, range: 2 + boost, fast: 0, kick: 0, pin: 0, count: 0, slow: 0, down: 0, bubble: 0, struggle: 0, safe: 0, cd: 0,
       th: w.rnd() * .2, rank: w.rnd(), pts: 0, hs: [] });
   }
@@ -52,7 +52,7 @@ export function newSplash(list, team = false, map = 0, rnd = Math.random) {
 }
 export const fromGame = (g, rnd) => newSplash([...g.order, ...Object.keys(g.cpu)].map(id => ({ id, tm: g.tms[id], f: g.fs[id], cpu: !!g.cpu[id] })), !!g.A, g.map, rnd);
 
-const free = (w, i) => i >= 0 && !w.grid[i] && !w.occ[i] && edge(i) >= w.flood;
+export const free = (w, i) => i >= 0 && !w.grid[i] && !w.occ[i] && edge(i) >= w.flood;
 // 沿著走廊中央走。轉早了，先把剩下半格走完再轉。貼牆時也接受斜推。
 function lane(w, b, horizontal, travel, server) {
   const i = at(b), dir = Math.sign(travel), d = horizontal ? dir : dir * W;
@@ -106,7 +106,7 @@ function out(w, b, by) {
 }
 export function input(w, id, m) {
   const b = w.b[id]; if (!b || b.away || b.aw || w.pause || w.end || w.left <= 0) return;
-  if (m.k === "i") { setInput(w, id, m.x, m.y, m.n | 0); return; }
+  if (m.k === "i") { b.lead = lagOf(m.l); setInput(w, id, m.x, m.y, m.n | 0); return; }
   if (m.k !== "f" || b.cd > EPS) return;
   if (b.down) {
     // 場外瞄準按下時看到的最近對手，落點鎖死，不能回報命中。
@@ -161,6 +161,12 @@ function burst(w) {
     }
     for (const b of w.list) {
       if (b.away || b.down || b.safe > EPS || b.bubble || !cells.includes(at(b))) continue;
+      // 沿已收到的方向補算到手機收到確認時，能走出水柱才算閃開。
+      if (b.lead) {
+        const p = { ...b };
+        for (let t = b.lead; t > EPS; t -= 1/30) move(w, p, Math.min(t, 1/30));
+        if (!cells.includes(at(p))) continue;
+      }
       b.bubble = 5; b.by = s.id; b.struggle = b.cd = 0; b.vx = b.vy = 0;
       if (b === by) b.self++;
       w.ev.push(["hit", b.id, b.x, b.y, s.id]);

@@ -1,4 +1,4 @@
-// 伺服器房間：假的連線、真的 SQLite。斷線換桌長、重複登入、結帳寫入失敗、重開
+// 伺服器房間：假的連線、真的 SQLite。斷線換房主、重複登入、結帳寫入失敗、重開
 import { registerHooks } from "node:module";
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
@@ -17,9 +17,9 @@ const id = n => "0a" + n + "f".repeat(9), sec = n => "0b" + n + "e".repeat(29), 
 const join = async (R, n, wait = 1) => { await R.fetch(); const w = R.ctx.W.at(-1), p = R.webSocketMessage(w, hi(n)); if (wait) await p; else w.p = p; return w; };
 const say = (R, w, a, x) => R.webSocketMessage(w, JSON.stringify({ t: "a", a, x, r: R.T.S.g?.r })), row = n => sql.prepare("SELECT rounds,wins,sips,nights FROM players WHERE id=?").get(id(n));
 
-{ // 每次鬧鐘前房間都重開，桌長照樣換得掉
-  const st = new Store; let R = await mk(st); await R.open("AAAA"); const a = await join(R, 1), b = await join(R, 2); ok(R.T.S.players.length === 2, "兩人入座 " + JSON.stringify(a.got.map(m => m.t))); ok(R.T.S.host === id(1), "先坐的是桌長"); a.readyState = 3; R.webSocketClose(a);
-  for (let k = 0; k < 4; k++) { clock += 5000; R = await mk(st, [b]); await R.alarm(); } ok(R.T.S.host === id(2), "重開也會換桌長"); }
+{ // 每次鬧鐘前房間都重開，房主照樣換得掉
+  const st = new Store; let R = await mk(st); await R.open("AAAA"); const a = await join(R, 1), b = await join(R, 2); ok(R.T.S.players.length === 2, "兩人入座 " + JSON.stringify(a.got.map(m => m.t))); ok(R.T.S.host === id(1), "先坐的是房主"); a.readyState = 3; R.webSocketClose(a);
+  for (let k = 0; k < 4; k++) { clock += 5000; R = await mk(st, [b]); await R.alarm(); } ok(R.T.S.host === id(2), "重開也會換房主"); }
 { // 舊分頁的登入比較晚完成，不能踢掉新分頁
   const R = await mk(); await R.open("BBBB"); await join(R, 1); let go; D.gate = new Promise(r => go = r); const old = await join(R, 2, 0); D.gate = null; clock += 10; const nw = await join(R, 2); go(); await old.p; await tick(); ok(nw.readyState === 1 && nw.last("s"), "新分頁留著"); ok(old.code === 4001, "舊的收到換分頁");
   let go2; D.gate = new Promise(r => go2 = r); const gone = await join(R, 3, 0); D.gate = null; gone.readyState = 3; R.webSocketClose(gone); go2(); await gone.p; ok(!R.T.P(id(3)), "已經斷的線不佔座位"); 

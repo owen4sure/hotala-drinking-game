@@ -17,7 +17,7 @@ export function king(c) {
   useEffect(() => { setB(0); if (my) buzz(25); }, [g.r]);
   const M = (g.mate || []).filter(i => c.P(i)), own = [11, 12].filter(z => g.on[z] === me || c.local && g.on[z]), st = [M.length === 2 && ["酒伴", `${c.nm(M[0])}和${c.nm(M[1])}一起喝`], g.on[11] && g.rule && [`${c.nm(g.on[11])}的規矩`, g.rule], g.on[12] && ["提問女王", `回答${c.nm(g.on[12])}的問題就喝`]].filter(Boolean);
   const wait = t => html`<${Dots}>${t}<//>`, end = g.ph === "end";
-  const body = end ? html`<h2>最後的國王</h2><p>四張國王到齊，全場敬${c.nm(g.by)}，${g.by === me && !c.local ? "你" : "他"}喝兩口。</p><${Next} c=${c} t="洗牌重來"/>`
+  const body = end ? html`<h2>最後的國王</h2><p>四張國王到齊，全場敬${c.nm(g.by)}，${g.by === me && !c.local ? "你" : "他"}喝兩口。${g.lose.filter(i => i !== g.by).map(i => `${c.nm(i)}是酒伴，陪喝兩口。`)}</p><${Next} c=${c} t="洗牌重來"/>`
     : g.ph === "slap" ? html`<h2>搶拍！最慢的喝</h2><${Slap} c=${c}/>`
     : g.ph === "give" ? html`<h2>${k[0]}</h2><p>${k[1]}</p>${my ? html`<${Pick}/>` : wait(`${who}正在挑人`)}`
     : g.ph === "mate" ? html`<h2>酒伴</h2><p>${k[1]}</p>${my ? html`<${Pick}/>` : wait(`${who}正在選酒伴`)}`

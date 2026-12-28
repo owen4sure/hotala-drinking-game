@@ -1,4 +1,4 @@
-// 亂數聚會：隨機有人加入、斷線、回來、離席、換桌長、強制翻開，檢查每款遊戲不會爆掉也不會卡死。
+// 亂數聚會：隨機有人加入、斷線、回來、離席、換房主、強制翻開，檢查每款遊戲不會爆掉也不會卡死。
 const R = "../shared/";
 const {Table,freshState,PLANS}=await import(R+"engine.js"); const {GAMES}=await import(R+"games.js"); const A=await import(R+"arena.js"),N=await import(R+"snake.js");const {Live}=await import(R+"live.js");
 let clock=1e12; Date.now=()=>clock; let loop=null; globalThis.setInterval=f=>{loop=f;return 1}; globalThis.clearInterval=()=>{loop=null};
@@ -17,12 +17,12 @@ for(const k in GAMES)for(let it=0;it<ITER;it++){
   const Tr=(w,f)=>{trace.push(w);if(trace.length>12)trace.shift();try{f();}catch(e){note("THROW "+k+" ["+w.split(" ")[0]+"] "+e.message+" @"+(e.stack.split("\n")[1]||"").trim().slice(-60),trace.join(" > "));}inv(w);};
   Tr("lob",()=>{T.act(boss(),"lob",k);if(GAMES[k].o)T.act(boss(),"opt",rnd(GAMES[k].o.length));if(rnd(2))T.act(boss(),"side",[pick(T.ids),rnd(2)]);T.act(boss(),"start");if(cup){T.act(boss(),"cup",["new"]);T.act(boss(),"cup",["ready"]);T.act(boss(),"cup",["mode",pick(["duel","team"])]);T.act(boss(),"cup",["game",k]);T.act(boss(),"cup",["go"]);}changed();});
   const coop=()=>{const g=T.S.g;if(!g)return; 
-    if(g.ph==="end"||GAMES[T.S.game].free){Tr("next",()=>{T.act(pick(T.ids),"next",null,g.r);changed();});return;}
+    if(g.ph==="end"||GAMES[T.S.game].free){Tr("next",()=>{T.here.forEach(i=>T.act(i,"next",null,g.r));changed();});return;}
     if(loop&&!L.pre){for(let i=0;i<40&&loop;i++){clock+=33;Tr("loop",()=>loop());}return;}
     const id=pick(T.ids); let a=null;try{a=GAMES[T.S.game].bot?.(T,g,id);}catch(e){note("bot throw "+k+" "+e.message,"");}
     if(T.S.game==="react"&&g.ph==="wait"&&rnd(6)===0)a=["slap",-1];
     if(T.S.game==="spy"&&g.ph==="word"&&g.ids.includes(id))a=["seen"];
-    let who=id;if(hint[g.ph]&&rnd(3)===0){a=[hint[g.ph][0],null];if(rnd(2))who=boss();} // 單挑時桌長可能在旁邊看，開始鍵還是他按
+    let who=id;if(hint[g.ph]&&rnd(3)===0){a=[hint[g.ph][0],null];if(rnd(2))who=boss();} // 單挑時房主可能在旁邊看，開始鍵還是他按
     if(a)Tr("act:"+a[0]+" "+who,()=>{if(T.act(who,a[0],a[1]??null,g.r))changed();});
     clock+=rnd(1500); if(T.dueAt()<=clock)Tr("pump",()=>{if(T.pump())changed();}); };
   for(let s=0;s<120;s++){ const x=rnd(100);

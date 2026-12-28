@@ -17,7 +17,7 @@ import * as SH from "./shout.js";
 
 const HZ = 30, BEAT = new Set(["tug", "shout"]); // 看時間的遊戲：伺服器卡一下也不能少算
 const SNAP = { brawl: A.snap, tag: TG.snap, seat: ST.snap, tank: TK.snap, splash: SP.snap, dodge: DG.snap, gun: GN.snap, snake: N.snapPit }, PRE = new Set(Object.keys(SNAP));
-const LIM = { x: 1, y: 1, a: 0, d: 3000, n: 2e9, s: 2e9, l: 5000, p: 10, tile: 4096, rd: 1e6, r: 1e9 };
+const LIM = { X: 3000, Y: 3000, h: 4, x: 1, y: 1, a: 0, d: 3000, n: 2e9, s: 2e9, l: 5000, p: 10, tile: 4096, rd: 1e6, r: 1e9 };
 export class Live {
   constructor(table, out, onChange) { this.T = table; this.out = out; this.onChange = onChange; this.kind = null; this.tm = null; this.pos = {}; }
   // 每次狀態改變後呼叫：該開就開、該停就停
@@ -32,7 +32,7 @@ export class Live {
     if (this.kind === "tug") g.order ??= [...g.A, ...g.B];
     const ids = (g.order || this.T.ids).filter(i => this.T.on(i)), cpu = Object.keys(g.cpu || {}); this.cpu = cpu; // 電腦來湊人數
     if (this.kind === "brawl") this.w = A.newWorld([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: sideOf(g, id) })), g.team, g.map || 0);
-    if (this.kind === "snake") this.w = N.newPit([...ids, ...cpu]);
+    if (this.kind === "snake") { this.w = N.newPit([...ids, ...cpu]); for (const p of this.T.S.players) if (this.w.s[p.id] && !p.bot && !p.off) this.w.s[p.id].man = 1; }
     if (this.kind === "sumo") { this.w = U.newRing([...ids, ...cpu].map((id, i) => ({ id, tm: g.A ? sideOf(g, id) : i })), Math.random, g.tb || 0); this.due = 0; }
     if (this.kind === "tag") this.w = TG.newTag([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: sideOf(g, id) })), !!g.A, g.map || 0);
     if (this.kind === "seat") this.w = ST.newSeat([...ids, ...cpu].map(id => ({ id, f: g.fs[id], tm: sideOf(g, id) })), !!g.A, g.map || 0);
@@ -128,7 +128,7 @@ export class Live {
     // 只收正常大小的數字，奇怪的值一律當作沒送
     const m = { k: raw.k, u: !!raw.u }; for (const k in LIM) { const v = raw[k]; if (typeof v === "number" && Number.isFinite(v)) m[k] = k === "a" ? Math.atan2(Math.sin(v), Math.cos(v)) : Math.max(-LIM[k], Math.min(LIM[k], v)); }
     if (m.k === "halt") { const b = this.kind !== "sumo" && w.b && Object.hasOwn(w.b, id) && w.b[id]; if (b && "mx" in b) b.mx = b.my = 0; return; }
-    if (this.kind === "brawl") { if (m.k === "i") A.setInput(w, id, m.x, m.y, m.n | 0); if (m.k === "f") A.fire(w, id, typeof m.a === "number" ? m.a : null, m.d, m.s, !!m.u, A.lagOf(m.l)); }
+    if (this.kind === "brawl" && m.k === "s") A.skill(w, id, m.a, m.d); if (this.kind === "brawl") { if (m.k === "i") A.setInput(w, id, m.x, m.y, m.n | 0); if (m.k === "f") A.fire(w, id, typeof m.a === "number" ? m.a : null, m.d, m.s, !!m.u, A.lagOf(m.l)); }
     if (this.kind === "tag") { if (m.k === "i") A.setInput(w, id, m.x, m.y, m.n | 0); if (m.k === "d") TG.dash(w, id, typeof m.a === "number" ? m.a : NaN); }
     if (this.kind === "seat") { if (m.k === "i") A.setInput(w, id, m.x, m.y, m.n | 0); if (m.k === "d") ST.dash(w, id, typeof m.a === "number" ? m.a : NaN); }
     if (this.kind === "tank" && m.rd === w.rd && Object.hasOwn(w.b, id)) {
@@ -141,7 +141,8 @@ export class Live {
     if (this.kind === "floor" && m.rd === w.rd && raw.r === this.T.S?.g?.r) FL.input(w, id, m);
     if (this.kind === "dodge" && m.rd === w.rd && raw.r === this.T.S?.g?.r) DG.input(w, id, m);
     if (this.kind === "gun") { if (m.k === "i") A.setInput(w, id, m.x, m.y, m.n | 0); const a = typeof m.a === "number" ? m.a : NaN; if (m.k === "f") GN.fire(w, id, a, m.s, A.lagOf(m.l)); if (m.k === "n") GN.toss(w, id, a, m.d, m.s, A.lagOf(m.l)); }
-    if (this.kind === "snake" && m.k === "i" && m.a !== undefined) N.steer(w, id, m.a);
+    if (this.kind === "snake" && m.k === "i" && m.a !== undefined) { if (Object.hasOwn(w.s, id)) w.s[id].man = 1; N.report(w, id, m.a, m.X, m.Y, m.h); }
+    if (this.kind === "snake" && m.k === "x" && typeof raw.by === "string") N.crash(w, id, raw.by, m.X, m.Y);
     if (this.kind === "sumo" && m.k === "d") U.dash(w, id, typeof m.a === "number" ? m.a : NaN, m.p, m.n);
     if (this.kind === "tug") { if (m.k === "h") TU.hit(w, id, m.n, m.s); if (m.k === "n") TU.mash(w, id, m.n); }
     if (this.kind === "shout") { if (m.k === "c") SH.press(w, id, m.n, m.s); if (m.k === "n") SH.tap(w, id, m.n); }

@@ -45,7 +45,7 @@ export class Room extends Bus {
   // 不等瀏覽器走完關閉流程，網路半死不活時那要等很久
   lost() { if (this.dead) return; const w = this.w; this.w = null; try { w?.close(); } catch {} this.up = false; this.sync = 0; this.emit("s"); clearTimeout(this.rt); this.rt = setTimeout(() => this.open(), Math.min(8000, 400 * 2 ** this.tries++)); }
   // 斷線瞬間按的那一下會消失。連回來時，如果還是同一回合、伺服器也沒收到，就補送一次
-  redo(back) { const p = this.pend; if (!p) return; const g = this.S?.g; if (!g || g.r !== p.r || g.ph === "end" || this.me in g.v || Date.now() - p.at > 120000) { this.pend = null; return; } if (back) this.send({ t: "a", a: p.a, x: p.x, r: p.r }); }
+  redo(back) { const p = this.pend; if (!p) return; const g = this.S?.g; if (g && g.r === p.r && g.ph === "end" && p.a === "next" && !p.x && !g.rdy?.[this.me] && Date.now() - p.at < 120000) { if (back) this.send({ t: "a", a: "next", x: null, r: p.r }); return; } if (!g || g.r !== p.r || g.ph === "end" || this.me in g.v || Date.now() - p.at > 120000) { this.pend = null; return; } if (back) this.send({ t: "a", a: p.a, x: p.x, r: p.r }); }
   // 畫布內容留一份在這裡，畫面重開時才補得回來
   inked(m) { if (m.all) this.ink = [...m.all]; else if (m.c === "clear") this.ink = []; else if (m.c === "undo") { const k = this.ink.at(-1)?.k; this.ink = this.ink.filter(s => s.k !== k); } else this.ink.push(m); }
   send(m) { if (this.screen && m.t !== "ping" && !(this.fan && ["e", "pick", "fv"].includes(m.t))) return false; if (m.t === "ink") this.inked(m); if (this.w?.readyState !== 1) return false; this.w.send(JSON.stringify(m)); return true; }

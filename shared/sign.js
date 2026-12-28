@@ -28,7 +28,7 @@ export const sign = {
   },
   act(T, g, p, a, x) {
     if (a === "vote" && g.ph === "vote" && (x === 0 || x === 1) && !g.s.includes(p)) { g.v[p] = x; g.tm[p] = T.now(); return; }
-    // 桌長催一下：剩十秒，還沒好的手機到時自己交卷，不會白畫
+    // 房主催一下：剩十秒，還沒好的手機到時自己交卷，不會白畫
     if (a === "hurry" && ["draw", "write", "make"].includes(g.ph) && (p === T.S.host || T.S.mode === "solo") && Object.keys(g.v).length && g.endAt > T.now() + 10000) { g.endAt = T.now() + 10000; g.due = g.endAt + 2500; return; }
     if (!g.ids.includes(p)) return;
     if (a === "ink" && g.ph === "draw" && !(p in g.K)) { const d = sketch(x); if (d) { g.K[p] = d; g.v[p] = 1; } }

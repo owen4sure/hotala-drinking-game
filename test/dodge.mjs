@@ -7,11 +7,38 @@ import * as D from "../shared/dodge.js";
 globalThis.document = {};
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.addEventListener = () => {};
-const { DodgeSync } = await import("../js/dodgeview.js");
+const { DodgeSync, dodge } = await import("../js/dodgeview.js");
 const { rng } = await import("../js/fx.js");
 const dt = 1 / 30, N = Number(process.argv[2]) || 6;
 const make = (n = 2, team = true, map = 0, seed = 33) => D.newDodge(Array.from({ length: n }, (_, i) => ({ id: "p" + i, tm: i % 2, f: "shrimp" })), team, map, rng(seed));
 const ticks = (w, n) => { for (let i = 0; i < n; i++) D.step(w, dt); };
+// 水平球路，回溯與現位的兩個圈要在同一點碰到。
+for (const [past, now, hp] of [[49, 59, 2], [49, 59.01, 3], [50, 20, 3], [49, 91, 3]]) {
+  const w = make(2, false), [a, b] = w.list;
+  w.floor.length = 0; a.x = 400; a.y = 200; b.x = 439; b.y = 200 + past;
+  ticks(w, 7); b.y = 200 + now; a.ball = 1;
+  D.input(w, a.id, { k: "f", a: 0, l: 200 }); ticks(w, 1);
+  assert.equal(b.hp, hp, "回溯 " + past + "，現位 " + now);
+}
+// 靠牆翻滾還剩 26.67 ms。已經飛過的球不能補中，30 ms 才碰到的可以。
+for (const [gap, lag, hp] of [[-69, 0, 3], [18.75, 0, 2], [18.75, 200, 3]]) {
+  const w = make(2, false), [a, b] = w.list;
+  w.floor.length = 0; b.x = 948; a.x = b.x - 29 - 49 - gap; a.y = b.y = 200;
+  D.input(w, b.id, { k: "d", a: 0 }); ticks(w, 7); a.ball = 1;
+  D.input(w, a.id, { k: "f", a: 0, l: lag }); ticks(w, 3);
+  assert.equal(b.hp, hp, "翻滾末格 " + gap + "/" + lag);
+}
+{
+  const handlers = {}, sent = [], on = (k, fn) => { handlers[k] = fn; };
+  const view = dodge({ W: 960, H: 540, me: "p0", g: { A: true, map: 0 }, fx: { stop: .08 },
+    on, live: () => true, el: { getBoundingClientRect: () => ({ left: 0, top: 0 }) },
+    sess: { on, live: m => sent.push(m) } });
+  handlers.w({ k: "dodge", at: 0, ...D.snap(make()) });
+  const touch = x => ({ pointerId: 1, pointerType: "touch", clientX: x, clientY: 350, preventDefault() {} });
+  handlers.pointerdown(touch(100)); handlers.pointermove(touch(250)); handlers.pointermove(touch(170));
+  view.step(null, 1 / 60, 960, 540);
+  assert.equal(sent.find(m => m.k === "i")?.x, -1, "定格時往右拖遠再回拉 80 像素要能全速往左");
+}
 function party(n, opt, seed = 1) {
   const t = new Table(freshState("room")), R = rng(seed);
   t.rnd = n => Math.floor(R() * n);

@@ -1,6 +1,7 @@
 // 即時對戰的同步。不碰畫面，所以 test/net.mjs 可以在虛擬網路上驗證。
 import { walk } from "../shared/arena.js";
 import * as SUMO from "../shared/sumo.js";
+import * as PIT from "../shared/snake.js";
 
 // 對手的播放時間：網路穩就貼近現在，網路晃就多留一點緩衝。調整時放慢或加快一點點，絕不跳時間
 export class Playout {
@@ -29,7 +30,9 @@ export class Walker {
   // 回傳要送出的輸入；沒有變就回傳 null。手機只照「已送出」的輸入走，兩邊才會一樣
   step(mx, my, now, dt, move = this.move) {
     const b = this.b; let out = null; mx = Math.round(mx * 50) / 50; my = Math.round(my * 50) / 50;
-    if ((mx !== b.mx || my !== b.my) && now - this.at > 30 || now - this.at > 400) { b.mx = mx; b.my = my; this.at = now; out = { k: "i", x: mx, y: my, n: ++this.n }; this.sent.set(this.n, now - dt * 1000); if (this.sent.size > 80) this.sent.delete(this.sent.keys().next().value); }
+    // 起步、停下、大轉彎馬上算數；小幅微調才合併，免得一直送
+    const len = Math.hypot(mx, my), was = Math.hypot(b.mx, b.my), sharp = !len !== !was || mx * b.mx + my * b.my < .6 * len * was;
+    if ((mx !== b.mx || my !== b.my) && now - this.at > (sharp ? 7 : 30) || now - this.at > 400) { b.mx = mx; b.my = my; this.at = now; out = { k: "i", x: mx, y: my, n: ++this.n }; this.sent.set(this.n, now - dt * 1000); if (this.sent.size > 80) this.sent.delete(this.sent.keys().next().value); }
     for (let r = dt; r > 1e-4; r -= 1 / 30) move(b, Math.min(r, 1 / 30));
     this.h.push([now, b.x, b.y]); if (this.h.length > 200) this.h.shift(); const k = Math.exp(-dt * 9); this.ex *= k; this.ey *= k; return out;
   }
@@ -52,11 +55,11 @@ export class Ring {
   push(m, now) {
     this.play.push(m.at, now); if (m.at <= (this.last || 0)) return; this.last = m.at; const old = {}, was = this.w, t = Math.max(this.t, m.at); if (was) for (const id in was.b) old[id] = [...this.at(id), was.b[id].down > 0];
     this.w = SUMO.load(m); this.w.ev = []; const row = m.b.find(q => q[0] === this.me); if (row) this.pend = this.pend.filter(p => p.n > row[10] && now - p.at < 900); this.pend.forEach(p => { p.done = 0; });
-    const goal = was ? t : this.play.ahead(now); this.t = m.at; this.acc = 0; this.run(Math.min(goal, m.at + 420)); this.t = Math.max(this.t, was ? goal : 0);
-    for (const id in this.w.b) { this.off[id] = [0, 0]; const o = old[id], q = this.at(id), dn = this.w.b[id].down > 0; if (!o || o[2] !== dn) continue; const dx = o[0] - q[0], dy = o[1] - q[1], d = Math.hypot(dx, dy); this.err = id === this.me ? d : this.err; if (d < 260) this.off[id] = [dx, dy]; }
+    const hot = new Set(m.e.filter(v => v[0] === "hit").flatMap(v => [v[1], v[2]])), goal = was ? t : this.play.ahead(now); this.t = m.at; this.acc = 0; this.run(Math.min(goal, m.at + 420)); this.t = Math.max(this.t, was ? goal : 0);
+    for (const id in this.w.b) { this.off[id] = [0, 0]; const o = old[id], q = this.at(id), dn = this.w.b[id].down > 0; if (!o || o[2] !== dn) continue; if (id !== this.me && hot.has(id)) continue; /* 撞上的那一刻要貼在一起 */ const dx = o[0] - q[0], dy = o[1] - q[1], d = Math.hypot(dx, dy); this.err = id === this.me ? d : this.err; if (d < 260) this.off[id] = [dx, dy]; }
   }
   step(dt, now) {
-    if (!this.w) return []; const gap = this.play.ahead(now) - this.t, k = gap > 400 || gap < -400 ? gap : dt * 1000 + Math.max(-dt * 300, Math.min(dt * 300, gap - dt * 1000)); this.run(this.t + Math.max(0, k));
+    if (!this.w) return []; if (this.play.ahead(now) - this.t > 1200) return []; /* 切出去再回來：不補算幾百步，等新的快照 */ const gap = this.play.ahead(now) - this.t, k = gap > 400 || gap < -400 ? gap : dt * 1000 + Math.max(-dt * 300, Math.min(dt * 300, gap - dt * 1000)); this.run(this.t + Math.max(0, k));
     const f = Math.exp(-dt * 11); for (const id in this.off) { this.off[id][0] *= f; this.off[id][1] *= f; } const e = this.w.ev; this.w.ev = []; return e;
   }
   // 自己衝：馬上動，同時回傳要送給伺服器的訊息
@@ -130,4 +133,27 @@ export class Shots {
   // 正要被最後一槍打到的人：資料說倒了，但子彈還沒飛到，先讓他站著
   dying(id) { return this.hits.some(h => h.id === id && h.s && !h.land); }
   land(h, ev, s) { h.land = 1; ev.push(["land", s, h, 0, 0]); }
+}
+
+// 酒蟲：手機自己走、自己看有沒有撞到，再告訴伺服器。看到什麼就是什麼
+export class Worm {
+  constructor() { this.x = this.y = this.a = 0; this.alive = 0; this.on = 0; this.h = []; this.at = -1e9; this.hit = 0; this.pull = 0; }
+  // row 是快照裡自己那一列。只有伺服器沒收我的位置時才會差很多，這時才拉回去
+  sync(row, now) {
+    const [, x, y, a, up] = row; if (!this.on || up && !this.alive && !(this.hit && now - this.hit < 900)) { Object.assign(this, { x, y, a, on: 1, h: [], hit: 0 }); }
+    if (up && this.hit && now - this.hit >= 900) this.hit = 0; this.alive = up && !this.hit ? 1 : 0; if (!this.alive) return;
+    let d = Math.hypot(x - this.x, y - this.y); for (const p of this.h) d = Math.min(d, Math.hypot(x - p[1], y - p[2])); if (d > 110 && this.h.length && now - this.h[0][0] > 650) { this.pull++; Object.assign(this, { x, y, a, h: [] }); }
+  }
+  // 回傳要送的訊息
+  step(want, dt, now) {
+    if (!this.alive) return null; const w = want ?? this.a; for (let r = dt; r > 1e-5; r -= 1 / 60) { const t = Math.min(r, 1 / 60); this.a = PIT.turnTo(this.a, w, PIT.TURN * t); this.x += Math.cos(this.a) * PIT.SPD * t; this.y += Math.sin(this.a) * PIT.SPD * t; }
+    this.a = Math.atan2(Math.sin(this.a), Math.cos(this.a)); this.h.push([now, this.x, this.y]); while (this.h.length && now - this.h[0][0] > 1500) this.h.shift();
+    if (now - this.at < 32) return null; this.at = now; const f = v => Math.round(v * 10) / 10; return { k: "i", a: +w.toFixed(3), X: f(this.x), Y: f(this.y), h: +this.a.toFixed(3) };
+  }
+  // others: [{id, pts, len}] 是畫面上正在畫的身體，pts[0] 是頭。R 是畫面上的鍋邊
+  touch(others, R, len, now) {
+    if (!this.alive || this.hit) return null; const C = PIT.SZ / 2; let by = Math.hypot(this.x - C, this.y - C) > R - PIT.WALL ? "pot" : null;
+    if (!by) for (const o of others) { const P = o.pts; /* 頭對頭，長的贏；但撞到人家的身體照樣算 */ const nose = P.length && o.len < len && Math.hypot(P[0][0] - this.x, P[0][1] - this.y) < PIT.HIT + 10; for (let i = nose ? 2 : 0; i < P.length; i++) { const [ax, ay] = P[i], [bx, by1] = P[i + 1] || P[i], vx = bx - ax, vy = by1 - ay, q = vx * vx + vy * vy, t = q ? Math.max(0, Math.min(1, ((this.x - ax) * vx + (this.y - ay) * vy) / q)) : 0; if (Math.hypot(ax + vx * t - this.x, ay + vy * t - this.y) < PIT.HIT) { by = o.id; break; } } if (by) break; }
+    if (!by) return null; this.hit = now; this.alive = 0; return { k: "x", by, X: Math.round(this.x), Y: Math.round(this.y) };
+  }
 }

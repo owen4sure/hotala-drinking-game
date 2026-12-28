@@ -350,7 +350,7 @@ function layout(W, H, see) {
 }
 function matchView(e) {
   const { me, fx, see } = e, team = !!e.g.A, map = e.g.map, net = new DodgeSync(me, team, map, m => e.sess.live(m));
-  const keys = {}, order = [], tn = i => teamName(e.c.S, i), who = i => i === me ? "你" : e.c.raw(i);
+  const keys = {}, order = [], pending = [], stick = 40, tn = i => teamName(e.c.S, i), who = i => i === me ? "你" : e.c.raw(i);
   for (const id of [...(e.g.order || []), ...Object.keys(e.g.cpu || {})]) e.who?.(id, "run"); // 倒數時先把每個人的圖備好
   let v = layout(e.W, e.H, see), T = 0, joy, aim, mouse, mx = 0, my = 0, focus = 0, pulse = 0, banner = "", bannerT = 0, rd = 0;
   const X = p => v.portrait ? p.y - D.H / 2 : p.x - D.W / 2, Y = p => (v.portrait ? D.W / 2 - p.x : p.y - D.H / 2) * v.squash;
@@ -364,8 +364,8 @@ function matchView(e) {
     return Math.hypot(dx, dy) > 12 ? angle(dx, dy) : null;
   };
   function direction() {
-    let dx = (joy ? (joy.x - joy.x0) / 40 : 0) + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-    let dy = (joy ? (joy.y - joy.y0) / 40 : 0) + (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+    let dx = (joy ? (joy.x - joy.x0) / stick : 0) + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+    let dy = (joy ? (joy.y - joy.y0) / stick : 0) + (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
     const d = Math.max(1, Math.hypot(dx, dy)); dx /= d; dy /= d;
     mx = v.portrait ? -dy : dx; my = v.portrait ? dx : dy;
   }
@@ -390,6 +390,10 @@ function matchView(e) {
     const [x, y] = point(ev); if (ev.pointerType === "mouse") mouse = [x, y];
     const o = joy?.id === ev.pointerId ? joy : aim?.id === ev.pointerId ? aim : null;
     if (o) { o.x = x; o.y = y; }
+    if (o && o === joy) {
+      const dx = x - o.x0, dy = y - o.y0, d = Math.hypot(dx, dy);
+      if (d > stick) { o.x0 = x - dx * stick / d; o.y0 = y - dy * stick / d; }
+    }
   });
   const up = ev => {
     if (ev.pointerId === joy?.id) joy = null;
@@ -410,7 +414,7 @@ function matchView(e) {
   if (!see) for (const k in listeners) addEventListener(k, listeners[k]);
   function roster() {
     if (order.length && order[0] === net.players[order[0].id]) return;
-    rd = net.latest.rd; order.length = 0; order.push(...Object.values(net.players)); aim = null; bannerT = 0;
+    rd = net.latest.rd; order.length = pending.length = 0; order.push(...Object.values(net.players)); aim = null; bannerT = 0;
   }
   function apply(m) {
     if (m.k !== "dodge") return;
@@ -444,8 +448,8 @@ function matchView(e) {
     const walk = Math.hypot(p.vx, p.vy) > 30, hurt = p.hit / .35, hit = Math.sin(hurt * Math.PI);
     const z = alive ? 1 : .82, size = 1.25 * z;
     oval(x, a, b + 19, 40 * z, 19 * z, "#2d100767");
-    oval(x, a, b + 11, 37 * z, 25 * z, col + "49", 6, col);
-    if (mine) { ell(x, a, b + 11, 43 * z, 31 * z); line(x, 4, GOLD); }
+    oval(x, a, b, D.R * z, D.R * z * v.squash, col + "49", 6, col);
+    if (mine) { ell(x, a, b, (D.R + 6) * z, (D.R + 6) * z * v.squash); line(x, 4, GOLD); }
     if (guard) { oval(x, a, b, 56, 48, "#bcff9f77", 6, "#268242"); arc(x, a, b, 52, guard / .35, "#ebffcc", 6); }
     if (q[20]) oval(x, a, b + 14, 48, 22, "#8aeaff78", 3, "#ebffff");
     if (power) arc(x, a, b, 50, power, power >= 1 ? RED : GOLD, 7);
@@ -491,7 +495,8 @@ function matchView(e) {
       const r = 17 - i * 2; oval(x, -i * 13, 0, r * 1.55, r, s.fire ? i > 3 ? "#ff4310a8" : "#ffb211e8" : "#fffbe793");
     }
     if (s.fire) for (let j = -1; j <= 1; j += 2) put(x, riceS(s.k), -32, j * 8, .85, 0, .34);
-    x.restore(); put(x, riceS(s.k, s.fire), a, b, 1.2, Math.sin(T * 19) * .35);
+    x.restore(); x.save(); x.translate(a, b); x.scale(1, v.squash);
+    put(x, riceS(s.k, s.fire), 0, 0, D.RAD / 16, Math.sin(T * 19) * .35); x.restore();
   }
   function field(x, now, ev) {
     const { z, cx, cy, portrait, squash } = v, off = fx.off();
@@ -579,7 +584,7 @@ function matchView(e) {
     if (see || !p) return;
     const jx = clamp(joy?.x0 ?? W - bx, size * 68, cx - size * 65), jy = clamp(joy?.y0 ?? by, size * 70 + 60, H - size * 69);
     const dx = joy ? joy.x - joy.x0 : 0, dy = joy ? joy.y - joy.y0 : 0;
-    const k = Math.min(1, 33 * size / (Math.hypot(dx, dy) || 1));
+    const k = 33 * size / stick;
     put(x, stickS(), jx, jy, size); put(x, knobS(), jx + dx * k, jy + dy * k, size);
     const ball = net.ball, power = net.power(now), cd = net.P.b.cd;
     put(x, keyS(ball ? "丟" : "接", ball ? RED : GOLD), bx, by + (aim ? 4 : 0), size * (aim ? .92 : 1), 0, !p.hp && !ball || net.P.b.stun ? .48 : 1);
@@ -592,13 +597,15 @@ function matchView(e) {
     off: [e.sess.on("back", () => { net.rejoin = true; }), e.sess.on("w", apply)],
     end() { if (!see) for (const k in listeners) removeEventListener(k, listeners[k]); },
     step(x, dt, W, H) {
-      if (W !== v.W || H !== v.H) v = layout(W, H, see);
-      else if (fx.stop > 0 && !fx.calm) return;
+      const resized = W !== v.W || H !== v.H;
+      if (resized) v = layout(W, H, see);
       const now = performance.now(), rt = e.raw || dt; T += dt; bannerT -= dt;
       direction();
       const ev = net.step(now, rt, mx, my);
-      if (ev) roster();
-      if (ev) for (const [kind, , h] of ev) if (kind === "land") impact(h.data);
+      if (ev) { roster(); pending.push(...ev); }
+      // 定格只停畫面，期間的碰球和命中等恢復再播。
+      if (!resized && fx.stop > 0 && !fx.calm) return;
+      for (const [kind, , h] of pending) if (kind === "land") impact(h.data);
       let a = 0, b = 0;
       for (const p of order) {
         if (p.hp && !p.away) { if (p.tm === 0) a++; else b++; }
@@ -616,7 +623,7 @@ function matchView(e) {
         if (v.W >= 350 && (i > 0 || !v.portrait)) put(x, lanternS(), X, v.portrait ? 29 : v.small ? 35 : 55, v.portrait ? .45 : v.small ? .63 : .95, .05 * Math.sin(T * 2 + i));
       }
       if (focus > .01) { x.fillStyle = "#130703"; x.globalAlpha = focus * .68; x.fillRect(0, 0, W, H); x.globalAlpha = 1; }
-      field(x, now, ev); hud(x, now, a, b);
+      field(x, now, pending); hud(x, now, a, b); pending.length = 0;
     }
   };
 }

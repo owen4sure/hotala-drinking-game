@@ -23,7 +23,7 @@ const serve = T => { A(T, T.S.g.t, "serve"); assert.equal(T.S.g.ph, "ask"); };
   const d = sips(T); A(T, t, "wrong"); assert.equal(T.P(p).sips, d[p] + 1); assert.equal(g.ph, "ask"); assert(Math.abs(g.endAt - T.now() - 100000) < 1500, "猜的時候時間沒停");
   A(T, p, "know"); A(T, t, "near"); assert.equal(T.P(p).sips, d[p] + 1); A(T, p, "know"); A(T, p, "undo"); assert.equal(g.ph, "ask"); assert.equal(g.L.at(-1).a, "near");
   const e = sips(T), wins = T.P(p).wins; A(T, p, "know"); A(T, t, "right"); assert.equal(g.ph, "end"); const h = sips(T); for (const i of T.ids) assert.equal(h[i] - e[i], [t, p, star].includes(i) ? 0 : 1, "喝錯人 " + i); assert.equal(T.P(p).wins, wins + 1); assert.equal(g.ok, p);
-  T.act("p0", "next", null, g.r); assert.equal(T.S.g.ph, "read"); assert.notEqual(T.S.g.t, t, "湯主沒換人"); assert.equal(T.S.g.L.length, 0);
+  T.here.forEach(i => T.act(i, "next", null, g.r)); assert.equal(T.S.g.ph, "read"); assert.notEqual(T.S.g.t, t, "湯主沒換人"); assert.equal(T.S.g.L.length, 0);
 }
 { // 時間到、放棄、湯主走了、輪到的人走了、猜的人走了
   let T = mk(4), g = T.S.g, t = g.t; g.due = 1; T.pump(); assert.equal(g.ph, "ask"); assert(g.endAt - T.now() > TIME * 1000 - 2000); g.due = 1; T.pump(); assert.equal(g.ph, "end"); assert.equal(g.ok, null); assert.equal(g.lose.length, 3); assert.equal(T.P(t).sips, 0);

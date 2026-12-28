@@ -1,7 +1,9 @@
 // 鞭炮鬼抓人：身上有鞭炮的人碰到別人就能丟過去，爆炸時還拿著的人少一條命。
 // 走位和大亂鬥共用同一個 walk，所以手機端的預測也共用
 import { walk, use, inWall, setInput, R, W, H } from "./arena.js";
-export const TOUCH = R * 2 + 10, BLAST = 210, DASH = .17, DASH_CD = 2.6, CALM = 1.3, GHOST_CD = 4.5, MAXT = 150;
+export const TOUCH = 74, BLAST = 210, DASH = .17, DASH_CD = 2.6, CALM = 1.3, GHOST_CD = 4.5, MAXT = 150;
+// 腳圈半徑為 37、30，兩人腳圈的垂直偏移相同。
+export const footDistance = (a, b) => Math.hypot(a.x - b.x, (a.y - b.y) * TOUCH / 60);
 const r0 = Math.round, r2 = v => Math.round(v * 100) / 100, up = b => !(b.down > 0);
 export function newTag(list, teams, map = 0, rnd = Math.random) {
   const n = list.length, w = { t: 0, left: MAXT, map, teams: !!teams, b: {}, bombs: [], calm: 1.2, round: 0, ev: [], out: [], lives: n <= 4 ? 2 : 1, end: 0, rnd };
@@ -18,7 +20,7 @@ export function step(w, dt) {
   for (const b of alive(w)) { b.nt += dt; b.dc = Math.max(0, b.dc - dt); b.safe = Math.max(0, b.safe - dt); walk(b, dt); if (b.stun > 0) b.stun -= dt; if (Math.hypot(b.vx, b.vy) > 30) b.a = Math.atan2(b.vy, b.vx); if (b.hold) b.time += dt; }
   const L = alive(w);
   // 出局的人變成鬼：繼續飄，衝到誰誰就嚇一跳慢下來
-  for (const b of Object.values(w.b)) { if (up(b)) continue; b.nt += dt; b.dc = Math.max(0, b.dc - dt); walk(b, dt); if (!(b.boo > 0)) continue; b.boo -= dt; const o = L.find(o => o.safe <= 0 && o.stun <= 0 && Math.hypot(o.x - b.x, o.y - b.y) < TOUCH); if (o) { o.stun = .6; b.boo = 0; b.scare++; w.ev.push(["boo", b.id, o.id]); } }
+  for (const b of Object.values(w.b)) { if (up(b)) continue; b.nt += dt; b.dc = Math.max(0, b.dc - dt); walk(b, dt); if (!(b.boo > 0)) continue; b.boo -= dt; const o = L.find(o => o.safe <= 0 && o.stun <= 0 && footDistance(o, b) < TOUCH); if (o) { o.stun = .6; b.boo = 0; b.scare++; w.ev.push(["boo", b.id, o.id]); } }
   if (!w.bombs.length) {
     if ((w.calm -= dt) <= 0) { const n = L.length >= 10 ? 3 : L.length >= 7 ? 2 : 1; w.round++; const c = [...L].sort((a, b) => (a.last || 0) - (b.last || 0) + (w.rnd() - .5) * 1.4); for (let i = 0; i < n; i++) { const T = Math.max(5, 8 - w.round * .4) + w.rnd() * 3.5, m = { T, left: T }; w.bombs.push(m); give(w, c[i], m); c[i].stun = .5; c[i].last = w.round; w.ev.push(["lit", c[i].id]); } }
     return;
@@ -32,8 +34,8 @@ export function step(w, dt) {
       continue;
     }
     if (b.stun > 0) continue;
-    let t = null, td = TOUCH; for (const o of L) { if (o === b || o.tm === b.tm || o.hold || o.safe > 0 || !up(o)) continue; const d = Math.hypot(o.x - b.x, o.y - b.y); if (d < td) { td = d; t = o; } }
-    if (t) { b.hold = 0; b.safe = .9; b.pass++; give(w, t, m); t.stun = .55; t.dash = 0; if (m.left < 1.1) { m.left = 1.1; b.near++; } w.ev.push(["pass", b.id, t.id]); }
+    let t = null, td = TOUCH; for (const o of L) { if (o === b || o.tm === b.tm || o.hold || o.safe > 0 || !up(o)) continue; const d = footDistance(o, b); if (d < td) { td = d; t = o; } }
+    if (t) { b.hold = 0; b.safe = .9; b.pass++; give(w, t, m); t.stun = .55; t.dash = 0; if (m.left < 1.1) { m.left = 1.1; b.near++; } w.ev.push(["pass", b.id, t.id, b.x, b.y, t.x, t.y]); }
   }
   if (w.bombs.some(m => m.gone)) { w.bombs = w.bombs.filter(m => !m.gone); if (!w.bombs.length) w.calm = CALM; }
 }

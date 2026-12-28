@@ -353,9 +353,22 @@ export function race2(e) {
     const r=e.el.getBoundingClientRect(), X=v.clientX-r.left,Y=v.clientY-r.top,{z,y,a,b,d,i,iy}=wheel(e.W,e.H);
     if(Math.hypot(X-i,Y-iy)<54*z){ if(e.live()) net.use(performance.now()); }
     else if(Math.hypot(X-d,Y-y)<64*z) brake=v.pointerId;
-    else steer={ id:v.pointerId, start:v.clientX, x:X<e.W/2 && Y>y-62*z ? (X<(a+b)/2?-1:1) : X<e.W/2?-1:1 };
+    else {
+      const button=X<e.W/2 && Y>y-62*z;
+      steer={ id:v.pointerId, start:v.clientX, button, x:button ? (X<(a+b)/2?-1:1) : X<e.W/2?-1:1 };
+    }
   });
-  e.on("pointermove",v=>{ if(steer?.id!==v.pointerId)return; if( Math.abs(v.clientX-steer.start)>5) { steer.drag=true; steer.x=clamp((v.clientX-steer.start)/51,-1,1); } else if(steer?.drag) steer.x=0; });
+  e.on("pointermove",v=>{
+    if(steer?.id!==v.pointerId)return;
+    if(steer.button) {
+      const {a,b}=wheel(e.W,e.H), X=v.clientX-e.el.getBoundingClientRect().left;
+      steer.x=X<(a+b)/2?-1:1;
+      return;
+    }
+    const dx=v.clientX-steer.start;
+    if(Math.abs(dx)>5) { steer.drag=true; steer.x=clamp(dx/51,-1,1); }
+    else if(steer.drag) steer.x=0;
+  });
   for(const k of ["pointerup","pointercancel","lostpointercapture"]) e.on(k,v=>{ if(steer?.id===v.pointerId) steer=null; if(brake===v.pointerId) brake=null; });
   const back=()=>{reset(); net.rejoin=true; cam=null;};
   const say=(s,d=1.1)=>{banner=s;life=d;};

@@ -19,6 +19,10 @@ for (const [v, pass] of [["yyn", 1], ["ynn", 0], ["yn", 1], ["", 1], ["n", 0], [
 { const T = mb(3), t = T.S.g.t; A(T, t, "kind", "ask"); A(T, t, "drink"); eq([T.S.g.ph, T.S.sip.n], ["end", 2], "放棄喝兩口"); }
 { const T = mb(3, "local"), t = T.S.g.t; A(T, t, "kind", "ask"); A(T, t, "done"); ok(!T.S.g.due, "一支手機不倒數"); A(T, t, "rate", "n"); eq([T.S.g.ph, T.S.g.ok], ["end", 0], "一支手機一起評"); }
 { const T = mb(3), g = () => T.S.g, t = g().t, O = T.ids.filter(i => i !== t); A(T, t, "kind", "ask"); A(T, t, "done"); A(T, O[0], "rate", "y"); T.drop(O[1], false, true); eq(g().ph, "end", "沒評的人走了就直接算"); }
+{ const T = mk(4), g = T.S.g, t = g.t, [a, b, c] = T.ids.filter(i => i !== t);
+  A(T, t, "shoot", 2); A(T, a, "stand", "n"); A(T, b, "stand", "y"); T.rnd = () => (g.a + 13) % 52; A(T, c, "stand", "y"); go(T, 2600);
+  eq([T.S.g.out, T.S.sip.n], ["post", 4], "撞柱先喝四口"); A(T, a, "give", b);
+  eq([T.S.g.ns, T.P(t).sips, T.P(b).sips], [{ [t]: 4, [b]: 2 }, 4, 2], "撞柱和點名分開算"); }
 const lone = {}; for (let z = 0; z < 200; z++) { const T = mk(4), g = () => T.S.g, t = g().t, [a, b, c] = T.ids.filter(i => i !== t), m = z % 2; A(T, t, "shoot", 1); A(T, a, "stand", m ? "y" : "n"); A(T, b, "stand", m ? "n" : "y"); A(T, c, "stand", m ? "n" : "y"); go(T, 2600); const inn = g().out === "in"; if (inn !== !!m) continue; lone[m] = 1; eq([g().ph, g().lone], ["give", a], "只有他押對"); A(T, t, "give", b); eq(g().ph, "give", "射的人不能搶"); if (z % 3 === 0) { T.drop(z % 4 < 2 ? a : b); if (g().ph === "give") A(T, a, "give", c); ok(g().ph === "end", "走了人不能卡"); continue; } A(T, a, "give", b); eq([g().ph, T.P(b).sips, T.P(c).sips, T.P(t).sips > 0], ["end", 2, 0, !m], "點名兩口，其他押錯的免喝"); } ok(lone[0] && lone[1], "兩邊都要測到");
 for (let z = 0; z < 60; z++) { const T = mk(3), t = T.S.g.t; T.ids.filter(i => i !== t).forEach(i => A(T, i, "stand", "y")); A(T, t, "shoot", 1); go(T, 2600); if (T.S.g.out === "in") { eq([T.S.g.ph, T.ids.reduce((n, i) => n + T.P(i).sips, 0)], ["end", 0], "全挺又進，沒人喝"); break; } }
 console.log(bad ? `射龍門：${bad} 個問題` : `射龍門、命運酒瓶 ok ${JSON.stringify(seen)}`); process.exit(bad ? 1 : 0);

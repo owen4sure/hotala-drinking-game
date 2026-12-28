@@ -1,9 +1,10 @@
 // 踩空。座標是腳下圓心。磚、起跳、推掌和落地都用同一個伺服器時鐘（秒）。
-import { trace, past, lagOf, setInput } from "./arena.js";
+import { trace, past, lagOf, setInput, REWIND } from "./arena.js";
 export const MAPS = ["圓盤", "甜甜圈", "八卦"], D = 76, R = 24, REACH = D, SPEED = 192, JUMP = .61, DROP = .46, LIMIT = 72, HOLD = 1.1;
 const H = Math.sqrt(.75), EPS = 1e-8, NEVER = 1e6, TAU = Math.PI * 2;
 const key = (q, r) => (r + 32) * 64 + q + 32;
 const alive = b => !b.away && b.z < 3;
+const waiting = (b, now) => b.hole - REWIND <= now + EPS;
 const round = v => Math.round(v * 1000) / 1000;
 
 // 尖頂六角形。軸座標轉立方座標取最近中心，不能用外接圓代替磚邊。
@@ -95,28 +96,33 @@ export function input(w, id, m) {
   if (m.k === "i") return setInput(w, id, m.x, m.y, m.n | 0);
   if (b.fall || b.kick > now || b.swing) return;
   if (m.k === "jump") {
+    // 只補收在踩空限時內按下的跳躍，不接受過期的時間戳。
+    if (waiting(b, now)) {
+      const at = Number.isFinite(m.s) ? m.s / 1000 : now - lagOf(m.l);
+      if (at < now - REWIND - EPS || at > b.hole - REWIND + EPS || b.rest > at) return;
+    }
     if (b.air) { if (!b.extra || b.air - now > b.span - .13) return; b.extra = 0; }
     else if (b.rest > now) return;
     b.jumps++; hop(w, b, JUMP, "jump"); return;
   }
-  if (m.k !== "push" || b.cd > now || b.air) return;
+  if (m.k !== "push" || b.cd > now || b.air || waiting(b, now)) return;
   const lag = lagOf(m.l); let target, d = REACH + EPS, a = b.a;
   for (const o of w.list) {
-    if (!alive(o) || o.tm === b.tm || b.z !== o.z || o.fall || o.air || o.kick > now) continue;
+    if (!alive(o) || o.tm === b.tm || b.z !== o.z || o.fall || o.air || waiting(o, now) || o.kick > now) continue;
     const p = past(w, o, lag), r = Math.hypot(p.x - b.x, p.y - b.y);
     if (r < d || r === d && o.id < target?.id) { target = o; d = r; if (r) a = Math.atan2(p.y - b.y, p.x - b.x); }
   }
   if (!target) return;
   b.cd = now + 1.5;
   b.swing = { to: target, at: now + .055 + .055 * d / REACH, a, i: ++w.seq };
-  w.ev.push(["hand", id, round(now), b.swing.i, target.id]);
+  w.ev.push(["hand", id, round(now), b.swing.i, target.id, round(b.swing.at), round(a), round(d)]);
 }
 // 擊退之前有一小段伸手時間。兩掌同時到就互推，先到會打斷還沒出的掌。
 function contacts(w) {
   for (const b of w.list) {
     const s = b.swing; if (!s || s.at > w.t + EPS) continue;
     b.swing = null; const o = s.to;
-    if (!alive(o) || o.z !== b.z || o.fall || o.air || o.kick > w.t && o.hit !== w.t || Math.hypot(o.x - b.x, o.y - b.y) > REACH + 22) { w.ev.push(["miss", b.id, round(w.t), s.i]); continue; }
+    if (!alive(o) || o.z !== b.z || o.fall || o.air || waiting(b, w.t) || waiting(o, w.t) || o.kick > w.t && o.hit !== w.t || Math.hypot(o.x - b.x, o.y - b.y) > REACH + EPS) { w.ev.push(["miss", b.id, round(w.t), s.i]); continue; }
     if (o.swing?.at > w.t + EPS) o.swing = null;
     if (o.hit !== w.t) { o.kx = o.ky = 0; o.hit = w.t; }
     o.kick = w.t + .24; o.kx += Math.cos(s.a) * D / .24; o.ky += Math.sin(s.a) * D / .24;
@@ -127,8 +133,12 @@ function ground(w, b) {
   const now = w.t, t = tile(w.g, b.z, b.x + b.vx * 1e-8, b.y + b.vy * 1e-8), age = now - w.begin;
   if (!t || t.at <= age + EPS) {
     b.foot = -1;
-    if (b.hole === NEVER) b.hole = now + .08;
-    if (b.hole > now + EPS) return;
+    // 腳心離地後仍可走 80 毫秒，接著停在洞口等網路上的跳躍。
+    if (b.hole === NEVER) b.hole = now + .08 + REWIND;
+    if (b.hole > now + EPS) {
+      if (waiting(b, now)) b.vx = b.vy = 0;
+      return;
+    }
     b.hole = NEVER; b.swing = null; b.kick = 0; b.hs.length = 0; b.falls++; b.fresh = 1;
     w.ev.push(["fall", b.id, round(now), b.z, round(b.x), round(b.y)]);
     b.z++; b.fall = now + DROP; velocity(b, now);
@@ -167,7 +177,9 @@ function next(w, b, dt) {
   if (b.swing) dt = Math.min(dt, b.swing.at - w.t);
   if (b.kick) dt = Math.min(dt, b.kick - w.t);
   if (b.air || b.fall) return Math.min(dt, (b.air || b.fall) - w.t);
-  if (b.x*b.x + b.y*b.y >= b.bound*b.bound - EPS && b.vx*b.x + b.vy*b.y >= 0) return Math.min(dt, b.hole - w.t);
+  if (waiting(b, w.t)) return Math.min(dt, b.hole - w.t);
+  dt = Math.min(dt, b.hole - REWIND - w.t);
+  if (b.x*b.x + b.y*b.y >= b.bound*b.bound - EPS && b.vx*b.x + b.vy*b.y >= 0) return dt;
   const k = hexKey(b.x + b.vx * 1e-8, b.y + b.vy * 1e-8);
   const c = w.g.grid[k], t = c && w.g.tiles[b.z * w.g.len + c.i];
   if (t) {
@@ -177,7 +189,7 @@ function next(w, b, dt) {
   // 洞外也可能走回來，照樣切到交界那一刻。
   const r = (k >> 6) - 32, q = (k & 63) - 32;
   const x = b.x - (q + r / 2) * D, y = b.y - r * H * D, vx = b.vx, vy = b.vy;
-  return Math.min(dt, b.hole - w.t, edge(x, vx), edge(.5*x + H*y, .5*vx + H*vy), edge(.5*x - H*y, .5*vx - H*vy));
+  return Math.min(dt, edge(x, vx), edge(.5*x + H*y, .5*vx + H*vy), edge(.5*x - H*y, .5*vx - H*vy));
 }
 function finish(w, tm, final = false) {
   w.last = tm;
@@ -237,7 +249,7 @@ export function snap(w) {
     else if (t.at < t.end || t.type === 3 && t.hp !== 3) hot.push(t.i, round(t.at), t.hp, t.warn);
   }
   return { rd: w.rd, seed: w.seed, map: w.map, clock: round(w.t), age: round(age), ph: w.phase, last: w.last, sc: w.sc.slice(), e, holes, hot, spawn: w.spawn,
-    b: w.list.map(b => [b.id, round(b.x), round(b.y), round(b.a), b.z, b.extra, b.away, round(b.air), round(b.span), b.f, b.tm, b.n, round(b.nt), round(b.cd), round(b.fall), round(b.trap), round(b.kick), round(b.rest)]) };
+    b: w.list.map(b => [b.id, round(b.x), round(b.y), round(b.a), b.z, b.extra, b.away, round(b.air), round(b.span), b.f, b.tm, b.n, round(b.nt), round(b.cd), round(b.fall), round(b.trap), round(b.kick), round(b.rest), b.hole === NEVER ? 0 : round(b.hole - REWIND)]) };
 }
 
 // 電腦看前方兩格的落點，會抄捷徑、搶金磚，也偶爾看錯路。

@@ -48,7 +48,7 @@ export function step(w, dt, R = Math.random) {
       if ((p.o.l -= dt) <= 0) { p.late++; if (p.o.q !== id) w.p[p.o.q].late++; /* 沒喊的和沒按的都有責任 */ K.miss++; add(w, k, 58 / n); w.ev.push(["late", id, p.o.q, p.o.n]); p.o = null; p.wait = .8; } }
     if (K.heat >= 100 && !w.coop) { K.boom++; K.heat = 45; K.sc = Math.max(0, K.sc - L.length); w.ev.push(["boom", k]); }
   });
-  const gone = w.coop ? -1 : w.kit.findIndex((K, k) => !crew(w, k).length); if (gone >= 0) { w.win = 1 - gone; w.ev.push(["win", w.win]); return; }
+  const gone = w.coop ? -1 : w.kit.findIndex((K, k) => !crew(w, k).length); if (gone >= 0) { w.left = 1; w.win = 1 - gone; w.ev.push(["win", w.win]); return; }
   if (w.coop && w.kit[0].heat >= 100) { w.win = -1; w.ev.push(["win", -1]); } else if (w.t >= LEN) { const a = w.kit.map(K => K.sc / Math.max(1, K.ids.length)); w.win = w.coop ? 1 : Math.abs(a[0] - a[1]) < 1e-6 ? 2 : a[0] > a[1] ? 0 : 1; w.ev.push(["win", w.win]); }
 }
 export const done = w => w.win !== null && w.fin >= FIN;
@@ -61,4 +61,4 @@ export function bot(w, id, R = Math.random, slow = 1) {
 }
 const r1 = v => Math.round(v * 10) / 10;
 export const snap = w => { const e = w.ev; w.ev = []; return { t0: +w.t.toFixed(2), kt: w.kit.map(K => [K.sc, Math.round(K.heat), K.fire ? [r1(K.fire.l), K.fire.n, K.fire.need] : 0, K.miss]), o: Object.fromEntries(Object.entries(w.p).map(([i, p]) => [i, p.o ? [p.o.n, p.o.i, p.o.v, r1(p.o.l), r1(p.o.m), p.o.q] : 0])), p: Object.fromEntries(Object.entries(w.p).map(([i, p]) => [i, p.v])), w: w.win, e }; };
-export const result = w => ({ win: w.win, sc: w.kit.map(K => K.sc), miss: w.kit.map(K => K.miss), boom: w.kit.map(K => K.boom), tab: Object.fromEntries(Object.entries(w.p).map(([i, p]) => [i, [p.ok, p.late]])) });
+export const result = w => ({ win: w.win, left: w.left, sc: w.kit.map(K => K.sc), miss: w.kit.map(K => K.miss), boom: w.kit.map(K => K.boom), tab: Object.fromEntries(Object.entries(w.p).map(([i, p]) => [i, [p.ok, p.late]])) });

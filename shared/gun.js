@@ -1,12 +1,12 @@
 // 瓶蓋槍戰：兩隊、三隊或各打各的。三種玩法共用同一套走位、子彈和判定。
-// 走位用大亂鬥的 walk，所以手機端的預測也共用；子彈碰到人才扣血，判定照射擊者當時看到的位置
+// 走位用大亂鬥的 walk，所以手機端的預測也共用；子彈要碰到回溯位置，對方現在也還在附近才扣血
 import { walk, use, inWall, sees, setInput, trace, past, GMAPS, R, W, H } from "./arena.js";
 export const HP = 100, DOWN = 3.2, CD = .2, NADE_CD = 7, NADE = { T: .75, rad: 112, dmg: 48, range: 470 }, GMAP = 3;
 // 走到地上的槍就換上，打完自動換回瓶蓋槍
 export const GUNS = [
   { k: "cap", n: "瓶蓋槍", cd: .17, am: 14, rl: 1.05, dmg: 10, spd: 820, range: 620, rad: 9, push: 20 },
-  { k: "soda", n: "汽水散彈", cd: .68, am: 9, dmg: 10, n: 7, fan: .075, spd: 780, range: 350, rad: 9, push: 60 },
-  { k: "stick", n: "竹籤狙擊", cd: 1.6, am: 6, dmg: 34, spd: 1500, range: 1050, rad: 9, push: 170 },
+  { k: "soda", n: "汽水散彈", cd: .68, am: 9, dmg: 10, n: 7, fan: .075, spd: 780, range: 350, rad: 6, push: 60 },
+  { k: "stick", n: "竹籤狙擊", cd: 1.6, am: 6, dmg: 34, spd: 1500, range: 1050, rad: 2.6, push: 170 },
   { k: "rocket", n: "沖天炮", cd: 1.25, am: 5, dmg: 44, spd: 520, range: 760, rad: 15, blast: 115, push: 420 },
   { k: "foam", n: "泡沫噴槍", cd: .12, am: 55, dmg: 11.5, spd: 680, range: 430, rad: 20, push: 14 },
 ];
@@ -89,6 +89,15 @@ export function away(w, id, gone, dt) {
   const b = w.b[id]; if (!b) return; if (!gone) { if (b.out) b.down = 1; b.out = b.aw = 0; return; }
   if (b.out || (b.aw = (b.aw || 0) + dt) < 4) return; b.out = 1; b.down = 1e6; b.mx = b.my = b.vx = b.vy = 0; if (w.m?.id === id) Object.assign(w.m, { id: null, x: b.x, y: b.y, p: 0, idle: 0 });
 }
+function touches(w, o, s) {
+  const r = R + s.rad;
+  if (Math.hypot(o.x - s.x, o.y - s.y) > r + 10) return false;
+  const p = past(w, o, s.lag), dx = p.x - s.x, dy = p.y - s.y;
+  if (s.k !== "stick") return Math.hypot(dx, dy) < r;
+  // 竹籤沿飛行方向取離人最近的一點
+  const v = Math.hypot(s.vx, s.vy), x = s.vx / v, y = s.vy / v, t = clamp(dx * x + dy * y, -19, 19);
+  return Math.hypot(dx - t * x, dy - t * y) < r;
+}
 export function step(w, dt) {
   use(w.map); w.t += dt; const B = Object.values(w.b); if (!w.end) w.left = Math.max(0, w.left - dt); if (!w.left && !w.end) { w.end = .001; w.ev.push(["time"]); } if (w.end) w.end += dt;
   for (const b of B) {
@@ -102,7 +111,7 @@ export function step(w, dt) {
     const own = w.b[s.o]; if (!own) return false; const foe = o => o.tm !== own.tm && ok(o);
     if (s.T) { s.t += dt; if (s.t < s.T) return true; boom(w, s, s.x, s.y, s.rad); return false; }
     for (let i = 0, n = Math.max(3, Math.ceil(dt / .0115)); i < n; i++) { // 伺服器卡一下，快的子彈也不能跳過人
-      let stop = fly(s, dt / n), who = null; if (!stop) for (const o of B) if (foe(o)) { const p = past(w, o, s.lag); if (Math.hypot(p.x - s.x, p.y - s.y) < R + s.rad) { who = o; break; } }
+      let stop = fly(s, dt / n), who = null; if (!stop) for (const o of B) if (foe(o) && touches(w, o, s)) { who = o; break; }
       if (who && !s.blast) hit(w, who, s.dmg * (s.g === 1 && s.d > 210 ? .7 : 1), s.o, Math.atan2(s.vy, s.vx), s.push, s.i, s.g); if (who || stop) { w.ev.push(["x", s.i, r0(s.x), r0(s.y)]); if (s.blast) boom(w, s, s.x, s.y, s.blast); return false; }
     } return true;
   });
@@ -115,7 +124,7 @@ export function step(w, dt) {
   }
   if (w.m) fuse(w, B, dt);
 }
-function boom(w, s, x, y, rad) { w.ev.push(["boom", r0(x), r0(y), s.i, rad]); const own = w.b[s.o]; for (const o of Object.values(w.b)) { if (o.tm === own?.tm || !ok(o)) continue; const p = past(w, o, s.lag), d = Math.hypot(p.x - x, p.y - y); if (d < rad + R * .6 && Math.hypot(o.x - x, o.y - y) < rad + R * .8) hit(w, o, s.dmg * (d < rad * .55 ? 1 : .7), s.o, Math.atan2(p.y - y, p.x - x), s.push, s.i, s.g ?? 9); } }
+function boom(w, s, x, y, rad) { w.ev.push(["boom", r0(x), r0(y), s.i, rad]); const own = w.b[s.o]; for (const o of Object.values(w.b)) { if (o.tm === own?.tm || !ok(o)) continue; const p = past(w, o, s.lag), d = Math.hypot(p.x - x, p.y - y); if (d < rad && Math.hypot(o.x - x, o.y - y) < rad) hit(w, o, s.dmg * (d < rad * .55 ? 1 : .7), s.o, Math.atan2(p.y - y, p.x - x), s.push, s.i, s.g ?? 9); } }
 // 大鞭炮：撿起來、拿去別人的主桌、點著、炸掉。同隊的人可以跑去拆
 function fuse(w, B, dt) {
   const m = w.m, BS = bases(w.n); if (m.wait > 0) { m.wait -= dt; return; }

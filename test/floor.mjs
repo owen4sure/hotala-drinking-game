@@ -22,7 +22,35 @@ function table(n,opt,seed=1) {
 {
   const w=make(), b=w.b.p0, t=F.tile(w.g,0,b.x,b.y);
   F.step(w,1.1); assert.equal(t.at,1.1); F.step(w,.079); assert.equal(b.z,0);
+  // 80 毫秒後只等已經按下的跳躍，200 毫秒後才確定掉層。
+  F.step(w,.001); assert.equal(b.z,0);
+  const x=b.x;
+  F.input(w,b.id,{k:"i",x:1}); F.step(w,.199); assert.equal(b.x,x);
+  for(const s of [undefined,1000,1181,1379,999999]) F.input(w,b.id,{k:"jump",s});
+  assert.equal(b.jumps,0); F.input(w,b.id,{k:"i",x:0});
   F.step(w,.001); assert.equal(b.z,1); for(let i=0;i<200 && !b.out;i++)tick(w,1); assert.equal(b.z,3);
+}
+{
+  // 手機看到 1.081 秒就按，單程 120 毫秒，尚未送過移動封包。
+  const w=make(), b=w.b.p0, sent=[], net=new FloorSync(b.id,m=>sent.push(m));
+  const live=new Live({S:{g:{r:51}}}); live.kind="floor"; live.w=w;
+  F.step(w,.961); net.push({at:51961,r:51,...F.snap(w)},1081);
+  assert.equal(net.press("jump",1081),true);
+  assert.equal(net.press("jump",1082),false);
+  assert.equal(sent.length,1); assert(sent[0].s>=1001 && sent[0].s<=1180);
+  F.step(w,.24); live.msg(b.id,sent[0]); F.step(w,.2);
+  assert.equal(b.z,0); assert.equal(b.jumps,1); assert(b.air>w.t);
+  assert(!w.ev.some(e=>e[0]==="fall" && e[1]===b.id));
+}
+for(const moving of [0,1]){
+  const w=make(),[a,b]=w.list, net=new FloorSync(a.id,()=>false);
+  pos(a,0);pos(b,76);net.push({at:0,...F.snap(w)},0);net.step(0,dt);
+  assert.equal(net.press("push",0),false);assert.equal(net.press("jump",0),false);
+  F.input(w,a.id,{k:"push"});F.input(w,b.id,{k:"i",x:moving});F.step(w,.05);
+  net.push({at:50,...F.snap(w)},50);net.step(100,dt);
+  assert.equal(net.hands.size,1);assert(!a.push);
+  F.step(w,.06);assert.equal(a.push,1-moving);
+  assert(w.ev.some(e=>e[0]===(moving?"miss":"hit")));
 }
 for (const type of [1,2,3]) {
   const w=make(3), b=w.b.p0, t=F.tile(w.g,0,b.x,b.y); t.type=type;

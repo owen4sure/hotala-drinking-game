@@ -167,7 +167,17 @@ function encounters(w, b, dt) {
     if (s.dead || b.tm === w.b[s.o].tm || Math.abs(s.x - b.x) > 300 || Math.abs(s.y - b.y) > 300) continue;
     const p = s.lag ? past(w, b, s.lag) : b, q = s.lag ? past(w, b, s.lag + dt) : null;
     const x = q ? q.x : b.x0, y = q ? q.y : b.y0;
-    const u = touch(s.x - x, s.y - y, s.vx * dt - p.x + x, s.vy * dt - p.y + y, r + s.rad);
+    const dx = s.vx * dt, dy = s.vy * dt, reach = r + s.rad;
+    const vx = dx - (p.x - x), vy = dy - (p.y - y);
+    let u = touch(s.x - x, s.y - y, vx, vy, reach);
+    if (!s.oil && u <= 1) {
+      // 兩圈都進入時，滷蛋不能已經飛出回溯圈。
+      const now = touch(s.x - b.x, s.y - b.y, dx, dy, reach + 10);
+      if (now > u) {
+        if (now > 1 || Math.hypot(s.x - x + vx * now, s.y - y + vy * now) > reach) continue;
+        u = now;
+      } else if (Math.hypot(s.x - b.x + dx * u, s.y - b.y + dy * u) > reach + 10) continue; // 已經從現在的位置旁邊飛過去了
+    }
     if (u <= 1 && u * dt <= s.life + 1e-9) E.push({ u, b, k: "hit", p: s });
   }
 }

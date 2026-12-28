@@ -1,5 +1,5 @@
 // 三層蒸蛋糕。模擬手機也走 FloorSync，畫面不自行判出局。
-import { Playout, between, Walker, Crowd, Shots } from "./sync.js";
+import { Playout, between, Walker, Crowd } from "./sync.js";
 import { TAU, clamp, lerp, rng, sprite, put, rr, ell, lg, rg, label, BODY } from "./fx.js";
 import { poseS } from "./arcade.js";
 import { sfx, buzz } from "./audio.js";
@@ -8,18 +8,16 @@ import * as F from "../shared/floor.js";
 export class FloorSync {
   constructor(me, send) {
     this.me = me; this.send = m => send({ ...m, rd: this.latest.rd, r: this.latest.r });
-    this.pos = id => this.players[id]?.xy;
-    this.foe = () => true;
   }
   reset(m) {
-    this.rejoin = false; this.buf = []; this.queue = []; this.play = new Playout(); this.crowd = new Crowd();
-    this.hands = new Shots(this.me, () => false, F.R);
+    this.rejoin = this.measured = false; this.buf = []; this.queue = []; this.play = new Playout(); this.crowd = new Crowd();
+    this.hands = new Map(); this.pushAt = -10;
     this.g = F.board(m.map, m.b.length, m.seed);
     for (const i of m.spawn) Object.assign(this.g.tiles[i], { type: 0, hp: 1 });
     this.clock = m.clock; this.age = m.age; this.P = null; this.players = Object.create(null); this.list = []; this.jumpAt = -10; this.jumpBase = 0;
     for (const q of m.b) {
       const [id, x, y, a, z] = q;
-      const p = this.players[id] = { id, x, y, a, z, f: q[9], tm: q[10], away: q[6], xy: [x, y], ph: 0, row: q, hit: -1, landed: -1, drop: 0 };
+      const p = this.players[id] = { id, x, y, a, z, f: q[9], tm: q[10], away: q[6], ph: 0, row: q, hit: -1, landed: -1, drop: 0 };
       this.list.push(p);
       if (id === this.me) { this.P = new Walker(q, F.move); this.P.n = q[11]; this.P.b.bound = (this.g.radius + 1) * F.D; }
     }
@@ -34,28 +32,46 @@ export class FloorSync {
     if (!fresh) for (const v of m.e) {
       if (v[0] === "hit") this.players[v[4]].pending = v;
       else if (v[0] === "fall") this.players[v[1]].anchor = v;
-      if (v[0] !== "hand") this.queue.push(v);
+      this.queue.push(v);
     }
     if (this.P) {
       const q = this.my = m.b.find(q => q[0] === this.me), p = this.players[this.me];
       if (q[6] || p.away) this.P.warp(q[1], q[2]);
-      else if (!p.pending && !this.hands.dying(this.me)) this.play.echo(this.P.ack(q, now));
+      else if (!p.pending) {
+        const rtt = this.P.ack(q, now);
+        if (rtt > 0 && rtt < 2000 && !this.measured) { this.play.rtt = rtt; this.measured = true; }
+        this.play.echo(rtt);
+      }
     }
   }
   target() {
     const b = this.players[this.me];
-    if (!b || b.z === 3 || b.drop || b.air || this.clock < this.my[13]) return;
-    return this.list.find(o => !o.away && o.tm !== b.tm && o.z === b.z && !o.drop && !o.air && Math.hypot(o.x - b.x, o.y - b.y) <= F.REACH);
+    if (!b || b.z === 3 || b.drop || b.air || this.clock < this.my[13] || this.clock < this.pushAt + .11 || this.my[16] > this.clock) return;
+    return this.list.find(o => !o.away && o.tm !== b.tm && o.z === b.z && !o.drop && !o.air && o.row[16] <= this.clock && Math.hypot(o.x - b.x, o.y - b.y) <= F.REACH);
+  }
+  // 按鍵和磚倒數用伺服器現在的時間，對手仍照緩衝播放。
+  current(now) {
+    const m = this.latest;
+    // 第一包回音前先取補償範圍的中點。
+    const oneWay = this.measured ? this.play.rtt / 2 : 100;
+    return m.clock + clamp(now - this.play.base - m.at + oneWay, 0, 300) / 1000;
   }
   press(k, now) {
-    if (!this.P || this.latest.ph !== "play" || this.my[4] === 3 || this.my[6] || this.my[14] > this.clock) return;
-    if (k === "auto") k = this.target() ? "push" : "jump";
+    if (!this.P || this.latest.ph !== "play" || this.my[4] === 3 || this.my[6] || this.my[14] || this.my[16] > this.clock) return false;
+    const t = this.current(now), target = this.target();
+    if (this.my[18] && t > this.my[18] || this.clock < this.pushAt + .11) return false;
+    if (k === "auto") k = target ? "push" : "jump";
     if (k === "jump") {
-      if ((this.my[7] > this.clock ? !this.my[5] : this.my[17] > this.clock) || this.clock < this.jumpAt + .13) return;
-      if (this.send({ k }) !== false) { this.jumpAt = this.clock; this.jumpBase = this.my[7]; }
-    } else this.send({ k, l: Math.round(this.play.ahead(now) - this.tm) });
+      if (!this.my[5] && this.clock < this.jumpAt + F.JUMP) return false;
+      if ((this.my[7] > t ? !this.my[5] || this.my[7] - t > this.my[8] - .13 : this.my[17] > t) || this.clock < this.jumpAt + .13) return false;
+      if (this.send({ k, s: Math.round(t * 1000) }) === false) return false;
+      this.jumpAt = this.clock; this.jumpBase = this.my[7];
+    } else {
+      if (k !== "push" || !target || this.send({ k, l: Math.round(this.play.ahead(now) - this.tm) }) === false) return false;
+      this.pushAt = this.clock;
+    }
+    return true;
   }
-  // 進入播放時間才套用快照。磚的截止時間用局內秒數，不受動畫定格影響。
   tiles(m) {
     if (this.frame === m) return;
     this.frame = m;
@@ -80,16 +96,21 @@ export class FloorSync {
     this.stepped = now;
     const tm = this.tm = this.play.time(now, dt), { a, b, k } = between(this.buf, tm), m = k >= 1 ? b : a;
     this.clock = Math.max(this.clock, lerp(a.clock, b.clock, Math.min(1, k)));
-    this.age = Math.max(this.age, lerp(a.age, b.age, Math.min(1, k)));
-    this.tiles(m);
+    const live = this.P && this.latest.ph === "play" && this.my[4] < 3;
+    this.age = Math.max(this.age, live ? Math.min(F.LIMIT, this.latest.age + (this.current(now) - this.latest.clock)) : lerp(a.age, b.age, Math.min(1, k)));
+    this.tiles(live ? this.latest : m);
     const ev = [], t = this.clock;
     while (this.queue.length && this.queue[0][2] <= t + .001) {
       const v = this.queue.shift(), [kind, id, at, i, to] = v;
-      if (kind === "hit") {
-        const p = this.players[id];
-        this.hands.add({ i, o: id, x: p.x, y: p.y, vx: 890, vy: 0, rad: 15 }, tm);
-        this.hands.hit(to, 0, i, tm, v);
-      } else if (kind === "win") this.finish = v;
+      if (kind === "hand") {
+        this.hands.set(i, { o: id, at, end: v[5], a: v[6], d: v[7] });
+      } else if (kind === "hit") {
+        const p = this.players[id], o = this.players[to], dx = o.x - p.x, dy = o.y - p.y;
+        const f = Math.min(1, F.REACH / (Math.hypot(dx, dy) || 1));
+        this.hands.delete(i); o.hit = t;
+        ev.push(["hit", to, t, { o: id, x: p.x + dx * f, y: p.y + dy * f, rad: 15 }]);
+      } else if (kind === "miss") this.hands.delete(i);
+      else if (kind === "win") this.finish = v;
       else if (kind !== "fall" && kind !== "out" && kind !== "land") ev.push(v);
     }
     if (this.P && this.latest.ph === "play" && !this.my[6] && this.my[4] < 3) {
@@ -100,7 +121,8 @@ export class FloorSync {
       const p = this.list[j], id = p.id, q = m.b[j], mine = id === this.me;
       p.away = q[6]; p.row = q;
       const pos = mine ? this.P : this.crowd.at(id, a.b[j], b.b[j], k, dt);
-      if (p.away || this.hands.dying(id) || p.pending && b.clock >= p.pending[2]) continue;
+      if (p.pending && t + .001 >= p.pending[2]) { p.pending = null; continue; }
+      if (p.away || p.pending && b.clock >= p.pending[2]) continue;
       let X = mine ? pos.x : pos[0], Y = mine ? pos.y : pos[1];
       // 自己可能已先走到旁邊的實心磚。先對回洞口，再播下降。層數只前進。
       if (q[4] > p.z && !p.drop) {
@@ -113,16 +135,17 @@ export class FloorSync {
       }
       if (p.drop && t >= p.drop) { p.drop = 0; if (p.z < 3) ev.push(["land", id, t]); }
       const dx = X - p.x, dy = Y - p.y, d = Math.hypot(dx, dy), f = Math.min(1, dt * 575 / (d || 1));
-      p.x += dx * f; p.y += dy * f; p.xy[0] = p.x; p.xy[1] = p.y;
+      p.x += dx * f; p.y += dy * f;
       p.m = d > 22 * dt; p.a = mine && (mx || my) ? Math.atan2(my, mx) : q[3]; p.ph += dt * (p.m ? 14 : 3);
       // 本機按下去就跳。確認包晚到時，同一次跳躍只畫一條弧線。
       const local = mine && !p.drop && (t - this.jumpAt < F.JUMP || q[7] > t && q[7] > this.jumpBase && q[7] - this.jumpAt < F.JUMP + .45 && q[8] === F.JUMP);
       p.air = Math.max(0, (local ? this.jumpAt + F.JUMP : q[7]) - t);
       p.height = p.air ? Math.sin(Math.PI * p.air / (local ? F.JUMP : q[8])) * (local || q[8] < 1 ? .64 : 1) : 0;
     }
-    for (const [kind, s, h] of this.hands.step(dt, tm, tm, [], this.pos, this.foe)) if (kind === "land") {
-      const p = this.players[h.id]; if (p.pending === h.data) p.pending = null; p.hit = t;
-      ev.push(["hit", h.id, t, s]);
+    for (const [i, s] of this.hands) {
+      if (t >= s.end) { this.hands.delete(i); continue; }
+      const p = this.players[s.o], d = s.d * Math.max(0, t - s.at) / (s.end - s.at);
+      s.x = p.x + Math.cos(s.a) * d; s.y = p.y + Math.sin(s.a) * d;
     }
     this.settled = !this.list.some(p => !p.away && (p.pending || p.drop || p.z < p.row[4]));
     if (this.settled) {
@@ -281,7 +304,7 @@ export function floor(e) {
   let joy, T=0, press=0, view=0, z=0, cx, cy, unit, cam=0, rd=0, hitPalm, lastFx=-2;
   const pc=matchMedia("(hover:hover) and (pointer:fine)").matches;
   const drawList=[], bg=wood(), napkin=cloth(), rest=sticks(), dish=saucer(), tray=plate(), fist=palm();
-  const act = k => { if(!e.live() || e.see) return; net.press(k,performance.now()); press=1; };
+  const act = k => { if(!e.live() || e.see) return; if(net.press(k,performance.now())) press=1; };
   const key = v => {
     if(e.see || !["KeyW","KeyA","KeyS","KeyD","KeyE","Space"].includes(v.code)) return;
     v.preventDefault(); keys[v.code]=v.type==="keydown";
@@ -305,8 +328,9 @@ export function floor(e) {
   });
   e.on("pointermove",v=>{
     if(joy?.id!==v.pointerId) return;
-    const [x,y]=pt(v),dx=x-joy.x,dy=y-joy.y,r=Math.max(34,Math.hypot(dx,dy));
-    joy.dx=dx/r; joy.dy=dy/r; joy.x=x-34*joy.dx; joy.y=y-34*joy.dy;
+    const [x,y]=pt(v),dx=x-joy.x,dy=y-joy.y,d=Math.hypot(dx,dy);
+    if(d<=4.76){joy.dx=joy.dy=0;return;}
+    joy.dx=dx/d; joy.dy=dy/d; joy.x=x-4.76*joy.dx; joy.y=y-4.76*joy.dy;
   });
   const up=v=>{if(joy?.id===v.pointerId) joy=null;};
   for(const k of ["pointerup","pointercancel","lostpointercapture"]) e.on(k,up);
@@ -347,12 +371,9 @@ export function floor(e) {
     oval(x,X,Y+3,r*1.16,r*.72,"#37130675");
     oval(x,X,Y,r,r*PITCH,color+"60",mine?6:3);
     ell(x,X,Y,r,r*PITCH); line(x,mine?3.5:2,color);
-    if(mine){
-      oval(x,X,Y,2.5,2,GOLD,1);
-      if(p.m && !p.drop) {
-        x.save(); x.translate(X,Y); x.scale(1,PITCH); x.rotate(p.a);
-        path(x,[r+4,-5,r+13,0,r+4,5]); x.closePath(); fill(x,GOLD,1.7); x.restore();
-      }
+    if(mine && p.m && !p.drop) {
+      x.save(); x.translate(X,Y); x.scale(1,PITCH); x.rotate(p.a);
+      path(x,[r+4,-5,r+13,0,r+4,5]); x.closePath(); fill(x,GOLD,1.7); x.restore();
     }
     x.save(); x.translate(X,Y-h-Math.abs(Math.sin(p.ph))*(p.m?1.8:.5));
     x.rotate(p.drop?fall*TAU:.15*Math.sin(hurt*Math.PI)); x.scale(1+squash*.24,1-squash*.2);
@@ -363,6 +384,7 @@ export function floor(e) {
     if(mine) {
       x.beginPath(); x.ellipse(X,Y,r,r*PITCH,0,.05,Math.PI-.05);
       line(x,6); line(x,3.5,GOLD);
+      if(!p.drop) oval(x,X,Y,3,2.5,GOLD,1.5);
     }
     p.X=X; p.Y=Y; p.tagY=Y-h-height*(A ? 1.2 : .76)-10;
     if(ghost) {
@@ -474,7 +496,7 @@ export function floor(e) {
       T+=dt; press=Math.max(0,press-dt*6);
       let dx=joy?.dx||+!!keys.KeyD-+!!keys.KeyA,dy=joy?.dy||+!!keys.KeyS-+!!keys.KeyW;
       const len=Math.hypot(dx,dy);
-      if(len>.14){dx/=len;dy/=len;}else dx=dy=0;
+      if(len){dx/=len;dy/=len;}else dx=dy=0;
       const ev=net.step(now,rt,dx,dy);
       cx=W/2; cy=H*(wide ? .494 : .425); view=wide?Math.min(H*1.03,W-246):Math.min(W*.984,H*.6);
       x.save(); const off=fx.off(); x.translate(off[0],off[1]);
@@ -496,7 +518,7 @@ export function floor(e) {
       for(const p of drawList)player(x,p);
       for(const p of drawList)if(p!==self)name(x,p,W);
       if(!watch)name(x,self,W);
-      for(const s of net.hands.L) hand(x,s);
+      for(const s of net.hands.values()) hand(x,s);
       if(hitPalm && T-lastFx<.07)hand(x,hitPalm);
       fx.draw(x);x.restore();hud(x,W,H,wide,self,watch,alive);
     }

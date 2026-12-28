@@ -14,6 +14,23 @@ function place(w,b,s,d=0) {
   G.point(w.m,s,d,b);
   Object.assign(b,{s,d,a:b.road,v:G.SPEED,hs:[],pull:0});
 }
+for (const [then, now, hit] of [[35, 70, false], [40, 53, false], [40, 51, true], [48, 20, false]]) {
+  const w = race(), b = w.b.p1;
+  place(w, b, 0); w.t = 1;
+  const y = b.y - now;
+  b.hs = [[.8, b.x, y + then], [1, b.x, y + then]];
+  w.shots.push({ ...G.egg(b.x - 15, y, 0), o:"p0", i:1, lag:.2 });
+  G.step(w, dt);
+  assert.equal(!!b.spin, hit, "滷蛋距離 " + now);
+}
+{
+  // 加速離開時，這一格起點還碰得到，現位已經離開。
+  const w = race(), b = w.b.p1;
+  place(w, b, 0); b.boost = 1; b.v = 420;
+  w.shots.push({ ...G.egg(b.x - 41, b.y, Math.PI), o:"p0", i:1, lag:0 });
+  G.step(w, dt);
+  assert(!b.spin);
+}
 function party(n, mode, seed) {
   const T = new Table(freshState("room")), r = rng(seed);
   T.rnd = n => Math.floor(r()*n);

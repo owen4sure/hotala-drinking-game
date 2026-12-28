@@ -2,6 +2,26 @@
 import { Table, freshState } from "../shared/engine.js"; import { GAMES } from "../shared/games.js"; import { Live } from "../shared/live.js";
 import * as G from "../shared/gun.js"; import * as A from "../shared/arena.js"; import { Crowd } from "../js/sync.js";
 let bad = 0, n = 0; const ok = (v, t) => { n++; if (!v) { bad++; console.log("不對：", t); } }, D = 1 / 30;
+{
+  const tag = await import("../shared/tag.js"), seat = await import("../shared/seat.js");
+  const players = [{ id: "a" }, { id: "b" }];
+  for (const [x, y, sit] of [[51, 0, true], [53, 0, false], [0, 42, true], [0, 44, false]]) {
+    const w = seat.newSeat(players, false);
+    w.ph = "sit"; w.st = [{ i: 1, x: 750, y: 750, z: 0 }];
+    Object.assign(w.b.a, { x: 750 + x, y: 750 + y });
+    seat.step(w, D); ok(!!w.b.a.sit === sit, "入座提示圈 " + x + "/" + y);
+  }
+  for (const [x, y, hit] of [[0, 71, false], [0, 59, true], [73, 0, true], [75, 0, false], [50, 46, false], [50, 43, true]]) {
+    for (const game of [tag, seat]) {
+      const w = (game.newTag || game.newSeat)(players, false);
+      Object.assign(w.b.a, { x: 750, y: 750, hold: 1, hit: .2 });
+      Object.assign(w.b.b, { x: 750 + x, y: 750 + y });
+      if (game === tag) w.bombs.push({ id: "a", left: 5, T: 5 });
+      game.step(w, D);
+      ok(!!(w.b.a.pass || w.b.a.bonk) === hit, (game === tag ? "傳鞭炮" : "撞人") + "腳圈 " + x + "/" + y);
+    }
+  }
+}
 const party = (k, m = 4) => { const T = new Table(freshState("room")); for (let i = 0; i < m; i++) T.addPlayer("p" + i, "玩家" + i, [0, 0]); T.act("p0", "lob", k); return T; };
 const gun = (o, tm = [0, 1]) => G.newGun(tm.map((t, i) => ({ id: "p" + i, f: "shrimp", tm: t })), { md: 0, n: 2, map: 0, rnd: () => .4, ...o });
 { const w = gun({}), L = new Live({ S: { players: [] } }, () => {}, () => {}); L.kind = "gun"; L.w = w;
@@ -10,7 +30,7 @@ const gun = (o, tm = [0, 1]) => G.newGun(tm.map((t, i) => ({ id: "p" + i, f: "sh
   w.shots = []; w.b.p0.g = 1; w.b.p0.am = 5; w.b.p0.ft = 0; w.b.p0.down = 0; L.msg("p0", { k: "f", a: 1e17, s: 5 }); ok(new Set(w.shots.map(s => Math.atan2(s.vy, s.vx).toFixed(3))).size === w.shots.length && w.shots.length > 3, "散彈的散射被消掉"); }
 { const w = gun({ md: 1 }), [x, y] = G.zoneAt(w); Object.assign(w.b.p0, { x, y }); G.away(w, "p0", true, 9); for (let i = 0; i < 90; i++) G.step(w, D); ok(w.sc[0] === 0 && w.b.p0.down > 0, "離席的人還在佔圈"); G.away(w, "p0", false, D); for (let i = 0; i < 45; i++) G.step(w, D); ok(w.b.p0.down === 0, "回來沒有復活"); }
 { const w = gun({}); Object.assign(w.b.p0, { x: 600, y: 420, safe: 0 }); Object.assign(w.b.p1, { x: 850, y: 420, safe: 0, hp: 1 }); w.left = .08; for (let i = 0; i < 3; i++) { if (!i) G.fire(w, "p0", 0, 1); G.step(w, D); } for (let i = 0; i < 40; i++) G.step(w, D); ok(w.b.p0.k === 0, "時間到之後的子彈還算數"); }
-{ const T = party("gun"); T.act("p0", "start"); ok(T.S.g.ph === "ready", "沒進分隊頁"); T.act("p1", "go", 0, T.S.g.r); ok(T.S.g.ph === "ready", "不是桌長也能開打"); T.act("p0", "go", 0, T.S.g.r); ok(T.S.g.ph === "count", "桌長不能開打"); T.drop("p3", true, true); GAMES.gun.tick(T, T.S.g); const g = T.S.g, all = [...g.order, ...Object.keys(g.cpu)], c = [0, 1].map(i => all.filter(p => g.tms[p] === i).length); ok(g.ph === "play" && c[0] === c[1] && all.every(p => g.fs[p]) && !g.order.includes("p3") && g.goal === G.goalOf(g.md, 2, all.length), "倒數中離席，人數沒補平"); }
+{ const T = party("gun"); T.act("p0", "start"); ok(T.S.g.ph === "ready", "沒進分隊頁"); T.act("p1", "go", 0, T.S.g.r); ok(T.S.g.ph === "ready", "不是房主也能開打"); T.act("p0", "go", 0, T.S.g.r); ok(T.S.g.ph === "count", "房主不能開打"); T.drop("p3", true, true); GAMES.gun.tick(T, T.S.g); const g = T.S.g, all = [...g.order, ...Object.keys(g.cpu)], c = [0, 1].map(i => all.filter(p => g.tms[p] === i).length); ok(g.ph === "play" && c[0] === c[1] && all.every(p => g.fs[p]) && !g.order.includes("p3") && g.goal === G.goalOf(g.md, 2, all.length), "倒數中離席，人數沒補平"); }
 { const T = party("slide", 3); T.act("p0", "start"); const g = T.S.g; g.cups = [{ id: "p1", x: 0, y: 700 }]; g.t = "p0"; const p = T.P("p1"); p.on = 0; GAMES.slide.gone(T, g, "p1"); ok(g.cups.length === 1, "斷線的人杯子不見"); }
 { const run = safe => { A.use(0); const w = A.newWorld(["a", "b", "c"].map(id => ({ id, f: "wok" })), 0, 0); Object.assign(w.b.a, { x: 750, y: 250, safe: 0 }); for (const i of ["b", "c"]) Object.assign(w.b[i], { x: 830, y: 250, safe: 0 }); w.b.b.safe = safe; w.b.c.safe = safe ? 0 : 5; A.fire(w, "a", 0, 0, 1, false, 0); for (let i = 0; i < 12; i++) A.step(w, D); return Math.round(100 - w.b[safe ? "c" : "b"].hp); }; ok(run(5) === run(0) && run(0) > 5, "無敵的人吃掉鍋鏟力道 " + run(5) + "/" + run(0)); }
 { const c = new Crowd(); let x = 600, r; for (let i = 0; i < 90; i++) { const o = x; x = Math.max(296, x - 250 / 15); r = c.at("a", [0, o, 0], [0, x, 0], 1, 1 / 15); } ok(Math.abs(r[0] - 296) < 1, "掉幀後位置一直偏 " + r[0]); }
@@ -104,6 +124,63 @@ console.log("即時回歸 7 8 9 18", live.join(), bad ? "FAIL" : "PASS");
     document: { hidden: true, createElement: el, createElementNS: (_, t) => el(t), createTextNode: data => ({ ...el("text"), data, nodeType: 3 }) } });
   const { h, render } = await import("../vendor/preact.js"), { Arcade } = await import("../js/arcade.js"), { FX } = await import("../js/fx.js");
   const { dodge } = await import("../js/dodgeview.js"), DG = await import("../shared/dodge.js");
+  {
+    const { gun: view } = await import("../js/gunview.js"), w = gun({}), sent = [], on = {}, x = el("canvas").getContext();
+    const bind = (k, f) => on[k] = f, v = view({ me: "p0", g: { goal: w.goal }, fx: new FX(), W: 844, H: 390, live: () => true,
+      c: { raw: id => id }, who: noop, el: { getBoundingClientRect: () => ({ left: 0, top: 0 }), setPointerCapture: noop },
+      sess: { on: bind, live: m => sent.push(m) }, on: bind });
+    const draw = () => { now += 1000 / 30; v.step(x, D, 844, 390); };
+    const pointer = (type, clientX, clientY) => on[type]({ type, pointerId: 1, clientX, clientY, preventDefault: noop });
+    const shots = () => sent.filter(m => m.k === "f");
+    w.b.p0.nd = 0; on.w({ k: "gun", at: now, ...G.snap(w) }); draw();
+    pointer("pointerdown", 760, 300); pointer("pointerup", 760, 250); pointer("lostpointercapture"); draw();
+    ok(shots().length === 1 && Math.abs(shots()[0].a + Math.PI / 2) < .03, "點射要照放開的方向開一槍");
+    now += 200; draw(); pointer("pointerdown", 760, 300); pointer("pointercancel"); draw();
+    ok(shots().length === 1, "取消射擊或放開後不能補射");
+    for (const type of ["keydown", "keyup"]) keys[type]({ type, code: "Space", preventDefault: noop });
+    draw(); ok(shots().length === 2, "空白鍵點射");
+    pointer("pointerdown", 648, 330); pointer("pointerup", 603, 330);
+    ok(sent.some(m => m.k === "n" && m.d === 235 && Math.abs(m.a - Math.PI) < .001), "手榴彈要照放開的位置丟");
+    pointer("pointerdown", 90, 300); pointer("pointermove", 240, 300); draw(); pointer("pointermove", 185, 300); draw();
+    ok(sent.some(m => m.k === "i" && m.x < 0), "槍戰搖桿拉滿後能回頭");
+    v.end();
+  }
+  {
+    const { race2 } = await import("../js/raceview.js"), R = await import("../shared/race2.js");
+    const g = { map: 0, r: 1, order: ["a", "b"], cpu: {}, tms: { a: 0, b: 1 } }, sent = [], on = {};
+    const bind = (k, f) => on[k] = f, x = el("canvas").getContext();
+    const view = race2({ me: "a", g, fx: new FX(), W: 844, H: 390, live: () => true,
+      c: { raw: id => id }, who: noop, el: { getBoundingClientRect: () => ({ left: 0, top: 0 }) },
+      sess: { on: bind, live: m => sent.push(m) }, on: bind });
+    on.w({ k: "race2", r: 1, at: now, ...R.snap(R.fromGame(g)) });
+    const move = (type, clientX, clientY = 322) => on[type]({ pointerId: 1, clientX, clientY, preventDefault: noop });
+    const turn = () => { now += 40; view.step(x, D, 844, 390); return sent.at(-1)?.x; };
+    move("pointerdown", 52); move("pointermove", 58);
+    ok(turn() === -1, "左轉輕滑不能變右轉");
+    move("pointermove", 127); ok(turn() === 1, "滑到右鍵能右轉");
+    move("pointercancel", 127); ok(turn() === 0, "取消轉向");
+    move("pointerdown", 300, 110); move("pointermove", 325, 110);
+    const x1 = turn(); ok(x1 > 0 && x1 < 1, "自由拖曳仍可微調方向");
+    view.end();
+  }
+  for (const [kind, back] of [["tank", 84], ["splash", 15], ["floor", 10]]) {
+    const G = await import("../shared/" + kind + ".js"), ui = await import("../js/" + kind + "view.js");
+    const g = { map: 0, r: 1, order: ["a","b"], cpu: {}, tms: { a: 0, b: 1 }, fs: { a: "shrimp", b: "shrimp" } };
+    const w = kind === "tank" ? G.newTank(g.order.map(id => ({ id }))) : G.fromGame(g);
+    const sent = [], on = {}, bind = (k, f) => on[k] = f, x = el("canvas").getContext();
+    const view = ui[kind]({ me: "a", g, fx: new FX(), W: 844, H: 390, live: () => true,
+      c: { raw: id => id }, who: noop, el: { getBoundingClientRect: () => ({ left: 0, top: 0 }) },
+      sess: { on: bind, live: m => sent.push(m) }, on: bind });
+    on.w({ k: kind, r: 1, at: now, ...G.snap(w) });
+    const move = (type, clientX) => on[type]({ type, pointerType: "touch", pointerId: 1, clientX, clientY: 300, preventDefault: noop });
+    const draw = () => { now += 40; view.step(x, D, 844, 390); };
+    draw(); move("pointerdown", 90); move("pointermove", 240); draw();
+    ok(sent.at(-1)?.x === 1, kind + " 滿速往右");
+    move("pointermove", 240 - back); draw();
+    ok(sent.at(-1)?.x === -1, kind + " 拉回後滿速往左");
+    move("pointerup", 240 - back); draw(); ok(sent.at(-1)?.x === 0, kind + " 放開停步");
+    view.end();
+  }
   const wait = () => new Promise(r => setTimeout(r, 130));
   for (const k of live) {
     const T = count(k), root = el("root"), sess = { mode: "room", on: () => noop, now: Date.now, live: noop };

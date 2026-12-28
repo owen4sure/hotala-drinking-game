@@ -149,7 +149,9 @@ export function bean(w, id, x, y) {
 function hit(w, b, by, s, why) {
   if (w.end || w.pause || b.down) return;
   const guard = b.shield && why !== "fire", k = w.b[by];
-  w.ev.push(["hit", b.id, by, s?.i || 0, guard ? "guard" : why, b.x, b.y, s?.hops || 0]);
+  const event = ["hit", b.id, by, s?.i || 0, guard ? "guard" : why, b.x, b.y, s?.hops || 0];
+  if (s) event.push(s.x, s.y);
+  w.ev.push(event);
   if (guard) { b.shield = 0; return; }
   b.down = b.dead = 1; b.bean = 3; b.d++; b.vx = b.vy = b.mx = b.my = 0;
   if (k === b) b.self++; else if (k) { k.k++; if (s?.hops) k.bank++; }
@@ -218,8 +220,9 @@ function projectiles(w, dt) {
       if (s.lag && !pos) cache.set(s.lag, pos = {});
       if (!s.stopNow) for (const o of w.all) {
         if (o.down || (o === owner ? !s.hops : o.tm === owner.tm)) continue;
-        const p = o === owner || !pos ? o : pos[o.id] ??= past(w, o, s.lag);
-        if ((p.x - s.x) ** 2 + (p.y - s.y) ** 2 < (R + RAD) ** 2) {
+        const p = !pos ? o : pos[o.id] ??= past(w, o, s.lag);
+        if ((p.x - s.x) ** 2 + (p.y - s.y) ** 2 < (R + RAD) ** 2 &&
+            (o.x - s.x) ** 2 + (o.y - s.y) ** 2 <= (R + RAD + (o === owner ? 0 : 10)) ** 2) {
           hit(w, o, s.o, s, "ball"); s.stopNow = true; break;
         }
       }

@@ -95,6 +95,11 @@ export function duel({ one, jit, secs = 90, seed = 5, f = "shrimp", rew = 1, spi
   for (const c of C) O.bend.push(...c.S.bend); O.bend.sort((a, b) => a - b); const N = O.bend; return { hits: O.hits, old: O.old / O.hits, far: O.far / O.hits, miss: O.miss / Math.max(1, O.touch), missV: O.mv / Math.max(1, O.tv), bend: Math.round(N[N.length * .9 | 0] || 0), max: Math.round(N[N.length - 1] || 0), jump: O.jump / O.N };
 }
 // 鬼抓人：鞭炮換手那一刻，兩支手機各自看到兩個人離多遠（扣掉身體，負的就是疊在一起）
+// 沿兩人連線量腳圈間距，水平直徑 74，垂直直徑 60。
+function footGap(x, y) {
+  const d = Math.hypot(x, y);
+  return d ? d - d / Math.hypot(x / 74, y / 60) : -60;
+}
 export function handoff({ one, jit, seed = 1, secs = 120, near = 1 }) {
   const R = rng(seed), ids = ["a", "b", "c"], w = TG.newTag(ids.map(id => ({ id, f: "shrimp", tm: 0 })), false, 0, R); ids.forEach((id, i) => w.b[id].tm = i); const q = [], C = ids.map(me => ({ me, buf: [], play: new Playout(), crowd: new Crowd(), up: 0, dn: 0, pos: {}, turn: 0, mv: [0, 0] })), G = { give: [], get: [] }, delay = () => one + R() * jit; let sv = 0, last = 0, t = 0;
   for (; t < secs * 1000; t += 1000 / 60) {
@@ -104,7 +109,7 @@ export function handoff({ one, jit, seed = 1, secs = 120, near = 1 }) {
       for (const id of ids) if (was[id] && c.pos[id]) { const d = Math.hypot(c.pos[id][0] - was[id][0], c.pos[id][1] - was[id][1]); G.n = (G.n || 0) + 1; if (d > 14) G.j = (G.j || 0) + 1; G.mx = Math.max(G.mx || 0, d); } const b = w.b[c.me]; let k = null; for (const id of ids) if (id !== c.me && c.pos[id]) { const d = Math.hypot(c.pos[id][0] - c.P.x, c.pos[id][1] - c.P.y); if (!k || d < k[1]) k = [id, d]; } if ((c.turn -= dt) <= 0 && k) { c.turn = .12 + R() * .2; const e = c.pos[k[0]], a = Math.atan2(e[1] - c.P.y, e[0] - c.P.x) + (R() - .5) * .5, s = c.my[18] ? 1 : k[1] < 330 && c.buf.at(-1).b.find(r => r[0] === k[0])[18] ? -1 : 0; c.mv = s ? [Math.cos(a) * s + (s < 0 ? (750 - c.P.x) / 900 : 0), Math.sin(a) * s + (s < 0 ? (750 - c.P.y) / 900 : 0)] : [(750 - c.P.x) / 600, (750 - c.P.y) / 600]; }
       const o = c.P.step(c.mv[0], c.mv[1], t, dt); if (o) { c.up = Math.max(c.up, t + delay()); q.push([c.up, () => A.setInput(w, c.me, o.x, o.y, o.n)]); } }
   }
-  function recv(c, m, now) { c.play.push(m.at, now); c.buf.push(m); if (c.buf.length > 40) c.buf.shift(); const b = m.b.find(r => r[0] === c.me); c.my = b; if (!c.P) c.P = new Walker(b); c.play.echo(c.P.ack(b, now)); c.P.b.hold = b[18]; if (Math.abs(b[19] - c.P.b.stun) > .15 || !b[19]) c.P.b.stun = b[19]; for (const v of m.e) if (v[0] === "pass" && (v[1] === c.me || v[2] === c.me)) { const o = v[1] === c.me ? v[2] : v[1]; if (c.pos[o]) (v[1] === c.me ? G.give : G.get).push(Math.hypot(c.pos[o][0] - c.P.x, c.pos[o][1] - c.P.y) - TG.TOUCH); } }
+  function recv(c, m, now) { c.play.push(m.at, now); c.buf.push(m); if (c.buf.length > 40) c.buf.shift(); const b = m.b.find(r => r[0] === c.me); c.my = b; if (!c.P) c.P = new Walker(b); c.play.echo(c.P.ack(b, now)); c.P.b.hold = b[18]; if (Math.abs(b[19] - c.P.b.stun) > .15 || !b[19]) c.P.b.stun = b[19]; for (const v of m.e) if (v[0] === "pass" && (v[1] === c.me || v[2] === c.me)) { const o = v[1] === c.me ? v[2] : v[1]; if (c.pos[o]) (v[1] === c.me ? G.give : G.get).push(footGap(c.pos[o][0] - c.P.x, c.pos[o][1] - c.P.y)); } }
   const f = L => { L.sort((a, b) => a - b); return [L.length, Math.round(L[L.length >> 1]), Math.round(L[L.length * .9 | 0])]; }; return { give: f(G.give), get: f(G.get), jump: (G.j || 0) / G.n };
 }
 if (process.argv[1].endsWith("net.mjs")) {

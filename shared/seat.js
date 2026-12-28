@@ -1,7 +1,8 @@
 // 搶板凳：音樂放著的時候大家亂走，音樂一停板凳從天上掉下來，永遠少幾張。沒坐到的人少一條命。
 // 走位和大亂鬥共用同一個 walk，所以手機端的預測也共用
 import { walk, use, inWall, setInput, R, W, H } from "./arena.js";
-export const SIT = R + 20, FALL = .7, DASH = .17, DASH_CD = 2.2, GHOST_CD = 6, GRAB = 9, REST = 1.7, MAXT = 170;
+import { footDistance, TOUCH } from "./tag.js";
+export const SIT = 52, FALL = .7, DASH = .17, DASH_CD = 2.2, GHOST_CD = 6, GRAB = 9, REST = 1.7, MAXT = 170;
 const r0 = Math.round, r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, up = b => !(b.down > 0);
 export const alive = w => Object.values(w.b).filter(up);
 const sides = w => new Set(alive(w).map(b => b.tm)).size;
@@ -29,14 +30,14 @@ export function step(w, dt) {
   const L = alive(w), order = [...L].sort(() => w.rnd() - .5);
   for (const b of Object.values(w.b)) { b.nt += dt; b.dc = Math.max(0, b.dc - dt); if (b.sit) continue; if (b.stun > 0) b.stun = Math.max(0, b.stun - dt); walk(b, dt); if (Math.hypot(b.vx, b.vy) > 30) b.a = Math.atan2(b.vy, b.vx); }
   // 衝刺撞到人會把他推開；坐著的人推不動
-  for (const b of L) { if (!(b.hit > 0)) continue; b.hit -= dt; const o = L.find(o => o !== b && o.tm !== b.tm && !o.sit && !(o.stun > 0) && Math.hypot(o.x - b.x, o.y - b.y) < R * 2 + 6); if (o) { const d = Math.atan2(o.y - b.y, o.x - b.x); b.hit = 0; b.dash = 0; b.bonk++; o.hurt++; o.stun = .5; o.dash = 0; o.kx = Math.cos(d) * 640; o.ky = Math.sin(d) * 640; w.ev.push(["bonk", b.id, o.id]); } }
-  for (const b of Object.values(w.b)) { if (up(b) || !(b.boo > 0)) continue; b.boo -= dt; const o = L.find(o => !o.sit && !(o.stun > 0) && Math.hypot(o.x - b.x, o.y - b.y) < R * 2 + 10); if (o) { o.stun = .55; b.boo = 0; b.scare++; w.ev.push(["boo", b.id, o.id]); } }
+  for (const b of L) { if (!(b.hit > 0)) continue; b.hit -= dt; const o = L.find(o => o !== b && o.tm !== b.tm && !o.sit && !(o.stun > 0) && footDistance(o, b) < TOUCH); if (o) { const d = Math.atan2(o.y - b.y, o.x - b.x); b.hit = 0; b.dash = 0; b.bonk++; o.hurt++; o.stun = .5; o.dash = 0; o.kx = Math.cos(d) * 640; o.ky = Math.sin(d) * 640; w.ev.push(["bonk", b.id, o.id, b.x, b.y, o.x, o.y]); } }
+  for (const b of Object.values(w.b)) { if (up(b) || !(b.boo > 0)) continue; b.boo -= dt; const o = L.find(o => !o.sit && !(o.stun > 0) && footDistance(o, b) < TOUCH); if (o) { o.stun = .55; b.boo = 0; b.scare++; w.ev.push(["boo", b.id, o.id]); } }
   w.pt -= dt;
   if (w.ph === "go") { if (w.fake && w.pt < w.fake) { w.fake = 0; w.ev.push(["fake"]); } if (w.pt <= 0) drop(w); }
   else if (w.ph === "sit") {
     for (const s of w.st) {
       if (s.z > 0) { s.z = Math.max(0, s.z - dt); continue; } if (s.by || s.gone) continue;
-      let t = null, d = SIT; for (const b of order) { if (b.sit || b.stun > 0) continue; const q = Math.hypot(b.x - s.x, b.y - s.y); if (q < d) { d = q; t = b; } } if (!t) continue;
+      let t = null, d = SIT; for (const b of order) { if (b.sit || b.stun > 0) continue; const q = Math.hypot(b.x - s.x, (b.y - s.y) * SIT / 43); if (q < d) { d = q; t = b; } } if (!t) continue;
       if (s.bad) { s.gone = 1; t.stun = .9; t.dash = 0; t.crack++; w.ev.push(["crack", t.id, r0(s.x), r0(s.y)]); continue; }
       s.by = t.id; Object.assign(t, { sit: s.i, x: s.x, y: s.y, vx: 0, vy: 0, kx: 0, ky: 0, dash: 0, hit: 0, stun: 0 }); t.sits++; if (!w.first) { w.first = 1; t.first++; } w.ev.push(["sit", t.id, r0(s.x), r0(s.y)]);
     }
