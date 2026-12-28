@@ -14,7 +14,7 @@ function Pad({ c }) {
   const hit = k => { sfx("tap"); set(o => k === "del" ? o.slice(0, -1) : (o + k).replace(/^0+(?=\d)/, "").slice(0, 10)); }, go = () => { if (!t) return; sfx("ok"); buzz(15); c.act("num", +t); };
   at.current = { hit, go };
   useEffect(() => { const f = e => { if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]") || /INPUT|TEXTAREA/.test(e.target.tagName)) return; if (/^\d$/.test(e.key)) at.current.hit(e.key); else if (e.key === "Backspace") at.current.hit("del"); else if (e.key === "Enter" && e.target.tagName !== "BUTTON") at.current.go(); else return; e.preventDefault(); }; addEventListener("keydown", f); return () => removeEventListener("keydown", f); }, []);
-  return html`<div class="fpad"><div class="fnum" role="status">${t ? html`<b><${Num} n=${+t} u=${g.u} y=${y}/></b><em>${y ? "" : wan(+t)}</em>` : html`<b class="no">猜一個數字<small>${g.u}</small></b>`}</div><div class="fkeys">${["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "del"].map(k => html`<button key=${k} class=${"k" + k} disabled=${!t && (k === "00" || k === "del")} aria-label=${k === "del" ? "刪一個數字" : k} onClick=${() => hit(k)}>${k === "del" ? DEL : k}</button>`)}</div><button class="b" disabled=${!t} onClick=${go}>就猜這個</button></div>`;
+  return html`<div class="fpad"><div class="fnum" role="status">${t ? html`<b><${Num} n=${+t} u=${g.u} y=${y}/></b><em>${y ? "" : wan(+t)}</em>` : html`<b class="no">輸入數字<small>${g.u && `（${g.u}）`}</small></b>`}</div><div class="fkeys">${["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "del"].map(k => html`<button key=${k} class=${"k" + k} disabled=${!t && (k === "00" || k === "del")} aria-label=${k === "del" ? "刪一個數字" : k} onClick=${() => hit(k)}>${k === "del" ? DEL : k}</button>`)}</div><button class="b" disabled=${!t} onClick=${go}>就猜這個</button></div>`;
 }
 // 答案從零跳上去，跳完才公布誰喝
 function Roll({ c, y, done }) {
@@ -25,7 +25,7 @@ function Roll({ c, y, done }) {
 export function far(c) {
   const { g, me } = c, inn = g.ids.includes(me), y = g.u === "年" && g.q.includes("西元幾年"), scr = c.sess.screen, [ok, set] = useState(false); useEffect(() => { if (g.ph !== "end") set(false); }, [g.ph]);
   if (g.ph !== "end" && !inn && !scr) return html`<${Gap}/><${Late}/>`;
-  if (g.ph === "guess") return html`<${Gap}/><${Q} k=${g.q} s>${g.q}<//><${Pan} c>${scr ? html`<h2>大家正在猜</h2><${Wait} c=${c}/>` : me in g.v && !c.local ? html`<p><b>你猜 ${y ? g.v[me] : N(g.v[me])}${g.u && " " + g.u}</b>，${c.ids.length > 2 ? "等會押誰最準" : "離答案遠的喝"}</p><${Wait} c=${c}/>` : html`<${Pad} key=${g.r + me} c=${c}/>`}<//>`;
+  if (g.ph === "guess") return html`<${Gap}/><${Q} k=${g.q} s>${g.q}<//><${Pan} c>${scr ? html`<h2>大家正在猜</h2><${Wait} c=${c}/>` : me in g.v && !c.local ? html`<p><b>你猜 ${y ? g.v[me] : N(g.v[me])}${g.u && " " + g.u}</b>，${c.ids.length > 2 ? "等一下押誰最準" : "離答案遠的喝"}</p><${Wait} c=${c}/>` : html`<${Pad} key=${g.r + me} c=${c}/>`}<//>`;
   // 同一個數字的人放在一起，由小到大
   const by = new Map(); for (const i of g.ids) if (i in g.no) by.set(g.no[i], [...(by.get(g.no[i]) || []), i]); const L = [...by].sort((a, b) => a[0] - b[0]);
   const pics = ids => html`<span class="fp">${ids.slice(0, 3).map(p => html`<img class="cup" src=${c.pic(c.P(p)?.av)} alt=""/>`)}</span>`;

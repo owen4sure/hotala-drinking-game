@@ -42,7 +42,7 @@ function Night({ c }) {
   if (k === "swap") return html`<p class="nt">挑一個人跟他換牌，天亮會告訴你換到什麼。</p><${Ppl} c=${c} ids=${ids} sel=${sel} on=${one}/>${btn(sel.length ? `跟${c.raw(sel[0])}換` : "先挑一個人", sel[0], !sel.length)}${skip("今晚不換")}`;
   if (k === "mix") return html`<p class="nt">挑兩個人，把他們的牌對調。你不會知道誰拿到什麼。</p><${Ppl} c=${c} ids=${ids} sel=${sel} on=${x => add(x, 2)}/>${btn(sel.length === 2 ? "把他們對調" : `再挑 ${2 - sel.length} 個人`, sel, sel.length !== 2)}${skip("今晚不亂換")}`;
   if (k === "drunk") return html`<p class="nt">你喝太多了，會拿錯牌。挑一張沒人拿的跟你換，換到什麼你也不知道。</p><${Mids} sel=${sel} on=${one}/>${btn(sel.length ? "就拿這張" : "先挑一張", sel[0], !sel.length)}`;
-  return html`<p class="nt">${k === "goat" ? "想一下等一下要怎麼裝可疑。" : "你沒有特別能力。"}先點一個你直覺最可疑的人。</p><${Ppl} c=${c} ids=${ids} sel=${sel} on=${one}/>${btn(sel.length ? `我懷疑${c.raw(sel[0])}` : "先挑一個人", sel[0], !sel.length)}`;
+  return html`<p class="nt">先點個你懷疑的人，這次不算投票。</p><${Ppl} c=${c} ids=${ids} sel=${sel} on=${one}/>${btn(sel.length ? `我懷疑${c.raw(sel[0])}` : "先挑一個人", sel[0], !sel.length)}`;
 }
 // 天亮以後，自己知道的事
 const nm = k => html`<b>${ROLE[k][0]}</b>`, mid = i => `沒人拿的第 ${+i.slice(1) + 1} 張`;
@@ -57,7 +57,7 @@ const Claims = ({ c, clues }) => { const { g, me } = c; return html`<p class="hd
 export function sneak(c) {
   const { g, me } = c, inn = g.ids.includes(me), scr = c.sess.screen, who = scr || !inn, [up, show] = useState(false), [see, look] = useState(true), [pick, choose] = useState(null), left = useLeft(c), was = useRef(g.ph);
   useEffect(() => { choose(null); if (was.current !== g.ph) { was.current = g.ph; if (g.ph === "talk") { sfx("ding"); buzz([40, 60, 40]); look(true); } else if (g.ph === "vote") { sfx("go"); buzz(60); } } if (g.ph === "night") show(false); }, [g.r]);
-  if (g.ph === "night") return html`<${Gap}/><${Pan} c><${Clk} n=${left}/>${who ? html`<h2>${scr ? "天黑了，看自己的手機" : "這局已經開始，下一局就換你"}</h2><p>每個人都在偷偷做一件事。這局有這些牌，三張沒人拿。</p><${Deck} g=${g}/><${Wait} c=${c}/>` : me in g.v ? html`<h2>你弄好了</h2><p>先想一句自我介紹，天亮後看誰跟你搶身分。</p><div class="mt"><${Card} k=${g.me} up=${up} c="s" on=${() => { sfx("card"); show(!up); }}/></div><${Wait} c=${c} open=${false}/>` : html`<h2>點牌看身分</h2><div class="nit"><${Card} k=${g.me} up=${up} c=${up ? "s" : ""} on=${() => { sfx("card"); show(!up); }}/>${up && html`<p class="rds">${ROLE[g.me][1]}</p>`}</div>${up ? html`<${Night} c=${c}/>` : html`<p class="mt">照牌行動，天亮抓人。</p>`}`}<//>`;
+  if (g.ph === "night") return html`<${Gap}/><${Pan} c><${Clk} n=${left}/>${who ? html`<h2>${scr ? "天黑了，看自己的手機" : "這局已經開始，下一局就換你"}</h2><p>每個人都在偷偷做一件事。這局有這些牌，三張沒人拿。</p><${Deck} g=${g}/><${Wait} c=${c}/>` : me in g.v ? html`<h2>今晚的事辦好了</h2><p>先想一句自我介紹，天亮後看誰跟你搶身分。</p><div class="mt"><${Card} k=${g.me} up=${up} c="s" on=${() => { sfx("card"); show(!up); }}/></div><${Wait} c=${c} open=${false}/>` : html`<h2>${up ? "輸贏看最後的牌" : "點牌看身分"}</h2><div class="nit"><${Card} k=${g.me} up=${up} c=${up ? "s" : ""} on=${() => { sfx("card"); show(!up); }}/>${up && html`<p class="rds">${ROLE[g.me][1]}</p>`}</div>${up ? html`<${Night} c=${c}/>` : html`<p class="mt">先看身分，再照提示行動。</p>`}`}<//>`;
   // 蓋牌時一起收起名單上的提示。
   const f = !who && see && g.info;
   const clues = f ? [f.hunch, f.with, ...(f.two || []), ...(f.mates || []), ...(f.see || []).map(x => x[0])] : [];

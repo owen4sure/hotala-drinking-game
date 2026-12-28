@@ -147,6 +147,7 @@ export function gun(e) {
       }
       for (const s of shots.L) if (s.mine || s.lag !== undefined) ents.push(draw1(x, s));
       ents.sort((a, b) => a.y - b.y).forEach(q => q.d()); fx.draw(x); x.restore();
+      if (P) e.locate?.(W/2+(P.x-cx)*z,H/2+(P.y-cy-30)*z,46);
       // 目標在畫面外：箭頭
       const mark = (X, Y, c, s = 1, t) => { if (inV(X, Y, -30)) return; const dx = (X - cx) * z, dy = (Y - cy) * z, k = Math.min((W / 2 - 28) / Math.abs(dx || 1), (H / 2 - (short() ? 62 : 150)) / Math.abs(dy || 1)); x.save(); x.translate(W / 2 + dx * k, H / 2 + dy * k); if (t) label(x, t, 0, dy > 0 ? -26 : 28, 16, "#fff3dc", { o: INK, lw: 5, w: 900, f: BODY }); x.rotate(Math.atan2(dy, dx)); x.scale(s, s); x.beginPath(); x.moveTo(13, 0); x.lineTo(-8, -10); x.lineTo(-3, 0); x.lineTo(-8, 10); x.closePath(); x.fillStyle = c; x.fill(); out(x, 2.6); x.restore(); };
       if (P && !fell) {

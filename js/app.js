@@ -500,7 +500,7 @@ function Play({ c }) {
   const g = c.g, k = c.S.game, V = VIEW[k], key = handKey(c); if (key && App.ack !== key) { stage.hide = 1; return html`<${Bar} c=${c} t=${GAMES[k].n}/><${Pass} key=${key} c=${c} ok=${() => { App.ack = key; upd(); }}/>`; }
   const watch = c.S.bench?.includes(c.me);
   const view = watch ? { ...c, sess: Object.assign(Object.create(c.sess), { screen: true }) } : c;
-  const slim = GAMES[k].cv ? g.ph !== "end" : (GAMES[k].live || GAMES[k].score) && (g.ph === "play" || g.ph === "count"); return html`<${Bar} c=${c} t=${GAMES[k].n} slim=${slim}/>${watch && html`<p class="tip c">這局先觀戰，下一局一起玩</p>`}<${V} key=${k} ...${view}/>`;
+  const slim = GAMES[k].cv ? g.ph !== "end" : (GAMES[k].live || GAMES[k].score) && (g.ph === "play" || g.ph === "count"); return html`<${Bar} c=${c} t=${k === "timer" && g.ph === "play" ? "默數挑戰" : GAMES[k].n} slim=${slim}/>${watch && html`<p class="tip c">這局先觀戰，下一局一起玩</p>`}<${V} key=${k} ...${view}/>`;
 }
 const drank = p => Math.max(0, p.sips - (p.owe || 0)); // 欠著的還沒喝，不算
 const groupKey = ps => {

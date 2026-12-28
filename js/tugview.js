@@ -56,11 +56,11 @@ export function tug(e) {
     const place = (s, i) => (s ? 1 : -1) * (PW + 24 + i * gap) + (win && (win > 0 ? 1 : 0) === s ? show / 100 * lerp(PW + 4, 12, Math.min(1, wt / .7)) : S);
     const guy = (id, s, i) => {
       const X = place(s, i), d = s ? 1 : -1, lost = win && (win > 0 ? 0 : 1) === s; if (lost && !fall[id] && (s ? X < PW - 14 : X > -PW + 14)) { fall[id] = { t: T, x: (s ? 1 : -1) * ((i * 23) % 40 - 14) }; fx.burst(cx + X * Z, G, 20, { c: ["#ff6a2a", "#e23a16", "#ffb05a"], v: 330, up: 260, g: 900, l: .8, s: 8 }); fx.ring(cx + X * Z, G, 70 * Z, "#ffb05a", .4, 8); sfx("squish"); if (id === e.me) { fx.shake(18); buzz([90, 40, 140]); } }
-      const f = fall[id], y = yank[id] || 0, A = e.who(id, "side"), hz = 136; let px = X, py = 6, rot = 0, run = 0;
+      const f = fall[id], y = yank[id] || 0, A = e.who(id, "side"), hz = N >= 5 ? 116 : 136; let px = X, py = 6, rot = 0, run = 0;
       if (f) { const a = T - f.t; px = lerp(clamp(X, -PW, PW), f.x, Math.min(1, a * 5)); py = a < .28 ? 6 - Math.sin(a / .28 * Math.PI) * 26 + a * 140 : 46 + Math.sin(a * 5 + i) * 4; rot = Math.sin(a * 7 + i) * .12; }
       else { rot = d * (go && win === null ? .17 + y * .2 + Math.sin(T * 9 + i) * .02 : win && !lost ? .1 : lost ? -.28 : .04); run = go && (Math.abs(y) > .3 || lost || (win && wt < 1)); if (win && !lost && wt > .9) py -= Math.abs(Math.sin(T * 9 + i)) * 16; }
       if (!f) { ell(x, px, 4, 24, 7); fil(x, "rgba(10,3,6,.42)"); if (id === e.me) { ell(x, px, 4, 27, 9); out(x, 3.5, GOLD); } }
-      x.save(); if (f) { x.beginPath(); x.rect(-PW * 2, -260, PW * 4, 268); x.clip(); } x.translate(px, py); x.rotate(rot); if (s) x.scale(-1, 1); if (A) A.draw(x, 0, 0, hz, { a: 0, ph: T * 13 + i * 1.3, m: run ? 1 : 0 }); else { ell(x, 0, -34, 22, 28); fil(x, TC[s]); out(x, 3);
+      x.save(); if (f) { x.beginPath(); x.rect(-PW * 2, -260, PW * 4, 268); x.clip(); } x.translate(px, py - (!f && N >= 5 && !(i%2) ? 25 : 0)); x.rotate(rot); if (s) x.scale(-1, 1); if (A) A.draw(x, 0, 0, hz, { a: 0, ph: T * 13 + i * 1.3, m: run ? 1 : 0 }); else { ell(x, 0, -34, 22, 28); fil(x, TC[s]); out(x, 3);
         const face = e.face?.(id);
         if (face) x.drawImage(face, -22, -92 - i % 2 * 16, 44, 44);
       } x.restore();
@@ -73,7 +73,7 @@ export function tug(e) {
     if (!win || wt < .4) { x.save(); x.translate(S, -47); x.rotate(show / 100 * .4 + jit * .02); x.beginPath(); x.moveTo(-7, -4); x.lineTo(0, 7); x.lineTo(7, -4); out(x, 5, "#d5261c"); put(x, bottleS(), 0, 30, .82); x.restore(); }
     lip(x); x.restore();
     // 名字
-    for (const s of [0, 1]) side[s].forEach((id, i) => { if (fall[id]) return; const X = cx + place(s, i) * Z; if (X < -20 || X > W + 20) return; const sz = e.tv ? 24 : tv ? 17 : 13.5, n = [...e.c.raw(id)], limit = Math.max(2, Math.min(5, Math.floor((gap * Z * 2 - 4) / sz))), nn = n.length > limit ? n.slice(0, limit - 1).join("") + "…" : n.join(""); label(x, id === e.me ? "你" : nn, X, G + (20 + i % 2 * 17) * Math.max(1, Z * .9), sz, id === e.me ? GOLD : CREAM, { w: 900, f: BODY, o: "rgba(22,8,4,.85)", lw: 4 }); });
+    for (const s of [0, 1]) side[s].forEach((id, i) => { if (fall[id]) return; const X = cx + place(s, i) * Z; if (X < -20 || X > W + 20) return; const sz = e.tv ? 24 : tv ? 17 : 13.5, n = [...e.c.raw(id)], limit = Math.max(2, Math.min(5, Math.floor((gap * Z * 2 - 4) / sz))), nn = n.length > limit ? n.slice(0, limit - 1).join("") + "…" : n.join(""); label(x, id === e.me ? "你" : nn, X, G + (20 + i % 2 * 17) * Math.max(1, Z * .9), sz, id === e.me || yank[id] > .4 ? GOLD : CREAM, { w: 900, f: BODY, o: "rgba(22,8,4,.85)", lw: 4 }); });
     for (const s of [0, 1]) if (lit[s] > .25) label(x, "齊！", cx + (s ? 1 : -1) * W * .27, Math.max(low ? 96 : 120, G - 122 * Z) - (1 - lit[s]) * 26, Math.min(58, W * .13), TL[s], { o: INK, lw: 11 }, 1 + Math.max(0, lit[s] - .8) * 2);
     fx.draw(x); x.restore();
     // 上面：兩隊名字、拉到哪裡了

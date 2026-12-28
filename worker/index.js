@@ -88,6 +88,10 @@ export class Room extends DurableObject {
     ctx.blockConcurrencyWhile(async () => {
       const S = await ctx.storage.get("S"); if (S) {
         this.boot(S); this.T.ink = await this.inks();
+        // 舊房間沒有倒數，從接手時開始計時並存回，避免重啟後再延長。
+        const seconds = S.game === "letter" && !S.g?.due && ({ write: 100, read: 35, show: 10, pair: 40 })[S.g?.ph];
+        if (seconds) Object.assign(S.g, this.T.slowly(GAMES.letter.time(this.T, seconds)));
+        if (GAMES[S.game]?.score && S.g && S.g.ph !== "end") S.g.links ||= {};
         const here = new Set(ctx.getWebSockets().filter(w => w.readyState === 1).map(w => w.deserializeAttachment()?.id));
         let lost = false;
         for (const p of S.players) if (p.on && !p.off && !p.bot && !here.has(p.id)) { this.T.lost(p.id); lost = true; }
@@ -95,7 +99,7 @@ export class Room extends DurableObject {
         // 場地只在記憶體裡，重開要讓全桌一起回到新局
         const restart = S.g?.ph === "play" && GAMES[S.game]?.live;
         if (restart) this.T.begin(S.game, S.g);
-        if (this.T.pump() || lost || restart) this.changed();
+        if (this.T.pump() || lost || restart || seconds) this.changed();
         else { this.L.sync(); this.plan(); }
         if (restart) this.cast({ t: "say", m: "剛剛斷了一下，這局重來" });
       }
@@ -151,9 +155,19 @@ export class Room extends DurableObject {
     if (this.arcTimer) { clearTimeout(this.arcTimer); this.arcTimer = null; }
     const W = this.ctx.getWebSockets().map(w => [w, w.deserializeAttachment()]), tv = W.filter(([, t]) => t?.tv).length;
     const fans = this.C.sum(); let see = "";
-    for (const [w, t] of W) if (t?.id || t?.tv || t?.fan) try { w.send(t.id ? this.state(t.id, tv, fans) : (see ||= this.state("tv", tv, fans), t.fan ? this.mine(see, t.fan) : see)); } catch {}
+    for (const [w, t] of W) if (t?.id || t?.tv || t?.fan) try { w.send(t.id ? this.state(t.id, tv, fans, !t.delta) : (see ||= this.state("tv", tv, fans), t.fan ? this.mine(see, t.fan) : see)); } catch {}
   }
-  state(id, tv, fans) { return JSON.stringify({ t: "s", now: Date.now(), tv, fans, S: this.T.viewFor(id) }); }
+  state(id, tv, fans, legacy = false) {
+    const S = this.T.viewFor(id), g = S.g;
+    // 第八十八版沿用題目區和共用準備列，只替換送出的文字。
+    if (legacy && S.game === "deep" && g?.ph === "end" && g.recap)
+      g.q = "今晚聊了 " + g.recap.total + " 題，按準備好再聊一輪。";
+    if (legacy && S.game === "soup" && g?.ph === "ask" && g.lastCall) {
+      g.ti = "最後搶答，知道答案就按我知道了";
+      g.w = null;
+    }
+    return JSON.stringify({ t: "s", now: Date.now(), tv, fans, S });
+  }
   mine(see, k) { return see.slice(0, -1) + `,"my":${JSON.stringify(this.C.view(k) || null)}}`; }
   // 畫到一半的畫布，每兩秒存一次。一段存不下，切開來存
   keepInk() { this.inkT ??= setTimeout(() => this.saveInk(), 2000); }
@@ -247,6 +261,8 @@ export class Room extends DurableObject {
     if (m.t === "ping") return w.send(`{"t":"pong","c":${+m.c || 0},"now":${Date.now()}}`);
     if (m.t === "bye") { w.serializeAttachment({}); { const q = this.T.P(id); this.T.drop(id, !S.rcp && !q.rounds && !q.sips && !q.wins && !q.dry, true); }; return this.changed(); }
     if (m.t === "a") {
+      // 重連補送已入帳的分數，不必再存一次或通知整桌。
+      if (m.a === "score" && GAMES[S.game]?.score && g?.ph === "play" && id in g.v) return;
       if (m.a === "pack") { let x = null; if (m.x) { if (!PACK.test(m.x) || id !== S.host) return; const r = await this.env.DB.prepare("UPDATE packs SET plays=plays+1 WHERE code=? RETURNING title,kind,items").bind(m.x).first(); if (!r) return w.send('{"t":"say","m":"找不到這個題庫代碼"}'); x = { title: r.title, kind: r.kind, items: JSON.parse(r.items) }; } if (this.T.act(id, "pack", x)) this.changed(); return; }
       if (S.game === "likely" && S.g?.ph === "pick" && m.r === S.g.r && m.a === "vote" && S.bench?.includes(m.x))
         return w.send('{"t":"say","m":"他這局在旁觀，這票沒算，換個人投吧"}');

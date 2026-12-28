@@ -36,7 +36,7 @@ function Ready({ c }) {
   const by = g.by.length > 2 ? "全隊" : c.names(g.by);
   return html`<div class="bw1"><div class="qtop"><b>第 ${g.k + 1} 輪，共 ${g.nl} 輪</b></div><${Score} c=${c}/><div class="bpr" style=${`--c:${1 + Math.min(g.by.length, tv ? 3 : 1)}`}><${Head} c=${c} i=${g.t}/>${g.by.slice(0, tv ? 3 : 1).map(i => html`<${Actor} key=${i} c=${c} i=${i}/>`)}</div>
     <h2>${mine && !c.local ? "換你猜，選一類" : `${c.local ? c.raw(g.t) : c.nm(g.t)}猜，${act ? "你來演" : by + "演"}`}</h2>
-    ${mine ? html`<div class="bct">${g.ops.map(i => html`<button key=${i} onClick=${() => pick(i)}>${CATS[i]}</button>`)}</div><p class="btp">選完就把手機橫著貼在額頭上，螢幕朝外。</p>` : html`<p class="btp">${tv ? "選好題目就把手機貼上額頭" : act ? "詞會出現在你的手機上。用說的、用演的都行，就是不能講出詞裡的字。" : foe ? "你當裁判，他們講出詞裡的字就按犯規。" : "你當裁判，演的人講出詞裡的字就按犯規。"}</p><div class="wait"><i><u/></i>等${c.nm(g.t)}選題目</div>`}</div>`;
+    ${mine ? html`<div class="bct">${g.ops.map(i => html`<button key=${i} onClick=${() => pick(i)}>${CATS[i]}</button>`)}</div><p class="btp">選完就把手機橫著貼在額頭上，螢幕朝外。</p>` : html`<p class="btp">${tv ? "選好題目就把手機貼上額頭" : act ? "詞會出現在你的手機上。用說的、用演的都行，就是不能講出詞裡的字。" : foe ? "你當裁判，他們講出詞裡的字就按犯規。" : "你當裁判，演的人講出詞裡的字就按犯規。"}</p><div class="wait"><i><u/></i>${g.nx ? `下一輪換${c.nm(g.nx)}猜` : `等${c.nm(g.t)}選題目`}</div>`}</div>`;
 }
 
 // 猜的人那支手機：整面都是字，三公尺外也看得到

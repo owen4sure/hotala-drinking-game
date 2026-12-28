@@ -431,7 +431,7 @@ export function race2(e) {
       e.feel?.clock(M.l);
       if(lap===2&&!final){heat(true);final=true;}
       if(final&&!q[23]&&(beat-=dt)<=0){beat=.38;sfx("step");}
-      if(rank && rank!==q[5] && own && !q[23]){
+      if(M.t0 >= 1 && rank && rank!==q[5] && own && !q[23]){
         if(rank>q[5]) e.feel?.score(false);
         jump=fx.calm ? 0 : 1;
         sfx(rank>q[5]?"ding":"tap");
@@ -456,7 +456,7 @@ export function race2(e) {
         else if (own && Math.abs(own.x-b.x)<85 && Math.abs(own.y-b.y)<85) x.globalAlpha=.67;
         rider(x,e,b,color(b.q),t,dt); x.globalAlpha=1;
       }
-      if(own) rider(x,e,own,color(q),t,dt);
+      if(own) { rider(x,e,own,color(q),t,dt); e.locate?.(own.x,own.y-18,47); }
       for(const s of net.shots.L) if(s.mine || s.lag!==undefined) put(x,roadSign("egg"),s.x,s.y,1,t*14);
       for(const v of ev) if(v[0]==="touch") put(x,roadSign("egg"),v[3],v[4]);
       else if(v[0]==="hit" && v[4]===3) put(x,roadSign("oil"),v[5],v[6]);
@@ -468,6 +468,7 @@ export function race2(e) {
         const X=W/2+(b.x-cam.x)*z,Y=H*.52+(b.y-cam.y-80*(b.big?1.5:1))*z;
         if (own && b!==own && Math.abs(own.x-b.x)<110 && Math.abs(own.y-b.y)<105) continue;
         const mine=b===own;
+        if(!mine && own && M.t0 < 1.5)continue;
         if(!mine && (X<52||X>W-52||Y<92||Y>H-70||L.some(o=>o!==b&&Math.abs(o.x-b.x)<87&&Math.abs(o.y-b.y+67)<57)||names.some(n=>Math.abs(n[0]-X)<(e.tv?110:78)&&Math.abs(n[1]-Y)<(e.tv?32:22))))continue;
         names.push([X,Y]);
         if(mine){
@@ -482,7 +483,7 @@ export function race2(e) {
       for(const b of L) if(b!==own) oval(x,X+b.x*.026*scale,Y+b.y*.033*scale,4,4,color(b.q),1.5,CREAM);
       if(own) oval(x,X+p.x*.026*scale,Y+p.y*.033*scale,6,6,GOLD,2,INK);
       box(x,68,13,slim?184:229,58,14,INK,3,GOLD); box(x,72,17,77,50,10,RED);
-      word(x,rank===1 && !q[23] ? "領先" : rank+" 名",111,43,27,GOLD,1+jump*.17);
+      word(x,own && M.t0 < 1 ? "起跑" : rank===1 && !q[23] ? "領先" : rank+" 名",111,43,27,GOLD,1+jump*.17);
       word(x,m.name+"  "+lap+"/2",slim?200:222,31,slim?16:19);
       word(x,(M.first?"剩 ":"")+Math.ceil(M.l)+" 秒",slim?200:222,54,16,GOLD);
       if(see && W>=620) {

@@ -336,7 +336,7 @@ function flames(x, margin, t) {
   }
   x.restore();
 }
-function guide(x, client, a, t) {
+function guide(x, client, a, t, names) {
   const p = client.walk, power = client.my[9], s = G.marble(p.x, p.y, a, power);
   x.save(); x.beginPath(); x.moveTo(s.x, s.y);
   for (let i = 0; i < 425; i++) {
@@ -345,7 +345,10 @@ function guide(x, client, a, t) {
     if (stop) break;
   }
   x.setLineDash([14, 11]); x.lineDashOffset = -t * 65; artPaint(x, null, 9, "#411e18dd"); artPaint(x, null, 5, "#fff6b5"); x.restore();
-  artOval(x, s.x, s.y, 10, 10, RED, 4, CREAM);
+  names.push({x:s.x,y:s.y,w:28,h:28});
+  artOval(x, s.x, s.y, 24, 24, null, 10, INK);
+  artOval(x, s.x, s.y, 24, 24, null, 6, GOLD);
+  artOval(x, s.x, s.y, 9, 9, RED, 4, CREAM);
 }
 function drawTank(x, pos, c, body, a, phase, kick, shield, mine, who, crowded) {
   const [X, Y] = pos;
@@ -476,10 +479,6 @@ export function tank(e) {
       artOval(x, X, Y, 23, 23, color(id)); put(x, itemS(4), X, Y, .78, 0, wait > 0 ? .55 : .94 + Math.sin(t * 13) * .06);
     }
     flames(x, m.fire, t);
-    if (mine && aim && !m.pause && !m.end) {
-      const count = net.my[9] === 1 ? net.ammo : 1;
-      for (let j = 0; j < count; j++) guide(x, net, G.spread(a ?? net.aim(), j), t);
-    }
     for (const id of net.ids) {
       const p = net.pos[id]; if (!p || net.fallen[id]) continue;
       const q = net.rows[id], u = net.angles[id], own = id === me;
@@ -490,6 +489,7 @@ export function tank(e) {
     // 四角標出自己的車，砲彈仍畫在最上層。
     if (mine || follow) {
       const [X,Y] = net.pos[mine ? me : follow];
+      if (mine) e.locate?.(X,Y,28);
       x.save(); x.translate(X,Y);
       for (let i=0; i<4; i++) {
         x.beginPath(); x.moveTo(18,34); x.lineTo(34,34); x.lineTo(34,18);
@@ -499,6 +499,10 @@ export function tank(e) {
       x.restore();
     }
     names.length = 0;
+    if (mine && aim && !m.pause && !m.end) {
+      const count = net.my[9] === 1 ? net.ammo : 1;
+      for (let j = 0; j < count; j++) guide(x, net, G.spread(a ?? net.aim(), j), fx.calm ? 0 : t, names);
+    }
     for (const s of net.shots.L) if (s.mine || s.lag !== undefined) {
       names.push({ x:s.x, y:s.y, w:16, h:16 });
       if (s.hops !== (s.bounced || 0)) { s.bounced = s.hops; sfx("ding"); fx.burst(s.x, s.y, 6, { c: CREAM, l: .2 }); }

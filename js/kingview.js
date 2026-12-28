@@ -22,7 +22,7 @@ export function king(c) {
     : g.ph === "slap" ? html`<h2>搶拍！最慢的喝</h2><${Slap} c=${c}/>`
     : g.ph === "give" ? html`<h2>${k[0]}</h2><p>${k[1]}</p>${my ? html`<${Pick}/>` : wait(`${who}正在挑人`)}`
     : g.ph === "mate" ? html`<h2>酒伴</h2><p>${k[1]}</p>${my ? html`<${Pick}/>` : wait(`${who}正在選酒伴`)}`
-    : g.ph === "lose" ? html`<h2>${k[0]}</h2><p>${c.local && (r === 4 || r === 7) ? "大家馬上拍桌子，最慢的人喝一口。" : k[1]}</p>${my ? html`<p class="kgq">玩完了點輸的人</p><${Pick} ids=${c.ids}/>` : wait(`等${who}點誰輸了`)}`
+    : g.ph === "lose" ? html`<h2>${k[0]}</h2><p>${c.local && (r === 4 || r === 7) ? "大家馬上拍桌子，最慢的人喝一口。" : k[1]}</p>${my ? html`<p class="kgq">點選輸的人</p><${Pick} ids=${c.ids}/>` : wait(`等${who}選出輸家`)}`
     : g.ph === "rule" ? html`<h2>立規矩</h2><p>${my ? "選一條，到下一張 J 為止" : `${who}正在立規矩`}</p>${my ? html`<div class="pk w mt">${(g.L || []).map((t, i) => html`<button class="o" key=${t} onClick=${() => { sfx("ok"); c.act("rule", i); }}>${t}</button>`)}</div>` : wait("想清楚再說話")}`
     : g.ph === "king" ? html`<h2>國王下令</h2><p class="kgd">${g.q}</p>${my ? html`<p class="kgq">命令誰去做？</p><${Pick}/>` : wait(`${who}正在挑人`)}`
     : g.ph === "do" ? html`<p>${c.nm(g.by)}命令${c.nm(g.to)}</p><h2 class="kgd">${g.q}</h2>${my ? html`<div class="two2b"><button class="b" onClick=${() => { sfx("win"); c.act("yes"); }}>做到了</button><button class="b red" onClick=${() => { sfx("bad"); c.act("no"); }}>他不做<small>喝兩口</small></button></div>` : wait(g.to === me ? "做給國王看，不做喝兩口" : "國王說了算")}`

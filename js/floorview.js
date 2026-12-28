@@ -400,11 +400,12 @@ export function floor(e) {
     const mine=p.id===me, focus=mine||p===follow, t=mine?"你":(p.name??=[...e.c.raw(p.id)].slice(0,drawList.length>=8?2:4).join(""));
     const sz=e.tv?24:focus?16:clamp(unit*31,11,15), w=mine?32:Math.max(30,sz*[...t].length+10);
     const gap=p.tagY-p.Y-4, spot=freeTag(tags,W,H,p.X,p.Y,w/2+3,sz/2+5,[gap,24,gap-24]);
+    if(mine)e.locate?.(p.X,p.Y-8,29);
     if(!spot && !focus)return;
     const X=spot?.x??clamp(p.X,w/2+3,W-w/2-3),Y=spot?.y??clamp(p.tagY,tags[0].h+14,H-tags[1].h-14);
     if(!spot)tags.push({x:X,y:Y,w:w/2+3,h:14});
     const c=e.g.A?(p.tm?RED:BLUE):INK;
-    box(x,X,Y,w,sz+6,6,focus?GOLD:c,2,focus&&e.g.A?c:INK);
+    box(x,X,Y,w,sz+6,6,focus?GOLD:c,2,focus?INK:PAPER);
     word(x,t,X,Y+1,sz,focus?INK:PAPER,"");
     if(focus){const d=Y<p.Y?1:-1;path(x,[X-4,Y+10*d,X,Y+16*d,X+4,Y+10*d]);fill(x,GOLD);}
   }

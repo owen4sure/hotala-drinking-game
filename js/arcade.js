@@ -91,6 +91,13 @@ function Board({ c, kind }) {
       f(event);
     }, { passive: false }); }, live: () => a.c.over ? false : turn ? a.c.g.ph === "aim" && a.c.me === a.c.g.t : a.c.g.ph === "play" && a.go, tune: n => { if (a.dj) music(n); }, seed: c.g.seed || 1, finish(v) { if (a.sent) return; a.sent = 1; if (a.G?.recap) env.moment(a.G.recap()); setTimeout(() => !dead && a.c.act("score", env.link ? [v, ...env.link.packet] : v), a.c.local ? 900 : 300); }, pos: a.pos = {}, zap: () => !see && canZap(a.c) };
     if (paired || kind === "bang" || kind === "run" || kind === "sumo" || kind === "tug") env.face = portraits(c);
+    // 只在倒數記下畫面上的本人，等場景畫完再圈起來。
+    let spot;
+    env.locate = (X,Y,r = 36) => {
+      if (see || env.g.ph !== "count") return;
+      const m = x.getTransform();
+      spot = [(m.a*X+m.c*Y+m.e)/D, (m.b*X+m.d*Y+m.f)/D, r];
+    };
     const ring = el.nextElementSibling;
     let fade, fell = false;
     const press = v => {
@@ -112,6 +119,15 @@ function Board({ c, kind }) {
     if (paired) offs.push(connectTable(env, kind));
     const G = a.G = KIND[kind](env); offs.push(...(G.off || []));
     const loop = t => { raf = requestAnimationFrame(loop); if (document.hidden) { last = t; return; } let dt = Math.min(.05, (t - last) / 1000); env.raw = Math.min(.25, (t - last) / 1000); last = t; if (!(W > 0 && H > 0) || !Number.isFinite(dt) || dt < 0) return; if (env.raw < .2) { slow += (env.raw * 1000 - slow) * .02; if (slow > 25 && B > low) { cap = Math.max(low, B - .35); slow = 14; fit(); } } if (fx.stop > 0) { fx.stop -= dt; dt *= .08; } fx.step(dt); x.setTransform(D, 0, 0, D, 0, 0); if (G.score && !a.sent && env.live() && !a.c.local && a.c.sess.now() - a.c.g.since > GAMES[kind].limit - 1500) env.finish(G.score()); feel.step(env.raw); G.step(x, dt, W, H); env.link?.draw(x, W, H);
+      if (spot) {
+        const [X,Y,r] = spot;
+        spot = null;
+        x.save();
+        x.beginPath(); x.rect(0,0,W,H); x.moveTo(X+r,Y); x.arc(X,Y,r,0,TAU);
+        x.fillStyle = "rgba(29,10,3,.3)"; x.fill("evenodd");
+        ell(x,X,Y,r,r); out(x,5,"#5c270b"); out(x,3,"#ffcf33");
+        x.restore();
+      }
       if (!a.c.over && !a.sent) {
         if ((kind === "stack" || kind === "run") && !a.c.local && env.live())
           feel.clock((GAMES[kind].limit - (a.c.sess.now()-a.c.g.since))/1000);
@@ -322,7 +338,7 @@ function brawl(e) {
           if (tm0[20] && Math.random() < .3) fx.add({ x: X, y: Y + 14, s: 5, c: "#ffd98a", l: .35, vy: -26 });
           if (tm0[17] > 0) { x.save(); x.globalAlpha = .55 + tm0[17] / 45 * .4; for (let i = 0; i < 3; i++) { const a = T * 2.6 + i * TAU / 3; put(x, itemS(2), X + Math.cos(a) * 44, Y - 4 + Math.sin(a) * 32, .62); } x.restore(); }
           const bw = mine ? 94 : 76, by = Y - 62, hp = q.hv / A.HP, ghost = q.hp / A.HP; x.fillStyle = "rgba(28,10,4,.88)"; rr(x, X - bw / 2 - 3, by - 3, bw + 6, 15, 6); x.fill(); if (ghost > hp) { x.fillStyle = "#fff3dc"; rr(x, X - bw / 2, by, bw * ghost, 9, 4); x.fill(); } if (hp > 0) { x.fillStyle = mine || team && b[10] === my?.[10] ? "#5ed06a" : "#ff5b41"; rr(x, X - bw / 2, by, Math.max(6, bw * hp), 9, 4); x.fill(); x.fillStyle = "rgba(255,255,255,.35)"; rr(x, X - bw / 2, by, Math.max(6, bw * hp), 3.5, 3); x.fill(); }
-          if (mine) { const n = ammo(); for (let k = 0; k < A.AMMO; k++) { x.fillStyle = k < n ? "#ffcf33" : lastTick < .25 ? "#ff5b41" : "rgba(28,10,4,.7)"; rr(x, X - bw / 2 + k * (bw / 3 + .5), by + 14, bw / 3 - 3, 6, 3); x.fill(); } }
+          if (mine) { e.locate?.(X,Y-22,40); const n = ammo(); for (let k = 0; k < A.AMMO; k++) { x.fillStyle = k < n ? "#ffcf33" : lastTick < .25 ? "#ff5b41" : "rgba(28,10,4,.7)"; rr(x, X - bw / 2 + k * (bw / 3 + .5), by + 14, bw / 3 - 3, 6, 3); x.fill(); } }
           if (tags) arenaTag(x, tags, raw(b[0]), "#fff3dc", X, by, cx, cy, z, W, H, e.sess.fan); else { const tag = mine ? "你" : tvName(raw(b[0])), ns = nameS(tag, mine ? "#ffcf33" : "#fff3dc", mine ? 31 : 19), nw = mine ? 31 : [...tag].length * 19; put(x, ns, X - 9, by - 17); put(x, capS(), X + nw / 2 + 6, by - 17, .62); put(x, nameS(String(b[8]), "#ffcf33"), X + nw / 2 + 24, by - 17); }
           if (lead.length === 1 && lead[0][0] === b[0]) { const cy1 = by - 42 + Math.sin(T * 3) * 2; x.beginPath(); x.moveTo(X - 15, cy1 + 8); x.lineTo(X - 18, cy1 - 8); x.lineTo(X - 7, cy1); x.lineTo(X, cy1 - 12); x.lineTo(X + 7, cy1); x.lineTo(X + 18, cy1 - 8); x.lineTo(X + 15, cy1 + 8); x.closePath(); x.fillStyle = "#ffcf33"; x.fill(); out(x, 2.6); }
         } });
@@ -433,9 +449,9 @@ function sumo(e) {
     for (const v of m.e) {
       if (v[0] === "hit") { const k = hitKey(v[1], v[2]); if (T - (seenHit[k] || -9) > .3) bump(v[1], v[2], v[3], v[4], v[5]); seenHit[k] = T; }
       if (v[0] === "go" && v[1] !== me) { roll[v[1]] = .2; if (!e.see) sfx("swing"); }
-      if (v[0] === "pot") { const [a, b] = pan(v[1]); fx.burst(X(a * .7), Y(b * .7) - 30, 10, { c: ["#f0642e", "#ffd46b"], v: 200, l: .45, s: 7, g: 500, up: 90 }); fx.pop("燙！", X(a), Y(b) - 58, "#ff9a6b", 26); if (v[1] === me) { fx.shake(6); buzz(25); } sfx("hop2"); }
-      if (v[0] === "big") { const [a, b] = pan(v[1]); fx.ring(X(a), Y(b) - 16, 70, "#ffcf33", .35, 9); fx.pop("大杯！", X(a), Y(b) - 66, "#ffcf33", 34); sfx("coin"); if (v[1] === me) buzz([20, 20, 40]); }
-      if (v[0] === "out") { const q = before[v[1]] || [v[3], v[4]], s = Math.hypot(v[5], v[6]) || 1; fall.push({ in: TB.hole && Math.hypot(v[3], v[4]) < U.HOLE + 30, id: v[1], x: v[3], y: v[4], vx: v[5] * .55 + v[3] / R0 * 90, vy: v[6] * .55 + v[4] / R0 * 90, h: 0, vh: 150, a: 0, va: (v[5] > 0 ? 1 : -1) * (3 + s / 200), t: 0 }); feed.unshift({ a: v[2], b: v[1], l: 3 }); feed.length = Math.min(3, feed.length); if (v[1] === me) { fx.shake(16); buzz([70, 40, 110]); sfx("ko"); aim = null; } else if (v[2] === me) { fx.pop("+2", X(q[0]), Y(q[1]) - 70, "#ffcf33", 52); fx.shake(9); fx.stop = .07; e.feel.score(); pop = 1; sfx("coin"); } else sfx("throw"); }
+      if (v[0] === "pot") { const [a, b] = pan(v[1]); fx.burst(X(a * .7), Y(b * .7) - 30, 10, { c: ["#f0642e", "#ffd46b"], v: 200, l: .45, s: 7, g: 500, up: 90 }); if (ids.length < 8 || v[1] === me) fx.pop("燙！", X(a), Y(b) - 58, "#ff9a6b", 26); if (v[1] === me) { fx.shake(6); buzz(25); } sfx("hop2"); }
+      if (v[0] === "big") { const [a, b] = pan(v[1]); fx.ring(X(a), Y(b) - 16, 70, "#ffcf33", .35, 9); if (ids.length < 8 || v[1] === me) fx.pop("大杯！", X(a), Y(b) - 66, "#ffcf33", 34); sfx("coin"); if (v[1] === me) buzz([20, 20, 40]); }
+      if (v[0] === "out") { const q = before[v[1]] || [v[3], v[4]], s = Math.hypot(v[5], v[6]) || 1; fall.push({ in: TB.hole && Math.hypot(v[3], v[4]) < U.HOLE + 30, id: v[1], x: v[3], y: v[4], vx: v[5] * .55 + v[3] / R0 * 90, vy: v[6] * .55 + v[4] / R0 * 90, h: 0, vh: 150, a: 0, va: (v[5] > 0 ? 1 : -1) * (3 + s / 200), t: 0 }); feed.unshift({ a: v[2], b: v[1], l: 3 }); feed.length = Math.min(3, feed.length); if (v[1] === me) { fx.shake(16); buzz([70, 40, 110]); sfx("ko"); aim = null; } else if (v[2] === me) { fx.shake(9); fx.stop = .07; e.feel.score(); pop = 1; sfx("coin"); } else sfx("throw"); }
       if (v[0] === "up") { const [a, b] = pan(v[1]); fx.ring(X(a), Y(b), 46, "#fff3dc", .3, 6); if (v[1] === me) sfx("set"); }
     } };
   const at = v => { const b = e.el.getBoundingClientRect(); return [v.clientX - b.left, v.clientY - b.top]; }, go = (a, p) => { const m = G.dash(a, p, performance.now()); if (!m) { return false; } e.sess.live(m); face[me] = a; roll[me] = .24; sq[me] = -.25; sfx("swing"); sfx("jump"); buzz(10); const [q, w] = pan(me); fx.burst(X(q), Y(w), 7, { k: "smoke", c: "#fff3dc", v: 120, s: 13, l: .35, a: a + Math.PI, w: 1 }); return true; };
@@ -480,10 +496,11 @@ function sumo(e) {
     const s = Math.ceil(left); if (s !== tk) { tk = s; heat(s <= 20); if (s <= 5 && s > 0 && e.live()) sfx("count"); } label(x, left <= 0 ? "驟死" : String(s), W / 2, 40, left <= 0 ? 38 : 48, s < 10 ? "#ff7a5c" : "#fff3dc", { o: INK, lw: 9 }, 1 + (s < 10 ? Math.abs(Math.sin(T * 5)) * .18 : 0)); if (my) { label(x, String(my[8]), W - 24, 40, 42, "#ffcf33", { o: INK, lw: 8, a: "right" }, 1 + pop * .3); label(x, "分", W - 16, 74, 14, "#fff3dc", { w: 900, f: BODY, o: "rgba(28,10,4,.8)", lw: 4, a: "right" }); }
     if (g.A) for (const t of [0, 1]) { const v = L.filter(b => team(b.id) === t), n = v.length ? v.reduce((q, b) => q + b.pt, 0) / v.length : 0; label(x, String(Math.round(n * 10) / 10), W / 2 + (t ? 74 : -74), 40, 32, t ? "#ffb3a3" : "#a9d3ff", { o: INK, lw: 7 }); }
     scoreStrip(x,e,[...L].sort((a, b) => b.pt - a.pt).slice(0, e.sess.screen ? 12 : wide ? 6 : 4),(b, i) => { const y = 72 + i * 24; x.fillStyle = b.id === me ? "#ffcf33" : "rgba(22,8,4,.7)"; rr(x, 8, y - 10.5, 104, 21, 7); x.fill(); ell(x, 19, y, 5.5, 5.5); x.fillStyle = hue[b.id]; x.fill(); label(x, e.c.raw(b.id).slice(0, 4), 29, y + 1, 13.5, b.id === me ? INK : "#fff3dc", { a: "left", w: 900, f: BODY }); label(x, String(b.pt), 105, y + 1, 14, b.id === me ? INK : "#ffcf33", { a: "right", w: 900, f: BODY }); });
-    feed = feed.filter(q => (q.l -= dt) > 0); feed.forEach((q, i) => { const t = q.a ? `${e.c.raw(q.a)} 撞下 ${e.c.raw(q.b)}` : `${e.c.raw(q.b)} 自己滑下去`, w = [...t].length * 14 + 18, y = 76 + i * 26; x.globalAlpha = Math.min(1, q.l * 2); x.fillStyle = q.b === me ? "rgba(213,38,28,.92)" : q.a === me ? "#ffcf33" : "rgba(22,8,4,.76)"; rr(x, W - 8 - w, y - 11, w, 22, 7); x.fill(); label(x, t, W - 17, y + 1, 14, q.a === me ? INK : "#fff3dc", { a: "right", w: 900, f: BODY }); x.globalAlpha = 1; });
+    feed = feed.filter(q => (q.l -= dt) > 0); feed.forEach((q, i) => { const t = q.a === me ? `撞下${tvName(e.c.raw(q.b))} +2` : q.a ? `${tvName(e.c.raw(q.a))} 撞下 ${tvName(e.c.raw(q.b))}` : `${e.c.raw(q.b)} 自己滑下去`, w = [...t].length * 14 + 18, y = 76 + i * 26; x.globalAlpha = Math.min(1, q.l * 2); x.fillStyle = q.b === me ? "rgba(213,38,28,.92)" : q.a === me ? "#ffcf33" : "rgba(22,8,4,.76)"; rr(x, W - 8 - w, y - 11, w, 22, 7); x.fill(); label(x, t, W - 17, y + 1, 14, q.a === me ? INK : "#fff3dc", { a: "right", w: 900, f: BODY }); x.globalAlpha = 1; });
     const own = order.find(q => q.b.id === me);
     if (own && !e.see) {
       const { b, p } = own, px = clamp(X(p[0]), 28, W - 28), py = clamp(Y(p[1]) - (b.big > 0 ? 190 : 142) * z, 78, H - 20);
+      e.locate?.(X(p[0]),Y(p[1])-46*z,35);
       const text = b.cd > 0 ? "你 " + (Math.ceil(b.cd * 10) / 10).toFixed(1) : "你";
       const w = b.cd > 0 ? 52 : 34;
       rr(x, px - w/2, py - 12, w, 24, 9); x.fillStyle = "#ffcf33"; x.fill();
@@ -522,7 +539,14 @@ function snake(e) {
     if (drag) return; drag = { id: v.pointerId, x: X, y: Y, cx: X, cy: Y }; if (v.pointerType === "mouse") want = Math.atan2(Y - e.H / 2, X - e.W / 2); }); e.on("pointermove", v => { const [X, Y] = pt(v); if (v.pointerType === "mouse") { want = Math.atan2(Y - e.H / 2, X - e.W / 2); return; } if (drag?.id !== v.pointerId) return; drag.cx = X; drag.cy = Y; const dx = X - drag.x, dy = Y - drag.y, d = Math.hypot(dx, dy); if (d > 6) want = Math.atan2(dy, dx); if (d > 20) { drag.x = X - dx / d * 20; drag.y = Y - dy / d * 20; } }); const up = v => { if (drag?.id === v.pointerId) drag = null; }; e.on("pointerup", up); e.on("pointercancel", up); e.on("lostpointercapture", up);
   const kd = v => { const k = { ArrowUp: -1.571, KeyW: -1.571, ArrowDown: 1.571, KeyS: 1.571, ArrowLeft: 3.1416, KeyA: 3.1416, ArrowRight: 0, KeyD: 0 }[v.code]; if (k !== undefined) want = k; }; addEventListener("keydown", kd);
   const tags = [];
-  const body = (x, pts, col, w, id, a, z, W, H) => { if (pts.length < 2) return; const line = (lw, c, dy = 0) => { x.strokeStyle = c; x.lineWidth = lw; x.lineCap = x.lineJoin = "round"; x.beginPath(); x.moveTo(pts[0][0], pts[0][1] + dy); for (let i = 1; i < pts.length - 1; i++) x.quadraticCurveTo(pts[i][0], pts[i][1] + dy, (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2 + dy); x.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1] + dy); x.stroke(); }; line(w * 2 + 4, "rgba(30,6,0,.28)", 9); line(w * 2 + 5, shade(col, -.62)); line(w * 2, col); line(w * 1.25, shade(col, .2), -w * .2); for (let i = 3; i < pts.length - 1; i += 3) { ell(x, pts[i][0], pts[i][1], w * .64, w * .64); x.fillStyle = shade(col, -.2); x.fill(); ell(x, pts[i][0] - 1.5, pts[i][1] - 3, w * .36, w * .3); x.fillStyle = shade(col, .5); x.fill(); } line(w * .4, "rgba(255,255,255,.33)", -w * .58);
+  const body = (x, pts, col, w, id, a, z, W, H) => { if (pts.length < 2) return;
+    // 整條在畫面外才略過繪製，碰撞仍用完整座標。
+    const dx = W/(2*z)+85, dy = H/(2*z)+85;
+    if (Math.abs(pts[0][0]-cam.x) > dx || Math.abs(pts[0][1]-cam.y) > dy) {
+      const sx = Math.sign(pts[0][0]-cam.x), sy = Math.sign(pts[0][1]-cam.y);
+      if (pts.every(p => (p[0]-cam.x)*sx > dx) || pts.every(p => (p[1]-cam.y)*sy > dy)) return;
+    }
+    const line = (lw, c, dy = 0) => { x.strokeStyle = c; x.lineWidth = lw; x.lineCap = x.lineJoin = "round"; x.beginPath(); x.moveTo(pts[0][0], pts[0][1] + dy); for (let i = 1; i < pts.length - 1; i++) x.quadraticCurveTo(pts[i][0], pts[i][1] + dy, (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2 + dy); x.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1] + dy); x.stroke(); }; line(w * 2 + 4, "rgba(30,6,0,.28)", 9); line(w * 2 + 5, shade(col, -.62)); line(w * 2, col); line(w * 1.25, shade(col, .2), -w * .2); for (let i = 3; i < pts.length - 1; i += 3) { ell(x, pts[i][0], pts[i][1], w * .64, w * .64); x.fillStyle = shade(col, -.2); x.fill(); ell(x, pts[i][0] - 1.5, pts[i][1] - 3, w * .36, w * .3); x.fillStyle = shade(col, .5); x.fill(); } line(w * .4, "rgba(255,255,255,.33)", -w * .58);
     const [X, Y] = pts[0]; x.save(); x.translate(X, Y); x.rotate(a); ell(x, 2, 0, w * 1.3, w * 1.2); x.fillStyle = rg(x, 5, -6, 2, w * 1.5, shade(col, .42), col); x.fill(); out(x, 3, shade(col, -.62)); for (const s of [-1, 1]) { ell(x, 9, s * 8.5, 7, 7.4); x.fillStyle = "#fff"; x.fill(); out(x, 2, shade(col, -.62)); ell(x, 11.500, s * 8.5, 3.7, 4.2); x.fillStyle = "#160a06"; x.fill(); ell(x, 13, s * 8.5 - 1.6, 1.4, 1.4); x.fillStyle = "#fff"; x.fill(); ell(x, 2, s * 14, 4, 2.7); x.fillStyle = "rgba(255,120,110,.75)"; x.fill(); } x.restore();
     const mine = id === me, h = e.tv ? 24 : 13, name = mine ? "你" : tvName(e.c.raw(id));
     const gx = (X-cam.x)*z + W/2, gy = (Y-cam.y)*z + H/2;
@@ -533,7 +557,7 @@ function snake(e) {
   };
   return { off: [e.sess.on("w", apply)], end() { removeEventListener("keydown", kd); }, step(x, dt, W, H) {
     T += dt; ate = Math.max(0, ate - dt * 5); const L = buf[buf.length - 1], go = e.live(); if (P.alive && go && L) { const m = P.step(want, e.raw || dt, performance.now()); if (m) e.sess.live(m); }
-    if (P.on && !P.alive) dead += e.raw || dt; let fx0 = P.on ? P : null; if ((e.see || P.on && !P.alive) && L) { const lead = (follow && L.s.find(s => s[4] && s[0] === follow)) || L.s.reduce((best,s) => s[4] && (!best || s[5] > best[5]) ? s : best, null); if (lead && (e.see || dead > 1.6 || follow)) { fx0 = { x: lead[1], y: lead[2] }; if (!e.see) follow = lead[0]; } } const tv = e.sess.screen, base = tv ? Math.min(W, H) / (2 * (L?.r || C) + 150) : W > H ? Math.max(W / 1350, H / 760) : Math.max(W / 760, H / 1350), k = 1 - .003 ** dt; if (tv) { cam.x = cam.y = C; } else if (fx0) { cam.x = lerp(cam.x, fx0.x, k); cam.y = lerp(cam.y, fx0.y, k); } cam.tz = cam.tz ? lerp(cam.tz, base, 1 - .1 ** dt) : base; const z = tv ? cam.tz : base, o = fx.off();
+    if (P.on && !P.alive) dead += e.raw || dt; let fx0 = P.on ? P : null; if ((e.see || P.on && !P.alive) && L) { const lead = (follow && L.s.find(s => s[4] && s[0] === follow)) || L.s.reduce((best,s) => s[4] && (!best || s[5] > best[5]) ? s : best, null); if (lead && (e.see || dead > 1.6 || follow)) { fx0 = { x: lead[1], y: lead[2] }; if (!e.see) follow = lead[0]; } } const tv = e.sess.screen, base = tv ? Math.min(W, H) / (2 * (L?.r || C) + 150) : W > H ? Math.max(W / 1530, H / 920) : Math.max(W / 760, H / 1350), k = 1 - .003 ** dt; if (tv) { cam.x = cam.y = C; } else if (fx0) { cam.x = lerp(cam.x, fx0.x, k); cam.y = lerp(cam.y, fx0.y, k); } cam.tz = cam.tz ? lerp(cam.tz, base, 1 - .1 ** dt) : base; const z = tv ? cam.tz : base, o = fx.off();
     x.fillStyle = "#2b1a12"; x.fillRect(0, 0, W, H); x.save(); x.translate(W / 2 + o[0], H / 2 + o[1]); x.scale(z, z); x.translate(-cam.x, -cam.y); x.drawImage(pot, C - 940, C - 940, 1880, 1880); if (!L) { x.restore(); return; }
     for (let i = 0; i < 26; i++) { const p = (T * .5 + i * .37) % 1, a = i * 2.4, r = 60 + (i * 137) % 690; ell(x, C + Math.cos(a) * r, C + Math.sin(a) * r, 6 + p * 15, 5 + p * 13); x.strokeStyle = `rgba(255,255,255,${(1 - p) * .35})`; x.lineWidth = 3; x.stroke(); }
     const R = N.radiusAt(L.tm + (e.sess.now() - L.at) / 1000); if (R < 799) { x.beginPath(); x.arc(C, C, 960, 0, TAU); x.arc(C, C, R, 0, TAU, true); x.fillStyle = "rgba(24,7,3,.66)"; x.fill(); for (const [w, c] of [[20, "#3a4046"], [11, "#c5ccd2"], [4, "#ffffff"]]) { x.beginPath(); x.arc(C, C, R + 8, 0, TAU); x.strokeStyle = c; x.lineWidth = w; x.stroke(); } for (let i = 0; i < 16; i++) { const a = i / 16 * TAU + T * .1; fx.p.length < 160 && Math.random() < .05 && fx.add({ x: C + Math.cos(a) * R, y: C + Math.sin(a) * R, k: "smoke", s: 26, c: "#fff3dc", vy: -34, l: 1.1 }); } }
@@ -552,6 +576,7 @@ function snake(e) {
       if (!mine) { const m = ahd[s[0]] ||= { w: 0, l: 0 }, f = 1 - Math.exp(-(e.raw || dt) * 12), gap = (B.at - Aa.at) / 1000; m.w += ((gap > 0 ? clamp(Math.atan2(Math.sin(s[3] - a[3]), Math.cos(s[3] - a[3])) / gap, -N.TURN, N.TURN) * .5 : 0) - m.w) * f; m.l += (lead - m.l) * f; let [hx, hy] = pts[0]; for (let i = 0; i < 4; i++) { const t = m.l / 4; ha += m.w * t; hx += Math.cos(ha) * N.SPD * t; hy += Math.sin(ha) * N.SPD * t; pts.unshift([hx, hy]); } if (window.HS) { const o = HS[s[0]]; if (o) HD.push(Math.hypot(hx - o[0], hy - o[1]) / Math.max(.008, e.raw || dt) / 60); HS[s[0]] = [hx, hy]; } }
       const b = mine ? L.s.find(v => v[0] === me)[6] : s[6]; for (let j = 0; j < b.length; j += 2) { const d = Math.hypot(b[j] - pts[0][0], b[j + 1] - pts[0][1]); if (pts.length > 1 && mine || d > 13) pts.push([b[j], b[j + 1]]); } if (!mine && !s[8]) bods.push({ id: s[0], pts, len: s[9] }); body(x, pts, hue[s[0]] || HUES[0], N.HR, s[0], ha, z, W, H);
       if (mine && !go) {
+        e.locate?.(P.x,P.y,30);
         ell(x, pts[0][0], pts[0][1], N.HR + 10, N.HR + 10);
         x.strokeStyle = "#ffcf33"; x.lineWidth = 5; x.stroke();
       } }
@@ -560,6 +585,12 @@ function snake(e) {
     // 撞到哪裡，圈起來看清楚
     if (bump && !P.alive && dead < 1.6) { const k = Math.min(1, dead * 5); ell(x, bump[0], bump[1], 90 - k * 34, 90 - k * 34); x.strokeStyle = "#ffcf33"; x.lineWidth = 7; x.stroke(); label(x, bump[2] === "pot" ? bump[3] ? "被煮熟了" : "撞到鍋邊" : `撞到${e.c.raw(bump[2])}`, bump[0], bump[1] + 92, 40, "#ffcf33", { o: INK, lw: 9 }); }
     fx.draw(x); x.restore();
+    if (go && P.alive && W > H && !e.see) {
+      const distant = [];
+      for (const s of B.s) if (s[4] && s[0] !== me && (Math.abs(s[1]-cam.x)*z >= W/2 || Math.abs(s[2]-cam.y)*z >= H/2))
+        distant.push({x:s[1],y:s[2],color:hue[s[0]]});
+      if (distant.length) arrows(x,edgeMarks(distant,P,cam.x,cam.y,z,W,H));
+    }
     // 淘汰訊息排在分數下，撞擊處只留下自己的原因。
     for (let i = 0; i < exits.length; i++) {
       const q = exits[i], y = 75 + i * 27;
@@ -610,7 +641,25 @@ function run(e) {
       }
     }
     x.globalAlpha = 1;
-    ell(x, px, gy + 9, 27 * k * (1 - Math.min(.6, y / 300)), 7); x.fillStyle = "rgba(15,5,5,.42)"; x.fill(); drunk(x, px, gy + 6 - y * k, k, T, squash, y > 0, dead, e.who(e.me, "side"), e.face(e.me)); fx.draw(x); x.restore(); head(x, W, String(Math.floor(d / 50)), pass.ready() || helped ? "公尺 · 可三跳" : "公尺"); if (dead > .5) over(x, e, W, H, dead - .5); else { board(x, e, 0, "", W); } } };
+    ell(x, px, gy + 9, 27 * k * (1 - Math.min(.6, y / 300)), 7); x.fillStyle = "rgba(15,5,5,.42)"; x.fill(); drunk(x, px, gy + 6 - y * k, k, T, squash, y > 0, dead, e.who(e.me, "side"), e.face(e.me)); fx.draw(x); x.restore(); head(x, W, String(Math.floor(d / 50)), pass.ready() || helped ? "公尺 · 可三跳" : "公尺"); if (dead > .5) over(x, e, W, H, dead - .5); else if (e.sess.screen) board(x,e,0,"",W);
+    else if (!e.c.local) {
+      const meters = Math.floor(d / 50);
+      let rank = 1, best = null, high = -1;
+      for (const p of e.c.S.players) {
+        if (!p.on || p.id === e.me || !e.pos[p.id]) continue;
+        const v = e.pos[p.id].d[0];
+        if (v > meters) rank++;
+        if (v > high) { high = v; best = p; }
+      }
+      if (best) {
+        const gap = Math.abs(high - meters);
+        const msg = high === meters ? "並肩" : high > meters ? "追" : "領先";
+        const line = rank === 1 && !gap ? "並列第一　"+tvName(best.name) : `第 ${rank} 名　${msg}${tvName(best.name)} ${gap} 公尺`;
+        rr(x,W/2-134,H-38,268,30,9); x.fillStyle = "#281208df"; x.fill();
+        label(x,line, W/2, H-22, 16, "#fff3dc", {f:BODY,w:900,o:INK,lw:4});
+      }
+    }
+  } };
 }
 // 喝茫的你，邊跑邊晃
 function drunk(x, X, Y, k, t, sq, air, dead, A, face) { x.save(); x.translate(X, Y); x.scale(k * (1 + sq * .5), k * (1 - sq)); if (dead) x.rotate(Math.min(1.45, dead * 6)); else x.rotate(air ? -.12 : Math.sin(t * 5) * .1); if (A) A.draw(x, 0, 2, 138, { a: 0, ph: air ? 1.4 : t * 13, m: 1 }); else if (face) x.drawImage(face,-36,-72,72,72); else { rr(x, -18, -72, 36, 72, 13); x.fillStyle = "#f2603c"; x.fill(); out(x, 3); } x.restore(); }
@@ -651,7 +700,7 @@ function roach(e) {
     }
     if (b.guest) { b.guest.x = X; b.guest.y = Y; ell(x, X, Y, 37, 32); x.strokeStyle = "#ffcf33"; x.lineWidth = 4; x.stroke(); }
     ell(x, X, Y + 8, b.kind === "cat" ? 40 : 26, 12); x.fillStyle = "rgba(20,45,38,.28)"; x.fill(); if (b.kind === "cat") cat(x, X, Y, a, b.hurt && t - b.hurt < 1); else { x.save(); x.translate(X, Y); x.rotate(a); x.strokeStyle = b.kind === "gold" ? "#8a5a06" : "#321407"; x.lineWidth = 2.8; x.lineCap = "round"; for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const q = Math.sin(T * 34 + i * 2 + s) * 6; x.beginPath(); x.moveTo(12 - i * 11, s * 9); x.lineTo(17 - i * 15 + q * .6, s * 19); x.lineTo(19 - i * 21 + q, s * 26); x.stroke(); } x.restore(); put(x, bug(b.kind === "gold"), X, Y, 1.12, a); if (b.kind === "gold" && Math.random() < .3) fx.add({ x: X, y: Y, s: 4, c: "#ffe9a0", l: .4, vy: -30 }); } }
-    kitchenTop(x, W, H); fx.draw(x); slap = slap.filter(s => (s.l -= dt) > 0); for (const s of slap) { const k = 1 - s.l / .3, z = k < .22 ? 1.8 - k / .22 * .8 : 1, a = k > .55 ? 1 - (k - .55) / .45 : 1; ell(x, s.x + 6, s.y + 10, 34 * z, 58 * z, s.a); x.fillStyle = `rgba(15,35,30,${.3 * a})`; x.fill(); put(x, slip(), s.x, s.y - (z - 1) * 70, 1.02 * z, s.a, a); } x.restore(); head(x, W, String(n), `剩 ${Math.max(0, Math.ceil(LEN - t))} 秒${pass.ready() ? " · 保連擊" : ""}`, pop); if (fin > .4) over(x, e, W, H, fin - .4);
+    kitchenTop(x, W, H); fx.draw(x); slap = slap.filter(s => (s.l -= dt) > 0); for (const s of slap) { const k = 1 - s.l / .3, z = !fx.calm && k < .22 ? 1.3 - k / .22 * .3 : 1, a = k > .55 ? 1 - (k - .55) / .45 : 1; ell(x, s.x + 6, s.y + 10, 19 * z, 33 * z, s.a); x.fillStyle = `rgba(15,35,30,${.3 * a})`; x.fill(); put(x, slip(), s.x, s.y - (z - 1) * 70, .58 * z, s.a, a * .68); } x.restore(); head(x, W, String(n), `剩 ${Math.max(0, Math.ceil(LEN - t))} 秒${pass.ready() ? " · 保連擊" : ""}`, pop); if (fin > .4) over(x, e, W, H, fin - .4);
     else {
       const top = e.c.S.players.reduce((a,p) => p.on && p.id !== e.me && e.pos[p.id] && (!a || e.pos[p.id].d[0] > e.pos[a.id].d[0]) ? p : a, null);
       if (top) {
@@ -680,14 +729,14 @@ function catchG(e) {
     for (const b of L) { if (b.done || t < b.at) continue; const q = (t - b.at) * b.v, Y = -40 + q * H, X = clamp(b.x + Math.sin(q * 5 + b.rot) * b.dr * .4, .05, .95) * W; if (Y > py - 24 && Y < py + 48 && onPlate(X - X0, Y - py - 11 - pop * 4, hw, tilt)) { b.done = 1; if (b.kind === "chili") { if (pass.spend()) { fx.pop("蝦幫你擋辣", W / 2, py - 60, "#ffcf33", 30); continue; } n = Math.max(0, n - 3); combo = 0; bad = 1; fx.pop("好辣！−3", X, py - 60, "#ff8a70", 42); fx.burst(X, py - 20, 22, { c: ["#ff3a1c", "#ffb02e", "#ffe08a"], v: 300, l: .5, s: 9, up: 140 }); fx.shake(16); sfx("spicy"); buzz([60, 30, 60]); pile = []; } else { pass.earn(b.kind === "prawn"); combo++; e.feel.score(false); const m = 1 + Math.min(4, Math.floor(combo / 5)), v = (b.kind === "prawn" ? 5 : 1) * m; n += v; pop = 1; fx.pop("+" + v, X, py - 54, m > 1 || v > 4 ? "#ffcf33" : "#fff", 34 + m * 4); fx.burst(X, py - 18, 8, { c: b.kind === "prawn" ? ["#ffb27a", "#fff3c4"] : ["#b6e07a", "#e4f6b8"], v: 170, l: .35, s: 6, up: 90 }); sfx("combo", combo); if (combo % 5 === 0 && combo <= 20) { fx.pop(`${m} 倍`, W / 2, H * .5, "#ffcf33", 66); sfx("perfect", m * 3); } if (combo % 10 === 0) e.c.act("hot"); if (pile.length < 16) pile.push([b.kind, (Math.random() - .5) * 74, Math.random() * 3]); } } else if (Y > H + 30) { b.done = 1; if (!b.guest && b.kind === "bean") e.link?.send(Math.floor(t / 3), { sprite: it.bean() }); if (b.kind !== "chili") { if (combo > 4) sfx("back"); combo = 0; } } } if (t >= LEN) { fin = .001; e.lab = `${n} 分`; sfx("finish"); e.finish(n); } if (performance.now() - sent > 300) { sent = performance.now(); e.sess.send({ t: "pos", link: e.link?.packet, d: [n, 0, fin ? 1 : 0] }); } } else if (fin) fin += dt; const o = fx.off(); x.save(); x.translate(o[0], o[1]); shopWall(x, W, H); for (const b of L) { if (b.done || t < b.at) continue; const q = (t - b.at) * b.v, Y = -40 + q * H, X = clamp(b.x + Math.sin(q * 5 + b.rot) * b.dr * .4, .05, .95) * W; if (b.guest) { b.guest.x = X; b.guest.y = Y; ell(x, X, Y, 30, 30); x.lineWidth = 4; x.strokeStyle = "#ffcf33"; x.stroke(); } put(x, it[b.kind](), X, Y, .98, b.rot + b.vr * (t - b.at)); } { const A = e.who(e.me, "bust"), z = hw / 68; if (A) { x.save(); x.translate(X0 - tilt * 26, H * .885 - 24 * z + pop * 2); x.rotate(-tilt * .35); if (bad > .3) x.translate(Math.sin(T * 60) * 3, 0); A.draw(x, 0, 0, 290 * z, { a: Math.PI / 2 - clamp(tilt * 4, -.8, .8) }); x.restore(); } shopBar(x, W, H); } // 人站在檯子後面端著盤子
     x.save(); x.translate(X0, py + 11 + pop * 4); x.rotate(tilt); x.scale(hw / 68, hw / 68); pile.forEach(([k, a], i) => put(x, it[k](), a * (1 - Math.floor(i / 6) * .22), -15 - Math.floor(i / 6) * 11, .56, i * 1.3)); put(x, plate(), 0, 4); x.restore(); fx.draw(x); if (bad > 0) { x.fillStyle = `rgba(255,50,20,${bad * .28})`; x.fillRect(-20, -20, W + 40, H + 40); } x.restore(); head(x, W, String(n), `剩 ${Math.max(0, Math.ceil(LEN - t))} 秒${pass.ready() ? " · 擋辣" : ""}${combo > 4 ? `　${1 + Math.min(4, Math.floor(combo / 5))} 倍` : ""}`, pop); if (fin > .4) over(x, e, W, H, fin - .4); else if (e.c.S.players.length < 8) board(x, e, 0, "", W);
     else {
-      // 落物區只留領先者，和分數並排。
+      // 盤子下方留給對手分數。
       let best, value = -1;
       for (const p of e.c.S.players) if (p.on && p.id !== e.me && e.pos[p.id]?.d[0] > value) {
         best = p; value = e.pos[p.id].d[0];
       }
       if (best) {
         const name = [...best.name].slice(0, 3).join("");
-        txt(x, name + " " + value, W - 9, 28, 14, "#fff3dc", { a:"right", w:700, f:BODY, o:INK, lw:4 });
+        label(x, name + " " + value + " 分", clamp(X0,64,W-64), H-18, 16, "#ffcf33", { w:900, f:BODY, o:INK, lw:4 });
       }
     } } };
 }
@@ -789,7 +838,7 @@ function tag(e, seat) {
       if (!S) { ents.sort((a, b) => a.y - b.y).forEach(q => q.d()); x.restore(); banner && ban(x, W, H, rt); return; }
       for (const s of stools) { // 影子先出現，板凳再掉下來
         const [i, X, Y, bad, by, z0] = s, d = drops[i] ??= { z: z0, k: 0 }; d.z = Math.max(0, d.z - rt); d.k = Math.max(0, d.k - rt * 4); if (!d.z && !fell.has(i)) { fell.add(i); d.k = 1; if (inV(X, Y)) { sfx("step"); fx.burst(X, Y + 24, 6, { k: "smoke", c: "#fff3dc", v: 120, s: 16, l: .35 }); } } if (!inV(X, Y, 60) && !d.z) continue;
-        const h = (d.z / ST.FALL) ** 2 * 520, k = 1 - Math.min(1, d.z / ST.FALL) * .55; ents.push({ y: Y - 2, d: () => { ell(x, X, Y + 25, 42 * k, 17 * k); x.fillStyle = `rgba(20,5,0,${.18 + k * .26})`; x.fill(); if (!by && !bad && !d.z) { const g = .5 + .5 * Math.sin(T * 8); ell(x, X, Y + 6, 52 + g * 9, 43 + g * 7); x.strokeStyle = `rgba(255,207,51,${.45 + g * .4})`; x.lineWidth = 6; x.stroke(); } x.save(); x.translate(X + (bad ? Math.sin(T * 9 + i) * 1.6 : 0), Y + 4 - h); x.scale(1 + d.k * .16, 1 - d.k * .2); put(x, stoolS(bad ? 1 : 0), 0, 0); x.restore(); } });
+        const h = (d.z / ST.FALL) ** 2 * 520, k = 1 - Math.min(1, d.z / ST.FALL) * .55; ents.push({ y: Y - 2, d: () => { ell(x, X, Y + 25, 42 * k, 17 * k); x.fillStyle = `rgba(20,5,0,${.18 + k * .26})`; x.fill(); if (!by && !bad && !d.z) { const g = fx.calm ? 1 : .5 + .5 * Math.sin(T * 8); ell(x, X, Y + 6, 52 + g * 9, 43 + g * 7); x.strokeStyle = `rgba(255,207,51,${.78 + g * .22})`; x.lineWidth = 9; x.stroke(); } x.save(); x.translate(X + (bad ? Math.sin(T * 9 + i) * 1.6 : 0), Y + 4 - h); x.scale(1 + d.k * .16, 1 - d.k * .2); put(x, stoolS(bad ? 1 : 0), 0, 0); x.restore(); } });
       }
       const names = [], used = [
         { x: W/2, y: 23, w: 154, h: 23 },
@@ -817,6 +866,7 @@ function tag(e, seat) {
       // 名牌讓開角色和鞭炮，太擠就省略次要名字。
       names.sort((a,b) => (b.mine ? 2 : b.hot ? 1 : 0) - (a.mine ? 2 : a.hot ? 1 : 0));
       for (const n of names) {
+        if (n.mine) e.locate?.(n.gx,n.gy-16,40);
         if (n.gx < 0 || n.gx > W || n.gy < 0 || n.gy > H) continue;
         const img = n.ns(), scale = e.sess.screen ? tvZ(z,e.sess.fan)*z : Math.max(.6,z);
         const hp = !n.b[6] && e.g.lv > 1 ? e.g.lv : 0, extra = hp ? 7 : 0;
@@ -840,13 +890,24 @@ function tag(e, seat) {
       const nearest = Math.max(0, ...hold.map(b => 1 - b[5])); if (hold.length && (tk -= rt) <= 0) { tk = lerp(.62, .1, nearest); if (mineHot || !P || hold.some(b => Math.hypot(at(b[0])[0] - cx, at(b[0])[1] - cy) < 700)) sfx("tick"); if (mineHot && mineHot < .35) buzz(8); }
       if (seat) {
         const go = phase === "sit", title = go ? free ? `停！剩 ${free} 張` : "坐滿了" : `第 ${rnd || 1} 輪`;
-        const hint = ghost() ? go ? "衝去嚇對手" : "先跟緊，停樂補衝刺" : go ? my?.[14] ? "坐穩了" : "快找板凳坐" : banner?.map ? A.MAP.s : `還有 ${live.length} 個人`;
+        const hint = ghost() ? go ? "衝去嚇對手" : "先跟緊，停樂補衝刺" : go ? my?.[14] ? "坐穩了" : "快找板凳坐" : "停樂找黃圈";
         const w = Math.min(W-125, [...title].length*24 + [...hint].length*16 + 35);
         x.fillStyle = "rgba(45,15,6,.9)"; rr(x,W/2-w/2,6,w,37,12); x.fill();
         label(x,title,W/2-w/2+12,25,24,go?"#ffcf33":"#fff3dc",{a:"left"});
         label(x,hint,W/2+w/2-12,25,16,go?"#fff3dc":"#ffcf33",{a:"right",w:900,f:BODY});
       }
-      else label(x, `剩 ${live.length} 人`, W / 2, 38, 36, "#fff3dc", { o: INK, lw: 8 }); if (!seat && !hold.length && calm > 0 && e.live() && live.length > 1) label(x, "找地方躲好", W / 2, 74, 18, "#ffcf33", { o: INK, lw: 6, w: 900, f: BODY });
+      else {
+        let close, dist = Infinity;
+        if (P && !my?.[18]) for (const b of hold) {
+          const q = move[b[0]];
+          if (!q) continue;
+          const d = (q.x-P.x)**2 + (q.y-P.y)**2;
+          if (d < dist) { dist = d; close = b; }
+        }
+        const title = my?.[18] ? "快傳出去" : close ? "最近的鞭炮　" + tvName(raw(close[0])) : "剩 " + live.length + " 人";
+        label(x,title,W/2,32,24,hold.length?"#ffcf33":"#fff3dc",{o:INK,lw:5});
+      }
+      if (!seat && !hold.length && calm > 0 && e.live() && live.length > 1) label(x, "找地方躲好", W / 2, 74, 18, "#ffcf33", { o: INK, lw: 6, w: 900, f: BODY });
       for (let i = feed.length - 1; i >= 0; i--) if ((feed[i].l -= rt) <= 0) feed.splice(i, 1); feed.forEach((f, i) => { x.globalAlpha = Math.min(1, f.l * 2); x.font = `900 13px ${BODY}`; const w = x.measureText(f.t).width + 18, y = 74 + i * 25; x.fillStyle = f.me === 1 ? "rgba(255,207,51,.95)" : f.me === 2 ? "rgba(213,38,28,.92)" : "rgba(22,8,4,.66)"; rr(x, W - w - 8, y - 11, w, 22, 7); x.fill(); label(x, f.t, W - 17, y + 1, 13, f.me === 1 ? INK : "#fff3dc", { a: "right", w: 900, f: BODY }); x.globalAlpha = 1; });
       banner && ban(x, W, H, rt); if (e.see || !P) return;
       const by = H - (H < 460 ? 78 : 118), jx = joy?.x0 ?? 86, jy = joy?.y0 ?? by; x.globalAlpha = joy ? .95 : .5; ell(x, jx, jy, 58, 58); x.fillStyle = "rgba(22,8,4,.4)"; x.fill(); x.strokeStyle = "rgba(255,243,220,.55)"; x.lineWidth = 3; x.stroke(); { const dx = joy ? joy.x - jx : 0, dy = joy ? joy.y - jy : 0, d = Math.hypot(dx, dy), k = d > 48 ? 48 / d : 1; ell(x, jx + dx * k, jy + dy * k + 3, 28, 28); x.fillStyle = "#998f7d"; x.fill(); ell(x, jx + dx * k, jy + dy * k, 28, 28); x.fillStyle = "#fff3dc"; x.fill(); } x.globalAlpha = 1;

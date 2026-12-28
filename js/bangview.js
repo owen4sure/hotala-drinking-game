@@ -180,6 +180,16 @@ export function bang(e) {
       fx.draw(x); if (miss > 0 && !fx.calm) { x.fillStyle = `rgba(255,40,20,${miss * .12})`; x.fillRect(-20, -20, W + 40, H + 40); } x.restore();
       // 分數
       const hx = G.flat ? W - 92 : W / 2, hy = G.flat ? 64 : 57; label(x, String(Math.round(show)), hx, hy, 58, "#ffcf33", { o: INK, lw: 11 }, 1 + pop * .12); const m = mult(combo), sub = t < 0 ? C.tune.n : roll ? "狂敲加分" : combo > 1 ? `連敲 ${combo}${m > 1 ? `　${m} 倍` : ""}` : `剩 ${Math.max(0, Math.ceil(C.end - t))} 秒`; label(x, sub, hx, hy + (G.flat ? 41 : 35), m > 1 && t > 0 && !G.flat ? 20 : 17, m > 1 && t > 0 ? "#ffe07a" : "#fff3dc", { w: 900, f: BODY, o: INK, lw: 5 }, fx.calm || G.flat ? 1 : 1 + up * .1);
+      if (!fin && !e.see && !e.c.local && e.g.ids?.length >= 7) {
+        let high = sc, leader = "你", tied = false;
+        for (const p of e.c.S.players) {
+          const v = e.pos[p.id]?.d[0];
+          if (!p.on || p.id === e.me || v == null) continue;
+          if (v > high) { high = v; leader = [...p.name].slice(0,3).join(""); tied = false; }
+          else if (v === high) tied = true;
+        }
+        if (high) label(x,leader+(tied?" 並列 ":" 領先 ")+high+" 分",G.flat ? W-92 : G.cx,G.flat ? H-64 : H-15,16,"#ffcf33",{f:BODY,w:900,o:INK,lw:4});
+      }
       if (stop && !heard && !isMuted() && hasMusic()) label(x, "點一下開音樂", W / 2, H * .5, 24, "#fff3dc", { o: INK, lw: 5 });
       if (roll) { label(x, "狂敲！", G.cx, (G.y0 + G.y1) / 2 - 16, 82, "#ffcf33", { o: INK, lw: 15 }, 1 + pulse * .14); label(x, `${rolls} 下`, G.cx, (G.y0 + G.y1) / 2 + 48, 34, "#fff", { o: INK, lw: 8 }); }
       if (fin > .4) over(x, e, W, H, fin - .4); if (fin > .7) label(x, `完美 ${per}　不錯 ${good}　最長連敲 ${most}`, W / 2, H * .42 - 62, 17, "#fff3dc", { w: 900, f: BODY, o: INK, lw: 5 });

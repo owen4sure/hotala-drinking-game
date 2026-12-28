@@ -19,11 +19,11 @@ function Card({ c, s }) {
 }
 function Mine({ c }) {
   const { g, me } = c, [t, set] = useDraft(c), bad = t.trim() && leak(g.word, t), go = () => { sfx("ok"); c.act("said", bad ? "" : t); }, n = useLeft(c, go);
-  return html`<div class="undh"><h2>換你了，說一句</h2><${Clk} n=${n}/></div><p>${g.word === "你是白板" ? "你沒有詞，聽別人怎麼說，跟著掰。" : "描述你的詞，不能用到詞裡的字。"}</p><${Card} key=${me + "." + g.n} c=${c} s=1/>${g.say.length > 0 && html`<p class="undl">前面說過：${g.say.map(x => x[1]).slice(-8).join("、")}</p>`}<input class="in mt" maxlength="12" placeholder="關鍵字，給大家看（可以不填）" aria-label="關鍵字" value=${t} onInput=${e => set(e.target.value)}/>${bad && html`<p class="undx" role="alert">用到詞裡的字了，換個說法</p>`}<button class="b mt" disabled=${!!bad} onClick=${go}>說完了，換下一個</button>`;
+  return html`<div class="undh"><h2>換你描述，說一句就好</h2><${Clk} n=${n}/></div><p>${g.word === "你是白板" ? "你沒有詞，聽別人怎麼說，跟著掰。" : "描述你的詞，不能用到詞裡的字。"}</p><${Card} key=${me + "." + g.n} c=${c} s=1/>${g.say.length > 0 && html`<p class="undl">前面說過：${g.say.map(x => x[1]).slice(-8).join("、")}</p>`}<input class="in mt" maxlength="12" placeholder="關鍵字，給大家看（可以不填）" aria-label="關鍵字" value=${t} onInput=${e => set(e.target.value)}/>${bad && html`<p class="undx" role="alert">用到詞裡的字了，換個說法</p>`}<button class="b mt" disabled=${!!bad} onClick=${go}>說完了，換下一個</button>`;
 }
 function Talk({ c }) {
   const { g, me } = c, al = g.ids.filter(i => !g.out.includes(i)), few = g.od.length < al.length, n = useLeft(c), inn = al.includes(me);
-  if (!g.t) return html`<h2>吵一吵，誰怪怪的？</h2><${Board} c=${c} ids=${al}/>${!c.sess.screen && html`<button class="b mt" onClick=${() => c.act("tovote")}>吵完了，投票</button>`}`;
+  if (!g.t) return html`<h2>哪兩個人說的對不上？</h2>${!c.sess.screen && html`<p>聊完誰都能按「開始投票」</p>`}<${Board} c=${c} ids=${al}/>${!c.sess.screen && html`<button class="b mt" onClick=${() => c.act("tovote")}>開始投票</button>`}`;
   if (c.local) return html`<h2>${c.nm(g.t)}，說一句</h2><p>不能說出詞裡的字，也不能重複別人的話。</p><${Board} c=${c} ids=${al}/><button class="b mt" onClick=${() => { sfx("ok"); c.act("said", ""); }}>說完了，換下一個</button>`;
   if (g.t === me) return html`<${Mine} key=${g.r} c=${c}/>`;
   return html`<div class="undh"><h2>${c.nm(g.t)} 正在說</h2><${Clk} n=${n}/></div>${few && html`<p>這輪只有最可疑的三個人要說</p>`}${inn && html`<${Card} key=${me + "." + g.n} c=${c} s=1/>`}<${Board} c=${c} ids=${al}/>${c.boss && html`<button class="b pap sm mt advance" onClick=${() => c.act("said", "")}>他說完了，換下一個</button>`}`;

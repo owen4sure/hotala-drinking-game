@@ -377,7 +377,7 @@ export function splash(e) {
       const pulse = Math.sin(t*(time<.65?27:11))*.08;
       if (time<.8) {
         const warnCell = j => {
-          if (time) box(x,X(j)-S/2,Y(j)-S/2,S,S,0,"#ff311336",4,"#dc2e16aa");
+          if (time) box(x,X(j)-S/2,Y(j)-S/2,S,S,0,"#ff311358",7,"#af1d0eee");
           else put(x,water(false),X(j),Y(j));
         };
         warnCell(i);
@@ -421,6 +421,7 @@ export function splash(e) {
         stroke(x,10,INK); stroke(x,6,c); x.rotate(Math.PI/2);
       }
       x.restore();
+      if (focus===self) e.locate?.(self.px,self.py,27);
       badge(x,focus,z,people);
     }
     if (self?.row[6] && !self.row[19] && !self.fall) {

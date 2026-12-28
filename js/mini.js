@@ -49,7 +49,7 @@ function scores(e, game) {
       x.textAlign = "right"; x.fillStyle = d[2] ? PAPER : GOLD; x.fillText(game.fmt(d[0]), cx + cw / 2 - 11, cy, 72);
     }
   }
-  return (x, dt, W, H, n, done, reason, side = 0) => {
+  return (x, dt, W, H, n, done, reason, side = 0, rimY = 0) => {
     if (!e.live()) return;
     // 切到背景再回來時，也要在房間收分前送出手上的成績。
     if (!done && e.sess.now() >= (e.g.due || e.g.since + game.limit) - 1300) { done = true; reason = "時間到"; }
@@ -61,7 +61,10 @@ function scores(e, game) {
         .sort((a, b) => e.pos[b.id].d[0] - e.pos[a.id].d[0]);
     }
     if (!done) {
-      if (side) board(x, side / 2, H * .52, side, 1, game === GAMES.tray ? 3 : 4);
+      if (rimY && rows.length) {
+        const p = rows[0];
+        label(x,[...p.name].slice(0,3).join("") + " " + game.fmt(e.pos[p.id].d[0]),W/2,rimY,16,GOLD,hintStyle);
+      } else if (side) board(x, side / 2, H * .52, side, 1, game === GAMES.tray ? 3 : 4);
       else board(x, W / 2, H - 29, W - 8, W >= 610 ? 3 : 2, W >= 610 ? 3 : 2);
       return;
     }
@@ -272,8 +275,8 @@ export function tray(e) {
     oval(x, b, by, 26 * u, 26 * u, "#3e150e", 3, "#eab24f");
     line(x, b - 20 * u, by, b + 20 * u, by, 1.5, "#ffdfac88"); line(x, b, by - 20 * u, b, by + 20 * u, 1.5, "#ffdfac88");
     oval(x, b + w.ax * 19 * u, by + w.ay * 19 * u, 7 * u, 7 * u, GOLD, 2, WHITE);
-    label(x, hint, wide ? b : cx, wide ? by + 45 * u : iy + 38 * u, Math.round((wide ? 16 : 18) * u), PAPER, hintStyle);
-    hud(x, dt, W, H, score, w.done, spill ? "全部灑光" : "端到打烊", wide ? side : 0);
+    label(x, hint, wide ? b : cx, wide ? by + 45 * u : H - 24, Math.round((wide ? 16 : 18) * u), PAPER, hintStyle);
+    hud(x, dt, W, H, score, w.done, spill ? "全部灑光" : "端到打烊", wide ? side : 0, wide ? 0 : iy + 39*u);
   } };
 }
 

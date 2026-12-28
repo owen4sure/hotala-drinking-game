@@ -117,7 +117,16 @@ export function rush(e) {
     if (!wait && !fin) { // 進度十五格＋分數
       const gw = side ? Math.min(12, (CX - 180 * K - 20) / N) : Math.min(17, (W - 62 - 84) / N), gx = side ? (CX - 180 * K) / 2 - gw * N / 2 : 62, gy = side ? H - 22 : 24; if (!e.see) for (let i = 0; i < N; i++) { const p = w.T[i]; rr(x, gx + i * gw, gy - 6, gw - 3, 12, 3); fil(x, p.ok === null || i > w.i ? i === w.i ? "#fff" : "rgba(22,8,4,.45)" : p.ok ? "#6fe08a" : "#ff5a3c"); if (i >= DOUBLE) out(x, 1.5, GOLD); }
       if (!e.see) txt(x, String(w.score), side ? CX + 180 * K + (W - CX - 180 * K) / 2 : W - 18, side ? 44 : 26, 40 * (fx.calm ? 1 : 1 + pop * .25), GOLD, { a: side ? "center" : "right", o: INK, lw: 8 }); else txt(x, `第 ${q.i + 1} 關，共 ${N} 關`, side ? (CX - 180 * K) / 2 : W / 2, side ? H * .34 + 146 : 26, side ? 24 : 20, CREAM, { w: 900, f: BODY, o: INK, lw: 5 });
-      if (side) roster(x, CX + 180 * K + (W - CX - 180 * K) / 2, e.see ? 50 : 88, W - CX - 180 * K - 8, e.sess.screen ? 12 : 8); else roster(x, W / 2, H - 46, W - 10, Math.max(3, Math.floor((W - 10) / 104) * 2));
+      if (!e.see && !e.c.local) {
+        let best, value = -1, stage;
+        for (const p of e.c.S.players) {
+          const d = e.pos[p.id]?.d;
+          if (!p.on || p.id === e.me || !d || d[0] <= value) continue;
+          best = p; value = d[0]; stage = d[3];
+        }
+        const place = Number.isInteger(stage) ? "第 " + (stage+1) + " 關" : "";
+        if (best) label(x,[...best.name].slice(0,3).join("")+" "+place+" "+value+" 分",side ? (CX+180*K+W)/2 : W/2,side ? 92 : H-24,16,GOLD,{f:BODY,w:900,o:INK,lw:4});
+      } else if (side) roster(x, CX + 180 * K + (W - CX - 180 * K) / 2, e.see ? 50 : 88, W - CX - 180 * K - 8, e.sess.screen ? 12 : 8); else roster(x, W / 2, H - 46, W - 10, Math.max(3, Math.floor((W - 10) / 104) * 2));
     }
     if (fin > .5) { over(x, e, W, H, fin - .5); }
   } };

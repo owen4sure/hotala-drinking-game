@@ -1,12 +1,12 @@
-// 掛羊頭：蓋著蓋子上菜，嘴巴都說是招牌菜。誰都能掀蓋，掀錯自己受罰。受罰的從六個杯子挑一杯，一杯是高粱
+// 掛羊頭：蓋好菜再上桌，每盤都說是招牌菜。誰都能掀蓋，掀錯自己受罰。受罰的從六個杯子挑一杯，一杯是高粱
 export const MEAT = ["羊肉", "牛肉", "豬肉", "老闆招待"], CUPS = 6, FLIP = 4200, SAFE = 2600, ANY = 3;
 const size = n => n <= 4 ? 5 : n <= 8 ? 4 : 3, good = (g, c) => c === g.d || c === ANY;
 export function deck(T, n) { const N = n * size(n), J = Math.max(1, Math.round(N / 10)), L = Array(J).fill(ANY); for (let i = 0; L.length < N; i++) L.push(i % 3); return T.shuf(L); }
 // 不能一直拖。練習時輪到自己不催，一支手機也不催
 const clock = (T, id, s = 35) => T.local || T.S.mode === "solo" && !T.P(id)?.bot ? { endAt: 0, due: 0 } : { endAt: T.now() + s * 1000, len: s, due: T.now() + s * 1000 + 700 };
 export const sheep = {
-  n: "掛羊頭", f: "wit", min: 2, mins: 5, clip: 1, openV: 1, d: "蓋著蓋子上菜，嘴巴都說是招牌菜。誰在騙人，掀開來看。",
-  how: ["每一輪掛一種招牌，例如羊肉。輪到你就蓋著蓋子上一到三盤，不管裡面是什麼，都要說是羊肉。", "覺得他在騙，誰都可以搶著掀蓋。只要有一盤不是，就是掛羊頭，上菜的人受罰。全是真的，掀的人受罰。老闆招待可以當任何一種肉。", "受罰的人從六個杯子挑一杯。五杯是茶，一杯是高粱。", "挑到茶就換招牌、重新發牌。挑到高粱喝兩口，這局結束，再公布誰騙過了大家。"], lc: "一支手機照順序來：只有下一個要上菜的人可以掀蓋。",
+  n: "掛羊頭", f: "wit", min: 2, mins: 5, clip: 1, openV: 1, d: "蓋好菜再上桌，每盤都說是招牌菜。誰在騙人，掀開來看。",
+  how: ["每輪換招牌。招牌寫羊肉，就蓋好一到三盤端上桌，每盤都說是羊肉。", "誰都能搶著掀蓋。有一盤假貨就罰上菜的人，全是真的就罰掀蓋的人。「老闆招待」算任一種肉。", "受罰的人從六個杯子挑一杯。五杯是茶，一杯是高粱。", "挑到茶就換招牌、重新發牌。挑到高粱喝兩口，這局結束，再公布誰騙過了大家。"], lc: "一支手機照順序來：只有下一個要上菜的人可以掀蓋。",
   start(T) { const ids = [...T.ids]; return { ids, tr: Array(CUPS).fill(0), bad: T.rnd(CUPS), fib: {}, pn: {}, ...this.deal(T, ids, T.any, -1, 1) }; },
   deal(T, ids, t, old, rd) { const D = deck(T, ids.length), k = size(ids.length); let d; do d = T.rnd(3); while (d === old); return { ph: "play", rd, d, h: Object.fromEntries(ids.map((i, n) => [i, D.slice(n * k, n * k + k).sort((a, b) => a - b)])), t, must: 0, last: null, by: null, lie: null, x: null, v: {}, ...clock(T, t) }; },
   need: () => null,

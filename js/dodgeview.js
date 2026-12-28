@@ -474,7 +474,8 @@ function matchView(e) {
     x.restore();
     if (ball) put(x, riceS(ball, power >= 1), a + Math.cos(an + .56) * 42, b + Math.sin(an + .56) * 35 - 4, 1.24 + .08 * Math.sin(T * 10));
     if (!team && alive) for (let j = 0; j < 3; j++) oval(x, a + (j - 1) * 15, b + 39, 6, 6, j < p.hp ? GOLD : "#5c3729", 2);
-    p.cap = stunned ? "接空" : guard ? "接！" : mine ? "你" : p.name;
+    if (mine) e.locate?.(a,b-10,33);
+    p.cap = ball ? (mine ? "你有球" : "持球") : stunned ? "接空" : guard ? "接！" : mine ? "你" : p.name;
   }
   function badge(x, p, watching = false) {
     const mine = p.id === me, a = X(p), b = Y(p), z = p.hp ? 1 : .82;
@@ -493,6 +494,7 @@ function matchView(e) {
     }
     y = Math.min((v.H - v.cy - 12) / v.z, y);
     p.nx = cx; p.ny = y; p.nw = width * sz; p.named = true;
+    if (holding(p)) watching = true;
     if (mine || watching) {
       rr(x, cx - width*sz/2, y-16*sz, width*sz, 32*sz, 10*sz);
       x.fillStyle = mine ? GOLD : PAPER; x.fill();

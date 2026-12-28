@@ -15,16 +15,26 @@ export function Zap({ c, pos }) {
   if (!live.length && !L.length) return null;
   const focus = live.reduce((a,i) => !a || (pos[i]?.d[0] ?? -1) > (pos[a]?.d[0] ?? -1) ? i : a, null);
   const d = pos[focus]?.d;
+  const rival = c.S.game === "stack" && d && live.reduce((a,i) =>
+    i !== focus && pos[i] && (!a || pos[i].d[0] > pos[a].d[0]) ? i : a, null);
+  const cue = i => {
+    if (c.S.game !== "order") return "";
+    if (g.zv?.[i]) return "中過";
+    const seat = (g.ids.indexOf(i) - g.ids.indexOf(c.me) + g.ids.length) % g.ids.length;
+    if (seat === g.ids.length - 1) return "上家";
+    if (seat === 1) return "下家";
+    return c.P(i)?.wins ? c.P(i).wins + "勝" : "";
+  };
   const jump = c.S.game === "run" && d ? clamp(d[1]/6,0,28) : 0;
   return html`<div class="watchGame">
     <div class="watchSeat">
       <p>你　${fmt(g.v[c.me])}</p><strong>${ownMoment(c)}</strong>
       ${focus && html`<div class="watchLead" data-focus=${focus}>
         <img style=${"transform:translateY(-"+jump+"px)"} src=${c.pic(c.P(focus).av)} alt=""/>
-        <span><small>跟看</small> ${c.raw(focus)}<b>${d ? fmt(d[0]) : "還在玩"}</b></span>
+        <span><small>跟看</small> ${c.raw(focus)}<b>${d ? fmt(d[0]) : "還在玩"}</b>${rival && html`<small>${c.raw(rival)}${d[0] === pos[rival].d[0] ? " 同層" : " 差 " + (d[0]-pos[rival].d[0]) + " 層"}</small>`}</span>
       </div>`}
     </div>
-    ${L.length > 0 && html`<div class="zap"><p>${mine ? html`<b>你害到${c.raw(mine[1])}了！</b>` : wait > 0 ? z?.[1] === c.me ? html`<b>丟中${c.raw(z[2])}！</b>再 ${wait} 秒可以丟` : `再 ${wait} 秒可以丟` : "丟抹布給誰？"}</p><div>${L.map(i => { const safe = now - (g.zv?.[i]?.[1] || 0) < ZAP_SAFE; return html`<button key=${i} disabled=${wait > 0 || safe} onClick=${() => { sfx("whoosh"); buzz(20); c.act("zap", i); }}><img src=${c.pic(c.P(i)?.av)} alt=""/><span>${c.raw(i)}<small>${pos[i] ? fmt(pos[i].d[0]) : "還在玩"}</small></span></button>`; })}</div></div>`}</div>`;
+    ${L.length > 0 && html`<div class="zap"><p>${mine ? html`<b>你害到${c.raw(mine[1])}了！</b>` : wait > 0 ? z?.[1] === c.me ? html`<b>丟中${c.raw(z[2])}！</b>再 ${wait} 秒可以丟` : `再 ${wait} 秒可以丟` : "丟抹布給誰？"}</p><div>${L.map(i => { const safe = now - (g.zv?.[i]?.[1] || 0) < ZAP_SAFE; return html`<button key=${i} disabled=${wait > 0 || safe} onClick=${() => { sfx("whoosh"); buzz(20); c.act("zap", i); }}><img src=${c.pic(c.P(i)?.av)} alt=""/><span>${c.raw(i)}<small>${pos[i] ? fmt(pos[i].d[0]) : "還在玩"} ${safe ? "保護中" : cue(i)}</small></span></button>`; })}</div></div>`}</div>`;
 }
 // 一條溼抹布：藍格子、邊邊捲起來，旁邊噴水
 const rag = () => sprite("wetRag", 300, 270, x => {

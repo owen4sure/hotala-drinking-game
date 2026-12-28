@@ -406,7 +406,7 @@ export function slide(e) {
       for (const p of roster) p.on = !!e.c.P(p.id)?.on;
       const next = queue.slice(g.k % queue.length + 1).filter(p => p.on);
       const ahead = next.indexOf(players.get(e.me));
-      waiting = !e.c.local && ahead >= 0 ? ahead ? `這杯後再等 ${ahead} 人` : "下一杯換你" :
+      waiting = !e.c.local && ahead >= 0 ? ahead ? `下杯換${next[0].name}，再 ${ahead} 人到你` : "下一杯換你" :
         next.length ? "下一杯換 " + next[0].name : round === g.per ? "最後一杯" : "本輪最後一杯";
     }
     let power = null, slope = 0, hint = "";

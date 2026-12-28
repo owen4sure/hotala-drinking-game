@@ -2066,3 +2066,44 @@ body{font-size:1rem}
 #app .tvp:has(.shw) .turnPoint{margin:4px 0}
 #app .tvp .shw li>div>:not(em){width:64px;height:64px;max-width:none}
 #app .tvp .shw li>div>em{left:calc(100% - 6px);right:auto;top:0;white-space:nowrap}
+/* 選打法和進場都橫拿 */
+@media (orientation:portrait) and (pointer:coarse) {
+  #app[data-dish=gun][data-phase=ready] {
+    inset:var(--st) auto auto 100vw;margin:0;padding:0;
+    width:calc(100vh - var(--st) - var(--sb));max-width:none;height:100vw;
+    transform-origin:0 0;transform:rotate(90deg)
+  }
+  #app[data-dish=gun][data-phase=ready] .gap{display:none}
+  #app[data-dish=gun][data-phase=ready] .pan{max-height:none;flex:1;padding:8px 14px}
+  #app[data-dish=gun][data-phase=ready] .pan>.advance{position:sticky;bottom:0;z-index:3;box-shadow:inset 0 -5px 0 var(--e)}
+  @supports(height:1dvh){
+    #app[data-dish=gun][data-phase=ready]{width:calc(100dvh - var(--st) - var(--sb))}
+  }
+}
+@media (orientation:portrait) and (pointer:coarse), (orientation:landscape) and (max-height:500px) {
+  #app[data-dish=gun][data-phase=ready] .bar{min-height:48px;padding-block:2px}
+  #app[data-dish=gun][data-phase=ready] .pan{display:grid;grid-template-columns:2fr 1fr;align-content:start;gap:4px;scroll-padding-bottom:8px}
+  #app[data-dish=gun][data-phase=ready] .pan>*{grid-column:1/-1;margin:0}
+  #app[data-dish=gun][data-phase=ready] .pan h2{font-size:23px}
+  #app[data-dish=gun][data-phase=ready] .gmd{grid-template-columns:repeat(3,1fr)}
+  #app[data-dish=gun][data-phase=ready] .gmd button{display:block;text-align:center}
+  #app[data-dish=gun][data-phase=ready] .gmd span,#app[data-dish=gun][data-phase=ready] .gmd~p{display:none}
+  #app[data-dish=gun][data-phase=ready] .tms>div{padding:5px;gap:4px}
+  #app[data-dish=gun][data-phase=ready] .tms span{flex-basis:auto;margin:0 3px}
+  #app[data-dish=gun][data-phase=ready] .pan>.b{position:sticky;bottom:0;grid-column:auto;min-height:46px;padding-block:6px}
+}
+/* 十人桌的操作區 */
+.cipherEntry{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cipherEntry .join{flex:1 1 142px;min-width:0}
+.cipherEntry .in{min-width:0;width:100%;padding-inline:8px}
+#app .cipherEntry .step{gap:4px;margin:0;flex:0 0 auto}
+#app .cipherEntry .step .b{width:44px;min-height:44px;flex:none}
+#app .cipherEntry .step .num{min-width:48px;font-size:26px}
+.cipherEntry .num small{display:inline;font-size:15px}
+#app .sg .ipal{gap:8px}
+#app .sg .ipal button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:1px}
+#app .sheepTurn h2{color:var(--red2);font-size:26px}
+#app[data-dish=mine] .mns b{display:inline-block;margin-left:8px;color:var(--red2)}
+#app[data-dish=deep] .conversation .tkf small{display:block;color:var(--shine);margin-bottom:3px}
+#app[data-dish=deep] .tka .followUp{color:var(--red2);box-shadow:inset 0 0 0 2px currentColor}
+

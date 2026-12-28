@@ -435,8 +435,8 @@ export const GAMES = {
 
   // ───── 拚輸贏 ─────
   liar: {
-    n: "吹牛骰", f: "wit", min: 2, mins: 4, d: "看自己的骰子，輪流喊全桌有幾個幾，不信就抓。",
-    how: ["每人五顆骰子，只看得到自己的。輪流喊「全場有幾個幾」。", "要喊得比上一個大：數量變多，或數量一樣、點數更大。一點最大。", "覺得他吹牛就按「抓」，不用等輪到你。真的有那麼多，抓的人喝；沒有，喊的人喝。"],
+    n: "吹牛骰", f: "wit", min: 2, mins: 4, d: "看自己的骰子，輪流猜全桌有幾顆同點數的骰子。不信就抓。",
+    how: ["每人五顆骰子，只看得到自己的。輪流喊數量和點數，例如「全桌有八個六」。", "要喊得比上一個大：數量變多，或數量一樣、點數更大。一點最大。", "覺得他吹牛就按「抓」，不用等輪到你。真的有那麼多，抓的人喝；沒有，喊的人喝。"],
     o: ["一點萬用", "一點不萬用"], oh: ["一點可以當任何點數。只要有人喊過「幾個一」，這局的一點就只算一點。", "一點就只是一點，喊的時候要保守一點。"],
     start(T, prev) { const ids = T.ids; return { ph: "bid", ids, d: Object.fromEntries(ids.map(i => [i, roll(T, 5)])), t: ids.includes(prev.loser) ? prev.loser : T.any, bid: null, log: [], wild: T.opt === 0, k: T.rnd(1e9) }; },
     hide(g, id) { g.d = g.d[id] ? { [id]: g.d[id] } : {}; },
@@ -457,7 +457,7 @@ export const GAMES = {
   },
   bowl: {
     n: "十八啦", f: "wit", min: 2, mins: 2, d: "擲四顆骰子湊一對，比另外兩顆的總點數。", openV: 1,
-    how: ["一次擲四顆，要有兩顆一樣，另外兩顆加起來就是點數。沒有對子會自動重擲。", "四顆全同是「一色」最大，雙六是「十八啦」，剩一和二只有三點就是 BG。", "擲完可以認了，也可以不服再擲，最多兩次，新的點數一定要收。", "點數最小的喝一口，擲過幾次不服就多喝幾口，擲出 BG 再多一口。", "最後只有一個人最小，他可以認，也可以拿自己的碗去撞別人的碗，兩個人都重擲。小的喝兩口，另一個免喝。"],
+    how: ["一次擲四顆，要有兩顆一樣，另外兩顆加起來就是點數。沒有對子會自動重擲。", "四顆全同是「一色」最大，雙六是「十八啦」，剩一和二只有三點就是 BG。", "擲完可以認了，也可以不服再擲，最多兩次，新的點數一定要收。", "點數最小的喝一口，擲過幾次不服就多喝幾口，擲出 BG 再多一口。", "只有一人墊底時，他可以認輸，或挑人撞碗。撞碗雙方重擲，小的喝兩口，另一人免喝。"],
     // c＝每個人現在碗裡的骰子、k＝不服了幾次、v＝已經認了
     start(T) { return { ph: "roll", ids: T.ids, last: null, c: {}, k: {} }; }, need: (T, g) => g.ph === "roll" ? g.ids.filter(i => T.on(i)) : null,
     act(T, g, p, a, x) {
@@ -483,7 +483,7 @@ export const GAMES = {
     bot: (T, g, id) => g.ph === "boot" ? id !== g.t ? null : ["boot", T.rnd(10) < 7 ? T.pick(g.ids.filter(i => i !== id && T.on(i) && g.c[i])) || 0 : 0, 2600] : g.ph !== "roll" || id in g.v ? null : !g.c?.[id] ? ["roll", null, 900 + T.rnd(1800)] : sibala(g.c[id])[0] <= 6 - 2 * (g.k[id] || 0) ? ["roll", null, 2200 + T.rnd(1500)] : ["keep", null, 1500 + T.rnd(1200)],
   },
   gate: {
-    n: "射龍門", f: "wit", min: 2, mins: 3, d: "兩張牌當門柱，賭第三張射不射得進。其他人押他進不進。",
+    n: "射龍門", f: "wit", min: 2, mins: 3, d: "翻兩張牌當門柱，大家押第三張會不會落在中間。",
     how: ["先翻兩張當門柱，輪到的人決定押幾口。其他人選「挺他」或「不信」。", "第三張落在中間就是射進，他從不信的人裡面挑一個喝。沒有人不信他，就大家碰杯。", "落在外面，他自己喝，挺他的人陪喝一樣多。撞到門柱喝兩倍，最多四口。", "三個人以上選邊，只有你押對：換你點名，挑一個押錯的人喝兩口，其他押錯的免喝。", "不敢射就喝一口走人。"], lc: "一支手機不用選邊，射進了隨便挑一個人喝。",
     start(T, prev) { let a, b; do { a = T.rnd(52); b = T.rnd(52); } while (Math.abs(a % 13 - b % 13) < 2); if (a % 13 > b % 13) [a, b] = [b, a]; return { ph: "bet", a, b, c: null, t: prev.t ? T.next(prev.t) : T.any, bet: 0 }; },
     // v 記誰選好了：射的人是 1，其他人 y 是挺他、n 是不信。開牌前別人看不到你選哪邊
@@ -516,7 +516,7 @@ export const GAMES = {
   },
   spy: {
     n: "誰是臥底", f: "wit", min: 3, keep: 3, mins: 8, d: "輪流描述自己的詞，別說破，再投票找出臥底。",
-    how: ["每人看自己的詞，不能說出來。", "照順序一人說一句，也可以把關鍵字打上去給大家看。太明顯會幫到臥底，太模糊會被懷疑。", "還剩六個人以上時，第二輪起只有最可疑的三個人要再說一句。", "吵完投票淘汰一個人。抓光臥底，臥底喝；臥底撐到最後，其他人喝。"],
+    how: ["每人看自己的詞，不能說出來。", "一人說一句，也能打關鍵字。說太明白會幫到臥底，太含糊又容易被懷疑。", "還剩六個人以上時，第二輪起只有最可疑的三個人要再說一句。", "吵完投票淘汰一個人。抓光臥底，臥底喝；臥底撐到最後，其他人喝。"],
     o: ["詞很像", "臥底是白板"], oh: ["臥底拿到的詞跟大家很像，連他自己都不知道自己是臥底。", "臥底拿到白板，要假裝有詞。被抓到還能猜一次大家的詞，猜中就翻盤。"],
     start(T) { const ids = T.shuf(T.ids), w = T.shuf(T.draw("spy", C.PAIRS)), spy = T.shuf(ids).slice(0, ids.length >= 7 ? 2 : 1), md = T.opt === 1 ? 1 : 0; if (md && spy.includes(ids[0]) && T.rnd(4)) ids.push(ids.shift()); /* 白板第一個講最難裝，少排第一 */ return { ph: "word", md, w: [w[0], md ? "你是白板" : w[1]], ids, od: ids, i: 0, n: 1, out: [], spy, say: [], t: null, last: null }; },
     hide(g, id) { if (g.ids.includes(id)) g.word = g.spy.includes(id) ? g.w[1] : g.w[0]; delete g.w; g.lastSpy = g.last ? g.spy.includes(g.last) : null; g.ns = g.spy.length; delete g.spy; g.od ||= g.ids; g.say ||= []; }, // 更新前開到一半的局沒有這兩樣
@@ -575,7 +575,7 @@ export const GAMES = {
   },
   stroke: {
     n: "一人一筆", f: "wit", min: 3, keep: 3, phones: 1, mins: 4, d: "全桌合畫一張圖，每人一次只能畫一筆，但有個人根本不知道題目。",
-    how: ["每個人都看得到題目，只有冒牌畫家不知道，他只看得到類別。", "照順序一人畫一筆，人少多畫幾輪，七個人以上只畫一輪。畫太清楚會幫到冒牌，太隨便會被懷疑。", "畫完投票抓冒牌畫家。抓錯或平手，其他人都喝。", "抓對了，他還能猜一次題目。猜中照樣是其他人喝，猜錯他喝兩口。"],
+    how: ["每個人都看得到題目，只有冒牌畫家不知道，他只看得到類別。", "照順序一人畫一筆，人少多畫幾輪，七個人以上只畫一輪。畫太清楚會幫到冒牌畫家，太隨便又會被懷疑。", "畫完投票抓冒牌畫家。抓錯或平手，其他人都喝。", "抓對了，他還能猜一次題目。猜中照樣是其他人喝，猜錯他喝兩口。"],
     start(T) { const ids = T.shuf(T.ids), [cat, word] = T.draw("stroke", C.PAINTS), fake = T.pick(ids); if (fake === ids[0] && T.rnd(4)) ids.push(ids.shift()); /* 第一筆最難裝，少讓冒牌的先畫 */ return { ph: "word", ids, n: ids.length < 5 ? 3 : ids.length < 7 ? 2 : 1, i: 0, cat, word, fake, ink: [], ...clock(T, 30) }; },
     need: (T, g) => g.ph === "word" || g.ph === "vote" ? g.ids.filter(i => T.on(i)) : null,
     hide(g, id) { g.me = g.ids.includes(id) ? +(id === g.fake) : null; if (g.me !== 0) delete g.word; if (g.ph !== "guess") delete g.fake; },
@@ -606,7 +606,7 @@ export const GAMES = {
     bot: (T, g, id) => !g.ids.includes(id) ? null : g.ph === "word" ? id in g.v ? null : ["seen"] : g.ph === "draw" ? id === g.t ? ["ink", [[0, 9, T.rnd(1000), T.rnd(1000), T.rnd(1000), T.rnd(1000), T.rnd(1000), T.rnd(1000)]], 2500] : null : g.ph === "vote" ? id in g.v ? null : ["vote", T.pick(g.ids.filter(i => i !== id)), 3000] : g.ph === "guess" && id === g.fake ? ["word", T.rnd(6), 4000] : null,
   },
   fib: {
-    n: "唬爛大王", f: "wit", min: 2, mins: 3, d: "一則怪到不行的真事挖一個空，各掰一個答案，看誰最會騙。",
+    n: "唬爛大王", f: "wit", min: 2, mins: 3, d: "真事挖掉一小段，每人掰個答案，看誰能騙最多人。",
     how: ["題目是真的，只是挖掉一塊。每個人掰一個像真的答案。", "真的答案混在裡面，選你覺得是真的那個。", "選到假答案的喝。騙到最多人的，就是今天的唬爛大王。"],
     start(T) { const [q, a, ...f] = T.draw("fib", C.FIB); return { ph: "write", q, a, f: T.shuf(f), hit: {}, box: [] }; },
     need: T => T.ids,
@@ -661,7 +661,7 @@ export const GAMES = {
   // ───── 炒氣氛 ─────
   bottle: {
     n: "命運酒瓶", f: "party", min: 2, mins: 2, d: "點一下轉瓶，沒被點過的人優先，轉到就選真心話或大冒險。",
-    how: ["轉動桌上的酒瓶，瓶口指到誰就是誰。", "被指到的人選真心話或大冒險，系統出題，不合適可以換一題。", "做完由大家評分，過半的人覺得敷衍就喝一口。不想做就喝兩口。", "下一輪由你來轉，優先轉到還沒被點過的人，不會轉回自己。"],
+    how: ["轉動桌上的酒瓶，瓶口指到誰就是誰。", "被指到的人選真心話或大冒險，系統出題，不合適可以換一次。", "做完由大家評分，過半的人覺得敷衍就喝一口。不想做就喝兩口。", "下一輪由你來轉，優先轉到還沒被點過的人，不會轉回自己。"],
     start(T, prev) { return { ph: "ready", from: T.ids.includes(prev.t) ? prev.t : T.any, played: prev.played || [], t: null, kind: null, q: null }; },
     need: (T, g) => g.ph === "judge" && !T.local ? T.ids.filter(i => i !== g.t) : null,
     act(T, g, p, a, x) {
@@ -716,7 +716,7 @@ export const GAMES = {
   },
   mine: {
     n: "地雷啤酒", f: "party", min: 2, mins: 4, d: "十二瓶藏三顆地雷。偷聽哪瓶有鬼，再唬爛朋友去開。", openV: 1, clip: 1,
-    how: ["十二瓶啤酒，有三瓶被用力搖過。輪到你可以自己開，開越多瓶越危險，連開三瓶沒事就指定一個人喝。五個人以上，第一圈每人只開一瓶，先讓大家都玩到。", "開之前可以偷聽一瓶，有沒有氣只有你知道。大家只看得到你聽了哪瓶。", "也可以請客，指定一瓶叫別人開。他不敢開就喝一口；開了沒事換你喝一口。", "開到地雷喝兩口。三顆都找到，或沒事的九瓶都開完就收攤，最後公布誰在騙人。"],
+    how: ["十二瓶中有三瓶被搖過。連開三瓶都沒事，就能指定一人喝。五人以上第一圈每人只開一瓶。", "開之前可以偷聽一瓶，有沒有氣只有你知道。大家只看得到你聽了哪瓶。", "也可以請客，指定一瓶叫別人開。他不敢開就喝一口；開了沒事換你喝一口。", "開到地雷喝兩口。三顆都找到，或沒事的九瓶都開完就收攤，最後公布誰在騙人。"],
     // e＝還能偷聽幾次、t2＝還能請客幾次、ear＝誰聽過哪幾瓶（全桌都看得到）、hit＝已經爆的、sc＝這箱各喝幾口
     start(T, prev) { const q = T.ids.length > 4 ? 1 : 2; return { ph: "play", bad: T.shuf([...Array(12).keys()]).slice(0, 3), op: [], hit: [], q, e: {}, t2: {}, ear: {}, sc: {}, log: [], t: T.ids.includes(prev.t) ? prev.ph === "end" && T.ids.length > 4 ? T.next(prev.t) : prev.t : T.any, run: 0, by: null, b: null, last: null, lap: T.ids.length > 4 ? [] : null }; },
     hide(g, id) { const bad = [].concat(g.bad ?? []); delete g.bad; g.hit ||= []; g.log ||= []; g.ear ||= {}; g.e ||= {}; g.t2 ||= {}; g.sc ||= {}; g.q ||= 1; g.mine = Object.fromEntries((g.ear[id] || []).map(i => [i, bad.includes(i) ? 1 : 0])); },
@@ -759,8 +759,8 @@ export const GAMES = {
     },
   },
   king: {
-    n: "國王牌", f: "party", min: 2, mins: 6, d: "輪流翻牌，手機照牌面執行。搶拍、綁酒伴、立規矩，國王還能下令。", openV: 1, clip: 1,
-    how: ["輪流抽一張，照牌面做。抽到搶拍，大家馬上拍手機，最慢的喝。", "酒伴、規矩、提問女王會留在場上，直到下一張同樣的牌出現。酒伴會一起喝。", "有人犯規，或回答了提問女王，當事人按「抓到了」就能罰他。同一張牌對同一個人最多三次，中間要隔二十秒。", "抽到國王可以命令一個人，他不做就喝兩口。第四張國王出現就結束，抽到的人喝兩口。"],
+    n: "國王牌", f: "party", min: 2, mins: 6, d: "輪流翻牌，照牌面指示做。搶拍、綁酒伴、立規矩，國王還能下令。", openV: 1, clip: 1,
+    how: ["輪流抽一張，照牌面做。抽到搶拍，大家馬上拍手機，最慢的喝。", "酒伴、規矩、提問女王會留在場上，直到下一張同樣的牌出現。酒伴會一起喝。", "持牌人按「抓到犯規」或「抓到回答」點名。同張牌罰同一人最多三次，每次隔二十秒。", "抽到國王可以命令一個人，他不做就喝兩口。第四張國王出現就結束，抽到的人喝兩口。"],
     // 四張國王全留，其他點數各兩張。on＝規矩和女王是誰的、mate＝酒伴兩個人、rule＝規矩內容
     start(T, prev) { const d = []; for (let r = 0; r < 13; r++) d.push(...T.shuf([0, 1, 2, 3]).slice(0, r === 12 ? 4 : 2).map(k => k * 13 + r)); return { ph: "play", deck: T.shuf(d), full: d.length, c: null, by: null, t: T.ids.includes(prev.t) ? prev.t : T.any, on: {}, kn: 0, mate: null, rule: "", v5: 1 }; },
     need: (T, g) => g.ph === "slap" ? T.ids : null,
@@ -900,7 +900,7 @@ export const GAMES = {
   // ───── 聊真心 ─────
   letter: {
     n: "匿名信", f: "talk", min: 3, mins: 8, d: "每人寫一封不具名的信，一封一封猜是誰寫的。",
-    how: ["每個人對同一題寫一句話，不要露餡。", "信會打散，一封一封拆開，全部人投票猜作者。連線時，時間到還湊不到兩封就收回，不公開。", "猜錯的喝，每個人最多喝三口。大家都猜中，作者自己喝。", "最後兩封一起拆：剩下兩個作者，哪封是誰的？配錯的喝；沒有人配錯，兩個作者一起喝。這一口另外算。"],
+    how: ["每個人對同一題寫一句話，不要露餡。", "信打散後逐封拆，大家投票猜作者。連線時，時間到不足兩封就收回，不公開。", "猜錯的喝，每個人最多喝三口。大家都猜中，作者自己喝。", "最後兩封一起拆：剩下兩個作者，哪封是誰的？配錯的喝；沒有人配錯，兩個作者一起喝。這一口另外算。"],
     time(T, s) {
       const endAt = T.now() + s * 1000;
       return T.S.mode === "room" ? { endAt, due: endAt + 400 } : {};
