@@ -123,6 +123,8 @@ function start() {
     }
     show(k === "open" ? "開桌中" : "正在入座 " + k);
     if (!me.name) {
+      show(k === "open" ? "取個暱稱，開一桌" : "取個暱稱，加入 " + k + " 桌");
+      get("identify").querySelector("button").textContent = k === "open" ? "開桌" : "入座";
       get("cancelName").hidden = get("identify").hidden = false;
       if (!location.hash) name.focus();
       return;

@@ -93,20 +93,32 @@ export class Feedback {
   }
 }
 export class FX {
-  constructor() { this.p = []; this.t = []; this.sh = 0; this.stop = 0; this.calm = matchMedia("(prefers-reduced-motion: reduce)").matches; }
+  constructor(onBrush) { this.onBrush = onBrush; this.p = []; this.t = []; this.sh = 0; this.stop = 0; this.calm = matchMedia("(prefers-reduced-motion: reduce)").matches; }
   add(o) { if (this.p.length > 420) this.p.shift(); this.p.push({ vx: 0, vy: 0, g: 0, r: 0, vr: 0, s: 5, c: "#fff", k: "o", d: 1, l: .5, ...o, L: o.l || .5 }); }
   burst(X, Y, n, o = {}) { if (this.calm) n = Math.min(3,n); for (let i = 0; i < n; i++) { const a = o.a !== undefined ? o.a + (Math.random() - .5) * (o.w || 1) : Math.random() * TAU, v = (o.v || 160) * (.3 + Math.random() * .9), c = Array.isArray(o.c) ? o.c[Math.random() * o.c.length | 0] : o.c || "#fff"; this.add({ x: X, y: Y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - (o.up || 0), g: o.g || 0, s: (o.s || 5) * (.5 + Math.random()), c, k: o.k || "o", l: (o.l || .5) * (.6 + Math.random() * .7), r: Math.random() * TAU, vr: (Math.random() - .5) * 14, d: o.d ?? .94 }); } }
   // 白圈只表示彈道接觸，黃色命中和扣血等裁判。
-  glance(X, Y) {
-    if (this.calm) return;
-    this.ring(X, Y, 27, "#fff6dc", .36, 4);
+  glance(X, Y, mine = false) {
+    if (mine) this.onBrush?.();
+    if (!mine) {
+      if (!this.calm) this.ring(X, Y, 27, "#fff6dc", .36, 4);
+      return;
+    }
+    // 第一格就有大小。減少動態時只留一點白光。
+    this.add({ x:X, y:Y, s:8, c:"#fff6dc", l:.13 });
+    if (!this.calm) for (const v of [-1,1])
+      this.add({ x:X+v*9, y:Y-6, vx:v*86, vy:-95, s:4, l:.14 });
   }
   // 命中當格就畫完整範圍，之後只淡出。
   contact(X, Y, r) { this.p.push({ x: X, y: Y, k: "ring", s: r, full: true, c: "#ffcf33", l: .14, L: .14, w: 4, vx: 0, vy: 0, g: 0, d: 1 }); }
   ring(X, Y, r, c = "#fff", l = .35, w = 6) { this.p.push({ x: X, y: Y, k: "ring", s: r, c, l, L: l, w, vx: 0, vy: 0, g: 0, d: 1 }); }
   pop(t, X, Y, c = "#fff", s = 26, o = "#2a1610") { this.t.push({ t, x: X, y: Y, c, s, o, l: .85, L: .85 }); if (this.t.length > 26) this.t.shift(); }
   shake(v) { if (!this.calm) this.sh = Math.max(this.sh, v); }
-  step(dt) { this.sh *= .0008 ** dt; for (const p of this.p) { p.l -= dt; p.vy += p.g * dt; const f = p.d ** (dt * 60); p.vx *= f; p.vy *= f; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt; } this.p = this.p.filter(p => p.l > 0); for (const t of this.t) { t.l -= dt; if (!this.calm) t.y -= 52 * dt * t.l * 1.6; } this.t = this.t.filter(t => t.l > 0); }
+  emit(rate) { return !this.calm && Math.random() < rate * this.dt; }
+  step(dt) { this.dt = dt; this.sh *= .0008 ** dt; for (const p of this.p) { p.l -= dt; const f = p.d ** (dt * 60), travel = p.d === 1 ? dt : (1-f)*p.d/(60*(1-p.d));
+      const terminal = p.d === 1 ? 0 : p.g*p.d/(60*(1-p.d));
+      p.x += p.vx * travel;
+      p.y += p.vy * travel + (p.d === 1 ? .5*p.g*dt*dt : terminal*(dt-travel));
+      p.vx *= f; p.vy = p.vy*f + (p.d === 1 ? p.g*dt : terminal*(1-f)); p.r += p.vr * dt; } this.p = this.p.filter(p => p.l > 0); for (const t of this.t) { t.l -= dt; if (!this.calm) t.y -= 52 * dt * (t.l + dt/2) * 1.6; } this.t = this.t.filter(t => t.l > 0); }
   off() { return this.sh > .3 ? [(Math.random() - .5) * this.sh, (Math.random() - .5) * this.sh] : [0, 0]; }
   draw(x) { for (const p of this.p) { const k = p.l / p.L; if (p.k === "ring") { x.globalAlpha = k; x.strokeStyle = p.c; x.lineWidth = p.w * k; x.beginPath(); x.arc(p.x, p.y, p.s * (p.full ? 1 : 1 - k * k), 0, TAU); if (p.full) { x.fillStyle = "rgba(255,207,51,.32)"; x.fill(); } x.stroke(); continue; } x.globalAlpha = Math.min(1, k * 2.2); x.fillStyle = p.c; if (p.k === "o") { x.beginPath(); x.arc(p.x, p.y, p.s * (.35 + k * .65), 0, TAU); x.fill(); } else if (p.k === "smoke") { x.globalAlpha = k * .42; x.beginPath(); x.arc(p.x, p.y, p.s * (1.7 - k * .9), 0, TAU); x.fill(); } else { x.save(); x.translate(p.x, p.y); x.rotate(p.r); if (p.k === "bit") x.fillRect(-p.s / 2, -p.s / 3, p.s, p.s * .66); else { x.beginPath(); x.moveTo(-p.s * .7, p.s * .5); x.lineTo(0, -p.s); x.lineTo(p.s * .6, p.s * .6); x.fill(); } x.restore(); } } x.globalAlpha = 1; for (const t of this.t) { const k = 1 - t.l / t.L, z = this.calm ? 1 : k < .16 ? .4 + k / .16 * .85 : k < .28 ? 1.25 - (k - .16) / .12 * .25 : 1; x.globalAlpha = Math.min(1, t.l / t.L * 3); label(x, t.t, t.x, t.y, t.s, t.c, { o: t.o }, z); } x.globalAlpha = 1; }
 }

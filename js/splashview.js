@@ -20,7 +20,7 @@ export class SplashSync {
     for (const q of m.b) {
       this.players[q[0]] = { id: q[0], x: q[1], y: q[2], a: q[3], row: q, ph: 0, m: 0, hit: 0 };
       if (q[0] === this.me) {
-        this.P = new Walker(q, this.walk); this.P.n = q[11];
+        this.P = new Walker(q, this.walk, 1/120); this.P.n = q[11];
         Object.assign(this.P.b, { vx: q[20], vy: q[21], a: q[3] });
       }
     }

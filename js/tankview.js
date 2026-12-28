@@ -30,7 +30,7 @@ export class TankClient {
             const q = this.rows[id];
             if (id !== this.me && !q[6]) G.separate(p, q[1], q[2], this.grid);
           }
-        });
+        }, 1/120);
         this.walk.b.dir = b[4];
       }
       if (!b[6]) this.play.echo(this.walk.ack(b, now));

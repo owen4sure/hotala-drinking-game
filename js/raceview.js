@@ -18,7 +18,7 @@ export class RaceSync {
   }
   // 用收到的車速、轉角和碰撞力重跑尚未確認的操作。保留上一格的顯示位置，由 Walker 消掉誤差。
   ack(q, now) {
-    if (!this.P) { this.P = new Walker(q, (b, dt) => G.drive(this.map, b, dt)); this.P.n = q[11]; }
+    if (!this.P) { this.P = new Walker(q, (b, dt) => G.drive(this.map, b, dt), 1/120); this.P.n = q[11]; }
     const P = this.P, b = P.b, x = P.x, y = P.y, ms = P.ack(q, now);
     if (ms !== null) this.play.echo(ms);
     Object.assign(b, { a: q[3], v: q[4], s: q[13], d: q[14], spin: q[15], boost: q[16], big: q[17], charge: q[18], slow: q[19],

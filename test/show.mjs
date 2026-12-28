@@ -1,7 +1,6 @@
 // nice node test/show.mjs，另加 --audio 用本機 Playwright 離線算波形
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { GAMES } from "../shared/games.js";
 import { NOTE, TUNES } from "../shared/bang.js";
 import { hanging } from "../js/icons.js";
@@ -11,8 +10,8 @@ const signs = Object.keys(GAMES).map(hanging);
 assert.equal(new Set(signs).size, 55);
 for (const mark of signs) assert.ok(decodeURIComponent(mark).includes("<svg"));
 const audio = read("audio").replace(/^import .*$/m, "").replace(/export /g, "");
-const factory = new Function("NOTE", "addEventListener", "localStorage", audio + "\nreturn {pulse, countdown, speed: () => pressure, S, SONG};");
-const { pulse, countdown, speed, S, SONG } = factory(NOTE, () => {}, { getItem: () => null });
+const factory = new Function("NOTE", "addEventListener", "localStorage", audio + "\nreturn {pulse, countdown, speed: () => pressure, S, SONG, relay};");
+const { pulse, countdown, speed, S, SONG, relay } = factory(NOTE, () => {}, { getItem: () => null });
 assert.equal(pulse(10), pulse("tap"));
 assert.deepEqual(pulse([35,25,65]), pulse("result"));
 assert.ok(pulse("hit") > pulse("tap"));
@@ -61,14 +60,14 @@ assert.deepEqual(seen,[["a","bored"],["b","bored"],["a","up"],["b","sad"]]);
 console.log("PASS 55 款圖樣、倒數、震動、公開揭曉、卸載、久候與勝負");
 
 if (process.argv.includes("--audio")) {
-  const { chromium } = createRequire(import.meta.url)("playwright");
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM,
+  const { chromium, bin } = await import("./lib/browser.mjs");
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM || bin,
     args: ["--mute-audio", "--disable-background-networking"] });
   try {
     const page = await browser.newPage({ viewport: { width:375, height:553 }, serviceWorkers:"block" });
     await page.route("**/*", r => r.fulfill({ contentType:"text/html", body:"<!doctype html>" }));
     await page.goto("http://127.0.0.1:18197/?guest=波形");
-    const rows = await page.evaluate(async ({ audio, NOTE, TUNES, sounds, songs }) => {
+    const rows = await page.evaluate(async ({ audio, NOTE, TUNES, sounds, songs, keys }) => {
       localStorage.setItem("ht.mute","1");
       // 注入離線時鐘，音訊只流到記憶體
       const build = new Function("NOTE","window","localStorage","addEventListener", audio + `
@@ -82,8 +81,9 @@ if (process.argv.includes("--audio")) {
       const logs = [];
       async function render(label, seconds, run, mute = false) {
         const ctx = new OfflineAudioContext(1, Math.ceil(seconds * 44100), 44100);
-        let time = 0;
+        let time = 0, voices = 0;
         const virtual = new Proxy(ctx, { get(o, k) {
+          if (k === "createOscillator" || k === "createBufferSource") return (...args) => { voices++; return o[k](...args); };
           if (k === "state") return "running";
           if (k === "currentTime") return time;
           return typeof o[k] === "function" ? o[k].bind(o) : o[k];
@@ -94,9 +94,17 @@ if (process.argv.includes("--audio")) {
         const data = (await ctx.startRendering()).getChannelData(0);
         let peak = 0, sq = 0;
         for (const x of data) { peak = Math.max(peak, Math.abs(x)); sq += x*x; }
-        logs.push({label, peak, rms:Math.sqrt(sq / data.length)});
+        const first = data.findIndex(v=>Math.abs(v)>=.0001);
+        let last=data.length-1;
+        while(last>first && Math.abs(data[last])<.0001) last--;
+        logs.push({label, peak, voices, start:first/44.1, ms:(last-first+1)/44.1, rms:Math.sqrt(sq / Math.max(1,last-first+1))});
       }
-      for (const n of sounds) await render(n, 1.8, p => p.fx(n));
+      for (const n of sounds) if (n !== "relay") await render(n, 1.8, p => p.fx(n));
+      for (const key of keys) for (const out of [false,true])
+        await render("relay."+key+"."+out, .4, p=>p.fx("relay",key,out));
+      for (const n of ["brush","hit"]) await render(n+"10",1,p=>{
+        for (let i=0;i<10;i++) p.fx(n);
+      });
       await render("muted",1,p => p.fx("slam"),true);
       for (const name of [...Object.keys(songs), ...TUNES]) {
         const score = songs[name] || name, step = 15 / score.b;
@@ -113,9 +121,11 @@ if (process.argv.includes("--audio")) {
         at(3); p.fx("finish");
       });
       return logs;
-    }, {audio, NOTE, TUNES, sounds:Object.keys(S), songs:SONG});
-    for (const row of rows) console.log(row.label, row.peak.toFixed(5), row.rms.toFixed(6));
-    for (const {label,peak,rms} of rows) {
+    }, {audio, NOTE, TUNES, sounds:Object.keys(S), songs:SONG, keys:Object.keys(relay)});
+    for (const row of rows) console.log(row.label, row.peak.toFixed(5), row.rms.toFixed(6),row.start.toFixed(2),row.ms.toFixed(1));
+    for (const n of ["brush","hit"]) assert.equal(rows.find(r=>r.label===n+"10").voices,rows.find(r=>r.label===n).voices);
+    for (const {label,peak,rms,start} of rows) {
+      assert.ok(start<=20 && peak<=.88,label);
       assert.ok(peak < 1 && (label === "muted" ? peak === 0 : rms > .0001), label);
     }
     console.log("PASS OfflineAudioContext", Object.keys(S).length, Object.keys(SONG).length + TUNES.length);

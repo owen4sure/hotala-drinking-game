@@ -1,5 +1,5 @@
 // 即時對戰的同步。不碰畫面，所以 test/net.mjs 可以在虛擬網路上驗證。
-import { walk, FIGHTERS } from "../shared/arena.js";
+import { walk, FIGHTERS, sees, R } from "../shared/arena.js";
 import * as SUMO from "../shared/sumo.js";
 import * as PIT from "../shared/snake.js";
 
@@ -25,7 +25,7 @@ export function between(buf, t) {
 
 // 自己：手機先走，伺服器回報後對帳。有誤差就慢慢滑過去，畫面不會被拉一下
 export class Walker {
-  constructor(b, move = walk) { this.move = move; this.b = { x: b[1], y: b[2], vx: 0, vy: 0, kx: 0, ky: 0, mx: 0, my: 0, cd: 0, dash: 0, da: 0, spin: 0 }; this.ex = this.ey = 0; this.h = []; this.sent = new Map(); this.n = 0; this.at = -1e9; }
+  constructor(b, move = walk, maxStep = 1/30) { this.maxStep = maxStep; this.move = move; this.b = { x: b[1], y: b[2], vx: 0, vy: 0, kx: 0, ky: 0, mx: 0, my: 0, cd: 0, dash: 0, da: 0, spin: 0 }; this.ex = this.ey = 0; this.h = []; this.sent = new Map(); this.n = 0; this.at = -1e9; }
   get x() { return this.b.x + this.ex; } get y() { return this.b.y + this.ey; }
   // 回傳要送出的輸入；沒有變就回傳 null。手機只照「已送出」的輸入走，兩邊才會一樣
   step(mx, my, now, dt, move = this.move) {
@@ -34,7 +34,18 @@ export class Walker {
     // 起步、停下、大轉彎馬上算數；小幅微調才合併，免得一直送
     const len = Math.hypot(mx, my), was = Math.hypot(b.mx, b.my), sharp = !len !== !was || mx * b.mx + my * b.my < .6 * len * was;
     if ((mx !== b.mx || my !== b.my) && (sharp || now - this.at > 30) || now - this.at > 400) { b.mx = mx; b.my = my; this.at = now; out = { k: "i", x: mx, y: my, n: ++this.n }; this.sent.set(this.n, now - dt * 1000); if (this.sent.size > 80) this.sent.delete(this.sent.keys().next().value); }
-    for (let r = dt; r > 1e-4; r -= 1 / 30) move(b, Math.min(r, 1 / 30));
+    // 衝刺或冷卻在格內結束，剩下的時間照正常速度走。
+    for (let r = dt; r > 1e-7;) {
+      let step = Math.min(r, this.maxStep);
+      if (move === walk) {
+        if (b.dash > 0) step = Math.min(step,b.dash);
+        if (b.cd > 0) step = Math.min(step,b.cd);
+        if (b.spin > 0) step = Math.min(step,b.spin);
+        if (b.fast > 0) step = Math.min(step,b.fast);
+      }
+      move(b,step);
+      r -= step;
+    }
     this.h.push([now, b.x, b.y]); if (this.h.length > 200) this.h.shift(); const k = Math.exp(-dt * 9); this.ex *= k; this.ey *= k; return out;
   }
   // q 是快照裡自己那一列
@@ -58,7 +69,7 @@ export class Ring {
     if (!Number.isFinite(gap) || gap <= 0 || gap > 1200) return;
     this.acc += gap / 1000;
     this.t = to;
-    for (; this.acc >= SUMO.DT; this.acc -= SUMO.DT) {
+    for (; this.acc + 1e-10 >= SUMO.DT; this.acc -= SUMO.DT) {
       const s = this.t - this.acc * 1000;
       for (const p of this.pend) if (!p.done && p.t <= s) { p.done = 1; SUMO.dash(this.w, this.me, p.a, p.p); }
       SUMO.step(this.w, SUMO.DT, false);
@@ -182,7 +193,7 @@ export class Worm {
   }
   // 回傳要送的訊息
   step(want, dt, now) {
-    if (!this.alive || !Number.isFinite(dt) || dt < 0 || dt > 1.2) return null; const w = want ?? this.a; for (let r = dt; r > 1e-5; r -= 1 / 60) { const t = Math.min(r, 1 / 60); this.a = PIT.turnTo(this.a, w, PIT.TURN * t); this.x += Math.cos(this.a) * PIT.SPD * t; this.y += Math.sin(this.a) * PIT.SPD * t; }
+    if (!this.alive || !Number.isFinite(dt) || dt < 0 || dt > 1.2) return null; const w = want ?? this.a; for (let r = dt; r > 1e-5; r -= 1 / 120) { const t = Math.min(r, 1 / 120); this.a = PIT.turnTo(this.a, w, PIT.TURN * t); this.x += Math.cos(this.a) * PIT.SPD * t; this.y += Math.sin(this.a) * PIT.SPD * t; }
     this.a = Math.atan2(Math.sin(this.a), Math.cos(this.a)); this.h.push([now, this.x, this.y]); while (this.h.length && now - this.h[0][0] > 1500) this.h.shift();
     if (now - this.at < 32) return null; this.at = now; const f = v => Math.round(v * 10) / 10; return { k: "i", a: +w.toFixed(3), X: f(this.x), Y: f(this.y), h: +this.a.toFixed(3) };
   }
@@ -193,3 +204,17 @@ export class Worm {
     if (!by) return null; this.hit = now; this.alive = 0; return { k: "x", by, X: Math.round(this.x), Y: Math.round(this.y) };
   }
 }
+
+// 取正在畫的鏟光內一點，必須也在對手身上。
+export function bladePoint(x,y,angle,lo,hi,r,px,py) {
+  const dx=px-x, dy=py-y, d=Math.hypot(dx,dy);
+  if (d > r+R || d < r*.58-R) return null;
+  const a=Math.atan2(dy,dx)-angle;
+  const dir=angle+Math.min(hi,Math.max(lo,Math.atan2(Math.sin(a),Math.cos(a))));
+  const reach=Math.min(r,Math.max(r*.58,dx*Math.cos(dir)+dy*Math.sin(dir)));
+  const X=x+reach*Math.cos(dir), Y=y+reach*Math.sin(dir);
+  return Math.hypot(X-px,Y-py)<R && sees(x,y,px,py) ? [X,Y] : null;
+}
+
+// 連射沿用上一發的排程，停頓超過一格就重新起算。
+export const nextShot = (now, due, cd) => (now-due <= 34 ? due : now) + cd*1000;

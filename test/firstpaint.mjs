@@ -53,7 +53,7 @@ async function main() {
       for (const warm of [false,true]) {
         await page.goto(origin + "/?guest=小明", { waitUntil:"commit" });
         await page.waitForFunction(() => metrics.paint, null, { timeout:60000 });
-        if (!warm && rate === 400) await page.screenshot({ path:dir+label+"-paint.png" });
+        if (!warm && rate === 400) await page.screenshot({timeout:120000,path:dir+label+"-paint.png" });
         await page.waitForFunction(() => metrics.scene, null, { timeout:60000 });
         await page.waitForTimeout(450);
         const row = await page.evaluate(() => ({ ...metrics, bytes:performance.getEntries().filter(e => ["resource","navigation"].includes(e.entryType)).reduce((n,e) => n+e.transferSize,0) }));
@@ -64,7 +64,7 @@ async function main() {
       if (rate === 10000) for (const [width,height] of [[375,553],[390,760],[844,390]]) {
         await page.setViewportSize({width,height});
         await page.waitForTimeout(550);
-        await page.screenshot({path:dir+label+"-"+width+".png"});
+        await page.screenshot({timeout:120000,path:dir+label+"-"+width+".png"});
       }
       await page.close();
     }
@@ -130,7 +130,7 @@ async function main() {
     await page.goto(origin + "/?guest=小明");
     for (const [width,height] of [[375,553],[390,760],[844,390]]) {
       await page.setViewportSize({width,height});
-      await page.screenshot({path:dir+label+"-flat-"+width+".png"});
+      await page.screenshot({timeout:120000,path:dir+label+"-flat-"+width+".png"});
       assert(await page.evaluate(() => [".logo h1",".home>.b",".join input",".join button"].every(q => {
         const b = document.querySelector(q).getBoundingClientRect();
         return b.width > 0 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight;

@@ -57,9 +57,9 @@ export function chase({ one, jit, secs = 50, seed = 5, map = 0, G = TG }) {
   errs.sort((a, b) => a - b); return { tug: tug / M, jump: jump / N, err: +errs[errs.length >> 1].toFixed(1), err9: +errs[errs.length * .9 | 0].toFixed(1), dashes, game };
 }
 // 打擊判定：兩支手機互相射擊，看每次扣血時，畫面上子彈是不是真的碰到人；還有看起來碰到了，伺服器卻說沒中的有多少
-export function duel({ one, jit, secs = 90, seed = 5, f = "shrimp", rew = 1, spike = 0, gun, transit }) {
+export function duel({ one, jit, secs = 90, seed = 5, f = "shrimp", rew = 1, spike = 0, gun, transit, drop, onTouch }) {
   const gg = gun !== undefined, nade = gun === 9, X = gg ? GN : A, R = rng(seed), ids = ["a", "b"], w = gg ? GN.newGun(ids.map((id, i) => ({ id, f, tm: i })), { md: 0, n: 0, map: 1, rnd: R }) : A.newWorld(ids.map(id => ({ id, f })), 0, 0), SK = 55555, q = []; w.left = 1e4; w.caps = [];
-  const times = [], O = { hits: 0, far: 0, old: 0, bend: [], touch: 0, miss: 0, tv: 0, mv: 0, jump: 0, N: 0, freeze: 0 };
+  const own = [], times = [], O = { hits: 0, far: 0, old: 0, bend: [], touch: 0, miss: 0, tv: 0, mv: 0, jump: 0, N: 0, freeze: 0 };
   const C = ids.map((me, i) => ({ me, foe: ids[1 - i], up: 0, dn: 0, play: new Playout(), buf: [], P: null, my: null, crowd: new Crowd(), pos: {}, S: new Shots(me, gg ? GN.fly : A.flyShot, A.R), tag: 0, mv: [0, 0], turn: 0, cool: 1 + i * .3, touched: [], confirmed: new Set(), stall: 0 }));
   const delay = transit || (() => one - Math.log(1 - R()) * jit), F = gg ? nade ? { range: GN.NADE.range, rad: GN.NADE.rad, spd: 500 } : GN.GUNS[gun] : A.FIGHTERS[f];
   if (gg) w.goal = 1e9;
@@ -75,17 +75,17 @@ export function duel({ one, jit, secs = 90, seed = 5, f = "shrimp", rew = 1, spi
   };
   for (let t = 0, ts = 0, tc = 0; t < secs * 1000; t++) {
     for (let i = 0; i < q.length;) if (q[i][0] <= t) q.splice(i, 1)[0][1](t); else i++;
-    if (t >= ts) { const dt = (1000 / 30 + (R() - .5) * 6) / 1000; ts += dt * 1000; w.caps = []; w.items = []; for (const i of ids) { w.b[i].sc = 0; if (gg) { w.b[i].g = nade ? 0 : gun; w.b[i].am = 9; w.b[i].nd = 0; w.left = 99; } } X.step(w, dt); const s = JSON.stringify({ at: t + SK, ...X.snap(w) }); for (const c of C) { if (spike && R() < spike / 30) c.stall = t + 260; c.dn = Math.max(c.dn, t + delay(), c.stall); q.push([c.dn, now => recv(c, JSON.parse(s), now)]); } }
+    if (t >= ts) { const dt = (1000 / 30 + (R() - .5) * 6) / 1000; ts += dt * 1000; w.caps = []; w.items = []; for (const i of ids) { w.b[i].sc = 0; if (gg) { w.b[i].g = nade ? 0 : gun; w.b[i].am = 9; w.b[i].nd = 0; w.left = 99; } } X.step(w, dt); const s = JSON.stringify({ at: t + SK, ...X.snap(w) }); for (const c of C) { if (spike && R() < spike / 30) c.stall = t + 260; c.dn = Math.max(c.dn, t + delay(), c.stall); if (!drop?.()) q.push([c.dn, now => recv(c, JSON.parse(s), now)]); } }
     if (t >= tc) {
       const dt = 1 / 60; tc += 1000 / 60;
       for (const c of C) {
-        if (!c.P) continue; const send = fn => { c.up = Math.max(c.up, t + delay()); q.push([c.up, fn]); }, up = !(c.my[6] > 0), tm = c.play.time(t, dt), S = between(c.buf, tm), a = S.a.b.find(r => r[0] === c.foe), b = S.b.b.find(r => r[0] === c.foe), p0 = c.pos[c.foe];
+        if (!c.P) continue; const send = fn => { c.up = Math.max(c.up, t + delay()); if (!drop?.()) q.push([c.up, fn]); }, up = !(c.my[6] > 0), tm = c.play.time(t, dt), S = between(c.buf, tm), a = S.a.b.find(r => r[0] === c.foe), b = S.b.b.find(r => r[0] === c.foe), p0 = c.pos[c.foe];
         c.pos[c.foe] = b[6] > 0 && !c.S.dying(c.foe) ? null : c.crowd.at(c.foe, a, b, S.k, dt); if (p0 && c.pos[c.foe] && t > 2000) { const d = Math.hypot(c.pos[c.foe][0] - p0[0], c.pos[c.foe][1] - p0[1]); O.N++; if (d > A.SPEED / 60 * 3.2 + 9) O.jump++; }
         if (up) { if ((c.turn -= dt) <= 0) { c.turn = .35 + R() * .6; const e = c.pos[c.foe] || [750, 750], d = Math.hypot(e[0] - c.P.x, e[1] - c.P.y), k = Math.atan2(e[1] - c.P.y, e[0] - c.P.x) + (d > F.range * .7 ? (R() - .5) * 1.4 : (R() < .5 ? 1 : -1) * (1.2 + R())); c.mv = [Math.cos(k), Math.sin(k)]; } const o = c.P.step(c.mv[0], c.mv[1], t, dt); if (o) send(() => A.setInput(w, c.me, o.x, o.y, o.n)); }
         c.pos[c.me] = up || c.S.dying(c.me) ? [c.P.x, c.P.y] : null; c.last ||= {}; for (const i of ids) if (c.pos[i]) c.last[i] = c.pos[i]; const e = c.pos[c.foe];
         if (up && e && (c.cool -= dt) <= 0 && c.my[5] > 0 && c.P.b.cd <= 0) { c.cool = .55; const m = c.crowd.m[c.foe], [an, di] = gg ? GN.autoAim({ x: c.P.x, y: c.P.y }, [{ x: e[0], y: e[1], vx: m.vx, vy: m.vy }], F) : A.autoAim({ f, x: c.P.x, y: c.P.y }, [{ x: e[0], y: e[1], vx: m.vx, vy: m.vy }]); if (di < F.range * 1.05) { const tag = ++c.tag, l = c.play.ahead(t) - tm; c.P.b.cd = gg ? GN.CD : A.CD; if (gg) { const L = rew * A.lagOf(l), a1 = Math.round(an * 1e3) / 1e3; if (nade) { c.S.mine(GN.lob(c.P.x, c.P.y, a1, di), tag, 0); send(() => GN.toss(w, c.me, a1, di, tag, L)); } else { GN.volley(gun, c.P.x, c.P.y, a1).forEach((s, n) => c.S.mine(s, tag, n)); send(() => GN.fire(w, c.me, a1, tag, L)); } c.cool = nade ? 1.2 : Math.max(.17, F.cd + .03); } else A.volley(f, c.P.x, c.P.y, an, di).forEach((s, n) => c.S.mine(s, tag, n)); if (!gg) send(() => A.fire(w, c.me, an, di, tag, false, rew * A.lagOf(l))); } }
         for (const [k, s, h] of c.S.step(dt, tm, c.play.ahead(t), ids, id => c.pos[id], (o, id) => o !== id)) {
-          if (k === "touch") { (s.times ||= {})[h] = t; const r = c.buf[c.buf.length - 1].b.find(r => r[0] === h); if (!r[7] && !(r[6] > 0)) c.touched.push([t, s, h]); }
+          if (k === "touch") { (s.times ||= {})[h] = t; if (s.mine) onTouch?.(s,h,t); const r = c.buf[c.buf.length - 1].b.find(r => r[0] === h); if (!r[7] && !(r[6] > 0)) c.touched.push([t, s, h]); }
           if (k === "land") {
             O.hits++;
             const z = s || c.S.find(r => r.i === h.si), p = c.pos[h.id] || c.last[h.id], area = h.replay;
@@ -94,6 +94,7 @@ export function duel({ one, jit, secs = 90, seed = 5, f = "shrimp", rew = 1, spi
             if (area) {
               if (Math.hypot(area.x-area.px, area.y-area.py) > area.r + A.R) O.far++;
             } else if (touch === undefined && (!z || !p || Math.hypot(p[0]-z.x, p[1]-z.y) > A.R + (z.blast || z.rad))) O.far++;
+            if (z?.mine && touch !== undefined) own.push(t-touch);
             times.push(t - (touch ?? t));
           }
         }
@@ -101,7 +102,7 @@ export function duel({ one, jit, secs = 90, seed = 5, f = "shrimp", rew = 1, spi
       }
     }
   }
-  for (const c of C) O.bend.push(...c.S.bend); O.bend.sort((a, b) => a - b); const N = O.bend; return { times, hits: O.hits, old: O.old / O.hits, far: O.far / O.hits, miss: O.miss / Math.max(1, O.touch), missV: O.mv / Math.max(1, O.tv), bend: Math.round(N[N.length * .9 | 0] || 0), max: Math.round(N[N.length - 1] || 0), jump: O.jump / O.N };
+  for (const c of C) O.bend.push(...c.S.bend); O.bend.sort((a, b) => a - b); const N = O.bend; return { own, times, hits: O.hits, old: O.old / O.hits, far: O.far / O.hits, miss: O.miss / Math.max(1, O.touch), missV: O.mv / Math.max(1, O.tv), bend: Math.round(N[N.length * .9 | 0] || 0), max: Math.round(N[N.length - 1] || 0), jump: O.jump / O.N };
 }
 // 鬼抓人：鞭炮換手那一刻，兩支手機各自看到兩個人離多遠（扣掉身體，負的就是疊在一起）
 // 沿兩人連線量腳圈間距，水平直徑 74，垂直直徑 60。

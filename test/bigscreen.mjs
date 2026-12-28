@@ -215,7 +215,7 @@ try {
               if(result.text.includes("遊戲載入中"))errors.push([file,"尚未載入"]);
               if(!result.text.trim()&&!await page.locator(".arc canvas").count())errors.push([file,"空白"]);
               if(secret.some(x=>result.text.includes(x)))errors.push([file,"秘密"]);
-              if(role==="tv"&&(result.small.length||result.outside.length))errors.push([file,result.small.length,result.outside.length]);
+              if(role==="tv"&&(result.small.length||result.outside.length))errors.push([file,result.small,result.outside]);
               if(process.env.SMALL){
                 const blocked=await page.evaluate(()=>{
                   const bad=[];
@@ -280,6 +280,6 @@ try {
     assert.equal(await page.locator(".fin").count(),1,"結束太快");
     await page.locator(".tvp[data-round=end]").waitFor({timeout:1500});
   }
-  console.log(log.length,"畫面",errors.length,"異常",errors.slice(0,3));
+  console.log(log.length,"畫面",errors.length,"異常",JSON.stringify(errors.slice(0,3)));
   assert.equal(errors.length,0);
 } finally {await browser.close();server.close()}

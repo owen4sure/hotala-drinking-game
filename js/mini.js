@@ -216,7 +216,7 @@ export function tray(e) {
       acc += e.raw ?? dt;
       // 撞擊時畫面停一拍，累積的時間在恢復時補算。
       if (fx.stop > 0) return;
-      while (acc >= .01 && !w.done) {
+      while (acc + 1e-10 >= .01 && !w.done) {
         acc -= .01;
         const until = w.next - w.tick, lost = w.lost, n = w.c.length;
         if (until === 1 && e.link?.use({ dx: w.dx, dy: w.dy, r: 166*k })) w.push *= .5;

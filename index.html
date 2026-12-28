@@ -43,7 +43,7 @@
 (function () {
   // 粗細分開要，每個檔只有合在一起的四分之一。中間的粗細用 600 頂
   var F = "https://fonts.googleapis.com/css2?display=swap&family=", C = "Chiron+GoRound+TC:wght@", mid = "100 700", get = function (u, w) { return fetch(F + u).then(function (r) { return r.ok ? r.text() : ""; }).then(function (t) { if (!t) return; var s = document.createElement("style"); s.textContent = w ? t.replace(/font-weight: \d+/g, "font-weight: " + w) : t; document.head[u.indexOf("&text=") > 0 ? "append" : "prepend"](s); return true; }).catch(function () {}); };
-  window.smallFonts = function () { var T = "&text=" + encodeURIComponent("呼乾啦款酒桌遊戲，一人支手機開朋友掃碼入座挑玩的號跟電腦練個先熟悉法輪流大家共用這未滿十八歲請喝飲料。不車捏自己擺子中坐下你名字0123456789"); get("WDXL+Lubrifont+TC" + T); get(C + "600" + T, mid); get(C + "900" + T, "800 900"); };
+  window.smallFonts = function () { var T = "&text=" + encodeURIComponent("呼乾啦款酒桌遊戲，一人支手機開朋友用相機掃碼入座挑玩暱稱最多八字房主桌遊戲的號跟電腦練個先熟悉法輪流大家共用這未滿十八歲請喝飲料。不車捏自己擺子中坐下你名字0123456789"); get("WDXL+Lubrifont+TC" + T); get(C + "600" + T, mid); get(C + "900" + T, "800 900"); };
   window.fontCss = new Promise(function (ok) { window.fontGo = function () { window.fontGo = function () {}; Promise.all([get("WDXL+Lubrifont+TC"), get(C + "600", mid), get(C + "900", "800 900"), get("LXGW+WenKai+TC:wght@700")]).then(function (v) { if (v[0] || v[1]) ok(); }); }; });
 })();
 </script>
@@ -224,11 +224,11 @@ main.home::before{position:fixed;inset:0;background:linear-gradient(90deg,transp
 <div id="app" hidden>
 <div class="bar" style="justify-content:flex-end;position:absolute;right:0;top:var(--st);z-index:3"><button id="prof" class="mec" aria-label="我的紀錄"><img id="headshot" class="cup" alt="" hidden><span id="who">取名選造型</span></button></div>
 <header class="logo"><h1 aria-label="呼乾啦"><span>呼</span><span>乾</span><span>啦</span></h1><p>55 款酒桌遊戲，一人一支手機</p></header><div class="gap" data-stage></div>
-<main id="front" class="home"><ol class="st3"><li>房主開桌</li><li>朋友掃碼入座</li><li>挑一款開玩</li></ol><button id="open" class="b">開一桌</button>
-<form class="join" id="quick"><input id="number" class="code" maxlength="512" placeholder="朋友的桌號" aria-label="四個字母的桌號" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button class="b pap">入座</button></form>
+<main id="front" class="home"><ol class="st3"><li>房主開桌</li><li>朋友用相機掃碼</li><li>房主挑遊戲</li></ol><button id="open" class="b">開一桌</button>
+<form class="join" id="quick"><input id="number" class="code" maxlength="512" placeholder="桌號（四個字母）" aria-label="四個字母的桌號" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button class="b pap">入座</button></form>
 <div class="alt"><button id="solo" class="lk"><b>跟電腦練</b><small>一個人先試玩</small></button><button id="names" class="lk"><b>一支手機輪流玩</b><small>免開桌，輪流傳手機</small></button><button class="lk" id="tv"><b>當大螢幕</b><small>這台轉播給大家看</small></button></div>
 <button id="resume" class="b drk sm" hidden></button><p class="fine">未滿十八歲請喝飲料。喝酒不開車。</p></main>
-<section id="joining" hidden><p id="message" role="status"></p><form id="identify" class="join" hidden><input class="code" id="nickname" maxlength="8" placeholder="你的名字" aria-label="你的名字" required><button class="b">坐下</button></form><button class="lk" id="cancelName" hidden>回首頁</button></section>
+<section id="joining" hidden><p id="message" role="status"></p><form id="identify" class="join" hidden><input class="code" id="nickname" maxlength="8" placeholder="暱稱，最多八字" aria-label="暱稱，最多八字" required><button class="b">坐下</button></form><button class="lk" id="cancelName" hidden>回首頁</button></section>
 </div>
 <script>
 (function () {
