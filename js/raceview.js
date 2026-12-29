@@ -468,9 +468,10 @@ export function race2(e) {
       for (const b of [p,...L.filter(o=>o!==p)]) {
         const X=W/2+(b.x-cam.x)*z,Y=H*.52+(b.y-cam.y)*z;
         if(X<0||X>W||Y<0||Y>H)continue;
-        const mine=b===own, gap=80*(b.big?1.5:1)*z, size=e.tv?24:15;
+        const mine=b===own, gap=Math.max(58*(b.big?1.5:1)*z,40*z+18), size=e.tv?24:15;
         const name=mine?"你":[...e.c.raw(b.id)].slice(0,4).join("");
-        const spot=(!own||mine||M.t0>=1.5)&&placeTag(b.id,names,W,H,X,Y,mine?24:[...name].length*size/2+4,mine?24:size/2+4,[-gap,gap,-gap-30,gap+30],b===p);
+        const spot=mine?{x:clamp(X,24,W-24),y:Math.max(24,Y-gap-8),w:24,h:24}:(!own||M.t0>=1.5)&&placeTag(b.id,names,W,H,X,Y,mine?24:[...name].length*size/2+4,mine?24:size/2+4,[-gap,gap,-gap-30,gap+30],b===p);
+        if(mine)names.push(spot); // 自己的牌子永遠黏在車正上方，擠在一起也認得出來
         if(e.g.A||!spot)teamMark(x,X,Y,e.g.A?b.q[10]:-1,5,color(b.q));
         if(!spot)continue;
         const a=spot.x,y=spot.y;

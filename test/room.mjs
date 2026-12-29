@@ -25,8 +25,10 @@ const say = (R, w, a, x) => R.webSocketMessage(w, JSON.stringify({ t: "a", a, x,
   let go2; D.gate = new Promise(r => go2 = r); const gone = await join(R, 3, 0); D.gate = null; gone.readyState = 3; R.webSocketClose(gone); go2(); await gone.p; ok(!R.T.P(id(3)), "已經斷的線不佔座位"); 
   clock += 10; const again = await join(R, 2); ok(nw.code === 4001 && again.readyState === 1, "後來開的分頁接手"); }
 { // 寫入失敗之後補得回來，重複寫不會多算
-  const st = new Store, R = await mk(st); await R.open("CCCC"); const a = await join(R, 4); await join(R, 5); const p = R.T.P(id(4)), base = row(4).rounds; ok(base === 0, "從零開始"); Object.assign(p, { rounds: 5, wins: 3, sips: 2 }); R.T.P(id(5)).rounds = 5; D.fail = 8; await say(R, a, "bill"); await Promise.all(R.ctx.p); ok(row(4).rounds === 0 && [...st.m.keys()].some(k => k.startsWith("bill:")), "失敗的帳留著"); D.fail = 0;
+  const st = new Store, R = await mk(st); await R.open("CCCC"); const a = await join(R, 4); await join(R, 5); const p = R.T.P(id(4)), base = row(4).rounds; ok(base === 0, "從零開始"); Object.assign(p, { rounds: 5, dry: true, wins: 3, sips: 2 }); R.T.P(id(5)).rounds = 5; D.fail = 8; await say(R, a, "bill"); await Promise.all(R.ctx.p); ok(row(4).rounds === 0 && [...st.m.keys()].some(k => k.startsWith("bill:")), "失敗的帳留著"); D.fail = 0;
   clock += 61000; await R.alarm(); let q = row(4); ok(q.rounds === 5 && q.wins === 3 && q.sips === 2 && q.nights === 1, "一分鐘後補上 " + JSON.stringify(q)); ok(![...st.m.keys()].some(k => k.startsWith("bill:")), "寫完清掉");
+  const saved = JSON.parse(sql.prepare("SELECT data FROM nights WHERE id=?").get(R.T.S.rcp.id).data);
+  ok(saved.players[0].dry === true && saved.players[1].dry === false, "補寫收據保留飲料標記");
   R.T.S.rcp = null; p.rounds = 6; p.sips = 4; await say(R, a, "bill"); await Promise.all(R.ctx.p); await R.flush(); q = row(4); ok(q.rounds === 6 && q.sips === 4 && q.nights === 1, "同一晚只補差額 " + JSON.stringify(q));
   // 還在寫就開新的一晚，上一晚不會變成零
   R.T.S.rcp = null; p.rounds = 9; let go; D.gate = new Promise(r => go = r); await say(R, a, "bill"); await say(R, a, "fresh"); D.gate = null; go(); await Promise.all(R.ctx.p); q = row(4); ok(q.rounds === 9, "新的一晚不影響舊帳 " + JSON.stringify(q)); const nk = sql.prepare("SELECT rounds FROM night_players WHERE player=?").all(id(4)); ok(nk.length === 1 && nk[0].rounds === 9, "收據和戰績一致");

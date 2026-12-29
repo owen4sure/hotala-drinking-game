@@ -69,20 +69,35 @@ function CodeEntry({ initial = "", tv = false, draft = "" }) {
 }
 
 // ── 開桌、入座、離席 ──
-let lock, retryLock, releases = 0, asking = false, warned = false;
+let lock, retryLock, denied = false, releases = 0, asking = false, warned = false;
 const lockTip = "怕螢幕鎖住，偶爾點一下空白處";
+// 結算聊天時也要亮著，鎖定就會斷線；只有結完帳才放開
+const needLock = () => {
+  const s = App.sess, S = s?.S;
+  return !!s && S !== null && !document.hidden && !S?.rcp;
+};
 const awake = async () => {
-  if (!App.sess || document.hidden || asking || lock) return;
+  if (!needLock()) {
+    clearTimeout(retryLock);
+    const old = lock; lock = null;
+    if (old) { try { await old.release(); } catch {} }
+    return;
+  }
+  if (asking || lock) return;
   asking = true;
   try {
     const l = await navigator.wakeLock.request("screen");
-    if (!App.sess || document.hidden) return l.release();
-    lock = l;
+    if (!needLock()) return l.release();
+    denied = false; lock = l;
     l.addEventListener("release", () => { if (lock === l) { lock = null; if (++releases <= 3) retryLock = setTimeout(awake, 2000); } }, { once: true });
   } catch {
-    if (!warned && App.sess && !App.sess.S?.game && !document.hidden) { warned = true; if (!App.toast && !App.sheet) toast(lockTip); }
+    denied = true;
+    if (App.sess && !App.sess.S?.game && !document.hidden) warnLock();
   } finally { asking = false; }
 };
+function warnLock() {
+  if (denied && !warned && !App.toast && !App.sheet) { warned = true; toast(lockTip); }
+}
 function resumeLock() {
   if (document.hidden && App.sess?.mode === "local" && App.ack) { App.ack = null; upd(); }
   clearTimeout(retryLock); releases = 0; return awake();
@@ -101,6 +116,8 @@ let bid = 0; function bubble(p, t, e) { const s = stage.seat?.get(p); let x = in
 
 // 自己的杯子等讀完再開，其他人只佔標題列。
 let lastSip, sipQ = [], sipTs = [];
+const sipBusy = () => !!(App.sip || App.cheers || sipQ.length || sipTs.length);
+const visibleSheet = () => App.sheet?.n === "law" && sipBusy() ? null : App.sheet;
 function flushSip() {
   if (!App.sip && sipQ.length) {
     App.sip = sipQ.shift();
@@ -156,6 +173,7 @@ function onState(s) {
     store.set("recent", [S.game, ...recent.filter(k => k !== S.game)].slice(0, 6));
   }
   if (S.game || S.rcp) s.menuChoice = null;
+  if (S.lob && !S.game && !document.hidden) warnLock();
   if (App.sheet?.n === "early" && (S.g?.r !== App.sheet.p || S.host !== s.me)) App.sheet = null;
   if (App.sheet?.n === "sug" && S.host === s.me) App.sheet = null;
   if ((S.game && App.toast === lockTip) || (S.lob && App.toast?.startsWith("已建議「"))) App.toast = null;
@@ -163,7 +181,14 @@ function onState(s) {
   s.lastGame = S.game;
   if (S.rcp) sipOff(); if (S.lob !== App.drawn || S.game) App.drawn = null; /* 還在翻說明，房主已經開了別款：收起來 */ if ((App.sheet?.n === "how" && App.sheet.p?.pick || App.sheet?.n === "sug") && (S.lob || S.game && S.g?.ph !== "end" && !GAMES[S.game].free || S.rcp)) App.sheet = null; if ([S.lob, S.game].some(k => GAMES[k]?.f === "arcade" || GAMES[k]?.live)) views().then(m => { const names = S.players.map(p => p.name).join(""); m?.warm(S.lob, names); m?.warm(S.game, names); }); if (S.game && S.g && S.g.ph !== "end" && RUSH(S.game) && (App.sip || sipQ.length || sipTs.length) && S.g.r !== App.sipR) sipOff();
   if (App.cheers && App.cheers.round !== S.g?.r) App.cheers = null;
-  if (S.g?.ph === "end" && sipQ.some(q => q.hold)) { sipQ.forEach(q => { q.hold = false; }); sipTs.push(setTimeout(() => { if (App.sess === s) flushSip(); }, later(S))); }
+  if (S.g?.ph === "end" && sipQ.some(q => q.hold)) {
+    sipQ.forEach(q => { q.hold = false; });
+    const h = setTimeout(() => {
+      sipTs = sipTs.filter(t => t !== h);
+      if (App.sess === s && !flushSip()) upd();
+    }, later(S));
+    sipTs.push(h);
+  }
   Mc.follow(s, toast);
   const id = S.sip?.id || null;
   if (lastSip === undefined || S.rcp) { lastSip = id; return; }
@@ -181,7 +206,7 @@ function onState(s) {
     clearTimeout(h);
     sipTs = sipTs.filter(t => t !== h);
     delete o.reveal;
-    if (App.sess !== s || !mine && s.mode !== "local" && s.S?.g?.r !== o.round) { sipQ = sipQ.filter(q => q !== o); return; }
+    if (App.sess !== s || !mine && s.mode !== "local" && s.S?.g?.r !== o.round) { sipQ = sipQ.filter(q => q !== o); upd(); return; }
     Mc.tell(s, o);
     App.cheers = mine || wide ? null : o;
     if (!mine && !wide && stage.ok) void stage.drink(o.who, o.n);
@@ -200,7 +225,7 @@ const solo = () => need(() => { sheet(); sit(new Here("solo", [{ id: me.id, name
 const localGo = names => { store.set("names", names); sheet(); sit(new Here("local", names.map((n, i) => ({ id: uid(12), name: n, av: n === me.name ? me.av : cast(i) }))), ""); };
 
 // ── 給各遊戲面板用的資料 ──
-function ctx(s) { const S = s.S, my = s.me, P = i => S.players.find(p => p.id === i), raw = i => i === "fans" ? "觀眾席" : P(i)?.name || S.g?.cpu?.[i]?.name || "離席的人", nm = i => s.mode !== "local" && i === my ? "你" : raw(i); return { sheet, flush: flushSip, quiet: () => !App.sip && !sipQ.length && !App.sheet, idle: () => !S.game || !S.g || S.g.ph === "end" || GAMES[S.game].f === "talk", S, g: S.g, me: my, sess: s, P, raw, nm, names: L => L?.length > 4 && S.players.filter(p => p.on).every(p => L.includes(p.id)) ? "全桌" : (L || []).map(i => [...nm(i)].join("\u2060")).join("、") /* 名字中間不換行 */, ids: S.players.filter(p => playing(S, p)).map(p => p.id), duo: S.players.filter(p => playing(S, p) && (!S.only || S.only.includes(p.id))).map(p => p.id), pic, tub: av => shot.tub(av), full: i => shot.body((P(i) || S.g?.cpu?.[i] || {}).av, 420), pose: (i, k) => shot.pose((P(i) || {}).av || [0, 0, 1, 3, 2, 0, 0, 0], k), actor: (i, k) => shot.actor((P(i) || S.g?.cpu?.[i] || {}).av, k), local: s.mode === "local", boss: s.mode !== "room" || S.host === my, act: (a, x) => s.act(a, x), cur: () => ctx(App.sess) }; }
+function ctx(s) { const S = s.S, my = s.me, P = i => S.players.find(p => p.id === i), raw = i => i === "fans" ? "觀眾席" : P(i)?.name || S.g?.cpu?.[i]?.name || "離席的人", nm = i => s.mode !== "local" && i === my ? "你" : raw(i); return { sheet, flush: flushSip, sipBusy, quiet: () => !sipBusy() && !App.sheet, idle: () => !S.game || !S.g || S.g.ph === "end" || GAMES[S.game].f === "talk", S, g: S.g, me: my, sess: s, P, raw, nm, names: L => L?.length > 4 && S.players.filter(p => p.on).every(p => L.includes(p.id)) ? "全桌" : (L || []).map(i => [...nm(i)].join("\u2060")).join("、") /* 名字中間不換行 */, ids: S.players.filter(p => playing(S, p)).map(p => p.id), duo: S.players.filter(p => playing(S, p) && (!S.only || S.only.includes(p.id))).map(p => p.id), pic, tub: av => shot.tub(av), full: i => shot.body((P(i) || S.g?.cpu?.[i] || {}).av, 420), pose: (i, k) => shot.pose((P(i) || {}).av || [0, 0, 1, 3, 2, 0, 0, 0], k), actor: (i, k) => shot.actor((P(i) || S.g?.cpu?.[i] || {}).av, k), local: s.mode === "local", boss: s.mode !== "room" || S.host === my, act: (a, x) => s.act(a, x), cur: () => ctx(App.sess) }; }
 
 // ═════ 畫面 ═════
 const Home = () => { const old = store.get("table"), prac = store.get("solo"), more = !old && prac?.players?.some(p => !p.bot) && Date.now() - prac.seen < 12 * 3600e3;
@@ -440,13 +465,19 @@ const FINISH = { brawl: "時間到，數瓶蓋", gun: "分出勝負", tank: "分
 // 只在公開階段配音，隱藏動作不依答案選音色
 const reveal = { fib: "seal", spy: "card", stroke: "seal", draw: "settle", cipher: "seal", chain: "card", letter: "card", know: "ding", wave: "settle", timer: "settle" };
 const resultDelay = { far: 1500, fib: 1650, bowl: 1450, spy: 740, liar: 430, sheep: 950, mine: 660 };
+// 只對已公開且需要本人操作的回合提示。
+const turns = {
+  liar: ["bid"], bowl: ["boot"], gate: ["bet", "give"], spy: ["talk", "guess"],
+  draw: ["choose"], mine: ["play", "dare", "give"],
+  king: ["play", "give", "mate", "rule", "king"], sheep: ["play", "cup"], wave: ["clue"], deep: ["talk"]
+};
 function useShow(c, stay) {
   const { S, sess } = c, g = c.g || { ph: "", v: {}, void: true }, k = S.game, end = g.ph === "end"; // 大螢幕在挑遊戲時還沒有這一局
   const flat = document.documentElement.classList.contains("no3d");
   const last = useRef(null);
   useEffect(() => {
     const before = last.current;
-    last.current = { k, op: g.op?.length, card: g.c, cup: g.k };
+    last.current = { k, op: g.op?.length, card: g.c, cup: g.k, turn: g.t, ph: g.ph };
     if (g.void || stay || sess.now() - g.since > (holds(k) ? HOLD + 700 : 850)) return;
     const timers = [], at = (ms, name, pulse) => {
       timers.push(setTimeout(() => {
@@ -454,6 +485,12 @@ function useShow(c, stay) {
         if (pulse && !sess.screen) buzz(pulse);
       }, ms));
     };
+    if (!sess.screen && !sess.fan && g.t && g.t === c.me && turns[k]?.includes(g.ph) &&
+        (before?.k !== k || before.turn !== g.t || before.ph !== g.ph) &&
+        !(k === "deep" && g.q?.startsWith("【全場】"))) {
+      at(k === "liar" ? 560 : 120, "ding", k === "king" || k === "mine" ? null : "call");
+    }
+    if (k === "king" && g.ph === "do" && g.to === c.me && !sess.screen && !sess.fan) at(120, "ding", "call");
     if (g.ph === "show" && (k === "chain" || k === "letter")) at(0, "card");
     if (k === "stroke" && g.ph === "guess") at(150, "seal");
     if (k === "spy" && g.ph === "out") {
@@ -477,7 +514,8 @@ function useShow(c, stay) {
       if (flat) { at(70, "card"); at(1620, "whoosh"); at(1790, g.out === "in" ? "goal" : "slam", "result"); }
     }
     if (k === "bottle" && g.ph === "spin") {
-      if (flat) { at(0, "whoosh"); at(3900, "ding", "call"); }
+      if (flat) at(0, "whoosh");
+      if (flat || stage.calm) at(3900, "ding", "call");
       timers.push(setTimeout(() => pauseBand(740), 3420));
     }
     if (k === "sheep" && g.ph === "flip" && g.last) {
@@ -673,7 +711,7 @@ function useModal(selector, key, dismiss) {
     if (!box) return;
     if (!origin.current) origin.current = document.activeElement;
     const items = () => Array.from(box.querySelectorAll("button:enabled,input:enabled,textarea:enabled,select:enabled,a[href],summary,[tabindex='0']")).filter(b => b.getClientRects().length && b.tabIndex >= 0);
-    const active = () => !document.querySelector(".kp") && (selector === ".sheet" || !App.sheet);
+    const active = () => !document.querySelector(".kp") && (selector === ".sheet" || !visibleSheet());
     const enter = () => (items()[0] || box).focus({ preventScroll: true });
     const guard = e => { if (active() && !box.contains(e.target)) enter(); };
     const keydown = e => {
@@ -697,7 +735,7 @@ function useModal(selector, key, dismiss) {
   }, [key]);
 }
 function Sheets({ c }) {
-  const { n, p } = App.sheet || {};
+  const { n, p } = visibleSheet() || {};
   useModal(".sheet", n, () => sheet());
   if (!n) return null;
   if (n === "browser") return html`<${Sheet} t=${`加入 ${p} 桌`}><p>一人一支手機，等房主選遊戲。切回聊天可能斷線，建議複製連結到 Safari 或 Chrome 入座。</p>
@@ -740,8 +778,8 @@ function SipMine({ c }) {
   const s = App.sip, my = s.ns?.[c.me] ?? s.n, tot = s.total ?? c.P(c.me)?.sips ?? 0, dry = c.P(c.me)?.dry, /* 每喝滿八口，提醒喝水 */ thirst = !s.water && !dry && Math.floor(tot / 8) > Math.floor((tot - my) / 8), kind = s.water || dry ? 7 : c.P(c.me)?.av[1], sip1 = SIPS(my) + (dry ? "飲料" : ""), cv = useRef(), hold = useRef(false), [dn, setD] = useState(false), out = d => { if (App.sip !== s) return; App.sip = null; if (d && !s.water) { if (thirst) App.sip = { water: 1, k: "w" + s.k, who: [c.me], n: 1, why: `今晚已記 ${tot} 口` }; c.sess.send({ t: "drank" }); if (stage.ok) void stage.drink([c.me], my); } if (sipQ[0] && !sipQ[0].hold && !sipQ[0].reveal) setTimeout(flushSip, 0); upd(); };
   useModal(".sip", s.k, () => out());
   useEffect(() => { sfx("slam"); buzz([90, 40, 160]); let close; const stop = sipCanvas(cv.current, kind, my, hold, () => { setD(true); sfx("ahh"); close = setTimeout(() => out(true), 1000); }); return () => { stop(); clearTimeout(close); }; }, []);
-  const who = s.who.length > 3 ? `你和另外 ${s.who.length - 1} 人` : ["你", ...s.who.filter(i => i !== c.me).map(c.raw)].join("、"), press = v => e => { e.preventDefault(); hold.current = v; };
-  return html`<div class=${"sip mine" + ([1, 2, 3, 4].includes(kind) ? " dk" : "")} role="alertdialog" aria-modal="true" tabindex="-1" aria-label=${s.water ? "先喝口水" : `你要喝${sip1}`}><canvas ref=${cv}/><div class="roundSign"><small>呼乾啦　·　${GAMES[c.S.game]?.n || "今晚這桌"}</small><span class="why">${s.why}</span>${!s.water && html`<div class=${"who" + (who.length > 5 ? " m" : "")}>${who}</div>`}<div class=${"n" + (s.water || dry ? " sm" : "")}>${s.water ? dn ? "舒服" : "先喝口水" : dn ? "乾！" : "喝" + sip1}</div>${s.soft?.includes(c.me) && !s.water && html`<small class="soft">今晚滿八口了，這次算一口就好</small>`}</div><div class="ft">${!dn && html`<button class="b red" onPointerDown=${press(true)} onPointerUp=${press(false)} onPointerLeave=${press(false)} onPointerCancel=${press(false)} onContextMenu=${e => e.preventDefault()} onKeyDown=${e => (e.key === " " || e.key === "Enter") && (hold.current = true)} onKeyUp=${() => hold.current = false}>${s.water ? "按住，喝水" : "按住直到動畫結束"}</button><button class="lk" onClick=${() => { if (s.water) return out(); c.act("owe", s.k); toast("已記帳，喝完到右上角選單按「還一口」"); out(); }}>${s.water ? "等一下再喝" : "先記帳，晚點再喝"}</button>`}</div></div>`;
+  const who = s.who.length > 3 ? `你和另外 ${s.who.length - 1} 人` : ["你", ...s.who.filter(i => i !== c.me).map(c.raw)].join("、"), press = v => e => { e.preventDefault(); hold.current = v; if (v) hold.wake?.(); };
+  return html`<div class=${"sip mine" + ([1, 2, 3, 4].includes(kind) ? " dk" : "")} role="alertdialog" aria-modal="true" tabindex="-1" aria-label=${s.water ? "先喝口水" : `你要喝${sip1}`}><canvas ref=${cv}/><div class="roundSign"><small>呼乾啦　·　${GAMES[c.S.game]?.n || "今晚這桌"}</small><span class="why">${s.why}</span>${!s.water && html`<div class=${"who" + (who.length > 5 ? " m" : "")}>${who}</div>`}<div class=${"n" + (s.water || dry ? " sm" : "")}>${s.water ? dn ? "舒服" : "先喝口水" : dn ? "乾！" : "喝" + sip1}</div>${s.soft?.includes(c.me) && !s.water && html`<small class="soft">今晚滿八口了，這次算一口就好</small>`}</div><div class="ft">${!dn && html`<button class="b red" onPointerDown=${press(true)} onPointerUp=${press(false)} onPointerLeave=${press(false)} onPointerCancel=${press(false)} onContextMenu=${e => e.preventDefault()} onKeyDown=${e => (e.key === " " || e.key === "Enter") && !e.repeat && press(true)(e)} onKeyUp=${() => hold.current = false}>${s.water ? "按住，喝水" : "按住直到動畫結束"}</button><button class="lk" onClick=${() => { if (s.water) return out(); c.act("owe", s.k); toast("已記帳，喝完到右上角選單按「還一口」"); out(); }}>${s.water ? "等一下再喝" : "先記帳，晚點再喝"}</button>`}</div></div>`;
 
 }
 
@@ -772,7 +810,7 @@ function Tv({ c }) {
   const home = !S.rcp && !g && !S.lob && !S.cup, t = S.rcp ? "今晚的收據" : g ? GAMES[S.game].n : S.lob ? GAMES[S.lob]?.n || "中場休息" : "", ctl = html`<div class=${"tvc" + (live ? "" : " u")}><button class="ic" aria-label="離開大螢幕" onClick=${() => stand()}><svg viewBox="0 0 24 24"><path d=${I.close}/></svg></button>${document.documentElement.requestFullscreen && html`<button class="ic" aria-label="全螢幕" onClick=${() => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); }}><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>`}<button class="ic" aria-label=${mu ? "打開聲音" : "關掉聲音"} onClick=${() => { setMuted(!mu); setM(!mu); if (!mu) Mc.hush(); }}><svg viewBox="0 0 24 24"><path d=${mu ? "M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6" : "M4 9h4l5-4v14l-5-4H4zM17 8.500a5 5 0 0 1 0 7M19.500 6a9 9 0 0 1 0 12"}/></svg></button>${!mu && Mc.canTalk() && html`<button class="ic" aria-pressed=${Mc.hostOn(c.sess)} aria-label=${Mc.hostOn(c.sess) ? "請主持人安靜" : "請主持人唸題目"} onClick=${() => { Mc.setHost(!Mc.hostOn(c.sess)); Mc.hello(c.sess); upd(); }}><svg viewBox="0 0 24 24"><path d=${"M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21" + (Mc.hostOn(c.sess) ? "" : "M4 4l16 16")}/></svg></button>`}</div>`;
   const join = html`<div class=${"tvj" + (g ? " s" : "")} style=${`--z:${z}`}><${QR} t=${url(S.code)}/><div><small>手機掃碼加入</small><strong>${S.code}</strong></div></div>`;
   if (live) return html`<div class="tva"><${V} key=${S.game} ...${c}/></div>${ctl}`;
-  return html`<div class="tvp" data-round=${g?.ph} style=${`--z:${z}`}><div data-stage class="tvs"></div>${home ? html`<h1 class="tvh"><span>呼</span><span>乾</span><span>啦</span></h1><div class="gap"></div><div class="pan c"><h2>${L.length < 2 ? "拿手機掃碼入座" : `${L.length} 個人到了`}</h2><p>${L.length < 2 ? `或在首頁輸入桌號 ${S.code}` : `等房主 ${c.raw(S.host)} 挑遊戲`}</p>${L.length < 2 ? html`<${QR} t=${url(S.code)}/><div class="c num" style="letter-spacing:.14em;text-indent:.14em;color:var(--red)">${S.code}</div>` : html`<ul class="li">${rank.slice(0, 8).map(p => html`<li key=${p.id}><img class="cup" src=${pic(p.av)} alt=""/><span>${p.name}</span><em>${p.rounds ? `贏 ${p.wins}　喝 ${drank(p)}` : "剛坐下"}</em></li>`)}</ul>${rank.length > 8 && html`<p>還有 ${rank.length - 8} 個人</p>`}`}</div>` : S.rcp ? html`<${Bill} c=${c}/>` : g ? html`<div class="tvt">${t}${g.ph === "end" && html`<span>本局揭曉</span>`}</div><${V} key=${S.game} ...${c}/>` : S.lob ? html`<${Intro} c=${c}/>` : html`<${Cup} c=${c}/>`}</div>${!(home && L.length < 2) && join}${ctl}`;
+  return html`<div class="tvp" data-round=${g?.ph} style=${`--z:${z}`}><div data-stage class="tvs"></div>${home ? html`<h1 class="tvh"><span>呼</span><span>乾</span><span>啦</span></h1><div class="gap"></div><div class="pan c"><h2>${L.length < 2 ? "拿手機掃碼入座" : `${L.length} 個人到了`}</h2><p>${L.length < 2 ? `或在首頁輸入桌號 ${S.code}` : `等房主 ${c.raw(S.host)} 挑遊戲`}</p>${L.length < 2 ? html`<${QR} t=${url(S.code)}/><div class="c num" style="letter-spacing:.14em;text-indent:.14em;color:var(--red)">${S.code}</div>` : html`<ul class="li">${rank.slice(0, 12).map(p => html`<li key=${p.id}><img class="cup" src=${pic(p.av)} alt=""/><span>${p.name}</span><em>${p.rounds ? `贏 ${p.wins}　喝 ${drank(p)}` : "剛坐下"}</em></li>`)}</ul>${rank.length > 12 && html`<p>還有 ${rank.length - 12} 個人</p>`}`}</div>` : S.rcp ? html`<${Bill} c=${c}/>` : g ? html`<div class="tvt">${t}${g.ph === "end" && html`<span>本局揭曉</span>`}</div><${V} key=${S.game} ...${c}/>` : S.lob ? html`<${Intro} c=${c}/>` : html`<${Cup} c=${c}/>`}</div>${!(home && L.length < 2) && join}${ctl}`;
 }
 // 同名、舊的那支已經斷線：多半是換了手機
 const twins = c => !c.boss || c.sess.mode !== "room" || !canMerge(c.S) ? [] : c.S.players.filter(o => (!o.on || o.off) && (o.rounds || o.sips)).map(o => [o, c.S.players.find(n => n !== o && n.on && !n.off && n.nm && n.nm === o.nm)]).filter(L => L[1]);
@@ -823,9 +861,11 @@ function Root() {
     root.classList.toggle("intro", !!S?.lob && !S.game);
     root.classList.toggle("receiptPage", !!root.querySelector(":scope > .rc"));
   }, [!!S, S?.game, S?.lob, S?.rcp, App.page, stage.ok, stage.lost]);
+  const keepAwake = !!needLock();
+  useLayoutEffect(() => { resumeLock(); }, [keepAwake]);
   // 場內音樂由動作遊戲自己接管
   const k = S?.game, dj = S && (s.mode !== "room" || !s.fan && (s.tv ? s.screen : c.boss));
-  const tune = !dj ? null : S.rcp ? "bill" : !k ? "menu" : GAMES[k]?.f === "arcade" || k === "haunt" || k === "raid" ? null : k === "deep" ? "talk" : ["bomb", "shrimp", "mine"].includes(k) ? "party" : "puzzle";
+  const tune = !dj ? null : S.rcp ? "bill" : !k ? "menu" : GAMES[k]?.f === "arcade" || k === "haunt" || k === "raid" ? null : GAMES[k]?.f === "talk" || k === "soup" ? "talk" : ["bomb", "shrimp", "mine"].includes(k) ? "party" : "puzzle";
   useLayoutEffect(() => {
     if (!tune) return;
     music(tune);
@@ -865,12 +905,19 @@ function Root() {
     const aside = !!(roundScene && !gap);
     root.classList.toggle("roundDesk", round);
     root.classList.toggle("roundAside", aside);
+    const covered = !!visibleSheet() || !!root.querySelector(".sip.mine");
+    stage.covered = covered;
+    stage.lb.classList.toggle("brawlResult", S?.game === "brawl" && S.g?.ph === "end");
+    if (root.hasAttribute("data-covered") !== covered) {
+      root.toggleAttribute("data-covered", covered);
+      window.dispatchEvent(new Event("tablevisibility"));
+    }
     if (round || aside) fitRound(root);
     else {
       const b = el?.getBoundingClientRect();
-      stage.hidden = !b?.width;
+      stage.hidden = (stage.drawn && document.documentElement.classList.contains("no3d")) || !b?.width || b.bottom <= 0 || b.top >= innerHeight || b.right <= 0 || b.left >= innerWidth;
       stage.cv.style.visibility = stage.lb.style.visibility = stage.hidden ? "hidden" : "";
-      if (b) stage.setFrame(stageFrame(b, wide), App.page === "home");
+      if (b) stage.setFrame(stageFrame(b, wide), App.page === "home", wide ? undefined : b.bottom);
     }
     if (!stage.ok || stage.lost || stage.drawn && document.documentElement.classList.contains("no3d")) return; if (!c) { stage.atmosphere(); if (scene !== "home") { scene = "home"; seatSig = ""; stage.mode = ""; stage.set("home"); } if (!seatSig) { seatSig = "home"; stage.seats(HOME(me.name ? me.av : null), "h0"); } return; }
     const L = S.players.filter(p => p.on), sig = c.me + "|" + L.map(p => [p.id, p.name, p.av, !!p.off, p.sips].join()).join("|"); if (sig !== seatSig) { if (seatSig && seatSig !== "home" && L.length > stage.seat.size) sfx("join"); seatSig = sig; stage.seats(L, c.local ? L[0]?.id : c.me); }

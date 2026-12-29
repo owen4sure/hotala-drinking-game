@@ -22,5 +22,23 @@ export const missing = (font, text) => {
 export const watch = (x, q) => { const f = x.fillText; x.fillText = (t, ...a) => { if (missing(x.font, t)) (q.late ||= []).push([x.font, t]); f.call(x, t, ...a); }; return x; };
 // 這張圖該不該重做：缺的字都到了就重做。最多每 0.3 秒看一次
 export const stale = q => { if (!q.late) return false; const n = performance.now(); if (n < (q.look || 0)) return false; q.look = n + 300; return !q.late.some(([f, t]) => missing(f, t)); };
-// 缺的字到了叫一聲（給 3D 貼圖用），等一分鐘還沒到就算了
-export const later = (q, again) => { if (!q.late) return; let n = 0; const id = setInterval(() => { if (!q.late.some(([f, t]) => missing(f, t))) { clearInterval(id); again(); } else if (++n > 200) clearInterval(id); }, 300); return () => clearInterval(id); };
+// 全桌貼圖共用一次字型檢查，最長等一分鐘。
+const waiting = new Set();
+let fontTimer;
+function forget(job) {
+  waiting.delete(job);
+  if (!waiting.size) { clearInterval(fontTimer); fontTimer = null; }
+}
+export function later(q, again) {
+  if (!q.late) return;
+  const job = { q, again, until: performance.now() + 60000 };
+  waiting.add(job);
+  if (!fontTimer) fontTimer = setInterval(() => {
+    for (const item of [...waiting]) {
+      const ready = !item.q.late.some(([f,t]) => missing(f,t));
+      if (ready || performance.now() >= item.until) forget(item);
+      if (ready) item.again();
+    }
+  }, 300);
+  return () => forget(job);
+}

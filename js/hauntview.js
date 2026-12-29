@@ -1,7 +1,7 @@
 import { flatActor } from "./flat.js";
 // 抓交替：鬧鬼老旅社的走廊。大家往鏡頭這邊逃，紅衣女鬼在後面追。題目和答案在下面
 import { html, useEffect, useRef, useState } from "../vendor/preact.js";
-import { tagLayout, teamMark, TAU, clamp, lerp, rr, ell, lg, rg, rng, txt, label, put, sprite, FX, BODY, SIGN } from "./fx.js";
+import { canvasLoop, tagLayout, teamMark, TAU, clamp, lerp, rr, ell, lg, rg, rng, txt, label, put, sprite, FX, BODY, SIGN } from "./fx.js";
 import { Zh } from "./play.js";
 import { sfx, buzz, music } from "./audio.js";
 import { teamName } from "../shared/engine.js";
@@ -84,7 +84,7 @@ export const boss = (g, t, el) => g.ph === "show" && g.was ? lerp(g.was.gp + .45
 
 function scene(cv, api) {
   const placeTag = tagLayout();
-  const x = cv.getContext("2d"), fx = new FX(), actor = {}, tint = new Map(); let W = 1, H = 1, D = 1, bg = null, cap = 2, slow = 0, raf, last = performance.now(), T = 0, cue = "", hush = 0;
+  const x = cv.getContext("2d"), fx = new FX(), actor = {}, tint = new Map(); let W = 1, H = 1, D = 1, bg = null, cap = 2, slow = 0, last = performance.now(), T = 0, cue = "", hush = 0;
   const fit = () => { W = cv.clientWidth || 1; H = cv.clientHeight || 1; D = Math.min(devicePixelRatio || 1, 2, cap); cv.width = W * D; cv.height = H * D; bg = document.createElement("canvas"); bg.width = cv.width; bg.height = cv.height; const b = bg.getContext("2d"); b.scale(D, D); hall(b, W, H); }; fit();
   const ro = window.ResizeObserver && new ResizeObserver(() => (cv.clientWidth !== W || cv.clientHeight !== H) && fit()); ro?.observe(cv); addEventListener("resize", fit);
   const who = id => { const c = api.c, av = c.P(id)?.av, sig = av?.join(); let A = actor[id]; if (!A || A.sig !== sig) { const d = c.actor?.(id, "flee") || (c.sess.screen && av && flatActor(av, .32)); if (!d) return null; A = actor[id] = { sig, d }; } return A.d; };
@@ -124,8 +124,8 @@ function scene(cv, api) {
   };
   const lane = (g, id, C, s) => { const n = g.ids.length, i = g.ids.indexOf(id), u = n < 2 ? 0 : (i * 2 / (n - 1) - 1); return C.vx + u * Math.min(C.w(s) * .72, W * .43 * Math.sqrt(s)) * (n < 4 ? .62 : 1); };
   const star = () => sprite("hstar", 40, 40, x => { x.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 8 : 17; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.closePath(); fil(x, "#ffcf33"); out(x, 3); });
-  const loop = n => { raf = requestAnimationFrame(loop); const raw = Math.max(0, Math.min(.25, (n - last) / 1000)); last = n; if (raw < .2) { slow += (raw * 1000 - slow) * .02; if (slow > 25 && D > 1) { cap = Math.max(1, D - .35); slow = 14; fit(); } } step(Math.min(.05, raw), n); for (const k in actor) if (actor[k].d.warm()) break; }; raf = requestAnimationFrame(loop);
-  return () => { cancelAnimationFrame(raf); ro?.disconnect(); removeEventListener("resize", fit); };
+  const loop = (n, first) => { if (first) last = n; const raw = Math.max(0, Math.min(.25, (n - last) / 1000)); last = n; if (raw < .2) { slow += (raw * 1000 - slow) * .02; if (slow > 25 && D > 1) { cap = Math.max(1, D - .35); slow = 14; fit(); } } step(Math.min(.05, raw), n); for (const k in actor) if (actor[k].d.warm()) break; }; const animation = canvasLoop(cv, loop);
+  return () => { animation.stop(); ro?.disconnect(); removeEventListener("resize", fit); };
 }
 
 const PERM = [[0, 1, 2, 3], [1, 3, 0, 2], [3, 2, 1, 0], [2, 0, 3, 1]];

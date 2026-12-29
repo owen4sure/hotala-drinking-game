@@ -1200,7 +1200,8 @@ h2.mix{font-size:25px;line-height:1.35}.ltr{display:grid;grid-template-columns:1
 #app[data-dish=brawl] .fgs canvas{height:53px}
 #app:is([data-dish=brawl],[data-dish=gun]) .pan>.advance{position:sticky;bottom:calc(6px + var(--sb));z-index:3;box-shadow:inset 0 -6px 0 var(--e),inset 0 2px 0 rgba(255,255,255,.42),0 26px 0 8px var(--paper),0 -4px 14px 6px var(--paper)}#app[data-dish=gun] .pan>.advance~.b{position:relative;z-index:4}
 #app[data-dish=gun] .tms span{display:inline-block;margin:2px 4px;font-size:15px}
-#app[data-dish=gun] .gmd button{padding:6px 3px}
+#app[data-dish=gun] .gmd button{padding:6px 14px}
+@media(max-height:700px),(orientation:landscape){#app[data-dish=gun] .gmd button{padding:6px 3px}}
 #app[data-dish=gun] .gmd button span{font-size:14px}
 #app[data-dish=gun] .tms button{min-height:44px}
 #app:is([data-dish=brawl],[data-dish=gun]) .pan{scroll-padding-bottom:76px}
@@ -2541,3 +2542,61 @@ body{font-size:1rem}
  #app .ruleSheet .ruleLead li{line-height:1.35}
 }
 #app .roomDock.with>.lawb.go b{font-size:15px}
+
+/* 大桌保留四字，自己和輪到的人顯示全名 */
+html:not(.tvon) #tags.manySeats .tag{font-size:13px;padding-inline:4px;max-width:76px}
+html:not(.tvon) #tags.manySeats .tag:is(.me,.turn){max-width:none}
+.voteCount{display:none}
+@media (orientation:landscape) and (min-width:640px) and (max-height:500px){
+ #app.split[data-dish=timer][data-phase=show]>.splitResult{grid-template-columns:36% 64%}
+ #app.split[data-dish=timer][data-phase=show] .verdict{justify-content:center;gap:10px}
+ #app.split[data-dish=timer] .standings .li li{font-size:18px;font-variant-numeric:tabular-nums}
+ #app.split[data-dish=timer] .standings .li em{font-size:inherit}
+ #app[data-dish=quip] .voting .voteCount{display:block;color:var(--yel);margin-left:auto;margin-right:16px}
+ #app[data-dish=quip] .voting .qp{font-size:clamp(23px,3.4vw,30px)}
+ #app[data-dish=quip] .voting .qsl{align-items:stretch;padding-top:20px}
+ #app[data-dish=quip] .voting .qpp{flex:1;font-size:clamp(24px,3.7vw,34px);min-height:90px}
+ #app[data-dish=quip] .voting .qun{justify-content:center;min-height:0}
+ #app[data-dish=quip] .voting .qun>div{display:none}
+ #app[data-dish=quip] .voting .qgy{height:20vh;width:20vh}
+ #app[data-dish=quip] .voting .qfo{font-size:19px}
+}
+/* 小螢幕回顧本子：整頁一起捲，準備固定在底部，不再三塊互搶 */
+@media(orientation:portrait) and (max-height:700px){
+ #app[data-phase=end][data-dish=chain] .pan.review{display:block;overflow-y:auto;padding-bottom:0}
+ #app[data-phase=end][data-dish=chain] .review .books{overflow:visible;min-height:0;-webkit-mask-image:none;mask-image:none}
+ #app[data-phase=end][data-dish=chain] .review .books:after{display:none}
+ #app[data-phase=end][data-dish=chain] .review .bookNext{display:contents}
+ #app[data-phase=end][data-dish=chain] .review .readyDock{position:sticky;bottom:0;z-index:4}
+}
+.tln>svg{position:absolute;inset:0 0 27px;width:100%;height:calc(100% - 27px);stroke:#77422c;stroke-width:1.25}
+.tln>i{position:absolute;bottom:24px;width:7px;height:7px;margin-left:-3.5px;border-radius:50%;background:#8d2918}
+.tln>img{bottom:calc(31px + var(--h)*(50% - 14px));width:min(15%,38px);height:calc(50% - 15px);margin-left:max(-7.5%,-19px);object-fit:contain}
+.tln>.timeName{position:absolute;bottom:calc(31px + var(--h)*(50% - 14px));margin-left:5px;min-width:15px;border-radius:5px;background:#77301d;color:#fff8e8;text-align:center;font:700 12px/15px sans-serif}
+html:not(.tvon) #tags.noRoom .tag:not(.turn){visibility:hidden}
+#tags.brawlResult.manySeats{display:none}
+
+#app[data-dish=never] .pan>p+.pk{margin-top:12px}
+
+/* 橫拿：標題後面壓暗，旁邊的人的頭髮才不會跟字打架；少人時選項置中 */
+@media(orientation:landscape) and (max-height:560px){
+ #app[data-dish=shrimp] .pan.c{border-radius:18px!important}
+ #app:is([data-dish=liar],[data-dish=king],[data-dish=bowl],[data-dish=gate],[data-dish=mine],[data-dish=sheep],[data-dish=shrimp])::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(90deg,rgba(24,9,4,0),rgba(24,9,4,.88) 22%)}
+ #app .pan .pk.players.mt:has(>:nth-child(3)):not(:has(>:nth-child(4))){grid-template-columns:repeat(3,minmax(0,1fr))}
+ #app[data-dish=bowl] .pan :is(.li,ul,ol)~p.c{display:none}
+ #app[data-dish=wave] .tke{max-width:none}
+}
+@media(orientation:landscape){.watchGame .zap>div:not(:has(>:nth-child(6))){display:flex;justify-content:center}.watchGame .zap>div:not(:has(>:nth-child(6)))>button{flex:0 1 140px}}
+#app .cst>div small{grid-column:1/-1}
+#app .cst small span{display:inline-block;max-width:100%}
+@media(orientation:portrait) and (max-height:620px){#app[data-dish=wave] .pan .dl{width:62%!important;margin:0 auto}}
+
+/* 打烊回顧的開場次數標題 */
+#app .tvp .lastCup footer strong{font-size:24px}
+#app .aw small{ text-wrap:balance }
+/* 大螢幕：一人一筆的名字橫著排，票數貼在角上；標題壓在人身上也看得清楚 */
+html.tvon #app .tvp .stk>.pan .crew{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:17px 10px;margin-top:18px}
+html.tvon #app .tvp .stk>.pan .crew>*{position:relative;min-height:44px;padding:4px 6px;justify-content:center;gap:6px;font-size:16px}
+html.tvon #app .tvp .stk>.pan .crew span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.tvon #app .tvp .stk>.pan .crew em{position:absolute;top:-15px;right:-5px;padding:1px 6px;border-radius:8px;background:var(--ink);color:var(--cream);line-height:1.2}
+html.tvon #app .tvp .tvt{text-shadow:0 2px 0 #180904,0 0 8px #180904,0 0 16px #180904,0 0 26px #180904}

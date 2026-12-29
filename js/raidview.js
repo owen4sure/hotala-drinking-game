@@ -1,7 +1,7 @@
 import { flatActor } from "./flat.js";
 // 酒桶魔王：石頭酒窖裡全桌一起打一隻大酒桶。上面是戰場，下面是預告和三顆大按鈕
 import { html, useEffect, useRef, useState } from "../vendor/preact.js";
-import { tagLayout, TAU, clamp, lerp, rr, ell, lg, rg, rng, txt, label, put, sprite, FX, BODY } from "./fx.js";
+import { canvasLoop, tagLayout, TAU, clamp, lerp, rr, ell, lg, rg, rng, txt, label, put, sprite, FX, BODY } from "./fx.js";
 import { sfx, buzz, music } from "./audio.js";
 import { MV, MAXR, HEARTS, INTRO, power } from "../shared/raid.js";
 
@@ -42,7 +42,7 @@ const heart = on => sprite("raid:heart" + on, 40, 38, x => { x.beginPath(); x.mo
 const H0 = 500, HD = 1500, B0 = 2300, B1 = 2900, E0 = 3500; // 結算的節奏：大家出手、魔王出招、報結果
 function scene(cv, api) {
   const placeTag = tagLayout();
-  const x = cv.getContext("2d"), fx = new FX(), acts = {}; let W = 1, H = 1, D = 1, bg = null, cap = 2, slow = 0, cheerTimer, raf, last = performance.now(), T = 0, cue = "", shown = null, hurt = 0, done = new Set;
+  const x = cv.getContext("2d"), fx = new FX(), acts = {}; let W = 1, H = 1, D = 1, bg = null, cap = 2, slow = 0, cheerTimer, last = performance.now(), T = 0, cue = "", shown = null, hurt = 0, done = new Set;
   const fit = () => { W = cv.clientWidth || 1; H = cv.clientHeight || 1; D = Math.min(devicePixelRatio || 1, 2, cap); cv.width = W * D; cv.height = H * D; bg = document.createElement("canvas"); bg.width = cv.width; bg.height = cv.height; const b = bg.getContext("2d"); b.scale(D, D); cellar(b, W, H); }; fit();
   const ro = window.ResizeObserver && new ResizeObserver(() => (cv.clientWidth !== W || cv.clientHeight !== H) && fit()); ro?.observe(cv); addEventListener("resize", fit);
   const who = id => { const c = api.c, av = c.P(id)?.av, sig = av?.join(); let A = acts[id]; if (!A || A.sig !== sig) { const d = c.actor?.(id) || (c.sess.screen && av && flatActor(av)); if (!d) return null; A = acts[id] = { sig, d }; } return A.d; };
@@ -113,8 +113,8 @@ function scene(cv, api) {
     // 血條和愛心
     if (g.ph !== "count" || t > 1200) { const w = Math.min(W * .7, 460 * U), hh = 17 * U, X = W / 2 - w / 2, Y = Math.max(44, 37 * U), k = clamp(shown / g.max, 0, 1); rr(x, X - 4, Y - 4, w + 8, hh + 8, 9 * U); fil(x, INK); rr(x, X, Y, w, hh, 6 * U); fil(x, "#4a2026"); if (k > .004) { rr(x, X, Y, Math.max(8, w * k), hh, 6 * U); fil(x, lg(x, 0, Y, 0, Y + hh, k < .35 ? "#ff8a5a" : "#ffb04a", k < .35 ? "#d5202a" : "#e0561c")); rr(x, X + 3, Y + 2.5, Math.max(2, w * k - 6), hh * .26, 3); fil(x, "rgba(255,255,255,.4)"); } txt(x, `${Math.max(0, Math.round(shown))} / ${g.max}`, W / 2, Y + hh / 2 + 1, tags ? 24 : 13.5 * U, "#fff", { f: BODY, w: 900, o: INK, lw: 4 }); for (let i = 0; i < HEARTS; i++) put(x, heart(i < hearts ? 1 : 0), W / 2 + (i - 1) * 34 * U, Y - 19 * U, U * .85 * (i < hearts && hearts === 1 ? 1 + Math.sin(T * 9) * .12 : 1)); }
   };
-  const loop = n => { raf = requestAnimationFrame(loop); const raw = Math.max(0, Math.min(.25, (n - last) / 1000)); last = n; if (raw < .2) { slow += (raw * 1000 - slow) * .02; if (slow > 25 && D > 1) { cap = Math.max(1, D - .35); slow = 14; fit(); } } step(Math.min(.05, raw), n); for (const k in acts) if (acts[k].d.warm()) break; }; raf = requestAnimationFrame(loop);
-  return () => { clearTimeout(cheerTimer); cancelAnimationFrame(raf); ro?.disconnect(); removeEventListener("resize", fit); };
+  const loop = (n, first) => { if (first) last = n; const raw = Math.max(0, Math.min(.25, (n - last) / 1000)); last = n; if (raw < .2) { slow += (raw * 1000 - slow) * .02; if (slow > 25 && D > 1) { cap = Math.max(1, D - .35); slow = 14; fit(); } } step(Math.min(.05, raw), n); for (const k in acts) if (acts[k].d.warm()) break; }; const animation = canvasLoop(cv, loop);
+  return () => { clearTimeout(cheerTimer); animation.stop(); ro?.disconnect(); removeEventListener("resize", fit); };
 }
 
 const ICO = { hit: html`<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 40L27 14q8-9 14-4 4 6-5 13L13 43q-5 1-4-3z"/><path class="w" d="M8 14l5 3M17 6l2 6M4 25h6"/></svg>`, guard: html`<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4l17 6v13q0 15-17 22Q7 38 7 23V10z"/><path class="w" d="M24 13v22M14 20h20"/></svg>`, charge: html`<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M28 3L10 27h11l-3 18 20-26H26z"/></svg>` };

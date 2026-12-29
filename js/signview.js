@@ -111,7 +111,11 @@ function Duel({ c }) {
   if (vote && at.current.no !== g.no) { at.current = [0, 1].map(i => i === g.top && g.no > 1 ? at.current[i] : g.no); at.current.no = g.no; }
   if (!vote) { const a = akey(c); if (seen.k !== a) seen = { k: a, m: {} }; S.forEach(s => { seen.m[s.by[0]] = s.d; }); }
   // 開票照伺服器的時間走，每支手機、電視同時翻
-  useEffect(() => { if (vote) { sfx("card"); const h = setTimeout(() => sfx("slam"), 420); return () => clearTimeout(h); } let winTimer, p = -1; const f = () => { const u = c.sess.now() - g.since, v = u > REVEAL(O.length) ? O.length + 1 : Math.max(0, Math.min(O.length, Math.floor((u - T0) / STEP) + 1)); if (v === p) return; const late = p < 0 && v > 2; p = v; setK(v); if (late) return; if (v > O.length) { sfx("glass"); winTimer = setTimeout(() => sfx("win"), 260); if (own === g.w) buzz([30, 30, 60]); } else if (v) sfx("clink"); }, h = setInterval(f, 50); f(); return () => { clearInterval(h); clearTimeout(winTimer); }; }, [g.r]);
+  useEffect(() => { if (vote) { sfx("card"); const h = setTimeout(() => sfx("slam"), 420); return () => clearTimeout(h); } let winTimer, p = -1, h; const f = () => { const u = c.sess.now() - g.since, v = u > REVEAL(O.length) ? O.length + 1 : Math.max(0, Math.min(O.length, Math.floor((u - T0) / STEP) + 1)); if (v <= O.length) {
+      const next = v === O.length ? REVEAL(O.length) : T0 + v * STEP;
+      h = setTimeout(f, Math.max(1, next - u + 1));
+    }
+    if (v === p) return; const late = p < 0 && v > 2; p = v; setK(v); if (late) return; if (v > O.length) { sfx("glass"); winTimer = setTimeout(() => sfx("win"), 260); if (own === g.w) buzz([30, 30, 60]); } else if (v) sfx("clink"); }; f(); return () => { clearTimeout(h); clearTimeout(winTimer); }; }, [g.r]);
   const pick = i => { if (!can) return; sfx("tap"); buzz(12); c.act("vote", i); }, pr = useRef(); pr.current = pick;
   useEffect(() => { const f = e => { if (!e.metaKey && !e.ctrlKey && (e.key === "1" || e.key === "2")) pr.current(e.key - 1); }; addEventListener("keydown", f); return () => removeEventListener("keydown", f); }, []);
   const foot = vote ? c.sess.fan ? fv === undefined ? "點一下投票，觀眾席合起來算一票" : "投好了，多數決算觀眾席一票" : tv ? `${got} / ${need.length} 人投了` : own >= 0 ? "你掛的在台上，忍住不要笑" : me in g.v ? `投好了，${got} / ${need.length} 人投了` : "想走進哪一家？點一下投票" : !end ? "開票中" : !O.length ? "沒有人投票，台上的留下" : g.tie ? `平手，先被投的「${S[g.w].t}」留下` : `「${S[g.w].t}」留在台上`;

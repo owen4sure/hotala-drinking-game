@@ -83,6 +83,21 @@ try {
       v.law={id:"L",ph:"pick",by:x.id,c:["甲","乙","丙"]};
       if (v.g.rdy) v.g.rdy={};
       current=`${k} ${width}x${height}`;
+      if (k === "timer") {
+        const clash = await p.evaluate(a => {
+          const sip = { who:[a.id], n:1, id:"test" };
+          App.sip = sip;
+          window.showEnd(a);
+          const open = () => !document.querySelector(".lawb") || !!document.querySelector(".lawb:not(:disabled)"), mine = open(); // 留在原位、先不能按
+          App.sip = null;
+          App.cheers = { ...sip, who:[a.v.players.find(p => p.id !== a.id).id] };
+          window.showEnd(a);
+          const other = open();
+          App.cheers = null;
+          return mine || other;
+        }, {...x,v});
+        if (clash) fail("喝酒或點名還沒收，規矩鍵要留在原位但不能按");
+      }
       await p.evaluate(a=>window.showEnd(a),{...x,v}); await p.clock.runFor(120);
       let r; for(let t=0;t<10;t++) { r=await p.evaluate(()=>{const b=document.querySelector(".lawb.go"); if(!b) return "沒有選規矩的按鈕";
         const hit=(e,t)=>{const q=e.getBoundingClientRect(),h=document.elementFromPoint(q.left+q.width/2,q.top+q.height/2); if(!(h&&(h===e||e.contains(h)))) return t+"被蓋住 "+((h?h.tagName+"."+h.className+" "+h.id:"空")+JSON.stringify(q)); if(q.height<44) return t+"太矮 "+q.height; if(q.left<0||q.right>innerWidth+1) return t+"超出畫面"; if(e.scrollWidth>e.clientWidth+2) return t+"文字超出";};

@@ -214,7 +214,7 @@ export function tray(e) {
   let acc = 0, t = 0, hit = 0, sent = 0, pop = 0, say = "", sayT = 0; const slosh = [];
   return { end: hand.end, zap() { if (!w.done) knock(w); }, step(x, dt, W, H) {
     const wide = W >= H * 1.35, k = Math.min(W / (wide ? 760 : 420), H / (wide ? 404 : 690), 1.85);
-    const cx = W / 2, cy = H * (wide ? .5 : .49), side = cx - 202 * k;
+    const cx = W / 2, cy = H * (wide ? .5 : H < W * 1.6 ? .46 : .49), side = cx - 202 * k;
     const hint = hand.read(w.tick / 100 + (e.raw ?? dt));
     t += dt; hit = Math.max(0, hit - dt); pop = Math.max(0, pop - dt); sayT = Math.max(0, sayT - dt);
     if (e.live() && !w.done) {

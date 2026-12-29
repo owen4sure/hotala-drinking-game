@@ -22,6 +22,10 @@ const LIGHTS = {
 const CAM = { // 仰角、看向的高度、要裝進畫面的半徑（橫、直）
   home: [.36, 1.15, 7.2, 3.7], table: [.68, 1.12, 8.3, 7.65], bowl: [.93, .7, 2.9, 2.5], cup: [.62, .75, 2.5, 1.9], cards: [1.06, .3, 3.1, 2.3], king: [1.0, .3, 2.7, 2.2], bottle: [.8, .85, 8.2, 7.2], bomb: [.76, .95, 8.2, 7.1], crate: [1.05, 1.7, 2.5, 2.0], race: [.82, .2, 4.1, 2.9], drink: [.3, 1.1, 2.5, 2.35], shop: [.42, 1.12, 2.75, 2.1],
 };
+// 只拍桌上道具的鏡頭：畫面夠高就拉遠，對面的人整個入鏡；不夠高就更俯視，免得只剩沒有頭的身體
+const CLOSE = { cards: 1, king: 1, crate: 1, bowl: .62, cup: .55, race: .5 };
+// 鏡頭貼近桌面時，坐在鏡頭前的人先讓開，後腦勺才不會擋住骰子和牌
+const NEAR = new Set(["cards", "king", "crate", "bowl", "cup", "race", "shop"]);
 
 export class Stage {
   constructor(canvas, labels) {
@@ -52,7 +56,7 @@ export class Stage {
       root.addEventListener("childremoved", changed);
     }
     canvas.addEventListener("pointerup", e => this.tap(e));
-    const lost = v => { this.lost = v; document.documentElement.classList.toggle("no3d", v); this.onChange?.(); };
+    const lost = v => { this.lost = v; this.schedule?.(); document.documentElement.classList.toggle("no3d", v); this.onChange?.(); };
     canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); lost(true); });
     canvas.addEventListener("webglcontextrestored", () => {
       // 等 Three 重建好，試畫成功才收起平面骰子
@@ -64,6 +68,33 @@ export class Stage {
       lost(false);
     });
     requestAnimationFrame(t => this.loop(t));
+    document.addEventListener("visibilitychange", () => this.schedule());
+  }
+  set covered(v) {
+    if (this._covered === v) return;
+    this._covered = v;
+    this.schedule();
+  }
+  get hidden() { return this._hidden; }
+  set hidden(v) {
+    if (this._hidden === v) return;
+    this._hidden = v;
+    if (!v) this._dirty = 2;
+    this.schedule();
+  }
+  get dirty() { return this._dirty; }
+  set dirty(n) {
+    this._dirty = n;
+    if (n && this.initialized && !this.drawing) this.schedule();
+  }
+  schedule() {
+    clearTimeout(this.nap);
+    if (this.hidden || this._covered || document.hidden || this.lost) {
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+      return;
+    }
+    if (!this.raf) this.raf = requestAnimationFrame(t => this.loop(t));
   }
   async prepare() {
     await M.nextFrame();
@@ -73,7 +104,7 @@ export class Stage {
     this.s.add(this.table, M.makeFloor());
     await M.nextFrame();
     await this.restore();
-    this.initialized = true;
+    this.initialized = true; this.schedule();
   }
   async restore() {
     this.depth?.forEach(mat => mat.dispose());
@@ -188,13 +219,15 @@ export class Stage {
     this.dirty = 2;
   }
   // 補間動畫。d 秒數、f 收到 0 到 1、w 延遲
-  go(d, f, e = ease.out, w = 0, wall = false) { return new Promise(ok => { if (!this.ok) { f(1); return ok(); } this.an.push({ t: -w, at: wall ? performance.now() + w * 1000 : null, d: this.calm ? Math.min(d, .25) : d, f, e, ok }); }); }
+  go(d, f, e = ease.out, w = 0, wall = false) { return new Promise(ok => { if (!this.ok) { f(1); return ok(); } if (this.initialized && !this.drawing) this.schedule(); this.an.push({ t: -w, at: wall ? performance.now() + w * 1000 : null, d: this.calm ? Math.min(d, .25) : d, f, e, ok }); }); }
   // 道具揭曉跟真實時間，掉幀時仍和面板同步。
   cue(d, f, e, w) { return this.go(d, f, e, w, true); }
   wait(s) { return this.go(s, () => {}, ease.lin); }
   resize() { if (!this.ok) return; const w = this.cv.clientWidth || innerWidth, h = this.cv.clientHeight || innerHeight; if (w === this.W && h === this.H) return; this.W = w; this.H = h; this.resizePending = true; this.dirty = 3; }
   // 桌子要出現在畫面的哪一塊
-  setFrame(b, home = false) {
+  setFrame(b, home = false, bottom = this.H) {
+    // 短畫面鏡頭仍保留桌深，名牌要停在題目上方。
+    if (this.tagBottom !== bottom) { this.tagBottom = bottom; this.dirty = 3; }
     // 首頁轉向時同步對齊標題與桌景。
     if (home && b.h < 250 && b.w > b.h) b = { ...b, y: b.y + 13, h: b.h - 20 };
     const f = this.frame;
@@ -212,9 +245,10 @@ export class Stage {
       for (const q of ["x", "y", "w", "h"]) this.frame[q] = lerp(o[q], b[q], k);
     }, ease.io);
   }
-  camTo(name, d = .9, yaw = 0, at = null) { const to = [...CAM[name]], o = [...this.cam], y0 = this.yaw, a0 = this.at || [0, 0], a1 = at || [0, 0], id = this.cid = (this.cid || 0) + 1; this.cn = name; let dy = Math.atan2(Math.sin(yaw - y0), Math.cos(yaw - y0)); return this.go(d, k => { if (this.cid !== id) return; this.cam = o.map((v, i) => lerp(v, to[i], k)); this.yaw = y0 + dy * k; this.at = [lerp(a0[0], a1[0], k), lerp(a0[1], a1[1], k)]; }, ease.io, 0, TABLE_PROPS.has(name)); }
+  camTo(name, d = .9, yaw = 0, at = null) { const to = [...CAM[name]], o = [...this.cam], y0 = this.yaw, a0 = this.at || [0, 0], a1 = at || [0, 0], c0 = this.close || 0, id = this.cid = (this.cid || 0) + 1; this.cn = name; const near = NEAR.has(name); if (!near) this.front(0); let dy = Math.atan2(Math.sin(yaw - y0), Math.cos(yaw - y0)); return this.go(d, k => { if (this.cid !== id) return; if (near && !this.near && k > .45) this.front(1); this.cam = o.map((v, i) => lerp(v, to[i], k)); this.close = lerp(c0, CLOSE[name] || 0, k); this.yaw = y0 + dy * k; this.at = [lerp(a0[0], a1[0], k), lerp(a0[1], a1[1], k)]; }, ease.io, 0, TABLE_PROPS.has(name)); }
   place() {
-    const [el, ty, rx, ry] = this.cam, F = this.frame || { x: 0, y: 0, w: this.W, h: this.H }, c = this.c, tan = Math.tan(c.fov * Math.PI / 360);
+    let [el, ty, rx, ry] = this.cam; const F = this.frame || { x: 0, y: 0, w: this.W, h: this.H }, c = this.c, tan = Math.tan(c.fov * Math.PI / 360);
+    if (this.close) { const q = clamp((F.h / F.w - .9) * 8, 0, 1), k = this.close; el += k * lerp(.24, -.36, q); ty += k * lerp(-.2, .95, q); rx += k * q * .75; ry += k * q * 1.6; }
     if (this.shadows?.visible) this.shadows.userData.sync();
     if (this.wall?.visible) {
       // 正後方有人時，利用上方空間讓招牌避開名牌。
@@ -230,9 +264,24 @@ export class Stage {
     c.near = Math.max(.3, d - 16); c.far = d + 40; this.s.fog.near = d + 4; this.s.fog.far = d + 26; c.setViewOffset(this.W, this.H, this.W / 2 - F.x - F.w / 2, this.H / 2 - F.y - F.h / 2, this.W, this.H); c.updateProjectionMatrix();
   }
   loop(now) {
-    requestAnimationFrame(t => this.loop(t)); const dt = clamp((now - this.last) / 1000, 0, .05); this.last = now; if (!this.initialized || this.hidden || document.hidden) return; this.t += dt;
+    this.raf = 0;
+    if (!this.initialized || this.hidden || this._covered || document.hidden || this.lost) return;
+    this.drawing = true;
+    const dt = clamp((now - this.last) / 1000, 0, .08);
+    this.last = now;
+    // 某一格出錯只少那一格，桌面照走
+    try { this.paint(now, dt); } catch (e) { this.nap = setTimeout(() => this.schedule(), 250); throw e; } finally { this.drawing = false; }
+    if (this.compiling || this.seating || this.lost) return;
+    if (this.an.length || this.dirty || this.shake > .002 || this.parts.length || this.dl || this.actorBusy) this.schedule();
+    else if (!this.calm && (this.seat.size || this.cn === "home" || this.tickProp)) {
+      // 留一個螢幕更新週期給 RAF，閒置時約每秒 12 至 20 張。
+      this.nap = setTimeout(() => this.schedule(), this.cn === "home" ? 49 : 68);
+    }
+  }
+  paint(now, dt) {
+    this.t += dt;
     const L = this.an; if (L.length) { this.an = []; for (const a of L) { a.t = a.at == null ? a.t + dt : (now - a.at) / 1000; if (a.t < 0) { this.an.push(a); continue; } const k = a.d ? Math.min(1, a.t / a.d) : 1; a.f(a.e(k), k); if (k < 1) this.an.push(a); else a.ok(); } this.dirty = 2; }
-    if (this.shake > .002) { this.shake *= .001 ** dt; this.dirty = 2; } if (this.tickProp && this.tickProp(dt) !== false) this.dirty = 2; if (this.cn === "home" && !this.calm) this.dirty = 2; if (this.stepDots(dt)) this.dirty = 2; this.live(dt);
+    if (this.shake > .002) { this.shake *= .001 ** dt; this.dirty = 2; } if (this.tickProp && this.tickProp(dt) !== false) this.dirty = Math.max(this.dirty, this.mode === "race" && !this.P.run ? 1 : 2); if (this.cn === "home" && !this.calm) this.dirty = Math.max(1, this.dirty); if (this.stepDots(dt)) this.dirty = 2; this.live(dt);
     if (this.ring.visible && !this.calm) { this.ring.scale.setScalar(1 + Math.sin(this.t * 4) * .04); this.mark.rotation.y = this.t * 2.4; this.mark.position.y = 5.1 + Math.sin(this.t * 4) * .14; }
     if (this.lost || this.compiling || this.seating) return;
     if (this.pending) {
@@ -259,7 +308,10 @@ export class Stage {
   }
   // 桌邊的人會呼吸、眨眼、看來看去。沒別的事的時候一秒只畫 15 張，手機不會燙
   live(dt) {
-    this.idle = (this.idle || 0) + dt; let hot = this.dirty > 0; for (const s of this.seat.values()) if (s.g.userData.busy()) hot = true; if (hot) this.dirty = Math.max(this.dirty, 1); if (this.calm ? !hot : !hot && this.idle < .066) return; const d = Math.min(.1, this.idle); this.idle = 0; if (!this.seat.size) return;
+    this.actorBusy = false;
+    for (const s of this.seat.values()) if (s.g.userData.busy()) this.actorBusy = true;
+    if (!this.seat.size || this.calm && !this.dirty && !this.actorBusy) return;
+    const d = dt;
     for (const [id, s] of this.seat) {
       const u = s.u;
       if (!this.calm && s.restAt && this.t >= s.restAt && !u.sleep && !u.busy()) {
@@ -278,6 +330,7 @@ export class Stage {
     this.stools.forEach((o, i) => {
       o.children[0].castShadow = n < 11;
       const f = list[i]?.a, [x, z] = f === undefined ? this.pos(i, m, SIT) : [Math.cos(f) * SIT, Math.sin(f) * SIT], on = i < (list[0]?.a === undefined ? n ? m : 0 : n), was = o.visible; o.visible = on; if (!on) return; const ox = was ? o.position.x : x, oz = was ? o.position.z : z; if (Math.hypot(ox - x, oz - z) > .01) this.go(.6, q => { o.position.x = lerp(ox, x, q); o.position.z = lerp(oz, z, q); }, ease.io); else o.position.set(x, SEAT - .08, z); });
+    this.lb.classList.toggle("manySeats", n >= 8);
     const batch = this.seating = {};
     const seat = (p, i) => {
       const k = (i - i0 + n) % n, a = p.a ?? Math.PI / 2 - k / Math.max(1, n) * TAU, x = Math.cos(a) * 3.94, z = Math.sin(a) * 3.94, px = Math.cos(a) * SIT, pz = Math.sin(a) * SIT, sig = p.av.join(); let s = this.seat.get(p.id);
@@ -291,7 +344,7 @@ export class Stage {
       // 大桌保留桌面道具的投影，避免每個人都再畫一遍。
       for (const part of s.casters) part.castShadow = n <= 6;
       if (Math.abs(s.a - a) > .001) { const o = s.a, d = Math.atan2(Math.sin(a - o), Math.cos(a - o)); s.a = a; s.x = x; s.z = z; this.go(.6, q => { const w = o + d * q; s.g.position.x = Math.cos(w) * SIT; s.g.position.z = Math.sin(w) * SIT; s.g.rotation.y = Math.atan2(-s.g.position.x, -s.g.position.z); }, ease.io); }
-      s.g.scale.setScalar(big); s.el.textContent = p.name; s.el.classList.toggle("me", p.id === me); s.el.classList.toggle("off", !p.on || !!p.off); s.g.visible = p.on !== false; s.u.drunk = clamp((p.sips || 0) / 14, 0, 1); const z0 = s.u.sleep, z1 = p.off ? 1 : 0; if (z0 !== z1) this.go(.5, q => { s.u.sleep = lerp(z0, z1, q); }, ease.io); // 斷線的人趴著睡
+      s.g.scale.setScalar(big); s.el.textContent = p.name; s.el.classList.toggle("me", p.id === me); s.el.classList.toggle("off", !p.on || !!p.off); s.here = p.on !== false; s.g.visible = s.here && !(this.near && s.z > 2.1); s.u.drunk = clamp((p.sips || 0) / 14, 0, 1); const z0 = s.u.sleep, z1 = p.off ? 1 : 0; if (z0 !== z1) this.go(.5, q => { s.u.sleep = lerp(z0, z1, q); }, ease.io); // 斷線的人趴著睡
     };
     let prep;
     const step = i => {
@@ -346,7 +399,43 @@ export class Stage {
   clearSeats() { if (this.wallTimer || this.wall) this.atmosphere(); this.seating = null; for (const [, s] of this.seat) { s.el.remove(); this.s?.remove(s.g); s.u.dispose(); } this.seat.clear(); this.stools?.forEach(o => o.visible = false); this.turn(null); }
   tags() {
     const F = this.frame, R = F && F.x + F.w < this.W * .9 ? F.x + F.w + 8 : this.W, v = new T.Vector3(), hide = this.noTags || this.cn === "home" || this.cn === "drink"; this.lb.classList.toggle("hide", !!hide); if (hide) return;
-    for (const [, s] of this.seat) { const { x, z } = s.g.position, near = z > 2.2, k = near ? 1.13 : 1; v.set(x * k, near ? .5 : 4.55, z * k).project(this.c); const X = (v.x * .5 + .5) * this.W, half = (s.el.offsetWidth || 60) / 2 + 4; s.el.style.transform = `translate(-50%,-50%) translate(${clamp(X, half, R - half).toFixed(1)}px,${((-v.y * .5 + .5) * this.H).toFixed(1)}px)`; }
+    // 先讀尺寸再一起移動，從中間向兩側排開名牌。
+    const tags = [], top = F?.y || 0, bottom = this.tagBottom || this.H;
+    let changed = this.tagCount !== this.seat.size;
+    this.tagCount = this.seat.size;
+    for (const seat of this.seat.values()) {
+      const { g, el } = seat;
+      const { x, z } = g.position, near = z > 2.2, k = near ? 1.13 : 1;
+      v.set(x * k, near ? .5 : 4.55, z * k).project(this.c);
+      const w = (el.offsetWidth || 60) / 2 + 2, h = el.offsetHeight / 2 + 1;
+      const X = clamp((v.x * .5 + .5) * this.W, w + 2, R - w - 2), Y = (-v.y * .5 + .5) * this.H;
+      const t = seat.tag || (seat.tag = { el });
+      if (t.X !== X || t.Y !== Y || t.w !== w || t.h !== h || t.bottom !== bottom || t.top !== top || t.R !== R) {
+        changed = true;
+        Object.assign(t, { X, Y, w, h, bottom, top, R });
+      }
+      t.x = X; t.y = Y;
+      tags.push(t);
+    }
+    if (!changed) return;
+    // 桌景只剩一小條時名牌會蓋光整張桌子，名字下面清單都有，只留輪到的人
+    this.lb.classList.toggle("noRoom", tags.length >= 8 && bottom - top < 170);
+    if (tags.length >= 8) {
+      const mid = R / 2;
+      for (const t of tags) t.y = clamp(t.y, top + t.h, bottom - t.h - 2);
+      tags.sort((a,b) => Math.abs(a.x - mid) - Math.abs(b.x - mid));
+      for (let i = 0; i < tags.length; i++) {
+        const t = tags[i], right = t.x >= mid;
+        for (let j = 0; j < i; j++) {
+          const p = tags[j], dx = p.w + t.w, dy = p.h + t.h;
+          if (Math.abs(t.y - p.y) >= dy || Math.abs(t.x - p.x) >= dx) continue;
+          const x = p.x + (right ? dx : -dx);
+          if (x >= t.w && x <= R - t.w) t.x = x;
+          else t.y = p.y + (t.y >= p.y ? dy : -dy);
+        }
+      }
+    }
+    for (const t of tags) t.el.style.transform = `translate(-50%,-50%) translate(${t.x.toFixed(1)}px,${t.y.toFixed(1)}px)`;
   }
   marks(done, turn) {
     for (const [id, s] of this.seat) {
@@ -385,7 +474,7 @@ export class Stage {
 
   // ── 道具切換 ──
   drop(o) { if (o.parent === this.prop) { this.prop.remove(o); M.disposeProp(o); } }
-  set(mode) { if (!this.ok) return; if (this.mode === mode) return; clearTimeout(this.P?.deal); clearTimeout(this.P?.reveal); this.an = this.an.filter(a => { if (a.at == null) return true; a.ok(); return false; }); if (this.fl) this.prop.remove(this.fl); this.fl = null; this.mode = mode; this.tickProp = null; this.pickers = []; this.onPick = null; this.noTags = false; if (mode !== "shop") this.front(0); const old = [...this.prop.children]; old.forEach(o => { o.userData.dead = 1; this.go(.22, q => { o.scale.setScalar(Math.max(.001, (o.userData.sc || 1) * (1 - q))); }).then(() => this.drop(o)); }); this.P = {}; const add = (o, x = 0, y = 0, z = 0, sc = 1) => { o.position.set(x, y, z); o.userData.sc = sc; this.prop.add(o); this.go(.42, q => { if (!o.userData.dead) o.scale.setScalar(Math.max(.001, sc * q)); }, ease.back, .1, TABLE_PROPS.has(mode)); return o; }; this.add = add; (this["_" + mode] || this._idle).call(this, add); this.dirty = 3; }
+  set(mode) { if (!this.ok) return; if (this.mode === mode) return; clearTimeout(this.P?.deal); clearTimeout(this.P?.reveal); this.an = this.an.filter(a => { if (a.at == null) return true; a.ok(); return false; }); if (this.fl) this.prop.remove(this.fl); this.fl = null; this.mode = mode; this.tickProp = null; this.pickers = []; this.onPick = null; this.noTags = false; const old = [...this.prop.children]; old.forEach(o => { if (this.hidden) return this.drop(o); if (o.userData.dead) return; o.userData.dead = 1; this.go(.22, q => { o.scale.setScalar(Math.max(.001, (o.userData.sc || 1) * (1 - q))); }).then(() => this.drop(o)); }); this.P = {}; const add = (o, x = 0, y = 0, z = 0, sc = 1) => { o.position.set(x, y, z); o.userData.sc = sc; this.prop.add(o); this.go(.42, q => { if (!o.userData.dead) o.scale.setScalar(Math.max(.001, sc * q)); }, ease.back, .1, TABLE_PROPS.has(mode)); return o; }; this.add = add; (this["_" + mode] || this._idle).call(this, add); this.dirty = 3; }
   _home(add) { this.camTo("home", .01); add(M.makeBottle(), -.95, 0, -.5, 1); add(M.makeBottle(), 1.6, 0, -1.2, 1); add(M.makePeanuts(), 1.65, 0, .75, 1.05); const k = add(M.makeSticks(), -1.75, 0, .95); k.rotation.y = .7; }
   // 同一張青花盤貼圖左右各一面，揭曉時只移動取樣位置。
   serve(game, end, frames) {
@@ -453,7 +542,7 @@ export class Stage {
   spinTo(id, turns) { const s = this.seat.get(id), b = this.P?.b; if (!s || !b) return; if (this.calm) return this.pointAt(id); const a = Math.atan2(-s.z, s.x), from = b.rotation.y; let to = a; while (to < from + turns * TAU) to += TAU; let last = 0; this.cue(3.9, q => { b.rotation.y = lerp(from, to, q); const n = Math.floor((b.rotation.y - from) / (TAU / 12)); if (n !== last) { last = n; sfx("tick"); } }, t => 1 - (1 - t) ** 3.4).then(() => { if (this.P?.b !== b) return; this.marks([], id); const [x, z] = this.spot(s); this.foam(x, .4, z, 14); sfx("ding"); }); }
   pointAt(id) { const s = this.seat.get(id), b = this.P?.b; if (s && b) { b.rotation.y = Math.atan2(-s.z, s.x); this.dirty = 2; } }
   _bomb(add) { this.camTo("bomb"); const b = this.P.b = add(M.makeBomb(), 0, 0, 0, .74); this.P.lit = 0; this.P.k = 0; if (this.calm) return; this.fl = new T.PointLight("#ff9a3a", 0, 7, 1.6); this.prop.add(this.fl); const v = new T.Vector3(); this.tickProp = dt => { if (!this.P.lit || this.calm) return false; this.P.k = Math.min(.8, this.P.k + dt * .018); const u = b.userData, n = u.fuse.geometry.index.count; u.fuse.geometry.setDrawRange(0, Math.floor(n * (1 - this.P.k) / 60) * 60); u.curve.getPointAt(1 - this.P.k, v); b.localToWorld(v); this.spark(v.x, v.y, v.z, 3); this.fl.position.set(v.x, v.y - .1, v.z); this.fl.intensity = 7 + Math.random() * 7; b.rotation.z = Math.sin(this.t * 31) * .018; const p = 1 + Math.sin(this.t * 9) * .012; b.scale.setScalar(.74 * p); }; }
-  bombLit(v) { if (this.P) { this.P.lit = v; if (!v && this.fl) this.fl.intensity = 0; } }
+  bombLit(v) { if (this.P) { this.P.lit = v; this.dirty = 2; if (!v && this.fl) this.fl.intensity = 0; } }
   bombTo(id) { const s = this.seat.get(id), b = this.P?.b; if (!s || !b || this.P.at === id) return; this.P.at = id; const x0 = b.position.x, z0 = b.position.z, x1 = s.x * .58, z1 = s.z * .58; sfx("whoosh"); this.cue(.38, (q, k) => { if (this.calm) { q = 1; k = 1; } b.position.set(lerp(x0, x1, q), Math.sin(k * Math.PI) * 1.25, lerp(z0, z1, q)); }, ease.out); }
   boom() { const b = this.P?.b; if (!b) return; this.bombLit(0); this.shake = 1; sfx("boom"); buzz([180, 60, 320]); const { x, z } = b.position; b.visible = false; if (this.calm) return; for (let i = 0; i < 130; i++) { const a = Math.random() * TAU, r = 2 + Math.random() * 6; this.dot(x, .9, z, Math.cos(a) * r, 1 + Math.random() * 7, Math.sin(a) * r, .14 + Math.random() * .4, ["#fff3c4", "#ffb52e", "#ff6a1c", "#c4201a", "#3a2a24", "#5a4a42"][Math.random() * 6 | 0], .5 + Math.random() * .8, 7); } const l = this.fl; l.position.set(x, 1.4, z); this.go(.6, q => { l.intensity = 160 * (1 - q); }); for (const [id, s] of this.seat) { const y = Math.random() * .7 + .4; this.go(.5, (q, k) => { s.u.jump = k < 1 ? Math.sin(k * Math.PI) * y : 0; }, ease.lin); void this.act(id, "up", .25, .14); } }
   _crate(add) { this.camTo("crate"); this.noTags = true; const c = this.P.c = add(M.makeCrate(), 0, 0, 0, 1); this.pickers = c.userData.bottles; this.pickers.forEach(b => { b.userData.pickY = 2.4; b.userData.y0 = b.position.y; b.userData.w = 0; }); this.P.op = new Set; this.P.up = null;
@@ -471,10 +560,10 @@ export class Stage {
       return moving;
     };
   }
-  lift(i) { if (this.P?.c && this.P.up !== i) { this.P.up = i; if (i !== null) sfx("whoosh"); } }
+  lift(i) { if (this.P?.c && this.P.up !== i) { this.P.up = i; this.dirty = 2; if (i !== null) sfx("whoosh"); } }
   // 掛羊頭：招牌、蓋著的菜、六個茶杯
-  front(off) { for (const s of this.seat.values()) s.g.visible = !(off && s.z > 2.1); if (off && this.seat.get(this.tid)?.z > 2.1) this.ring.visible = this.mark.visible = false; this.dirty = 2; }
-  _shop(add) { this.camTo("shop"); this.front(1); this.noTags = true; Object.assign(this.P, { d: [], g: [], k: "", s: "" }); }
+  front(off) { this.near = off ? 1 : 0; for (const s of this.seat.values()) s.g.visible = s.here !== false && !(off && s.z > 2.1); if (off && this.seat.get(this.tid)?.z > 2.1) this.ring.visible = this.mark.visible = false; this.dirty = 2; }
+  _shop(add) { this.camTo("shop"); this.noTags = true; Object.assign(this.P, { d: [], g: [], k: "", s: "" }); }
   shopSign(n, now) { const P = this.P; if (P.s === n) return; P.s = n; const old = P.sg, g = P.sg = this.add(M.makeShop(n), 0, 0, -1.05); if (old) { old.userData.dead = 1; this.drop(old); } if (!now) { sfx("card"); this.go(.9, (q, k) => { g.userData.b.rotation.x = Math.sin(k * 15) * .3 * (1 - k); }, ease.lin); } }
   shopAway() { const P = this.P; for (const d of [...P.d, ...P.g]) { const x = d.position.x; d.userData.dead = 1; this.go(.3, q => { d.position.x = x + q * 6; d.position.y = q * .4; }, ease.in).then(() => this.drop(d)); } P.d = []; P.g = []; this.pickers = []; }
   shopServe(id, n, now) {
@@ -492,9 +581,9 @@ export class Stage {
     const g = this.P.g[x]; if (!g || g.userData.op) return; g.userData.op = 1; this.pickers = []; const { lid, liq } = g.userData, z0 = g.position.z; if (bad) liq.material.color.set("#f3f6f4"); if (now || this.calm) { lid.visible = false; return; }
     this.cue(.35, q => { g.position.z = z0 + q * .45; }).then(() => !g.userData.dead && this.cue(.55, (q, k) => { lid.position.set(q * .3, .55 + q * 1.7, 0); lid.rotation.z = -q * .9; if (k === 1) lid.visible = false; }, ease.io)).then(() => { if (g.userData.dead) return; const p = g.position; if (bad) { this.shake = .9; sfx("boom"); buzz([120, 50, 260]); this.foam(p.x, .8, p.z, 60, 1.1); } else { sfx("ok"); for (let j = 0; j < 16; j++) this.dot(p.x + (Math.random() - .5) * .3, .8, p.z, (Math.random() - .5) * .3, .8 + Math.random() * .9, 0, .08 + Math.random() * .14, "#fff4e2", 1, .2); } });
   }
-  listen(i) { const b = this.P?.c?.userData.bottles[i]; if (b) { b.userData.w = 1.1; sfx("shake"); } }
+  listen(i) { const b = this.P?.c?.userData.bottles[i]; if (b) { b.userData.w = 1.1; this.dirty = 2; sfx("shake"); } }
   openCap(i, bad, now) { const P = this.P; if (!P?.c || P.op.has(i)) return; P.op.add(i); const b = P.c.userData.bottles[i], cap = b.userData.cap; if (now) { cap.visible = false; this.dirty = 2; return; } const v = new T.Vector3(); cap.getWorldPosition(v); sfx("cap"); const a = Math.random() * TAU; this.go(.8, (q, k) => { cap.position.set(Math.cos(a) * 2.6 * k, 2.72 + 5 * k - 8 * k * k, Math.sin(a) * 2.6 * k); cap.rotation.set(k * 14, 0, k * 9); }, ease.lin).then(() => cap.visible = false); if (bad) { this.shake = .8; sfx("spray"); buzz([80, 30, 200]); let n = 0; const go = () => { if (n++ > 34 || this.P !== P || !this.prop.children.includes(P.c)) return; for (let k = 0; k < 7; k++) this.dot(v.x, v.y, v.z, (Math.random() - .5) * 2.6, 6 + Math.random() * 5, (Math.random() - .5) * 2.6, .1 + Math.random() * .25, Math.random() < .8 ? "#fff6de" : "#f2b02e", .9 + Math.random() * .6, 10); setTimeout(go, 32); }; go(); } else this.foam(v.x, v.y, v.z, 7, .6); }
-  _race(add) { this.camTo("race"); this.noTags = true; const lanes = M.mesh(new T.PlaneGeometry(6.4, 4.5), new T.MeshStandardMaterial({ map: M.tex(1024, 720, (x, w, h) => { x.fillStyle = "#1f6f8f"; x.fillRect(0, 0, w, h); const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#2a86a8"); g.addColorStop(1, "#175a78"); x.fillStyle = g; x.fillRect(0, 0, w, h); const r = M.seeded(8); x.strokeStyle = "rgba(255,255,255,.12)"; x.lineWidth = 3; for (let i = 0; i < 90; i++) { const X = r() * w, Y = r() * h; x.beginPath(); x.arc(X, Y, 14 + r() * 26, .3, 1.6); x.stroke(); } x.strokeStyle = "#f7efda"; x.setLineDash([26, 18]); x.lineWidth = 5; for (let i = 1; i < 5; i++) { x.beginPath(); x.moveTo(0, h / 5 * i); x.lineTo(w, h / 5 * i); x.stroke(); } x.setLineDash([]); for (let i = 0; i < 20; i++) for (let k = 0; k < 2; k++) { x.fillStyle = (i + k) % 2 ? "#17110e" : "#fff"; x.fillRect(w - 88 + k * 18, i * h / 20, 18, h / 20); } }), roughness: .22, envMapIntensity: .9 }), { cast: false }); lanes.rotation.x = -Math.PI / 2; add(lanes, 0, .02, 0); this.P.s = M.SHRIMP.map(([c], i) => { const s = add(M.makeShrimp(c), -2.75, .03, -1.8 + i * .9, .82); s.userData.i = i; s.userData.pickY = .3; return s; }); this.pickers = this.P.s; this.P.run = 0; this.tickProp = () => { this.P.s.forEach((s, i) => s.userData.pose(this.t + i * .4, this.P.run ? 1 : .12)); }; }
+  _race(add) { this.camTo("race"); this.noTags = true; const lanes = M.mesh(new T.PlaneGeometry(6.4, 4.5), new T.MeshStandardMaterial({ map: M.tex(1024, 720, (x, w, h) => { x.fillStyle = "#1f6f8f"; x.fillRect(0, 0, w, h); const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#2a86a8"); g.addColorStop(1, "#175a78"); x.fillStyle = g; x.fillRect(0, 0, w, h); const r = M.seeded(8); x.strokeStyle = "rgba(255,255,255,.12)"; x.lineWidth = 3; for (let i = 0; i < 90; i++) { const X = r() * w, Y = r() * h; x.beginPath(); x.arc(X, Y, 14 + r() * 26, .3, 1.6); x.stroke(); } x.strokeStyle = "#f7efda"; x.setLineDash([26, 18]); x.lineWidth = 5; for (let i = 1; i < 5; i++) { x.beginPath(); x.moveTo(0, h / 5 * i); x.lineTo(w, h / 5 * i); x.stroke(); } x.setLineDash([]); for (let i = 0; i < 20; i++) for (let k = 0; k < 2; k++) { x.fillStyle = (i + k) % 2 ? "#17110e" : "#fff"; x.fillRect(w - 88 + k * 18, i * h / 20, 18, h / 20); } }), roughness: .22, envMapIntensity: .9 }), { cast: false }); lanes.rotation.x = -Math.PI / 2; add(lanes, 0, .02, 0); this.P.s = M.SHRIMP.map(([c], i) => { const s = add(M.makeShrimp(c), -2.75, .03, -1.8 + i * .9, .82); s.userData.i = i; s.userData.pickY = .3; return s; }); this.pickers = this.P.s; this.P.run = 0; this.tickProp = () => { if (this.calm && !this.P.run) return false; this.P.s.forEach((s, i) => s.userData.pose(this.t + i * .4, this.P.run ? 1 : .12)); }; }
   race(tr, done, from = [0, 0, 0, 0, 0], end = true) {
     const P = this.P; if (!P?.s) return; const N = tr[0].length, id = P.run = (P.run || 0) + 1, at = (t, i, k) => { const f = k * N, n = Math.floor(f), a = n ? t[n - 1] : from[i], b = t[Math.min(N - 1, n)]; return lerp(a, b, f - n); }; sfx("race"); let c = 0;
     this.go(3.7, (q, k) => { if (P.run !== id) return; tr.forEach((t, i) => { P.s[i].position.x = -2.75 + at(t, i, k) * 5.25; if (Math.random() < .2) this.dot(P.s[i].position.x - .7, .3, P.s[i].position.z, -1.5, 1.2, (Math.random() - .5), .07, "#dff4ff", .4); }); if (Math.floor(k * 19) !== c) { c = Math.floor(k * 19); sfx("step"); } }, ease.lin).then(() => { if (P.run !== id) return; P.run = 0; P.n = (P.n || 0) + 1; if (end) { const w = tr.reduce((b, t, i) => t[N - 1] > tr[b][N - 1] ? i : b, 0), p = P.s[w].position; this.foam(p.x, .5, p.z, 26, 1.2); sfx("win"); } done?.(); });
@@ -555,7 +644,7 @@ export function portraits(stage) {
           do {
             await M.nextFrame();
             if (!stage.lost && !stage.compiling && !stage.seating) await M.gpuDone(stage.r);
-          } while (!stage.lost && (stage.compiling || stage.seating || (!stage.hidden && stage.pending)));
+          } while (!stage.lost && (stage.compiling || stage.seating || (!stage.hidden && !stage._covered && stage.pending)));
           start();
         })().catch(() => { failed = true; });
       }
@@ -700,7 +789,7 @@ export function portraits(stage) {
     if (!ready()) return;
     let raf, last = 0, p = null, sig = "", yaw = -.25, spin = 0, down = null, x = cv.getContext("2d"), box = new T.Group(), wav = 0; const calm = stage.calm, n = Math.min(640, Math.round((cv.parentElement.clientHeight || 220) * Math.min(2, devicePixelRatio || 1))); cv.width = cv.height = n;
     const seat = M.makeStool("#1d6aa8"); seat.position.y = SEAT - .08; box.add(seat);
-    const f = t => { raf = requestAnimationFrame(f); if (!ready()) return; const dt = Math.min(.05, (t - (last || t)) / 1000); if (last && t - last < 30) return; last = t; const av = lookOf(get()), k = av.join(); if (k !== sig) { if (p) { box.remove(p); p.userData.dispose(); } const u0 = p?.userData; p = makePerson(av, { seed: 2 }); if (u0) { p.userData.t = u0.t; wav = 1.2; } sig = k; box.add(p); } wav = Math.max(0, wav - dt); p.userData.wave += ((wav > .25 ? 1 : 0) - p.userData.wave) * Math.min(1, dt * 12); if (p.userData.wave < .004) p.userData.wave = 0; if (!down) { yaw += spin * dt; spin *= .05 ** dt; } box.rotation.y = yaw; p.userData.tick(dt, calm); size(n); s.add(box); aim(1.3, 5.9); r.render(s, c); s.remove(box); x.clearRect(0, 0, n, n); x.drawImage(r.domElement, 0, 0); };
+    const f = t => { raf = requestAnimationFrame(f); if (document.hidden || !ready()) return; const dt = Math.min(.08, (t - (last || t)) / 1000); if (last && t - last < (down || Math.abs(spin) > .02 || wav ? 30 : 49)) return; last = t; const av = lookOf(get()), k = av.join(); if (calm && k === sig && !down && Math.abs(spin) < .001 && !wav) return; if (k !== sig) { if (p) { box.remove(p); p.userData.dispose(); } const u0 = p?.userData; p = makePerson(av, { seed: 2 }); if (u0) { p.userData.t = u0.t; wav = 1.2; } sig = k; box.add(p); } wav = Math.max(0, wav - dt); p.userData.wave += ((wav > .25 ? 1 : 0) - p.userData.wave) * Math.min(1, dt * 12); if (p.userData.wave < .004) p.userData.wave = 0; if (!down) { yaw += spin * dt; spin *= .05 ** dt; } box.rotation.y = yaw; p.userData.tick(dt, calm); size(n); s.add(box); aim(1.3, 5.9); r.render(s, c); s.remove(box); x.clearRect(0, 0, n, n); x.drawImage(r.domElement, 0, 0); };
     const dn = e => { down = [e.clientX, yaw]; spin = 0; cv.setPointerCapture?.(e.pointerId); }, mv = e => { if (!down) return; const y = down[1] + (e.clientX - down[0]) * .012; spin = clamp((y - yaw) * 30, -9, 9); yaw = y; }, up = () => { down = null; }; cv.addEventListener("pointerdown", dn); cv.addEventListener("pointermove", mv); cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up); raf = requestAnimationFrame(f);
     return () => { cancelAnimationFrame(raf); p?.userData.dispose(); seat.children[0].material.dispose();
       cv.removeEventListener("pointerdown", dn); cv.removeEventListener("pointermove", mv); cv.removeEventListener("pointerup", up); cv.removeEventListener("pointercancel", up); };

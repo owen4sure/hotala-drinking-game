@@ -534,16 +534,17 @@ export function tank(e) {
     const crowded = net.ids.length >= 8;
     for (const id of net.ids) {
       const p = net.pos[id];
-      if (p && !net.fallen[id]) names.push({ x:p[0], y:p[1], w:33, h:35 });
+      // 車手頭頂比砲塔高，十人局還會放大車身。
+      if (p && !net.fallen[id]) names.push({ x:p[0], y:p[1]-12, w:45, h:57 });
     }
     const priority = follow || (aim || rec>0 ? net.aimId : null);
     for (const id of new Set([me, priority, ...net.ids])) {
       if (id == null) continue;
       const p = net.pos[id]; if (!p || net.fallen[id]) continue;
-      const own = id === me, name = own ? "你" : short(raw(id), crowded ? 2 : 3);
+      const own = id === me, name = own ? "你" : short(raw(id), 3);
       const size = e.tv ? 24/z : own ? 15 : crowded ? 11 : 12, k = z/v.z;
-      const dy = Math.max(62, 36 + (size/2+4)*k);
-      const tag = placeTag(id,names, G.W, G.W, p[0], p[1], ([...name].length*size/2+4)*k, (size/2+4)*k, [-dy,dy,-dy-38,dy+38],own||id===priority);
+      const dy = Math.max(62, 47 + (size/2+4)*k);
+      const tag = placeTag(id,names, G.W, G.W, p[0], p[1], ([...name].length*size/2+4)*k, (size/2+4)*k, [-dy-24,dy,-dy-62,dy+38],true);
       if (e.g.A || !tag) teamMark(x,v.left+p[0]*v.z,v.top+p[1]*v.z,e.g.A?net.rows[id][10]:-1,5, color(id));
       if (!tag && !own) continue;
       if (own) {

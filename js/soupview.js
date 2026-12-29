@@ -23,7 +23,7 @@ const Hints = ({ g }) => g.n > 0 && html`<ol class="sph">${g.H.slice(0, g.n).map
 
 export function Soup({ c }) {
   const { g, me } = c, tv = c.sess.screen, my = !tv && me === g.t, left = useLeft(c), [peek, see] = useState(!c.local), [ask, setAsk] = useState(""), end = g.ph === "end", mine = !tv && !c.local && me === g.w, no = g.L.filter(x => x.a === 1).length, yes = g.L.filter(x => x.a === 0 || x.a === 3).length, qs = g.L.filter(x => typeof x.a === "number").length, last = g.L.at(-1)?.a;
-  useEffect(() => { setAsk(""); if (g.ph === "guess") { sfx("ding"); if (my) buzz([40, 40, 80]); } else if (end) sfx("pour"); else if (mine && g.ph === "ask") buzz(20); }, [g.ph, g.w]);
+  useEffect(() => { setAsk(""); if (g.ph === "guess") { sfx("ding"); if (my) buzz([40, 40, 80]); } else if (end) sfx("pour"); else if (mine && g.ph === "ask") { sfx("ding"); buzz(20); } }, [g.ph, g.w]);
   const frame = (bowl, pan, k = "") => html`<div class=${"sup " + k}><div class="supb">${bowl}${end || g.lastCall || my || g.ph === "read" ? "" : html`<${Hints} g=${g}/>`}</div>${pan}</div>`;
   if (g.ph === "read") {
     if (!my) return html`<${Gap}/><${Pan} c><h2>${c.nm(g.t)}正在看湯底</h2><p>等一下輪流問，例如「換個地點也會發生嗎？」</p><${Dots}>湯快端上來了<//><//>`;

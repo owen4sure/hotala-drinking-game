@@ -5,6 +5,7 @@ import { teamName } from "../shared/engine.js";
 import { Cheer, moves, Pan, Gap, Q, Dots, Wait, People, Next, Res, Late, Text, Zh, useDraft } from "./play.js";
 import { draft, draftKey, saveDraft } from "./net.js";
 import { sfx, buzz } from "./audio.js";
+import { canvasLoop, tableHidden } from "./fx.js";
 import { Keep, keep } from "./keep.js";
 import { one, paint as ink, replay, usePen, Tools } from "./ink.js";
 
@@ -52,7 +53,18 @@ const square = (el, max, draw) => { const b = el.parentNode, s = Math.floor(Math
 // 看別人畫的。play 會照下筆的順序重播一次
 export function Pic({ d, play }) {
   const cv = useRef();
-  useEffect(() => { const el = cv.current, all = d.reduce((n, s) => n + s.length, 0) || 1, t0 = performance.now(), T = play ? Math.min(2400, 500 + all * 3) : 1; let raf = 0, over = !play; const paint = () => { const x = wipe(el), z = el.width / 1000; over ? ink(x, z, d) : replay(x, z, d, (performance.now() - t0) / T); }, run = () => { over = performance.now() - t0 >= T; paint(); if (!over) raf = requestAnimationFrame(run); }, o = new ResizeObserver(() => square(el, 900, paint)); o.observe(el.parentNode); square(el, 900, paint); if (play) run(); return () => { o.disconnect(); cancelAnimationFrame(raf); }; }, [JSON.stringify(d).length, play]);
+  useEffect(() => {
+    const el = cv.current, all = d.reduce((n, s) => n + s.length, 0) || 1;
+    const start = performance.now(), duration = play && !matchMedia("(prefers-reduced-motion: reduce)").matches ? Math.min(2400, 500 + all * 3) : 0;
+    const animation = canvasLoop(el, () => {
+      const x = wipe(el), z = el.width / 1000, elapsed = performance.now() - start;
+      if (elapsed >= duration) { ink(x, z, d); return false; }
+      replay(x, z, d, elapsed / duration);
+    });
+    const fit = () => square(el, 900, animation.refresh), o = new ResizeObserver(fit);
+    o.observe(el.parentNode); fit();
+    return () => { o.disconnect(); animation.stop(); };
+  }, [JSON.stringify(d).length, play]);
   return html`<div class="pad"><canvas ref=${cv} role="img" aria-label="畫"/>${!d.length && html`<span class="nop">這個人沒畫出來</span>`}</div>`;
 }
 // 點太多就把每一筆抽稀，直到送得出去
@@ -147,14 +159,14 @@ const CREW = ["#d5261c", "#1d6fb8", "#1f8a4c", "#e8940c", "#7a3fa0", "#2a1610", 
 // 大家共用的畫布。新的一筆會照著畫的方向再走一次；輪到我就能在上面畫，放開手還可以重畫
 function Shared({ c, my, pen, onPen, hi = -1 }) {
   const cv = useRef(), st = useRef({ n: c.g.ink.length, at: 0, live: [] }), run = useRef(), g = c.g, k = g.ids.indexOf(c.me);
-  run.current = () => { const el = cv.current; if (!el) return false; const x = wipe(el), z = el.width / 1000, S = st.current, L = c.cur().g?.ink || g.ink, f = Math.min(1, (performance.now() - S.at) / 750); L.forEach((s, i) => { const n = i === S.n - 1 && f < 1 ? Math.max(4, s.length * f & ~1) : s.length; x.globalAlpha = hi < 0 || s[0] === hi ? 1 : .13; if (hi < 0 || s[0] !== hi) one(x, z, s, n, CREW); }); x.globalAlpha = 1; if (hi >= 0) L.forEach(s => s[0] === hi && one(x, z, s, s.length, CREW)); const t = c.cur().g; if (!my && S.live.length > 3 && t?.ph === "draw" && t.ink?.length === S.n) one(x, z, [g.ids.indexOf(t.t), 11, ...S.live], S.live.length + 2, CREW); if (pen.current) one(x, z, pen.current, pen.current.length, CREW); return f < 1; };
-  useEffect(() => { const S = st.current; if (g.ink.length > S.n) { S.n = g.ink.length; S.at = S.live.length > 3 || matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : performance.now(); S.live = []; if (!my) sfx("card"); } let raf; const f = () => { if (run.current()) raf = requestAnimationFrame(f); }; f(); return () => cancelAnimationFrame(raf); }, [g.ink.length, my, k, hi]);
+  run.current = () => { const el = cv.current; if (!el || tableHidden()) return false; const x = wipe(el), z = el.width / 1000, S = st.current, L = c.cur().g?.ink || g.ink, f = Math.min(1, (performance.now() - S.at) / 750); L.forEach((s, i) => { const n = i === S.n - 1 && f < 1 ? Math.max(4, s.length * f & ~1) : s.length; x.globalAlpha = hi < 0 || s[0] === hi ? 1 : .13; if (hi < 0 || s[0] !== hi) one(x, z, s, n, CREW); }); x.globalAlpha = 1; if (hi >= 0) L.forEach(s => s[0] === hi && one(x, z, s, s.length, CREW)); const t = c.cur().g; if (!my && S.live.length > 3 && t?.ph === "draw" && t.ink?.length === S.n) one(x, z, [g.ids.indexOf(t.t), 11, ...S.live], S.live.length + 2, CREW); if (pen.current) one(x, z, pen.current, pen.current.length, CREW); return f < 1; };
+  useEffect(() => { const S = st.current; if (g.ink.length > S.n) { S.n = g.ink.length; S.at = S.live.length > 3 || matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : performance.now(); S.live = []; if (!my) sfx("card"); } const animation = canvasLoop(cv.current, () => { if (!run.current()) return false; }); return animation.stop; }, [g.ink.length, my, k, hi]);
   useEffect(() => { const el = cv.current, fit = () => square(el, 900, () => run.current()), o = new ResizeObserver(fit); o.observe(el.parentNode); fit();
     // 別人正在畫的線，邊畫邊看得到
     const off = c.sess.on("ink", m => { const S = st.current; if (m.all) S.live = m.all.flatMap(q => q.p || []); else if (m.c) S.live = []; else S.live = [...S.live, ...m.p].slice(-1600); run.current(); }); return () => { o.disconnect(); off(); }; }, []);
   useEffect(() => {
-    if (!my) return; let sent = 2; const push = () => { const s = pen.current; if (s && s.length > sent) { const p = s.slice(sent, sent + 390); sent += p.length; c.sess.send({ t: "ink", k: 0, h: 0, w: 11, p }); } }, tm = setInterval(push, 90); const el = cv.current; let id = null; const pt = e => { const b = el.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * 1000, (e.clientY - b.top) / b.height * 1000].map(v => Math.max(0, Math.min(1000, Math.round(v)))); };
-    const dn = e => { if (id !== null) return; e.preventDefault(); id = e.pointerId; el.setPointerCapture(id); pen.current = [k, 11, ...pt(e)]; sent = 2; c.sess.send({ t: "ink", c: "clear" }); onPen(false); run.current(); }, mv = e => { if (e.pointerId !== id) return; const s = pen.current; for (const q of moves(e)) { const p = pt(q), n = s.length; if (Math.hypot(p[0] - s[n - 2], p[1] - s[n - 1]) < 5) continue; s.push(...p); one(el.getContext("2d"), el.width / 1000, [k, 11, ...s.slice(-4)], 6, CREW); } }, up = e => { if (e.pointerId !== id) return; id = null; push(); run.current(); onPen(true); };
+    if (!my) return; let sent = 2, tm; const push = () => { const s = pen.current; if (s && s.length > sent) { const p = s.slice(sent, sent + 390); sent += p.length; c.sess.send({ t: "ink", k: 0, h: 0, w: 11, p }); } if (id === null && (!s || s.length <= sent)) clearInterval(tm); }; const el = cv.current; let id = null; const pt = e => { const b = el.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * 1000, (e.clientY - b.top) / b.height * 1000].map(v => Math.max(0, Math.min(1000, Math.round(v)))); };
+    const dn = e => { if (id !== null) return; e.preventDefault(); id = e.pointerId; el.setPointerCapture(id); pen.current = [k, 11, ...pt(e)]; sent = 2; clearInterval(tm); tm = setInterval(push, 90); c.sess.send({ t: "ink", c: "clear" }); onPen(false); run.current(); }, mv = e => { if (e.pointerId !== id) return; const s = pen.current; for (const q of moves(e)) { const p = pt(q), n = s.length; if (Math.hypot(p[0] - s[n - 2], p[1] - s[n - 1]) < 5) continue; s.push(...p); one(el.getContext("2d"), el.width / 1000, [k, 11, ...s.slice(-4)], 6, CREW); } }, up = e => { if (e.pointerId !== id) return; id = null; push(); run.current(); onPen(true); };
     const ev = { pointerdown: dn, pointermove: mv, pointerup: up, pointercancel: up }; for (const q in ev) el.addEventListener(q, ev[q]); return () => { clearInterval(tm); for (const q in ev) el.removeEventListener(q, ev[q]); };
   }, [my, k]);
   return html`<div class="pad"><canvas ref=${cv} class=${my ? "me" : ""} style=${`--c:${CREW[k] || "#2a1610"}`} aria-label=${my ? "換你在這裡畫一筆" : "大家合畫的圖"}/></div>`;
@@ -187,7 +199,7 @@ export function stroke(c) {
 export function cipher(c) {
   const { g, me } = c, end = g.ph === "end", my = g.A.includes(me) ? 0 : g.B.includes(me) ? 1 : -1, cap = g.cap.includes(me), turn = my === g.tm, [t, set] = useDraft(c), [n, setN] = useState(2), [sel, pick] = useState(null), left = useLeft(c);
   useEffect(() => { setN(2); pick(null); }, [g.r]); useEffect(() => { if (g.last !== undefined && !end) sfx(g.key[g.last] === g.log.at(-1)?.[0] ? "ok" : "bad"); if (sel !== null && sel in g.op) pick(null); }, [Object.keys(g.op).length]);
-  const rem = s => (s === g.fst ? 7 : 6) - Object.keys(g.op).filter(i => g.key[i] === s).length, bad = t.trim() && (badClue(t) || hitWord(g, t)), out = !cap && g.seen?.includes(me), can = !end && g.ph === "guess" && turn && !cap && !out, team = s => html`<div class=${`t${s}${!end && g.tm === s ? " on" : ""}`}><b>${teamName(c.S, s)}</b><strong>${rem(s)}</strong><small>${my === s ? html`<u>我方</u>` : ""}隊長 ${c.nm(g.cap[s])}</small></div>`;
+  const rem = s => (s === g.fst ? 7 : 6) - Object.keys(g.op).filter(i => g.key[i] === s).length, bad = t.trim() && (badClue(t) || hitWord(g, t)), out = !cap && g.seen?.includes(me), can = !end && g.ph === "guess" && turn && !cap && !out, team = s => html`<div class=${`t${s}${!end && g.tm === s ? " on" : ""}`}><b>${teamName(c.S, s)}</b><strong>${rem(s)}</strong><small>${my === s ? html`<u>我方</u>` : ""}<span>隊長 ${c.nm(g.cap[s])}</span></small></div>`;
   const who = i => Object.keys(g.mark).filter(p => g.mark[p] === i);
   const board = html`<div class=${"cb" + (cap || end ? " all" : "")}>${g.words.map((w, i) => { const k = g.key[i], op = i in g.op, m = who(i); return html`<button key=${g.fst + w} class=${`${k === null ? "" : "k" + k}${op ? " op" : ""}${sel === i ? " sel" : ""}${g.last === i && !end ? " new" : ""}`} disabled=${!can || op} aria-pressed=${sel === i} aria-label=${w + (op ? "，已經點掉" : "")} onClick=${() => { sfx("tap"); pick(sel === i ? null : i); c.act("mark", i); }}><span class=${[...w].length > 3 ? "s" : ""}>${w}</span>${k === 3 && (op || cap || end) && html`<em>假酒</em>`}${m.length > 0 && html`<i>${m.length}</i>`}</button>`; })}</div>`;
   const clue = !end && g.ph === "clue" && !(cap && turn) ? html`<div class=${"clu pendingClue t" + g.tm}><small>${turn ? "我方" : "對方"}隊長</small><b>${c.nm(g.cap[g.tm])}</b>正在想暗號</div>` : g.clue && !end && html`<div class=${"clu t" + g.tm}><small>${c.nm(g.cap[g.tm])} 的暗號</small><b>${g.clue[0]}</b><strong>${g.clue[1]}</strong></div>`;

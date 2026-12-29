@@ -205,3 +205,45 @@ export function teamMark(x, a, b, side, r = 5, color) {
   x.fillStyle = color || (side === 0 ? "#95d9ff" : side === 1 ? "#ff8664" : side === 2 ? "#87edaf" : "#fff3dc");
   x.fill(); x.strokeStyle = "#30170e"; x.lineWidth = r*.34; x.stroke();
 }
+
+export const tableHidden = () => document.hidden || document.getElementById("app")?.hasAttribute("data-covered");
+
+// 桌面被遮住時取消排程。回來的第一幀不把離開時間算進動作。
+export function canvasLoop(cv, draw, foreground = false) {
+  let frame, timer, outside = false, stopped = false, first = true;
+  const blocked = () => stopped || (foreground ? document.hidden : outside || tableHidden());
+  function queue() {
+    if (!frame && !blocked()) frame = requestAnimationFrame(run);
+  }
+  function run(t) {
+    frame = 0;
+    if (blocked()) return;
+    let delay;
+    // 某一格出錯只少那一格，動畫照走
+    try { delay = draw(t, first); } catch (e) { queue(); throw e; } finally { first = false; }
+    if (delay === false || stopped) return;
+    if (delay) timer = setTimeout(queue, delay);
+    else queue();
+  }
+  function refresh() {
+    clearTimeout(timer);
+    cancelAnimationFrame(frame);
+    frame = 0;
+    first = true;
+    queue();
+  }
+  const observer = foreground ? null : window.IntersectionObserver && new IntersectionObserver(([entry]) => {
+    if (outside === entry.isIntersecting) { outside = !entry.isIntersecting; refresh(); }
+  });
+  observer?.observe(cv);
+  document.addEventListener?.("visibilitychange", refresh);
+  if (!foreground) addEventListener("tablevisibility", refresh);
+  queue();
+  return { refresh, stop() {
+    stopped = true;
+    refresh();
+    observer?.disconnect();
+    document.removeEventListener?.("visibilitychange", refresh);
+    if (!foreground) removeEventListener("tablevisibility", refresh);
+  } };
+}

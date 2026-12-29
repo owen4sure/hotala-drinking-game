@@ -353,7 +353,7 @@ export class Room extends DurableObject {
   // 散場：存收據、累計每個人的戰績
   record(S) {
     const ps = S.players.filter(p => !p.bot && p.rounds > 0); if (!ps.length || !S.rcp) return;
-    const id = S.rcp.id, now = Date.now(), data = JSON.stringify({ id, at: now, started: S.at, players: S.players.map(p => ({ name: p.name, av: p.av, sips: p.sips, owe: p.owe || 0, wins: p.wins, rounds: p.rounds })), cnt: S.cnt, aw: S.rcp.aw, cups: S.rcp.cups, q: S.rcp.q }), DB = this.env.DB;
+    const id = S.rcp.id, now = Date.now(), data = JSON.stringify({ id, at: now, started: S.at, players: S.players.map(p => ({ name: p.name, av: p.av, dry: !!p.dry, sips: p.sips, owe: p.owe || 0, wins: p.wins, rounds: p.rounds })), cnt: S.cnt, aw: S.rcp.aw, cups: S.rcp.cups, q: S.rcp.q }), DB = this.env.DB;
     // 先把這一刻的數字抄下來存好，再慢慢寫進資料庫。沒寫成功會留著，之後再補
     const bill = JSON.parse(JSON.stringify({ id, started: S.at, now, data, ps: ps.map(p => ({ id: p.id, rounds: p.rounds, wins: p.wins, sips: Math.max(0, p.sips - (p.owe || 0)), b: p.b })) }));
     this.ctx.storage.put("bill:" + id, bill); this.ctx.waitUntil(this.flush());

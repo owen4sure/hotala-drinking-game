@@ -73,15 +73,18 @@ let frame, draws = 0, done = 0;
 const noop = () => {};
 const ctx = new Proxy({ clearRect: () => draws++, createLinearGradient: () => ({ addColorStop:noop }) }, { get:(x,k) => x[k] || noop });
 const canvas = { getContext: () => ctx, clientWidth:375, clientHeight:553 };
+// 真正的 canvasLoop 由 idle.mjs 在瀏覽器裡驗，這裡只照一樣的約定叫下一格
+const canvasLoop = (cv, draw) => { let first = true; const q = () => { frame = t => { frame = null; const d = draw(t, first); first = false; if (d !== false) q(); }; }; q(); return { refresh: q, stop() { frame = null; } }; };
+let resized; class ResizeObserver { constructor(f) { resized = f; } observe() {} disconnect() {} }
 const sipCanvas = vm.runInNewContext(sip.slice(sip.indexOf("const L =")).replace("export function","function") + "\nsipCanvas", {
   matchMedia: () => ({ matches:true }), performance:{ now:()=>0 }, devicePixelRatio:1.25,
-  requestAnimationFrame: fn => (frame = fn), cancelAnimationFrame: () => { frame = null; }, sfx:noop, buzz:noop, navigator:{}
+  requestAnimationFrame: fn => (frame = fn), cancelAnimationFrame: () => { frame = null; }, sfx:noop, buzz:noop, navigator:{}, canvasLoop, ResizeObserver
 });
 const hold = { current:false }, stop = sipCanvas(canvas, 0, 1, hold, () => done++);
-frame(16); frame(32); assert.equal(draws,1);
-canvas.clientHeight = 760; frame(48); assert.equal(canvas.height,950);
-hold.current = true;
-for (let t=64; t<2500; t+=16) frame(t);
+frame(16); frame?.(32); assert.equal(draws,1); assert.equal(frame,null,"沒在喝就停下來");
+canvas.clientHeight = 760; resized(); frame(48); assert.equal(canvas.height,950);
+hold.current = true; hold.wake();
+for (let t=64; t<2500; t+=16) frame?.(t);
 assert.equal(done,1);
 stop(); assert.equal(frame,null);
 console.log("候答保密、減少動態、喝酒完成與釋放 PASS");

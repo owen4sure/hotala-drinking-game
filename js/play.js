@@ -1,5 +1,5 @@
 // 每款遊戲的操作面板。3D 道具的對應動作在最下面的 SCENE。
-import { clearSprites } from "./fx.js";
+import { clearSprites, canvasLoop, tableHidden } from "./fx.js";
 import { highlight, replayLine } from "./seen.js";
 import { LINK } from "../shared/together.js";
 import { html, useState, useEffect, useLayoutEffect, useRef } from "../vendor/preact.js";
@@ -81,8 +81,9 @@ export const Pan = ({ children, bare, c, pick, kind = "" }) => {
     const detail = kind === "answers";
     if (detail) children = children.flat();
     const next = children.find(v => v?.type === Next);
-    const list = next && children.find(v => v?.type === Awards || v?.type === Board || (detail && ["frow", "fbr"].includes(v?.props?.class?.split(" ")[0])) || (v?.type === "ul" && v.props.class === "li"));
-    if (list && next.props.c.g.ph === "end" && !next.props.c.sess.screen) {
+    const timing = kind === "timerReport";
+    const list = (next || timing) && children.find(v => v?.type === Awards || v?.type === Board || (detail && ["frow", "fbr"].includes(v?.props?.class?.split(" ")[0])) || (v?.type === "ul" && v.props.class === "li"));
+    if (list && (timing ? !list.props.c.sess.screen : next.props.c.g.ph === "end" && !next.props.c.sess.screen)) {
       const body = children.filter(v => v !== list);
       let scores = list;
       if (list.type === Awards) {
@@ -362,11 +363,34 @@ export function Moment({ c }) {
   return line ? html`<p class="moment">${line}</p>` : null;
 }
 const Free = c => html`<${Moment} c=${c}/>${c.g.nap?.length ? html`<p>${c.names(c.g.nap)}發呆沒選，也喝一口。</p>` : null}${c.g.ex?.length ? html`<p>${c.names(c.g.ex)}中途才來或斷線了，這局不罰。</p>` : null}`;
+// 只用結算已公開的成績，舊桌缺欄位就沿用原說明。
+function recapLine(c, lose) {
+  const { g, S } = c;
+  if (g.A || lose?.length !== 1 || !Array.isArray(g.tab)) return "";
+  const r = g.tab.find(q => q.id === lose[0]);
+  if (!r) return "";
+  const who = c.nm(r.id);
+  switch (S.game) {
+    case "brawl": if (r.ko > 0 && r.cap != null) return `${who}放倒 ${r.ko} 人，撿了 ${r.cap} 蓋。`; break;
+    case "sumo": if (r.out > 0 && r.ko != null) return `${who}撞下 ${r.ko} 人，自己掉了 ${r.out} 次。`; break;
+    case "floor": if (r.jumps > 0) return `${who}跳了 ${r.jumps} 次，還是踩空了。`; break;
+    case "dodge": if (r.rolls > 0) return `${who}翻滾 ${r.rolls} 次，還是沒躲過。`; break;
+    case "tag": if (r.pass > 0) return `${who}把鞭炮傳出 ${r.pass} 次。`; break;
+    case "race2": {
+      const prev = g.tab[g.tab.length - 2];
+      const gap = r.time - prev?.time;
+      if (prev?.time && gap > 0) return `${who}比前一單晚 ${gap < .01 ? "不到 0.01" : gap.toFixed(2)} 秒。`;
+    }
+  }
+  return "";
+}
 export const Res = ({ c, h, p, lose = c.g.lose, n = 1 }) => {
   const { g, S } = c;
   if (g.void === "few") return html`<div class="c" role="status"><h2>這局不算，沒人喝</h2><p>${g.ex.length ? c.names(g.ex) + "斷線了，" : "有人中途離開，"}能比成績的不到兩個人。</p></div>`;
   if (g.eased && g.ns) return html`<div class="c" role="status"><h2 class="mix">${each(c,g.ns)}</h2><p>連局被點名或滿八口，多口算一口。</p>${Free(c)}</div>`;
   if (lose?.length) {
+    const line = recapLine(c, lose);
+    if (line) p = html`${p}<br/>${line}`;
     let why = "";
     switch (S.game) {
       case "spy": why = g.win === "civ" ? "臥底全被抓了。" : g.hit ? "白板猜中大家的詞，好人輸了。" : "臥底贏了，好人喝。"; break;
@@ -474,7 +498,23 @@ export function useOpen(c, n, live) {
   }, [c.g.r, on, n]);
   return [Math.min(k, n), k > n];
 }
-const Line = ({ c }) => { const g = c.g, m = Math.max(60, ...g.tab.map(r => Math.min(400, r[2]))), at = x => 50 + Math.max(-1, Math.min(1, (x - g.goal) / m)) * 43; return html`<div class="tln" aria-hidden="true"><b></b><small>太快</small><small>太慢</small>${[...g.tab].reverse().map(([i, x], k) => html`<img key=${i} class=${g.lose?.includes(i) ? "hi" : ""} src=${c.pic(c.P(i)?.av)} alt="" style=${`left:${at(x)}%;--h:${k % 3 * 15}px;animation-delay:${k * .09}s`}/>`)}</div>`; };
+const Line = ({ c }) => {
+  const g = c.g, m = Math.max(60, ...g.tab.map(r => Math.min(400, r[2])));
+  const points = g.tab.map(([id, x]) => ({ id, at: 50 + Math.max(-1, Math.min(1, (x - g.goal) / m)) * 43 })).sort((a, b) => a.at - b.at);
+  // 每排最多六人。只挪頭像，線尾留在實際落點。
+  const step = 16;
+  points.forEach((p, i) => { p.left = Math.max(p.at, i < 2 ? 8 : points[i - 2].left + step); });
+  for (let i = points.length - 1; i >= 0; i--) {
+    const p = points[i];
+    p.left = Math.min(p.left, i + 2 >= points.length ? 92 : points[i + 2].left - step);
+  }
+  const initials = points.map(p => [...c.nm(p.id)]);
+  const suffix = new Set(initials.map(n => n[n.length - 1])).size > new Set(initials.map(n => n[0])).size;
+  return html`<div class="tln" aria-hidden="true"><b></b><small>太快</small><small>太慢</small>
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none">${points.map(({ left, at }, i) => html`<line x1=${left} y1=${i % 2 ? 84 : 36} x2=${at} y2="100" vector-effect="non-scaling-stroke"/>`)}</svg>
+    ${points.map(({ id, at, left }, i) => html`<i key=${id} style=${`left:${at}%`}></i><img key=${"face" + id} class=${g.lose?.includes(id) ? "hi" : ""} src=${c.pic(c.P(id)?.av)} alt="" style=${`left:${left}%;--h:${i % 2 ? 0 : 1};animation-delay:${i * .09}s`}/><span class="timeName" style=${`left:${left}%;--h:${i % 2 ? 0 : 1}`}>${initials[i][suffix ? initials[i].length - 1 : 0]}</span>`)}
+  </div>`;
+};
 export const VIEW = {
   chain, cipher, stroke, far, sneak, spy, react, bomb, mine, shrimp, king,
   fib(c) {
@@ -508,7 +548,7 @@ export const VIEW = {
   gate(c) {
     const { g, me } = c, R = "A 2 3 4 5 6 7 8 9 10 J Q K".split(" "), a = R[g.a % 13], b = R[g.b % 13], w = g.b % 13 - g.a % 13 - 1, mine = me === g.t && !c.sess.screen, end = g.ph === "end", S = g.side || {}, left = useLeft(c);
     if (g.ph === "flip") return html`<${Gap} c=${c}/><${Pan} c><h2>${c.nm(g.t)}押${SIPS(g.bet)}，開牌！</h2><${Camps} c=${c} S=${S} T=${["挺他", "不信"]} w=${g.ph === "flip" ? null : g.out === "in" ? "y" : "n"}/><//>`;
-    if (end) return html`<${Gap} c=${c}/><${Pan} c><${Res} c=${c} n=${g.out === "fold" ? 1 : g.n || g.bet} h=${g.lose.length ? null : g.lone ? "這局沒人喝" : "射進了，大家碰個杯"} p=${g.hot ? `${g.lose.includes(g.t) ? c.nm(g.t) + (g.out === "post" ? "撞柱" : "射歪了") + "，喝" + SIPS(g.ns?.[g.t] ?? (g.out === "post" ? Math.min(4, g.bet * 2) : g.bet)) + "。" : ""}${c.nm(g.lone)}是唯一押對的，${g.lose.includes(g.hot) ? "指定" + c.nm(g.hot) + "喝兩口。" : "點的人免喝。"}` : !g.lose.length ? "沒有人不信他。" : { in: `${c.nm(g.t)} 射進了，指定他喝。`, post: `撞柱加倍，最多四口。${g.lose.length > 1 ? "挺他陪喝。" : ""}`, miss: `射歪了。${g.lose.length > 1 ? "挺他的一起喝。" : ""}`, fold: "不敢射，喝一口走人。" }[g.out]}/><${Camps} c=${c} S=${S} T=${["挺他", "不信"]} w=${g.ph === "flip" ? null : g.out === "in" ? "y" : "n"}/>${g.double?.length > 0 && html`<p>少數押對，${c.names(g.double)}拿兩勝</p>`}<${Next} c=${c} t="換下一位射"/><//>`;
+    if (end) return html`<${Gap} c=${c}/><${Pan} c><${Res} c=${c} n=${g.out === "fold" ? 1 : g.n || g.bet} h=${g.lose.length ? null : g.lone ? "這局沒人喝" : "射進了，大家碰個杯"} p=${g.hot ? `${g.lose.includes(g.t) ? c.nm(g.t) + (g.out === "post" ? "撞柱" : "射歪了") + "，喝" + SIPS(g.ns?.[g.t] ?? (g.out === "post" ? Math.min(4, g.bet * 2) : g.bet)) + "。" : ""}${c.nm(g.lone)}是唯一押對的，${g.lose.includes(g.hot) ? "指定" + c.nm(g.hot) + "喝兩口。" : "點的人免喝。"}` : !g.lose.length ? "沒有人不信他。" : { in: `${c.nm(g.t)} 射進了，指定他喝。`, post: `撞柱加倍，最多四口。${g.lose.length > 1 ? "挺他陪喝。" : ""}`, miss: `射歪了。${g.lose.length > 1 ? "挺他的一起喝。" : ""}`, fold: w > 0 ? `${a} 和 ${b} 中間${w === 1 ? "只收 " + R[g.a % 13 + 1] : "有 " + w + " 種點數"}，棄射。` : "不敢射，喝一口走人。" }[g.out]}/><${Camps} c=${c} S=${S} T=${["挺他", "不信"]} w=${g.ph === "flip" ? null : g.out === "in" ? "y" : "n"}/>${g.double?.length > 0 && html`<p>少數押對，${c.names(g.double)}拿兩勝</p>`}<${Next} c=${c} t="換下一位射"/><//>`;
     if (g.ph === "give" && g.lone) { const me1 = me === g.lone && !c.sess.screen; return html`<${Gap} c=${c}/><${Pan} c><h2>${me1 ? "只有你押對！" : `只有${c.nm(g.lone)}押對`}</h2><p>${g.out === "in" ? `${c.nm(g.t)}射進了。` : `${c.nm(g.t)}${g.out === "post" ? "撞到門柱" : "射歪了"}，喝${SIPS(g.n)}。`}${me1 ? "挑一個押錯的人喝兩口" : ""}</p>${me1 ? html`<${People} c=${c} ids=${g.ok} on=${i => c.act("give", i)}/>` : html`<${Camps} c=${c} S=${S} T=${["挺他", "不信"]} w=${g.out === "in" ? "y" : "n"}/><${Dots}>${c.nm(g.lone)}正在點名<//>`}<//>`; }
     if (g.ph === "give") return html`<${Gap} c=${c}/><${Pan} c>${mine || c.local ? html`<h2>進了！誰喝${SIPS(g.bet)}？</h2>${Object.values(S).includes("n") && html`<p>從不信你的人裡面挑一個</p>`}<${People} c=${c} ids=${g.ok || c.ids.filter(i => i !== g.t)} on=${i => c.act("give", i)}/>` : html`<h2>${c.nm(g.t)}射進了！</h2><${Camps} c=${c} S=${S} T=${["挺他", "不信"]} w=${g.ph === "flip" ? null : g.out === "in" ? "y" : "n"}/><${Dots}>他正在挑人喝<//>`}<//>`;
     const v = g.v[me], N = g.need || [], got = N.filter(i => i in g.v).length;
@@ -556,7 +596,7 @@ export const VIEW = {
   timer(c) {
     const { g, me } = c, [t0, set] = useState(0), [now, setN] = useState(0), sent = me in g.v, from = useRef(0), fk = useRef([0, 0, 1]), fg = useRef(null), rd = g.rd || 0; useEffect(() => { set(0); setN(0); from.current = performance.now(); fk.current = [0, 0, 1]; if (g.ph === "show") sfx("clink"); }, [g.r, me]); useEffect(() => { if (!t0 || sent) return; let h; const f = () => { const n = performance.now() - t0, k = fk.current; /* 假時鐘：一下快一下慢，看著它數一定數錯 */ if (Math.random() < .02) k[2] = .45 + Math.random() * 1.3; k[0] += (n - k[1]) * k[2]; k[1] = n; setN(n); h = requestAnimationFrame(f); }; f(); return () => cancelAnimationFrame(h); }, [t0, sent]);
     const z = v => (v / 100).toFixed(2), R = ["第一回合", "第二回合，假時鐘", "最後一回合，按住不放"];
-    if (g.ph === "show") return html`<${Gap}/><${Pan}><div class="c"><h2>${R[rd].slice(0, 4)}　${z(g.goal)} 秒</h2></div><${Line} c=${c}/><${Board} c=${c} rows=${g.tab.map(([i, x, d]) => [i, `${x === g.goal ? "差" : x < g.goal ? "早" : "晚"} ${z(Math.abs(x-g.goal))} 秒　累計 ${z(g.sum[i] || d)} 秒`])}/><${Dots}>${rd ? "下一回合要按住，誤差算兩倍" : "下一回合有假時鐘，別看它"}<//><//>`;
+    if (g.ph === "show") return html`<${Gap}/><${Pan} kind="timerReport"><div class="c"><h2>${R[rd].slice(0, 4)}　${z(g.goal)} 秒</h2></div><${Line} c=${c}/><${Board} c=${c} rows=${g.tab.map(([i, x, d]) => [i, `${x === g.goal ? "差" : x < g.goal ? "早" : "晚"} ${z(Math.abs(x-g.goal))} 秒　累計 ${z(g.sum[i] || d)} 秒`])}/><${Dots}>${rd ? "下一回合要按住，誤差算兩倍" : "下一回合有假時鐘，別看它"}<//><//>`;
     if (g.ph === "end") return html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : g.hit?.length ? "全部賭中，沒人喝" : "一樣準，沒人喝"} n=${g.n || 1} p=${(g.lose.length ? g.hit?.length ? "賭中的免喝，其他人裡總誤差最大的喝兩口。" : g.fin?.[0]?.[1] === g.fin?.at(-1)?.[1] ? "" : "總誤差最大的喝。" : "") + ([g.hit?.length ? `${c.names(g.hit)}賭中了。` : "", g.flop?.length ? `${c.names(g.flop)}沒賭中，上面已含賭注。` : ""].join("") || (g.rs > 1 ? "第三回合誤差算兩倍。" : `目標 ${z(g.goal)} 秒`))}/>${timerStory(c, z)}${!(g.rs > 1) && html`<${Line} c=${c}/>`}<${Board} c=${c} rows=${(g.fin || g.tab.map(r => [r[0], r[2]])).map(([i, d]) => [i, `${g.rs > 1 ? "累計差" : "差"} ${z(d)} 秒`])}/><${Next} c=${c} t="再憋一次"/><//>`;
     if (c.over) return html`<${Gap}/><${Pan} c><h2>時間到</h2><p>目標 ${z(g.goal)} 秒</p><//>`;
     if (!g.ids.includes(me)) return html`<${Watch} c=${c}/>`; const hold = rd === 2, fin = rd + 1 >= (g.rs || 1), bet = g.dr?.[me], dares = Object.keys(g.dr || {}).filter(i => g.dr[i] && i !== me), end = () => { sfx("ding"); c.act("score", (performance.now() - t0) / 10); };
@@ -625,6 +665,8 @@ export const VIEW = {
   seat(c) {
     const { g } = c; if (g.ph !== "end") return html`<${Arcade} c=${c} kind="seat" key=${g.seed}/>`;
     let p = g.lose.length ? "最早出局的喝，同輪一起喝。" : "";
+    const first = g.tab.find(r => r.id === g.lose[0]);
+    if (!g.A && first?.rd > 0 && first.rd !== 99) p = `第 ${first.rd} 輪最先出局，${g.lose.length > 1 ? "同輪一起喝" : "找不到位子"}。`;
     if (g.A && !g.void && g.by) {
       const stat = i => teamName(c.S, i) + ({ alive: `剩 ${g.sc[i]} 人`, hp: `剩 ${g.sc[i]} 條命`, sits: `坐下 ${g.sc[i]} 次` })[g.by];
       p = g.by === "last" ? `${teamName(c.S, 1 - g.winner)}先全隊出局，整隊喝。` : g.by === "tie" ? "時間到，兩隊剩的人、命和坐下次數都一樣。" : `時間到，${stat(0)}，${stat(1)}，少的那隊喝。`;
@@ -669,13 +711,14 @@ function Pad({ c, my, md = 0 }) {
   const hid = my && md === 1, one1 = my && md === 2;
   const cv = useRef(), st = useRef(null); if (!st.current) { const L = [...(c.sess.ink || [])]; st.current = { ink: L, k: Math.max(0, ...L.map(s => s.k || 0)) }; }
   const pen = usePen(), [n, setN] = useState(st.current.ink.length), num = () => setN(st.current.ink.length);
-  const ctx = () => cv.current?.getContext("2d"), last = () => { const x = ctx(), L = st.current.ink; if (x) paint(x, cv.current.width / 1000, L.map(arr), { from: L.length - 1 }); }, all = () => { const x = ctx(); if (!x) return; x.fillStyle = "#fffdf6"; x.fillRect(0, 0, cv.current.width, cv.current.height); if (!hid) paint(x, cv.current.width / 1000, st.current.ink.map(arr)); };
+  const ctx = () => !tableHidden() && cv.current?.getContext("2d"), last = () => { const x = ctx(), L = st.current.ink; if (x) paint(x, cv.current.width / 1000, L.map(arr), { from: L.length - 1 }); }, all = () => { const x = ctx(); if (!x) return; x.fillStyle = "#fffdf6"; x.fillRect(0, 0, cv.current.width, cv.current.height); if (!hid) paint(x, cv.current.width / 1000, st.current.ink.map(arr)); };
   const wipe = m => { const I = st.current; if (m === "clear") I.ink = []; else { const k = I.ink.at(-1)?.k; I.ink = I.ink.filter(s => s.k !== k); } all(); num(); };
-  useEffect(() => { const fit = () => { const el = cv.current, b = el.parentNode, s = Math.floor(Math.min(b.clientWidth, b.clientHeight)); if (s < 40) return; el.style.width = el.style.height = s + "px"; b.style.setProperty("--s", s + "px"); el.width = el.height = Math.round(s * Math.min(2, devicePixelRatio || 1)); all(); }, o = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fit); }); let raf = 0; o.observe(cv.current.parentNode); fit(); const off = c.sess.on("ink", m => { if (m.all) { st.current.ink = [...m.all]; all(); num(); } else if (m.c) wipe(m.c); else { st.current.ink.push(m); m.w ? last() : all(); } }); return () => { cancelAnimationFrame(raf); o.disconnect(); off(); }; }, []);
+  useEffect(() => { const fit = () => { const el = cv.current, b = el.parentNode, s = Math.floor(Math.min(b.clientWidth, b.clientHeight)); if (s < 40) return; el.style.width = el.style.height = s + "px"; b.style.setProperty("--s", s + "px"); el.width = el.height = Math.round(s * Math.min(2, devicePixelRatio || 1)); all(); }, o = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fit); }); let raf = 0; o.observe(cv.current.parentNode); fit(); const restore = canvasLoop(cv.current, () => { all(); return false; }); const off = c.sess.on("ink", m => { if (m.all) { st.current.ink = [...m.all]; all(); num(); } else if (m.c) wipe(m.c); else { st.current.ink.push(m); m.w ? last() : all(); } }); return () => { restore.stop(); cancelAnimationFrame(raf); o.disconnect(); off(); }; }, []);
   useEffect(() => {
     if (!my) return; const el = cv.current; let buf = null, at = null, hd = null, id = null; const pt = e => { const b = el.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * 1000, (e.clientY - b.top) / b.height * 1000].map(v => Math.max(0, Math.min(1000, Math.round(v)))); };
-    const put = p => { const s = { k: st.current.k, h: hd[0], w: hd[1], p }; st.current.ink.push(s); c.sess.send({ t: "ink", ...s }); }, flush = () => { if (!buf || buf.length < 2) return; put(buf); buf = [...at]; }, tm = setInterval(() => buf && buf.length > 3 && flush(), 90), line = p => one(el.getContext("2d"), el.width / 1000, [...hd, ...p]);
-    const dn = e => { if (id !== null) return; e.preventDefault(); if (md === 2 && st.current.ink.length) { sfx("bad"); return; } st.current.k++; hd = pen.head(); at = pt(e); if (!hd[1]) { sfx("pour"); put(at); all(); num(); return; } id = e.pointerId; el.setPointerCapture(id); buf = [...at]; line(at); }, mv = e => { if (!buf || e.pointerId !== id) return; for (const q of moves(e)) { const p = pt(q); if (Math.hypot(p[0] - at[0], p[1] - at[1]) < 4) continue; line([...at, ...p]); buf.push(...p); at = p; } }, up = e => { if (e.pointerId !== id) return; flush(); buf = id = null; all(); num(); };
+    const put = p => { const s = { k: st.current.k, h: hd[0], w: hd[1], p }; st.current.ink.push(s); c.sess.send({ t: "ink", ...s }); }, flush = () => { if (!buf || buf.length < 2) return; put(buf); buf = [...at]; }, line = p => one(el.getContext("2d"), el.width / 1000, [...hd, ...p]);
+    let tm;
+    const dn = e => { if (id !== null) return; e.preventDefault(); if (md === 2 && st.current.ink.length) { sfx("bad"); return; } st.current.k++; hd = pen.head(); at = pt(e); if (!hd[1]) { sfx("pour"); put(at); all(); num(); return; } id = e.pointerId; el.setPointerCapture(id); buf = [...at]; tm = setInterval(() => buf.length > 3 && flush(), 90); line(at); }, mv = e => { if (!buf || e.pointerId !== id) return; for (const q of moves(e)) { const p = pt(q); if (Math.hypot(p[0] - at[0], p[1] - at[1]) < 4) continue; line([...at, ...p]); buf.push(...p); at = p; } }, up = e => { if (e.pointerId !== id) return; clearInterval(tm); flush(); buf = id = null; all(); num(); };
     const ev = { pointerdown: dn, pointermove: mv, pointerup: up, pointercancel: up }; for (const k in ev) el.addEventListener(k, ev[k]); return () => { clearInterval(tm); flush(); for (const k in ev) el.removeEventListener(k, ev[k]); };
   }, [my]);
   const tool = a => { sfx("tap"); const m = a ? "clear" : "undo"; wipe(m); c.sess.send({ t: "ink", c: m }); };
@@ -691,7 +734,7 @@ export const SCENE = {
   bottle(s, g, c, first) { s.set("bottle"); if (g.ph === "spin" && s.P.k !== g.r) { s.P.k = g.r; s.spinTo(g.t, g.turns); } else if (first && g.t) s.pointAt(g.t); },
   bomb(s, g, c, first) { if (g.ph === "set" && s.P?.gone) s.mode = ""; s.set("bomb"); s.bombLit(g.ph === "run"); if (g.ph === "end") { if (!s.P.gone) { s.P.gone = 1; if (!first) { const prop = s.P; pauseBand(680); s.cue(.12, () => {}).then(() => { if (s.P === prop) s.boom(); }); } } } else s.bombTo(g.t); },
   sheep(s, g, c, first) {
-    s.set("shop"); const P = s.P; if (!P?.d) return; s.front(1); s.shopSign(MEAT[g.d], first); s.onPick = i => dish.on?.(i);
+    s.set("shop"); const P = s.P; if (!P?.d) return; s.shopSign(MEAT[g.d], first); s.onPick = i => dish.on?.(i);
     if (["cup", "safe", "end"].includes(g.ph)) { s.shopCups(g.tr.map((v, i) => g.x === i && g.ph !== "cup" ? 0 : v), first); if (g.ph !== "cup") s.shopSip(g.x, g.ph === "end", first); return; }
     const k = g.last ? g.rd + g.last.p + g.hc[g.last.p] : ""; if (P.k !== k || !k && (P.d.length || P.g.length)) { P.k = k; if (k) s.shopServe(g.last.p, g.last.n, first); else s.shopAway(); } if (g.ph === "flip") s.shopOpen(g.last.c, g.d, first);
   },

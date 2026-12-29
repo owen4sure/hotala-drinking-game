@@ -2,7 +2,7 @@
 import { portraits, connectTable, remember, watchHits } from "./seen.js";
 import { LINK, neighbor, countLinks } from "../shared/together.js";
 import { html, useEffect, useRef, useState } from "../vendor/preact.js";
-import { clearSprites, arrows, edgeMarks, tagLayout, teamMark, Feedback, FX, TAU, clamp, lerp, rng, HUES, sprite, put, shade, rr, ell, lg, rg, txt, bottleS, capS, label, SIGN, BODY } from "./fx.js";
+import { canvasLoop, clearSprites, arrows, edgeMarks, tagLayout, teamMark, Feedback, FX, TAU, clamp, lerp, rng, HUES, sprite, put, shade, rr, ell, lg, rg, txt, bottleS, capS, label, SIGN, BODY } from "./fx.js";
 import { clearGlyphs, watch, stale } from "./type.js";
 import { clearBackdrops, sky, kitchen, kitchenTop, shopWall, shopBar } from "./backdrop.js";
 import { onPlate, savePlay } from "../shared/mini.js";
@@ -84,10 +84,13 @@ function Board({ c, kind }) {
   const paired = LINK[kind] && c.g.links && !c.local && !outside(c) && !!neighbor(c.g, c.me, 1);
   const cv = useRef(), api = useRef({}), [n, setN] = useState(null), [ready, setR] = useState(turn || !c.local), cnt = c.g.ph === "count", [tip, setTip] = useState(true); useEffect(() => { if (cnt || !ready) return; const t = setTimeout(() => setTip(false), kind === "gun" || kind === "brawl" ? 450 : 2600); return () => clearTimeout(t); }, [cnt, ready]); Object.assign(api.current, { c }); const see = outside(c), rot = port && SIDE.has(kind) && !see && !c.sess.screen; api.current.rot = rot; useEffect(() => { if (!rot) return; const root = document.documentElement, size = () => root.style.setProperty("--arc-h", innerHeight + "px"); root.classList.add("rotd"); size(); addEventListener("resize", size); return () => { removeEventListener("resize", size); root.style.removeProperty("--arc-h"); root.classList.remove("rotd"); }; }, [rot]); const showTip = SIDE.has(kind) || kind === "sumo" || kind === "snake" || ["splash", "race2", "floor", "bang"].includes(kind) || kind === "tank" || kind === "dodge" || kind === "tray" || kind === "order" || kind === "rush" || kind === "tug" || kind === "shout" ? cnt : tip && !(GAMES[kind].score && c.g.v && c.me in c.g.v);
   useEffect(() => {
-    const el = cv.current, x = el.getContext("2d"), fx = new FX(() => { sfx("brush"); buzz(8); }), a = api.current; let W = 1, H = 1, D = 1, B = 1, cap = 2, slow = 0, raf, last = performance.now(), dead = false;
+    const el = cv.current, x = el.getContext("2d"), fx = new FX(() => { sfx("brush"); buzz(8); }), a = api.current; let W = 1, H = 1, D = 1, B = 1, cap = 2, slow = 0, last = performance.now(), dead = false;
     // 大螢幕沒有人在上面操作，畫布用小一點的座標再整張放大，計分板和名字遠看才清楚
     let cw = 0, ch = 0; const low = c.sess.screen ? .75 : 1.25, fit = () => { cw = el.clientWidth; ch = el.clientHeight; const S = c.sess.screen ? clamp(Math.min(cw / 1180, ch / 664), 1, 4) : 1; B = Math.min(devicePixelRatio || 1, 2, cap); D = B * S; W = cw / S; H = ch / S; el.width = cw * B; el.height = ch * B; }; fit(); const ro = window.ResizeObserver && new ResizeObserver(() => (el.clientWidth !== cw || el.clientHeight !== ch) && fit()); ro?.observe(el); addEventListener("resize", fit);
-    const feel = new Feedback(see ? () => {} : buzz, fx.calm, sec => { if (a.dj && kind !== "bang") countdown(sec); });
+    const feel = new Feedback(see ? () => {} : buzz, fx.calm, sec => {
+      if (a.dj && kind !== "bang") countdown(sec);
+      if (!see && sec > 0 && sec <= 3 && !["bang", "seat", "sumo", "shout", "tug"].includes(kind)) sfx("count");
+    });
     const acts = {}, env = { el, fx, feel, tv: c.sess.screen && !c.sess.fan, tip: TIP[kind], get W() { return W; }, get H() { return H; }, get c() { return a.c; }, get g() { return a.c.g; }, sess: c.sess, me: c.me, see, dj: () => !!a.dj, who(id, k) { const q = k + id; let A = acts[q]; const av = (a.c.P(id) || a.c.g.cpu?.[id])?.av, sig = av?.join(); if (!A || A.sig !== sig) { const d = a.c.actor?.(id, k); if (!d) return null; A = acts[q] = { sig, d }; } return A.d; }, on: (t, f) => { if (!see) el.addEventListener(t, v => {
       const event = a.rot ? spin(v, el) : v;
       if (t === "pointerdown") press(event);
@@ -142,7 +145,7 @@ function Board({ c, kind }) {
       return medalText = (pot[0] === env.me ? "你" : [...env.c.raw(pot[0])].slice(0, 3).join("")) + "金牌 +" + pot[1];
     };
     const G = a.G = KIND[kind](env); offs.push(...(G.off || []));
-    const loop = t => { raf = requestAnimationFrame(loop); if (document.hidden) { last = t; return; } let dt = Math.min(.05, (t - last) / 1000); env.raw = Math.min(.25, (t - last) / 1000); last = t; if (!(W > 0 && H > 0) || !Number.isFinite(dt) || dt < 0) return; if (env.raw < .2) { slow += (env.raw * 1000 - slow) * (1 - .98 ** (60 * env.raw)); if (slow > 25 && B > low) { cap = Math.max(low, B - .35); slow = 14; fit(); } } if (fx.stop > 0) { const pause = Math.min(dt, fx.stop); fx.stop -= pause; dt -= pause * .92; } fx.step(dt); x.setTransform(D, 0, 0, D, 0, 0); if (G.score && !a.sent && env.live() && !a.c.local && a.c.sess.now() - a.c.g.since > GAMES[kind].limit - 1500) env.finish(G.score()); feel.step(env.raw); G.step(x, dt, W, H); env.link?.draw(x, W, H);
+    const loop = (t, first) => { if (first) last = t; let dt = Math.min(.05, (t - last) / 1000); env.raw = Math.min(.25, (t - last) / 1000); last = t; if (!(W > 0 && H > 0) || !Number.isFinite(dt) || dt < 0) return; if (env.raw < .2) { slow += (env.raw * 1000 - slow) * (1 - .98 ** (60 * env.raw)); if (slow > 25 && B > low) { cap = Math.max(low, B - .35); slow = 14; fit(); } } if (fx.stop > 0) { const pause = Math.min(dt, fx.stop); fx.stop -= pause; dt -= pause * .92; } fx.step(dt); x.setTransform(D, 0, 0, D, 0, 0); if (G.score && !a.sent && env.live() && !a.c.local && a.c.sess.now() - a.c.g.since > GAMES[kind].limit - 1500) env.finish(G.score()); feel.step(env.raw); G.step(x, dt, W, H); env.link?.draw(x, W, H);
       if (spot) {
         const [X,Y,r] = spot;
         spot = null;
@@ -164,8 +167,8 @@ function Board({ c, kind }) {
       if (a.hit && !splat(x, a.hit, Math.min(.05, env.raw), W, H, a.c.raw(a.hit.by), () => { sfx("slam"); buzz([50, 30, 50]); fx.shake(12); G.zap?.(); })) a.hit = null;
       // 飆車掉格時先畫眼前的車手，其他角度等順了再預畫。
       if (kind !== "race2" || env.raw < .025) for (const k in acts) if (acts[k].d.warm()) break;
-    }; raf = requestAnimationFrame(loop);
-    return () => { dead = true; clearTimeout(fade); cancelAnimationFrame(raf); removeEventListener("resize", fit); ro?.disconnect(); offs.forEach(f => f?.()); G.end?.(); env.face?.clear(); el.width = 0; };
+    }; const animation = canvasLoop(el, loop, true); // 計時與交分數都在這裡，開選單也不能停
+    return () => { dead = true; clearTimeout(fade); animation.stop(); removeEventListener("resize", fit); ro?.disconnect(); offs.forEach(f => f?.()); G.end?.(); env.face?.clear(); el.width = 0; };
   }, [GAMES[kind].live && see]);
   // 同時鬧場時，每人讀自己的那一筆。
   const rag = c.g.zv?.[c.me];
@@ -236,7 +239,7 @@ export function arenaLabels(e, gunHP = 0) {
     },
     draw(x, W, H, cx, cy, z, time, ammo, dry, face, aiming) {
       const used = [{x:W/2,y:0,w:W/2,h:gun && W<H ? e.g.nt===3 ? 121 : 91 : 69}];
-      const me = rows.find(p => p.mine), big = e.sess.screen, scale = big ? 1.6 : 1;
+      const me = rows.find(p => p.mine), big = e.sess.screen, scale = e.tv ? 1.85 : big ? 1.6 : 1;
       if (!big) {
         used.push({x:60,y:100,w:60,h:60});
         if (gun) used.push({x:W-54,y:W>H?52:e.g.nt===3?150:112,w:54,h:54});
@@ -324,6 +327,20 @@ export function arenaLabels(e, gunHP = 0) {
       return used;
     }
   };
+}
+// 只用球場外的空間，鏡頭拉近時讓位。
+export function tvSides(x, W, H, z, title, rule, status, detail) {
+  const margin = (W - (A.W + 120) * z) / 2;
+  if (margin < 206 || H < 440) return;
+  const X = margin / 2, y = H * .55;
+  for (const a of [X, W - X]) {
+    x.fillStyle = "#d5261c";
+    x.fillRect(a - 58, y - 61, 116, 5);
+  }
+  label(x, title, X, y - 19, 35, "#ffcf33");
+  label(x, rule, X, y + 24, 24, "#fff3dc");
+  label(x, status, W - X, y - 19, 32, "#ffcf33");
+  label(x, detail, W - X, y + 24, 24, "#fff3dc");
 }
 export function scoreStrip(x, e, rows, draw) {
   if (!e.tv) { rows.forEach(draw); return; }
@@ -495,9 +512,21 @@ function brawl(e) {
       e.feel.down(fell ? down : 0, fell && killer ? "被" + tvName(raw(killer)) + "放倒" : "倒下了");
       label(x, String(Math.ceil(left)), W / 2, 40, 48, left < 10 ? "#ff7a5c" : "#fff3dc", { o: INK, lw: 9 }, 1 + (left < 10 ? Math.abs(Math.sin(T * 5)) * .19 : 0)); if (e.g.team) { for (let i=0;i<2;i++) teamMark(x,W/2+(i?78:-78),14,i); const s = [0, 0]; L.b.forEach(b => s[b[10]] += b[8]); label(x, String(s[0]), W / 2 - 78, 40, 40, "#7dbdf5", { o: INK, lw: 8 }); label(x, String(s[1]), W / 2 + 78, 40, 40, "#ff8a70", { o: INK, lw: 8 }); }
       const rows = [...L.b].sort((a, b) => b[8] - a[8]), show = rows.slice(0, e.sess.screen ? 12 : 4); if (my && !show.some(b => b[0] === me)) show[3] = my; scoreStrip(x,e,show,(b, i) => { const y = 72 + i * 24, m = b[0] === me; x.fillStyle = m ? "rgba(255,207,51,.95)" : "rgba(22,8,4,.66)"; rr(x, 8, y - 10.500, 98, 21, 7); x.fill(); label(x, raw(b[0]).slice(0, 4), 16, y + 1, 13.500, m ? INK : "#fff3dc", { a: "left", w: 900, f: BODY }); label(x, String(b[8]), 99, y + 1, 15, m ? INK : "#ffcf33", { a: "right", w: 900, f: BODY }); });
-      for (let i = feed.length - 1; i >= 0; i--) if ((feed[i].l -= rt) <= 0) feed.splice(i, 1); feed.forEach((f, i) => { x.globalAlpha = Math.min(1, f.l * 2); const t = `${f.streak || tvName(raw(f.a))} 放倒 ${tvName(raw(f.b))}`; x.font = `900 13px ${BODY}`; const w = x.measureText(t).width + 18, y = 78 + i * 25; x.fillStyle = f.a === me ? "rgba(255,207,51,.95)" : f.b === me ? "rgba(213,38,28,.92)" : "rgba(22,8,4,.66)"; rr(x, W - w - 8, y - 11, w, 22, 7); x.fill(); label(x, t, W - 17, y + 1, 13, f.a === me ? INK : "#fff3dc", { a: "right", w: 900, f: BODY }); x.globalAlpha = 1; });
+      for (let i = feed.length - 1; i >= 0; i--) if ((feed[i].l -= rt) <= 0) feed.splice(i, 1); feed.forEach((f, i) => { x.globalAlpha = Math.min(1, f.l * 2); const t = `${f.streak || tvName(raw(f.a))} 放倒 ${tvName(raw(f.b))}`;
+        const size = e.tv ? 24 : 13, h = e.tv ? 34 : 22;
+        if (f.text !== t || !f.width) {
+          x.font = `900 ${size}px ${BODY}`;
+          f.width = x.measureText(t).width + 18;
+          if (document.fonts?.status !== "loading") f.text = t;
+        }
+        const w = f.width, y = 78 + i * (h + 3);
+        x.fillStyle = f.a === me ? "rgba(255,207,51,.95)" : f.b === me ? "rgba(213,38,28,.92)" : "rgba(22,8,4,.66)";
+        rr(x, W - w - 8, y - h / 2, w, h, 7); x.fill();
+        label(x, t, W - 17, y + 1, size, f.a === me ? INK : "#fff3dc", { a: "right", w: 900, f: BODY });
+        x.globalAlpha = 1;
+      });
       if (fell) banner = null;
-      if (banner) { banner.l -= rt; banner.t0 = (banner.t0 || 0) + rt; const k = Math.min(1, banner.t0 * 6); x.globalAlpha = Math.max(0, Math.min(1, banner.l * 3)); label(x, banner.t, W / 2, H * .24, 50, "#ffcf33", { o: INK, lw: 12 }, 1.6 - k * .6); if (banner.s) label(x, banner.s, W / 2, H * .24 + 44, 21, "#fff3dc", { w: 900, f: BODY, o: "rgba(42,22,16,.85)", lw: 6 }); x.globalAlpha = 1; if (banner.l <= 0) banner = null; }
+      if (banner) { banner.l -= rt; banner.t0 = (banner.t0 || 0) + rt; const k = Math.min(1, banner.t0 * 6); x.globalAlpha = Math.max(0, Math.min(1, banner.l * 3)); label(x, banner.t, W / 2, H * .24, 50, "#ffcf33", { o: INK, lw: 12 }, 1.6 - k * .6); if (banner.s) label(x, banner.s, W / 2, H * .24 + 44, e.tv ? 24 : 21, "#fff3dc", { w: 900, f: BODY, o: "rgba(42,22,16,.85)", lw: 6 }); x.globalAlpha = 1; if (banner.l <= 0) banner = null; }
       if (e.see) return;
       { const b = my || [], L = [P?.b.fast > 0 && [1, P.b.fast / 6], b[17] > 0 && [2, b[17] / 45]].filter(Boolean); L.forEach(([k, v], i) => { const X = W - 26 - i * 46, Y = 176; ell(x, X, Y, 19, 19); x.fillStyle = "rgba(22,8,4,.7)"; x.fill(); put(x, itemS(k), X, Y, .5); x.beginPath(); x.arc(X, Y, 19, -1.571, -1.571 + TAU * v); x.strokeStyle = ITC[k]; x.lineWidth = 4; x.stroke(); }); }
       put(x, capS(), W - 74, 38, 1.15 * (1 + capPop * .3)); label(x, String(my?.[8] ?? 0), W - 46, 40, 42, "#ffcf33", { o: INK, lw: 8 }, 1 + capPop * .25);
@@ -1094,14 +1123,18 @@ function tag(e, seat) {
         arrows(x, edgeMarks(marks, P, cx, cy, z, W, H, used));
       }
       if (mineHot) { const k = .5 + .5 * Math.sin(T * lerp(34, 9, mineHot)), g = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .42, W / 2, H / 2, Math.max(W, H) * .62); g.addColorStop(0, "rgba(255,70,20,0)"); g.addColorStop(1, `rgba(255,60,20,${.28 + k * .3})`); x.fillStyle = g; x.fillRect(0, 0, W, H); }
+      if (e.tv && feed.length < 6) {
+        if (seat) tvSides(x, W, H, z, "搶板凳", "避開貼膠帶的凳", `剩 ${live.length} 人`, phase === "sit" ? `空位 ${free} 張` : "音樂停就搶");
+        else tvSides(x, W, H, z, "鞭炮鬼抓人", "碰對手傳鞭炮", `${hold.length} 串鞭炮`, hold.length ? "引信燒完扣命" : "準備接招");
+      }
       const nearest = Math.max(0, ...hold.map(b => 1 - b[5])); if (hold.length && (tk -= rt) <= 0) { tk = lerp(.62, .1, nearest); if (mineHot || !P || hold.some(b => Math.hypot(at(b[0])[0] - cx, at(b[0])[1] - cy) < 700)) sfx("tick"); if (mineHot && mineHot < .35) buzz(8); }
       if (seat) {
         const go = phase === "sit", title = go ? free ? `停！剩 ${free} 張` : "坐滿了" : `第 ${rnd || 1} 輪`;
         const hint = ghost() ? go ? "衝去嚇對手" : "先跟緊，停樂補衝刺" : go ? my?.[14] ? "坐穩了" : "快找板凳坐" : "停樂找黃圈";
-        const w = Math.min(W-125, [...title].length*24 + [...hint].length*16 + 35);
+        const w = Math.min(W-125, [...title].length*24 + [...hint].length*(e.tv ? 24 : 16) + 35);
         x.fillStyle = "rgba(45,15,6,.9)"; rr(x,W/2-w/2,6,w,37,12); x.fill();
         label(x,title,W/2-w/2+12,25,24,go?"#ffcf33":"#fff3dc",{a:"left"});
-        label(x,hint,W/2+w/2-12,25,16,go?"#fff3dc":"#ffcf33",{a:"right",w:900,f:BODY});
+        label(x,hint,W/2+w/2-12,25,e.tv ? 24 : 16,go?"#fff3dc":"#ffcf33",{a:"right",w:900,f:BODY});
       }
       else {
         let close, dist = Infinity;
@@ -1114,15 +1147,15 @@ function tag(e, seat) {
         const title = my?.[18] ? "快傳出去" : close ? "最近的鞭炮　" + tvName(raw(close[0])) : "剩 " + live.length + " 人";
         label(x,title,W/2,32,24,hold.length?"#ffcf33":"#fff3dc",{o:INK,lw:5});
       }
-      if (!seat && !hold.length && calm > 0 && e.live() && live.length > 1) label(x, "找地方躲好", W / 2, 74, 18, "#ffcf33", { o: INK, lw: 6, w: 900, f: BODY });
-      for (let i = feed.length - 1; i >= 0; i--) if ((feed[i].l -= rt) <= 0) feed.splice(i, 1); feed.forEach((f, i) => { x.globalAlpha = Math.min(1, f.l * 2); x.font = `900 13px ${BODY}`; const w = x.measureText(f.t).width + 18, y = 74 + i * 25; x.fillStyle = f.me === 1 ? "rgba(255,207,51,.95)" : f.me === 2 ? "rgba(213,38,28,.92)" : "rgba(22,8,4,.66)"; rr(x, W - w - 8, y - 11, w, 22, 7); x.fill(); label(x, f.t, W - 17, y + 1, 13, f.me === 1 ? INK : "#fff3dc", { a: "right", w: 900, f: BODY }); x.globalAlpha = 1; });
+      if (!seat && !hold.length && calm > 0 && e.live() && live.length > 1) label(x, "找地方躲好", W / 2, 74, e.tv ? 24 : 18, "#ffcf33", { o: INK, lw: 6, w: 900, f: BODY });
+      for (let i = feed.length - 1; i >= 0; i--) if ((feed[i].l -= rt) <= 0) feed.splice(i, 1); feed.forEach((f, i) => { x.globalAlpha = Math.min(1, f.l * 2); const size = e.tv ? 24 : 13, h = e.tv ? 34 : 22; x.font = `900 ${size}px ${BODY}`; const w = x.measureText(f.t).width + 18, y = 74 + i * (h + 3); x.fillStyle = f.me === 1 ? "rgba(255,207,51,.95)" : f.me === 2 ? "rgba(213,38,28,.92)" : "rgba(22,8,4,.66)"; rr(x, W - w - 8, y - h / 2, w, h, 7); x.fill(); label(x, f.t, W - 17, y + 1, size, f.me === 1 ? INK : "#fff3dc", { a: "right", w: 900, f: BODY }); x.globalAlpha = 1; });
       banner && ban(x, W, H, rt); if (e.see || !P) return;
       const by = H - (H < 460 ? 78 : 118), jx = joy?.x0 ?? 86, jy = joy?.y0 ?? by; x.globalAlpha = joy ? .95 : .5; ell(x, jx, jy, 58, 58); x.fillStyle = "rgba(22,8,4,.4)"; x.fill(); x.strokeStyle = "rgba(255,243,220,.55)"; x.lineWidth = 3; x.stroke(); { const dx = joy ? joy.x - jx : 0, dy = joy ? joy.y - jy : 0, d = Math.hypot(dx, dy), k = d > 48 ? 48 / d : 1; ell(x, jx + dx * k, jy + dy * k + 3, 28, 28); x.fillStyle = "#998f7d"; x.fill(); ell(x, jx + dx * k, jy + dy * k, 28, 28); x.fillStyle = "#fff3dc"; x.fill(); } x.globalAlpha = 1;
       const cd = ghost() ? MOD.GHOST_CD : MOD.DASH_CD, k = clamp((performance.now() / 1000 - dcAt) / cd, 0, 1), ok = k >= 1, bx = W - 82, R0 = 46 - Math.max(0, press) * 6 + (press < 0 ? Math.sin(T * 60) * 2 : 0); ell(x, bx, by + 4, R0, R0); x.fillStyle = "rgba(22,8,4,.6)"; x.fill(); ell(x, bx, by, R0, R0); x.fillStyle = ok ? ghost() ? "#d6ecf6" : "#ffcf33" : "#6d5a48"; x.fill(); out(x, 3.5); if (!ok) { x.beginPath(); x.arc(bx, by, R0 - 5, -Math.PI / 2, -Math.PI / 2 + TAU * k); x.strokeStyle = "#ffcf33"; x.lineWidth = 6; x.stroke(); } label(x, ghost() ? "嚇" : "衝", bx, by + 1, 40, ok ? INK : "#cbb79c");
       window.App && window.probe?.({ now, me: [P.x, P.y], err: P.err, op: S.b.b.filter(b => b[0] !== me).map(b => [b[0], move[b[0]].x, move[b[0]].y]) });
     }
   };
-  function ban(x, W, H, rt) { banner.l -= rt; if (seat && banner.map) { if (banner.l <= 0) banner = null; return; } banner.t0 = (banner.t0 || 0) + rt; const k = Math.min(1, banner.t0 * 6), n = [...banner.t].length; x.globalAlpha = Math.max(0, Math.min(1, banner.l * 3)); label(x, banner.t, W / 2, banner.map ? 74 : H * .22, banner.map ? 16 : Math.min(36, (W - 50) / n), "#ffcf33", { o: INK, lw: 5 }, banner.map || fx.calm ? 1 : 1.5 - k * .5); if (banner.s) label(x, banner.s, W / 2, H * .22 + 42, 20, "#fff3dc", { w: 900, f: BODY, o: "rgba(42,22,16,.85)", lw: 6 }); x.globalAlpha = 1; if (banner.l <= 0) banner = null; }
+  function ban(x, W, H, rt) { banner.l -= rt; if (seat && banner.map) { if (banner.l <= 0) banner = null; return; } banner.t0 = (banner.t0 || 0) + rt; const k = Math.min(1, banner.t0 * 6), n = [...banner.t].length; x.globalAlpha = Math.max(0, Math.min(1, banner.l * 3)); label(x, banner.t, W / 2, banner.map ? 74 : H * .22, banner.map ? (e.tv ? 24 : 16) : Math.min(36, (W - 50) / n), "#ffcf33", { o: INK, lw: 5 }, banner.map || fx.calm ? 1 : 1.5 - k * .5); if (banner.s) label(x, banner.s, W / 2, H * .22 + 42, e.tv ? 24 : 20, "#fff3dc", { w: 900, f: BODY, o: "rgba(42,22,16,.85)", lw: 6 }); x.globalAlpha = 1; if (banner.l <= 0) banner = null; }
 }
 const KIND = { tray, order, brawl, tag, seat: e => tag(e, 1), sumo, snake, run, roach, catch: catchG, stack };
 // 選了遊戲就先把畫面上會出現的字載好，不要開打了才從系統字跳成招牌字。畫面寫在別的檔案的，連那個檔案裡的字一起

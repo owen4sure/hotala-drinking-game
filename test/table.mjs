@@ -55,4 +55,9 @@ let dice;
 const dummy = { set:noop, P:{}, roll:d=>dice=d };
 SCENE.bowl(dummy,{last:"a",c:{a:[1,1,2,4]},v:{a:[3,3,3,3]}});
 assert.deepEqual(dice,[1,1,2,4]);
+// 鏡頭貼近桌面時，坐在鏡頭前的人讓開；拉遠就回來，離線的人不會跟著冒出來。
+const cam = Object.create(Stage.prototype), mk = (z,here=true) => ({ z,here,g:{visible:here} }), near = mk(3), far = mk(-3), gone = mk(3,false);
+Object.assign(cam,{ cam:[0,0,1,1], yaw:0, seat:new Map([["a",near],["b",far],["c",gone]]), tid:"b", ring:{}, mark:{}, go:(d,f)=>{ f(.2,.2); f(1,1); return Promise.resolve(); } });
+const see = () => [near,far,gone].map(s=>s.g.visible);
+for (const n of ["cup","bowl","cards","king","crate","race","shop"]) { cam.camTo(n); assert.deepEqual(see(),[false,true,false],n); cam.camTo("table"); assert.deepEqual(see(),[true,true,false],n); }
 console.log("PASS 手牌隔離、桌面圖案、52 張牌、多人結算、換款清理與碗內點數");
