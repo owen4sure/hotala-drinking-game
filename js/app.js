@@ -3,7 +3,7 @@ import { LawBar, LawSheet } from "./law.js";
 import { html, render, useState, useEffect, useLayoutEffect, useRef, useReducer, useErrorBoundary } from "../vendor/preact.js";
 import qrcode from "../vendor/qrcode.js";
 import { GAMES, CATS, has } from "../shared/games.js";
-import { dishes, pace, course, PLANS, VESSELS, DRINKS, MAX, uid, clean, sides, teamMode, teamMin, sideMin, teamName, CUP, cupPool, NOBOT, canMerge, playing, available, LEAD, NAP } from "../shared/engine.js";
+import { dishes, pace, course, PLANS, VESSELS, DRINKS, MAX, uid, clean, sides, teamMode, teamMin, sideMin, teamName, threeCup, CUP, cupPool, NOBOT, canMerge, playing, available, LEAD, NAP } from "../shared/engine.js";
 import { flatStage, flatPortraits } from "./flat.js";
 import { early, stageFrame } from "./entry.js";
 import { PARTS, cast, randLook, lookOf } from "../shared/look.js";
@@ -135,8 +135,8 @@ function SipLine({ c, o }) {
     return () => clearTimeout(timer);
   }, [o]);
   if (mine) return html`<span class="sipLine due" role="button" tabindex="0" onClick=${flushSip} onKeyDown=${e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flushSip(); } }}>你喝${SIPS(n)}${c.P(c.me)?.dry ? "飲料" : ""}<small>點開${sipQ.length > 1 ? " (" + sipQ.length + ")" : ""}</small></span>`;
-  const names = o.who.map(c.raw).join("、");
-  const who = [...names].length <= 6 ? names : o.who.length + " 人";
+  const names = o.team || o.who.map(c.raw).join("、");
+  const who = o.team || [...names].length <= 6 ? names : o.who.length + " 人";
   return html`<span class="sipLine" role="status" title=${names}>${who} ${o.ns ? "各喝各的" : "喝" + SIPS(o.n) + (o.who.every(i => c.P(i)?.dry) ? "飲料" : "")}</span>`;
 }
 // 菜單上的分類：同場對打的自己一類
@@ -197,6 +197,7 @@ function onState(s) {
   if (!id) return;
   App.sipR = S.g?.r;
   const o = { ...S.sip, k: id, round: App.sipR, total: S.players.find(p => p.id === s.me)?.sips };
+  if (threeCup(S) && (o.why === "三隊墊底" || o.why === "對抗賽季軍")) o.team = S.cup.name[S.side[o.who[0]]];
   const mine = s.mode !== "local" && o.who.includes(s.me);
   // 全桌看同一個畫面（輪流玩、大螢幕）：誰喝都用大招牌
   const wide = !mine && (s.mode === "local" || s.screen);
@@ -331,7 +332,7 @@ function Lobby({ c }) {
   ${now >= 3 && html`<p class="nightLine">${now === 4 ? say(["最後聊一題？從桌邊選單結帳、存合照。","準備收桌？選單裡能結帳、存合照。","聊完這輪，記得開選單結帳留合照。"]) : say(["先喝水，吃兩口菜。等大家回來再挑。","喝水歇一下，等大家吃完再開。","先喝水，這輪換誰來推薦？","趁熱夾菜，喝水潤個喉嚨。"])}</p>`}
   <div class=${!c.local && self ? "menuNote withDrink" : "menuNote"} role="status">${keys.length ? keys.length + " 款 · " + tip : "沒有符合的遊戲，試試其他關鍵字或人數"}${!c.local && self && !query && html`<button class="drinkChoice" aria-pressed=${!!self.dry} onClick=${() => { const dry = !self.dry; c.act("dry", dry ? 1 : 0); toast(dry ? "已換成飲料，一樣能玩" : "已取消不喝酒設定"); }}>${self.dry ? "已選飲料" : "我不喝酒"}</button>`}</div>
   ${!keys.length && html`<button class="b pap sm" onClick=${() => change({ filters: [0, "", -1], query: "", expand: false })}>查看全部 ${menuKeys.length} 款</button>`}
-  <details class="sets" hidden=${!!query || !c.boss && !S.tame && !S.slow}><summary>${c.boss ? "合菜、團隊賽與作答設定" : "本桌設定"}</summary>${c.boss && html`<button class="cupb" disabled=${!c.boss || n < 2} onClick=${() => { sfx("ok"); c.act("cup", ["new"]); }}><b>團隊對抗賽</b><span>${n < 2 ? "要兩個人以上。" : c.boss ? "分兩隊、自己取隊名，用單挑和團體戰搶積分。" : "分兩隊搶積分，房主可以開賽。"}</span></button>`}${c.boss && html`<div class="sec"><h2>合菜</h2><p>${c.boss ? "幫你排好順序，一路玩到收據" : "房主可以一次點一套"}</p></div><div class="plans">${PLANS.map((p, i) => html`<button class="plan" disabled=${!c.boss || n < p.min} onClick=${() => { sfx("ok"); c.act("plan", i); }}><b>${p.n}</b><span>${pace(S,c.sess.now()) >= 3 ? pace(S,c.sess.now()) === 4 ? "最多兩道輕鬆的，吃完結帳。" : "今晚慢慢玩，只上猜心和聊天的菜。" : p.d}${n < p.min ? `要 ${p.min} 個人。` : ""}</span></button>`)}</div>`}
+  <details class="sets" hidden=${!!query || !c.boss && !S.tame && !S.slow}><summary>${c.boss ? "合菜、團隊賽與作答設定" : "本桌設定"}</summary>${c.boss && html`<button class="cupb" disabled=${!c.boss || n < 2} onClick=${() => { sfx("ok"); c.act("cup", ["new"]); }}><b>團隊對抗賽</b><span>${n < 2 ? "要兩個人以上。" : c.boss ? n >= 6 ? "兩隊或三隊，取個隊名搶冠軍。" : "分兩隊、自己取隊名，用單挑和團體戰搶積分。" : "分兩隊搶積分，房主可以開賽。"}</span></button>`}${c.boss && html`<div class="sec"><h2>合菜</h2><p>${c.boss ? "幫你排好順序，一路玩到收據" : "房主可以一次點一套"}</p></div><div class="plans">${PLANS.map((p, i) => html`<button class="plan" disabled=${!c.boss || n < p.min} onClick=${() => { sfx("ok"); c.act("plan", i); }}><b>${p.n}</b><span>${pace(S,c.sess.now()) >= 3 ? pace(S,c.sess.now()) === 4 ? "最多兩道輕鬆的，吃完結帳。" : "今晚慢慢玩，只上猜心和聊天的菜。" : p.d}${n < p.min ? `要 ${p.min} 個人。` : ""}</span></button>`)}</div>`}
   ${(c.boss || S.tame || S.slow) && html`<div class="tog">${[["tame", "同事長輩在", "不抽感情、薪水、主管的題目"], ["slow", "慢慢來", "部分作答倒數延長一半"]].map(([k, t, d]) => html`<button key=${k} aria-pressed=${!!S[k]} disabled=${!c.boss} onClick=${() => { sfx("tap"); c.act(k, S[k] ? 0 : 1); }}><i></i><b>${t}</b><small>${d}</small></button>`)}</div>`}
   </details>${CATS.filter(q => keys.some(k => catOf(k) === q.id)).map(q => html`<div class="sec" id=${"cat-" + q.id}><h2>${q.n}</h2><p>${q.d}</p></div><div class="wall">${keys.filter(k => catOf(k) === q.id).map(k => { const d = GAMES[k], no = why(k); return html`<button key=${k} class=${`dish f-${q.id}${no ? " no" : ""}${S.wish[c.me] === k && !c.boss ? " want" : ""}`} style=${`--r:${dishW[k]}deg`} aria-label=${`${d.n}，${d.d}`} onClick=${() => pick(k)}><${Mark} k=${k}/><b class=${[...d.n].length > 4 ? "l" : ""}>${d.n}</b><small>${no ? d.min > n ? d.min + " 人起" : "限其他模式" : d.mins + " 分鐘"}</small>${w[k] && html`<i>${w[k]}人</i>`}</button>`; })}</div>`)}</div></section>`;
 }
@@ -342,24 +343,32 @@ function Teams({ c, k }) {
   if (m === "rand") return html`<p class="c mt">開打時隨機分成藍隊和紅隊，每局重新打散。輸的整隊喝。</p>`;
   return html`<${Cols} c=${c}/><p class="c mt">${lone(c, k) ? sideMin(k) > 1 ? "這款每隊至少要兩個人。" : "兩隊都要有人才能開始。" : "沒選隊就補到人少的那隊。"}</p>`;
 }
-// 兩隊名單。房主點別人可以換隊，自己點「加入」
+// 分隊名單。房主點別人可以換隊，自己點「加入」
 function Cols({ c, name }) {
   const L = sides(c.S), my = L.findIndex(l => l.includes(c.me));
-  return html`<div class="tms mt">${L.map((l, s) => html`<div class=${"t" + s}>${name && (c.boss || my === s) ? html`<button class="tn" onClick=${() => { sfx("tap"); sheet("tn", { s }); }} aria-label=${`改${teamName(c.S, s)}的隊名`}><b>${teamName(c.S, s)}</b><em>改隊名</em></button>` : html`<b>${teamName(c.S, s)} · ${l.length} 人</b>`}${my !== s && !c.local && html`<button class="go" onClick=${() => { sfx("ok"); c.act("side", s); }}>加入${teamName(c.S, s)}</button>`}${l.map(i => c.boss && (i !== c.me || c.local) ? html`<button key=${i} aria-label=${`把${c.raw(i)}換到${teamName(c.S, 1 - s)}`} onClick=${() => { sfx("tap"); c.act("side", [i, 1 - s]); }}><img src=${pic(c.P(i).av)} alt=""/><span>${c.nm(i)}</span><em>換隊</em></button>` : html`<div key=${i} class=${i === c.me ? "me" : ""}><img src=${pic(c.P(i).av)} alt=""/><span>${c.nm(i)}</span></div>`)}</div>`)}</div>`;
+  return html`<div class=${L.length === 3 ? "tms mt gt3 trioTeams" : "tms mt"}>${L.map((l, s) => html`<div class=${"t" + s}>${name && (c.boss || my === s) ? html`<button class="tn" onClick=${() => { sfx("tap"); sheet("tn", { s }); }} aria-label=${`改${teamName(c.S, s)}的隊名`}><b>${teamName(c.S, s)}</b><em>改隊名</em></button>` : html`<b>${teamName(c.S, s)} · ${l.length} 人</b>`}${my !== s && !c.local && !c.sess.screen && html`<button class="go" onClick=${() => { sfx("ok"); c.act("side", s); }}>加入${teamName(c.S, s)}</button>`}${l.map(i => c.boss && (i !== c.me || c.local) ? html`<button key=${i} aria-label=${`把${c.raw(i)}換到${teamName(c.S, (s + 1) % L.length)}`} onClick=${() => { sfx("tap"); c.act("side", [i, (s + 1) % L.length]); }}><img src=${pic(c.P(i).av)} alt=""/><span>${c.nm(i)}</span><em>換隊</em></button>` : html`<div key=${i} class=${i === c.me ? "me" : ""}><img src=${pic(c.P(i).av)} alt=""/><span>${c.nm(i)}</span></div>`)}</div>`)}</div>`;
 }
 // ═════ 團隊對抗賽 ═════
-function TeamName({ c, s }) { const [n, set] = useState(c.S.cup.name[s]), v = clean(n, 8), dup = v === c.S.cup.name[1 - s], ok = () => { if (!v || dup) return; sfx("ok"); c.act("cup", ["name", [s, v]]); sheet(); }; return html`<label class="lab" for="tn">八個字以內，越囂張越好</label><input id="tn" class="in" maxlength="8" value=${n} autocomplete="off" onInput=${e => set(e.target.value)} onKeyDown=${e => e.key === "Enter" && !e.isComposing && ok()}/><button class="b mt" disabled=${!v || dup} onClick=${ok}>${dup ? "跟對手同名了" : "就叫這個"}</button>`; }
+function TeamName({ c, s }) { const [n, set] = useState(c.S.cup.name[s]), v = clean(n, 8), dup = c.S.cup.name.some((t, i) => i !== s && t === v), ok = () => { if (!v || dup) return; sfx("ok"); c.act("cup", ["name", [s, v]]); sheet(); }; return html`<label class="lab" for="tn">八個字以內，越囂張越好</label><input id="tn" class="in" maxlength="8" value=${n} autocomplete="off" onInput=${e => set(e.target.value)} onKeyDown=${e => e.key === "Enter" && !e.isComposing && ok()}/>${threeCup(c.S) && html`<button class="lk" onClick=${() => {
+    const names = ["三杯雞", "九層塔", "炒水蓮", "金沙蝦", "蒜泥白肉", "鳳梨蝦球", "鹽酥龍珠", "塔香蛤蜊"].filter(t => t !== v && !c.S.cup.name.includes(t));
+    set(names[Math.floor(Math.random() * names.length)]); sfx("dice");
+  }}>隨機取名</button>`}<button class="b mt" disabled=${!v || dup} onClick=${ok}>${dup ? "跟對手同名了" : "就叫這個"}</button>`; }
 function Cup({ c }) {
-  const C = c.S.cup, L = sides(c.S), my = L.findIndex(l => l.includes(c.me)), op = (o, v) => c.act("cup", [o, v]), ok = L.every(l => l.length), d = GAMES[C.k], duel = C.mode === "duel", last = C.log[C.log.length - 1];
+  const C = c.S.cup, L = sides(c.S), my = L.findIndex(l => l.includes(c.me)), op = (o, v) => c.act("cup", [o, v]), trio = threeCup(c.S), enough = available(c.S).length >= 6, ok = L.every(l => l.length) && (!trio || enough), d = GAMES[C.k], duel = C.mode === "duel", last = C.log[C.log.length - 1];
   useEffect(() => { if (C.ph === "over") { sfx("win"); if (matchMedia("(prefers-reduced-motion: reduce)").matches) return; const h = setTimeout(() => stage.cheer(), 300); return () => clearTimeout(h); } }, [C.ph]);
   const host = html`<div class="wait mt"><i><u/></i>等${c.raw(c.S.host)}${C.ph === "set" ? "開賽" : C.ph === "over" ? "決定是否再比" : "按開打"}</div>`;
   const point = duel ? 1 : 2, near = C.pt.map(x => x + point >= C.to);
-  const pressure = near.every(Boolean) ? "決勝戰，誰贏誰封王" : near.some(Boolean) ? `${C.name[near.indexOf(true)]}贏這戰就封王` : "";
-  const gap = Math.abs(C.pt[0] - C.pt[1]);
-  const score = html`<div class="sb cupBoard">${[0, 1].map(s => html`<div class=${"t" + s + (C.ph === "over" && C.win === s ? " win" : "")}><b>${C.name[s]}</b><strong key=${C.pt[s]}>${C.pt[s]}</strong>${C.ph === "pick" && C.pt[s] > C.pt[1 - s] && html`<small>領先 ${gap} 分</small>`}<i><u style=${`width:${Math.min(100, C.pt[s] / C.to * 100)}%`}/></i></div>`)}</div>`;
+  const pressure = near.every(Boolean) ? "決勝戰，誰贏誰封王" : near.some(Boolean) ? `${C.name.filter((_, i) => near[i]).join("、")}贏這戰就封王` : "";
+  const rank = C.pt.map((_, i) => i).sort((a, b) => C.pt[b] - C.pt[a]);
+  const gap = C.pt[rank[0]] - C.pt[rank[1]];
+  const podium = trio && C.ph === "over";
+  const place = s => C.pt[rank[1]] === C.pt[rank[2]] && s !== rank[0] ? "並列亞軍" : ["冠軍", "亞軍", "季軍"][rank.indexOf(s)];
+  const score = html`<div class=${"sb cupBoard" + (trio ? " trioBoard" : "")}>${(podium ? rank : L.map((_, i) => i)).map(s => html`<div class=${"t" + s + (C.ph === "over" && C.win === s ? " win" : "")}>${podium && html`<em>${place(s)}</em>`}<b>${C.name[s]}</b><strong key=${C.pt[s]}>${C.pt[s]}</strong>${!trio && C.ph === "pick" && C.pt[s] > C.pt[1 - s] && html`<small>領先 ${gap} 分</small>`}<i><u style=${`width:${Math.min(100, C.pt[s] / C.to * 100)}%`}/></i></div>`)}</div>`;
   if (C.ph === "set") return html`<${Bar} c=${c} t="團隊對抗賽"/><div class="gap" data-stage></div><div class="pan cupSet">
-    <div class="cupBody"><p class="c">團體戰贏兩分，單挑贏一分，平手沒分。總分先達標就贏，輸隊另喝兩口，已滿八口改一口。點隊名改名。</p><${Cols} c=${c} name=${1}/>${c.boss ? html`<button class="b pap sm mt" onClick=${() => { sfx("dice"); op("shuf"); }}>隨機打散</button><div class="seg mt" role="group" aria-label="先拿幾分獲勝">${CUP.to.map(n => html`<button aria-pressed=${C.to === n} onClick=${() => { sfx("tick"); op("to", n); }}>先拿 ${n} 分</button>`)}</div>` : html`<p class="c mt">先拿 ${C.to} 分的隊伍獲勝。</p>`}</div>
-    ${c.boss ? html`<button class="b mt" disabled=${!ok} onClick=${() => { sfx("ok"); op("ready"); }}>${ok ? `開賽　${L[0].length} 對 ${L[1].length} · 搶 ${C.to} 分` : "兩隊都要有人"}</button>` : host}</div>`;
+    <div class="cupBody">${c.boss && (trio || enough) && !C.log.length && html`<div class="seg cupTeams" aria-label="隊伍數" role="group">
+      ${[2,3].map(n => html`<button disabled=${n === 3 && !enough} aria-pressed=${C.pt.length === n} onClick=${() => op("teams", n)}>${n === 2 ? "兩隊" : enough ? "三隊" : "三隊需六人"}</button>`)}
+    </div>`}<p class="c">${trio ? "全員比隊平均，獨贏拿兩分，墊底隊喝一口。" : "團體戰贏兩分，單挑贏一分，平手沒分。總分先達標就贏，輸隊另喝兩口，已滿八口改一口。點隊名改名。"}</p><${Cols} c=${c} name=${1}/>${c.boss ? html`<button class="b pap sm mt" onClick=${() => { sfx("dice"); op("shuf"); }}>隨機打散</button><div class="seg mt" role="group" aria-label="先拿幾分獲勝">${CUP.to.map(n => html`<button aria-pressed=${C.to === n} disabled=${trio && C.pt.some(v => v >= n)} onClick=${() => { sfx("tick"); op("to", n); }}>先拿 ${n} 分</button>`)}</div>` : html`<p class="c mt">先拿 ${C.to} 分的隊伍獲勝。</p>`}</div>
+    ${c.boss ? html`<button class="b mt" disabled=${!ok} onClick=${() => { sfx("ok"); op("ready"); }}>${ok ? `開賽　${L.map(l => l.length).join(" 對 ")} · 搶 ${C.to} 分` : trio ? enough ? "每隊都要有人" : "三隊至少六人" : "兩隊都要有人"}</button>` : host}</div>`;
   if (C.ph === "over") {
     const top = Math.max(0, ...Object.values(C.mvp));
     const stars = Object.keys(C.mvp).filter(id => C.mvp[id] === top).map(c.raw);
@@ -370,19 +379,20 @@ function Cup({ c }) {
         <h2><span>冠軍</span>${C.name[C.win]}</h2>
         ${score}
         ${top > 0 && html`<p class="cupRank"><b>單挑王</b> ${stars.join("、")} · ${top} 勝</p>`}
-        ${sip && html`<p class="mt">${C.name[1 - C.win]}${sip.ns ? "每人兩口，已滿八口減為一口" : "每人" + SIPS(sip.n)}${sip.who.some(i => c.P(i)?.dry) ? "，不喝酒的喝飲料" : ""}</p>`}
-        ${c.boss ? html`<button class="b mt" onClick=${() => { sfx("ok"); op("again"); }}>原班人馬再比一場</button>
-          <div class="row"><button class="lk" onClick=${() => { sfx("tap"); op("new"); }}>重新分隊</button><button class="lk" onClick=${() => { sfx("back"); op("quit"); }}>回菜單</button></div>` : host}
+        ${trio && sip?.why === "對抗賽季軍" && html`<p class="mt">季軍${C.name[rank[2]]}每人再喝一口${sip.who.some(i => c.P(i)?.dry) ? "，不喝酒的喝飲料" : ""}</p>`}
+        ${!trio && sip && html`<p class="mt">${C.name[1 - C.win]}${sip.ns ? "每人兩口，已滿八口減為一口" : "每人" + SIPS(sip.n)}${sip.who.some(i => c.P(i)?.dry) ? "，不喝酒的喝飲料" : ""}</p>`}
+        ${c.boss ? html`<button class="b mt" onClick=${() => { sfx("ok"); op(trio && !ok ? "new" : "again"); }}>${trio && !ok ? "人數變了，重新分隊" : "原班人馬再比一場"}</button>
+          <div class="row">${(!trio || ok) && html`<button class="lk" onClick=${() => { sfx("tap"); op("new"); }}>重新分隊</button>`}<button class="lk" onClick=${() => { sfx("back"); op("quit"); }}>回菜單</button></div>` : host}
         <details class="cupHistory"><summary>逐戰戰績 · ${C.log.length} 戰</summary>
           <ol>${C.log.map(x => html`<li><b>${GAMES[x.k]?.n || "收起來的遊戲"}</b> · ${x.p ? C.name[x.w] + " +" + x.p : "平手"}${x.who && html`<p>${x.who.join(" 對 ")}</p>`}</li>`)}</ol>
         </details>
       </div>`;
   }
-  const fix = !ok ? "重新分隊" : !duel && available(c.S).length < 3 ? "改成單挑" : duel && C.pair.some((i, s) => !L[s].includes(i)) ? "重選代表" : !cupPool(c.S).includes(C.k) ? "換可玩的款式" : "";
+  const fix = trio && !enough ? "回分隊等人" : !ok ? "重新分隊" : !duel && available(c.S).length < 3 ? "改成單挑" : duel && C.pair.some((i, s) => !L[s].includes(i)) ? "重選代表" : !cupPool(c.S).includes(C.k) ? "換可玩的款式" : "";
   const rep = s => { const i = C.pair[s], can = L[s].length > 1 && (c.boss || my === s && i !== c.me); return html`<div class=${"t" + s}><img src=${pic(c.P(i)?.av)} alt=""/><b>${i ? c.nm(i) : "沒有人"}</b>${can && html`<button class="lk" onClick=${() => { sfx("tap"); c.boss ? sheet("rep", { s }) : op("rep", c.me); }}>${c.boss ? "換人" : "我上場"}</button>`}</div>`; };
   return html`<${Bar} c=${c} t=${`第 ${C.log.length + 1} 戰`}/>${score}<p class="goal cupLead" role="status">
-    <b>${pressure || (last ? last.p ? `上戰${C.name[last.w]} +${last.p}` : "上戰平手，繼續搶分" : "團體戰、單挑輪流打")}</b> · 搶 ${C.to} 分
-  </p><div class="gap" data-stage></div><div class="pan cupPick" key=${C.log.length}><div class="cupBody">${c.boss ? html`<div class="seg">${[["team", "團體戰　兩分"], ["duel", "單挑　一分"]].map(([m, t]) => html`<button aria-pressed=${C.mode === m} disabled=${m === "team" && available(c.S).length < 3} onClick=${() => { sfx("tick"); op("mode", m); }}>${t}</button>`)}</div>` : html`<p class="c">${duel ? "單挑，贏的隊拿一分" : "團體戰，贏的隊拿兩分"}</p>`}${fix && html`<p role="status" class="c mt">${ok ? "人數變了，請房主" + fix : "有一隊沒人，請房主重新分隊或等朋友入座"}。</p>`}<h2 class="c mt" key=${C.k}>${d.n}</h2>${duel && html`<div class="rep mt">${rep(0)}<strong>對</strong>${rep(1)}</div>`}<div class="mt"><${Clip} k=${C.k}/></div>${c.local && d.lc && html`<p class="tip dk">${d.lc}</p>`}<${Rules} c=${c} k=${C.k}/>${C.k === "tray" && html`<${TiltButton} c=${c}/>`}</div>${c.boss ? html`<div class="go"><button class="b" onClick=${() => { sfx("ok"); op(ok ? "go" : "set"); }}>${fix || "開打"}</button><button class="b pap" onClick=${() => { sfx("card"); op("lot"); }}>隨機換款</button><button class="b pap" onClick=${() => { sfx("tap"); sheet("cupk"); }}>自己挑</button></div>` : host}</div>`;
+    <b>${pressure || (last ? last.p ? `上戰${C.name[last.w]} +${last.p}` : "上戰平手，繼續搶分" : trio ? "三隊搶分，獨勝拿兩分" : "團體戰、單挑輪流打")}</b> · 搶 ${C.to} 分
+  </p><div class="gap" data-stage></div><div class="pan cupPick" key=${C.log.length}><div class="cupBody">${trio ? html`<p class="c">${C.k === "gun" ? "比隊分，同分比放倒數" : "全員比隊平均"}，獨贏拿兩分，墊底隊喝一口。</p>` : c.boss ? html`<div class="seg">${[["team", "團體戰　兩分"], ["duel", "單挑　一分"]].map(([m, t]) => html`<button aria-pressed=${C.mode === m} disabled=${m === "team" && available(c.S).length < 3} onClick=${() => { sfx("tick"); op("mode", m); }}>${t}</button>`)}</div>` : html`<p class="c">${duel ? "單挑，贏的隊拿一分" : "團體戰，贏的隊拿兩分"}</p>`}${fix && html`<p role="status" class="c mt">${ok ? "人數變了，請房主" + fix : trio && !enough ? "三隊需六人，等朋友回來再開打" : "有一隊沒人，請房主重新分隊或等朋友入座"}。</p>`}<h2 class="c mt" key=${C.k}>${d.n}</h2>${duel && html`<div class="rep mt">${rep(0)}<strong>對</strong>${rep(1)}</div>`}<div class="mt"><${Clip} k=${C.k}/></div>${c.local && d.lc && html`<p class="tip dk">${d.lc}</p>`}<${Rules} c=${c} k=${C.k}/>${C.k === "tray" && html`<${TiltButton} c=${c}/>`}</div>${c.boss ? html`<div class="go"><button class="b" onClick=${() => { sfx("ok"); op(ok ? "go" : "set"); }}>${fix || "開打"}</button><button class="b pap" onClick=${() => { sfx("card"); op("lot"); }}>隨機換款</button><button class="b pap" onClick=${() => { sfx("tap"); sheet("cupk"); }}>自己挑</button></div>` : host}</div>`;
 }
 function TiltButton({ c }) {
   const [busy, set] = useState(false);
@@ -395,7 +405,14 @@ function TiltButton({ c }) {
 function Rules({ c, k }) {
   const d = GAMES[k];
   const steps = c.local && d.localHow || d.how;
-  const list = (rows, lead) => rows.length > 0 && html`<ol class=${lead ? "how ruleLead" : "how"}>${rows.map(h => html`<li>${h}</li>`)}</ol>`;
+  const trio = threeCup(c.S);
+  const list = (rows, lead) => {
+    if (trio) {
+      rows = rows.filter(h => !h.includes("喝") && !h.includes("金牌"));
+      if (lead) rows.push("只有一隊墊底時，該隊每人喝一口。");
+    }
+    return rows.length > 0 && html`<ol class=${lead ? "how ruleLead" : "how"}>${rows.map(h => html`<li>${h}</li>`)}</ol>`;
+  };
   const toggle = e => {
     if (!e.currentTarget.isConnected) return;
     App.openRules = e.currentTarget.open ? k : null;
@@ -410,7 +427,8 @@ function Rules({ c, k }) {
     ${d.score && !c.local && html`<h3 class="ruleHead">連線怎麼玩</h3>${list(steps.slice(d.linked))}`}
     ${c.S.slow && !d.live && !d.score && !["brow", "react", "timer", "bomb"].includes(k) && html`<p class="ruleNote">這桌選了「慢慢來」，作答秒數看倒數。</p>`}
     ${!c.local && NAP[k] && html`<p class="ruleNote">倒數時看到「不選就喝」，沒送出也算一口。</p>`}
-    ${k !== "deep" && html`<p class="ruleNote">沒寫口數就一口，可換飲料。${!d.score && !d.live && html`已滿八口${c.S.cup ? "" : "或連兩局被點名"}，多口只算一口。`}</p>`}
+    ${trio && html`<p class="ruleNote">並列第一不加分，並列墊底不喝。缺隊這戰不算。季軍每人再喝一口，二、三名同分就不喝這口。可換飲料。</p>`}
+    ${!trio && k !== "deep" && html`<p class="ruleNote">沒寫口數就一口，可換飲料。${!d.score && !d.live && html`已滿八口${c.S.cup ? "" : "或連兩局被點名"}，多口只算一口。`}</p>`}
     </details>`;
 }
 function Intro({ c }) {
@@ -641,7 +659,7 @@ function Receipt({ d, foot, screen }) {
     ${awards.length > 0 && html`<hr/>${awards.map(([t,n,x]) => html`<div class="billAward"><b>${n}</b><strong>${t}</strong><small>${x}</small></div>`)}`}
     ${d.games?.length > 0 && html`<hr/>${d.games.map(([n,x]) => html`<div class="ln"><span>${n}</span><span>${x} 局</span></div>`)}`}
     <hr/>${ps.filter(p => p.rounds || p.sips || p.wins).map(p => html`<div class="ln tallyRow"><b class="wh"><img src=${pic(p.av)} alt=""/>${p.name}</b><span>贏 ${p.wins}　${p.dry ? "飲料" : "記"} ${drank(p)} 口${p.owe > 0 ? "，欠 " + p.owe + " 口" : ""}</span></div>`)}
-    ${d.cups?.length > 0 && html`<hr/>${d.cups.map(x => html`<div class="ln"><b>${x.name[0]} 對 ${x.name[1]}</b><span>${x.pt[0]} 比 ${x.pt[1]}</span></div>`)}`}
+    ${d.cups?.length > 0 && html`<hr/>${d.cups.map(x => html`<div class="ln"><b>${x.name.join(" 對 ")}</b><span>${x.pt.join(" 比 ")}</span></div>`)}`}
     ${d.q && html`<hr/><p class="c">打烊前，一人留一句</p><p class="tq">${d.q}</p>`}
     <hr/><p class="c">回家前多喝水。喝酒不開車。</p></article>${foot}`;
 }
@@ -750,7 +768,7 @@ function Sheets({ c }) {
   if (n === "hostq") return html`<${Ask} t=${`讓${p.name}當房主？`} p="之後挑遊戲、開始和結帳都由他按。想拿回來要請他換你。" y="換他當" on=${() => { c.act("host", p.id); }}/>`;
   if (n === "sameq") return html`<${Ask} t=${`${p[0].name}換手機了？`} p=${`把${p[0].name}今晚的口數和輸贏，接到${p[1].name}這支手機上。只接今晚的紀錄，造型和看過的題目不會轉移。接了就分不開。`} y="是同一個人" on=${() => c.act("same", [p[0].id, p[1].id])}/>`;
   if (n === "cupq") return html`<${Ask} t="結束對抗賽？" p="比分不會保留。想留下比分，請從選單按結帳。" y="結束" on=${() => { c.act("cup", ["quit"]); }}/>`;
-  if (n === "tn" && c.S.cup) return html`<${Sheet} t="取隊名"><${TeamName} c=${c} s=${p.s}/><//>`;
+  if (n === "tn" && c.S.cup?.name[p.s]) return html`<${Sheet} t="取隊名"><${TeamName} c=${c} s=${p.s}/><//>`;
   if (n === "rep" && c.S.cup) return html`<${Sheet} t=${`${c.S.cup.name[p.s]}派誰上場`}><div class="pk mt">${sides(c.S)[p.s].map(i => html`<button class="o" key=${i} aria-pressed=${c.S.cup.pair[p.s] === i} onClick=${() => { sfx("ok"); c.act("cup", ["rep", i]); sheet(); }}><img class="cup" src=${pic(c.P(i)?.av)} alt=""/>${c.nm(i)}</button>`)}</div><//>`;
   if (n === "cupk" && c.S.cup) return html`<${Sheet} t="這一戰比什麼"><div class="pk w mt">${cupPool(c.S).map(k => html`<button class="o col2" key=${k} aria-pressed=${c.S.cup.k === k} onClick=${() => { sfx("ok"); c.act("cup", ["game", k]); sheet(); }}>${GAMES[k].n}<em>${GAMES[k].d}</em></button>`)}</div><//>`;
   if (n === "law") return html`<${Sheet} t="今晚規矩"><${LawSheet} c=${c} close=${() => sheet()}/><//>`; if (n === "guess") return html`<${Sheet} t="下一個誰會喝"><p>猜中加一分，只有他一個人喝就加兩分。喝之前三秒內才改的，留到下一次算。</p><div class="fgx mt">${c.ids.map(i => html`<button class="o" key=${i} aria-pressed=${c.sess.my?.pick === i} onClick=${() => { sfx("ok"); c.sess.send({ t: "pick", p: i }); sheet(); }}><img src=${pic(c.P(i)?.av)} alt=""/><span>${c.raw(i)}</span></button>`)}</div><${Ranks} F=${c.sess.fans}/><//>`;
@@ -768,7 +786,7 @@ const Sip = ({ c }) => App.sip.big ? html`<${SipAll} c=${c}/>` : html`<${SipMine
 // 全桌一起看的大招牌
 function SipAll({ c }) {
   const s = App.sip, mix = !!s.ns, sip1 = SIPS(s.n) + (s.who.every(i => c.P(i)?.dry) ? "飲料" : "");
-  const L = s.who.map(i => c.raw(i) + (mix ? " " + SIPS(s.ns[i]) : "")), who = L.length > 4 ? `${L.length} 個人` : L.join("、");
+  const L = s.team ? [s.team] : s.who.map(i => c.raw(i) + (mix ? " " + SIPS(s.ns[i]) : "")), who = L.length > 4 ? `${L.length} 個人` : L.join("、");
   const out = () => { if (App.sip !== s) return; App.sip = null; if (sipQ[0] && !sipQ[0].reveal) setTimeout(flushSip, 0); upd(); };
   useModal(".sip", s.k, out);
   useEffect(() => { sfx("slam"); if (stage.ok) void stage.drink(s.who, s.n); const h = c.local ? 0 : setTimeout(out, 2500); return () => clearTimeout(h); }, []);
@@ -778,7 +796,7 @@ function SipMine({ c }) {
   const s = App.sip, my = s.ns?.[c.me] ?? s.n, tot = s.total ?? c.P(c.me)?.sips ?? 0, dry = c.P(c.me)?.dry, /* 每喝滿八口，提醒喝水 */ thirst = !s.water && !dry && Math.floor(tot / 8) > Math.floor((tot - my) / 8), kind = s.water || dry ? 7 : c.P(c.me)?.av[1], sip1 = SIPS(my) + (dry ? "飲料" : ""), cv = useRef(), hold = useRef(false), [dn, setD] = useState(false), out = d => { if (App.sip !== s) return; App.sip = null; if (d && !s.water) { if (thirst) App.sip = { water: 1, k: "w" + s.k, who: [c.me], n: 1, why: `今晚已記 ${tot} 口` }; c.sess.send({ t: "drank" }); if (stage.ok) void stage.drink([c.me], my); } if (sipQ[0] && !sipQ[0].hold && !sipQ[0].reveal) setTimeout(flushSip, 0); upd(); };
   useModal(".sip", s.k, () => out());
   useEffect(() => { sfx("slam"); buzz([90, 40, 160]); let close; const stop = sipCanvas(cv.current, kind, my, hold, () => { setD(true); sfx("ahh"); close = setTimeout(() => out(true), 1000); }); return () => { stop(); clearTimeout(close); }; }, []);
-  const who = s.who.length > 3 ? `你和另外 ${s.who.length - 1} 人` : ["你", ...s.who.filter(i => i !== c.me).map(c.raw)].join("、"), press = v => e => { e.preventDefault(); hold.current = v; if (v) hold.wake?.(); };
+  const who = s.team || (s.who.length > 3 ? `你和另外 ${s.who.length - 1} 人` : ["你", ...s.who.filter(i => i !== c.me).map(c.raw)].join("、")), press = v => e => { e.preventDefault(); hold.current = v; if (v) hold.wake?.(); };
   return html`<div class=${"sip mine" + ([1, 2, 3, 4].includes(kind) ? " dk" : "")} role="alertdialog" aria-modal="true" tabindex="-1" aria-label=${s.water ? "先喝口水" : `你要喝${sip1}`}><canvas ref=${cv}/><div class="roundSign"><small>呼乾啦　·　${GAMES[c.S.game]?.n || "今晚這桌"}</small><span class="why">${s.why}</span>${!s.water && html`<div class=${"who" + (who.length > 5 ? " m" : "")}>${who}</div>`}<div class=${"n" + (s.water || dry ? " sm" : "")}>${s.water ? dn ? "舒服" : "先喝口水" : dn ? "乾！" : "喝" + sip1}</div>${s.soft?.includes(c.me) && !s.water && html`<small class="soft">今晚滿八口了，這次算一口就好</small>`}</div><div class="ft">${!dn && html`<button class="b red" onPointerDown=${press(true)} onPointerUp=${press(false)} onPointerLeave=${press(false)} onPointerCancel=${press(false)} onContextMenu=${e => e.preventDefault()} onKeyDown=${e => (e.key === " " || e.key === "Enter") && !e.repeat && press(true)(e)} onKeyUp=${() => hold.current = false}>${s.water ? "按住，喝水" : "按住直到動畫結束"}</button><button class="lk" onClick=${() => { if (s.water) return out(); c.act("owe", s.k); toast("已記帳，喝完到右上角選單按「還一口」"); out(); }}>${s.water ? "等一下再喝" : "先記帳，晚點再喝"}</button>`}</div></div>`;
 
 }

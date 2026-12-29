@@ -18,7 +18,7 @@ const join = async (R, n, wait = 1) => { await R.fetch(); const w = R.ctx.W.at(-
 const say = (R, w, a, x) => R.webSocketMessage(w, JSON.stringify({ t: "a", a, x, r: R.T.S.g?.r })), row = n => sql.prepare("SELECT rounds,wins,sips,nights FROM players WHERE id=?").get(id(n));
 
 { // 每次鬧鐘前房間都重開，房主照樣換得掉
-  const st = new Store; let R = await mk(st); await R.open("AAAA"); const a = await join(R, 1), b = await join(R, 2); ok(R.T.S.players.length === 2, "兩人入座 " + JSON.stringify(a.got.map(m => m.t))); ok(R.T.S.host === id(1), "先坐的是房主"); a.readyState = 3; R.webSocketClose(a);
+  const st = new Store; let R = await mk(st); await R.open("AAAA"); const a = await join(R, 1), b = await join(R, 2); ok(R.T.S.players.length === 2, "兩人入座 " + JSON.stringify(a.got.map(m => m.t))); ok(R.T.S.host === id(1), "先坐的是房主"); a.readyState = 2; R.webSocketClose(a); ok(a.readyState === 3, "收到離線關閉時完成握手");
   for (let k = 0; k < 4; k++) { clock += 5000; R = await mk(st, [b]); await R.alarm(); } ok(R.T.S.host === id(2), "重開也會換房主"); }
 { // 舊分頁的登入比較晚完成，不能踢掉新分頁
   const R = await mk(); await R.open("BBBB"); await join(R, 1); let go; D.gate = new Promise(r => go = r); const old = await join(R, 2, 0); D.gate = null; clock += 10; const nw = await join(R, 2); go(); await old.p; await tick(); ok(nw.readyState === 1 && nw.last("s"), "新分頁留著"); ok(old.code === 4001, "舊的收到換分頁");

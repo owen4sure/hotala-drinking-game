@@ -347,7 +347,11 @@ export class Room extends DurableObject {
     for (const w of this.ctx.getWebSockets()) if (w.deserializeAttachment()?.fan) { const at = this.heard.get(w); if (!at) this.heard.set(w, now); else if (now - at > 30000) try { w.close(4000, "quiet"); } catch {} }
     if (ch) this.changed();
   }
-  webSocketClose(w) { this.left(w); }
+  webSocketClose(w) {
+    // 回覆關閉握手，手機才能立即收到 close 並重連。
+    if (w.readyState === 2) w.close();
+    this.left(w);
+  }
   webSocketError(w) { this.left(w); }
   left(w) { const t = w.deserializeAttachment(), id = t?.id; this.rate?.delete(w); this.heard?.delete(w); if ((t?.tv || t?.fan) && this.T) { try { w.serializeAttachment({}); } catch {} this.changed(); return; } if (!id || !this.T || this.socks(id).some(o => o !== w && o.readyState === 1)) return; this.T.lost(id); this.changed(); }
   // 散場：存收據、累計每個人的戰績

@@ -17,7 +17,7 @@ const soupS = () => sprite("gun:soup", 64, 60, x => { ell(x, 0, 16, 25, 9); x.fi
 export function gun(e) {
   const plates = arenaLabels(e,G.HP), placeMark=tagLayout();
   const fx = e.fx, me = e.me, map = e.g.map || 0, md = e.g.md || 0, nt = e.g.nt || 0, mode = G.MODES[md], floor = Q.gunFloor(map), buf = [], play = new Playout(), crowd = new Crowd(), shots = new Shots(me, G.fly, A.R), key = {}, move = {}, hurtT = {}, late = [], feed = [], born = {}, seenAt = {}, rec = {}; A.use(G.GMAP + map);
-  const WL = A.MAP.w, wallS = WL.map((w, i) => Q.gunWall(w, i)), BS = nt ? G.bases(nt) : [], raw = id => e.c.raw(id), tn = i => i === 2 ? "綠隊" : teamName(e.c.S, i);
+  const WL = A.MAP.w, wallS = WL.map((w, i) => Q.gunWall(w, i)), BS = nt ? G.bases(nt) : [], raw = id => e.c.raw(id), tn = i => teamName(e.c.S, i);
   let P = null, my = null, joy = null, aim = null, tap = null, nad = null, mouse = null, cam = { x: A.W / 2, y: A.H / 2 }, look = [0, 0], T = 0, face = 0, left = mode.t, sc = [], zone = null, bomb = null, items = [], tag = 0, pend = [], down = 0, wasUp = false, lag = 0, next = 0, ndAt = 0, tossT = -1e4, dry = 9, banner = null, kick = [0, 0], killer = null, broken = {}, over = 0, sup = 0, mine = 0, rush = 0;
   const rows = () => buf[buf.length - 1]?.b || [], body = id => rows().find(q => q[0] === id), tm = id => body(id)?.[10], my0 = () => my ? my[10] : -1, live = m => e.sess.live(m), gi = () => my ? my[14] : 0;
   const ammo = () => my ? my[5] - pend.length : 0, at = id => id === me && P && !down ? [P.x, P.y] : move[id] ? [move[id].x, move[id].y] : (q => q ? [q[1], q[2]] : [0, 0])(body(id));

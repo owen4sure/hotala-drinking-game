@@ -2600,3 +2600,80 @@ html.tvon #app .tvp .stk>.pan .crew>*{position:relative;min-height:44px;padding:
 html.tvon #app .tvp .stk>.pan .crew span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html.tvon #app .tvp .stk>.pan .crew em{position:absolute;top:-15px;right:-5px;padding:1px 6px;border-radius:8px;background:var(--ink);color:var(--cream);line-height:1.2}
 html.tvon #app .tvp .tvt{text-shadow:0 2px 0 #180904,0 0 8px #180904,0 0 16px #180904,0 0 26px #180904}
+
+/* 三隊用圓、方、三角辨識 */
+.cupTeams{margin-bottom:10px}
+.sb.trioBoard{grid-template-columns:repeat(3,minmax(0,1fr))}
+.sb.trioBoard>div{padding:8px 5px 13px;text-align:center}
+.sb.trioBoard b,.trioResult span{overflow-wrap:anywhere;white-space:normal}
+.sb.trioBoard em{display:block;color:var(--yel);font:400 20px/1.4 var(--sign)}
+.sb.trioBoard .t2,.gsc.trioResult .t2,.tms.trioTeams .t2 .go{background:#1f7d45;color:white}
+.tms.gt3 .t2 b{color:#1f7040}
+.sb.trioBoard .t2 b::before,.tms.gt3 .t2 b::before,.gsc .t2::before{content:"";display:inline-block;width:.7em;height:.62em;margin-right:.24em;background:currentColor;clip-path:polygon(50% 0,100% 100%,0 100%)}
+#app .cupSet .trioTeams>div{padding:4px;gap:5px}
+#app .trioTeams button:not(.tn),#app .trioTeams>div>div{width:100%;gap:2px;padding:5px 3px;justify-content:center;flex-wrap:wrap}
+#app .trioTeams span{flex:1 1 46px;text-align:center}
+.trioTeams img{width:24px;height:24px;flex-basis:24px}
+.trioTeams em{color:var(--red)}
+.trioTeams .tn b{font-size:18px}
+@media(max-height:480px) and (orientation:landscape){
+ #app .pan.cupPrize{padding-block:7px;scroll-padding-block:6px}
+ #app .cupPrize h2{font-size:22px;margin-top:3px}
+ #app .cupPrize .mt,#app .cupPrize .cupRank,#app .cupPrize .sb{margin-top:5px!important}
+ #app .cupPrize p{font-size:15px;line-height:1.25}
+ .sb.trioBoard>div{padding:4px 6px 10px}
+ .sb.trioBoard strong{font-size:28px}
+ .sb.trioBoard em{font-size:16px;line-height:1.1}
+}
+@media(orientation:portrait),(min-height:481px){
+ .sb.trioBoard>div{display:flex;flex-direction:column;justify-content:flex-start}
+ .sb.trioBoard strong{margin-top:auto}
+ .sb.trioBoard b{padding-block:3px}
+}
+@media(max-height:480px) and (orientation:landscape){
+ .cupPrize .sb.trioBoard>div{display:flex;flex-direction:column;gap:2px;justify-content:flex-start}
+ .cupPrize .sb.trioBoard strong{margin-top:auto}
+ .cupPrize .sb.trioBoard b{line-height:1.15}
+}
+#app .trioTeams .go{text-align:center;overflow-wrap:anywhere}
+#app .tvp .cupPrize .trioBoard strong{font-size:72px}
+#app .tvp .cupPrize .trioBoard em{font-size:30px!important}
+
+/* 頒獎按鈕一起捲動，陰影留在按鈕內 */
+#app .cupPrize>.b.mt{position:static;box-shadow:inset 0 -6px 0 var(--e),inset 0 2px 0 rgba(255,255,255,.42)}
+#app .cupPrize>.row{margin-top:8px}
+#app .cupSet .tms>div{gap:8px}
+#app .cupSet .tms{gap:8px}
+@media(orientation:portrait) and (max-height:700px){
+ #app .pan.cupSet,#app .pan.cupPrize{max-height:calc(100% - 68px);padding-block:8px calc(8px + var(--sb))}
+ #app .cupSet .cupTeams{margin-bottom:5px;padding-block:1px}
+ #app .cupSet .cupBody>p.c{font-size:14px;line-height:1.3;text-wrap:balance}
+ #app .cupSet .tms.mt{margin-top:6px!important}
+ #app .cupSet .tms .tn{padding:2px;min-height:44px}
+ #app .cupSet .tn b{font-size:16px;line-height:1.1}
+ #app .cupSet .trioTeams button:not(.tn),#app .cupSet .trioTeams>div>div{padding:3px;line-height:1.2}
+ #app .cupPrize .sb strong{font-size:40px}
+ #app .cupPrize .mt,#app .cupPrize .sb{margin-top:8px!important}
+}
+.trioResult span{max-width:none;line-height:1.3}
+.trioResult span b{font-size:26px;line-height:1.25}
+.trioResult+p{margin-top:5px}
+
+/* 長名分兩行，量到的尺寸也給桌景排位用 */
+#tags .tag.longName{white-space:normal;overflow-wrap:anywhere;line-height:1.15}
+html:not(.tvon) #tags .tag.longName,
+html:not(.tvon) #tags.manySeats .tag.longName{width:62px;max-width:62px;padding-inline:4px;font-size:13px;text-align:center}
+html.tvon #tags .tag.longName{width:5.7em;text-align:center}
+@media(orientation:landscape) and (max-height:480px){
+ #app .pan.cupSet{padding-block:6px calc(7px + var(--sb))}
+ #app .cupSet .cupTeams{padding-block:0;margin-bottom:3px}
+ #app .cupSet .cupBody>p.c{font-size:14px;line-height:1.2}
+ #app .cupSet .tms.mt{margin-top:4px!important}
+ #app .cupSet .tms>div{padding:3px;gap:4px}
+ #app .cupSet .tms .tn{padding:2px;min-height:44px}
+ #app .cupSet .tn b{font-size:16px;line-height:1.1}
+ #app .cupSet .trioTeams button:not(.tn),#app .cupSet .trioTeams>div>div{padding:2px;line-height:1.15}
+ #app .cupSet>.cupBody+.b{margin-top:5px!important}
+}
+/* 分批入座時，等第一次定位才顯示 */
+#tags .tag{transform:translate(-110%,-110%)}

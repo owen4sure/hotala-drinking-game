@@ -13,7 +13,7 @@ export const bonus = key => key === "rush" ? 3 : key === "bang" ? 5 : 0;
 
 export function neighbor(g, id, delta) {
   const team = g.A && (g.A.includes(id) ? g.A : g.B);
-  const seats = team ? g.ids.filter(i => team.includes(i)) : g.ids;
+  const seats = g.tms ? g.ids.filter(i => g.tms[i] === g.tms[id]) : team ? g.ids.filter(i => team.includes(i)) : g.ids;
   const at = seats.indexOf(id);
   if (at >= 0 && seats.length > 1) return seats[(at + seats.length + delta) % seats.length];
 }

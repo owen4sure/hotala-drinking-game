@@ -9,7 +9,7 @@ import { sfx, buzz } from "./audio.js";
 
 const { TAU } = M, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, k) => a + (b - a) * k;
 export const ease = { out: t => 1 - (1 - t) ** 3, io: t => t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2, back: t => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2, lin: t => t, in: t => t * t * t, bounce: t => { const n = 7.5625, d = 2.75; return t < 1 / d ? n * t * t : t < 2 / d ? n * (t -= 1.5 / d) * t + .75 : t < 2.5 / d ? n * (t -= 2.25 / d) * t + .9375 : n * (t -= 2.625 / d) * t + .984375; } };
-const TABLE_PROPS = new Set(["bowl", "cup", "cards", "bottle", "bomb", "shop"]);
+const TABLE_PROPS = new Set(["bowl", "cup", "cards", "king", "bottle", "bomb", "shop"]);
 // 主光、輪廓光、補光、環境反射、店面色調
 const LIGHTS = {
   plain:  ["#ffdfae", 560, "#ff6b3d", .5, .85, .5, "#ffffff"],
@@ -20,7 +20,7 @@ const LIGHTS = {
   reveal: ["#fff1d2", 620, "#ffc352", 1.6, 1, .55, "#fff6db"],
 };
 const CAM = { // 仰角、看向的高度、要裝進畫面的半徑（橫、直）
-  home: [.36, 1.15, 7.2, 3.7], table: [.68, 1.12, 8.3, 7.65], bowl: [.93, .7, 2.9, 2.5], cup: [.62, .75, 2.5, 1.9], cards: [1.06, .3, 3.1, 2.3], king: [1.0, .3, 2.7, 2.2], bottle: [.8, .85, 8.2, 7.2], bomb: [.76, .95, 8.2, 7.1], crate: [1.05, 1.7, 2.5, 2.0], race: [.82, .2, 4.1, 2.9], drink: [.3, 1.1, 2.5, 2.35], shop: [.42, 1.12, 2.75, 2.1],
+  home: [.36, 1.15, 7.2, 3.7], table: [.68, 1.12, 8.3, 7.65], bowl: [.93, .7, 2.9, 2.5], cup: [.62, .75, 2.5, 1.9], cards: [1.06, .3, 3.1, 2.3], king: [1.08, .32, 2.45, 1.85], bottle: [.8, .85, 8.2, 7.2], bomb: [.76, .95, 8.2, 7.1], crate: [1.05, 1.7, 2.5, 2.0], race: [.82, .2, 4.1, 2.9], drink: [.3, 1.1, 2.5, 2.35], shop: [.42, 1.12, 2.75, 2.1],
 };
 // 只拍桌上道具的鏡頭：畫面夠高就拉遠，對面的人整個入鏡；不夠高就更俯視，免得只剩沒有頭的身體
 const CLOSE = { cards: 1, king: 1, crate: 1, bowl: .62, cup: .55, race: .5 };
@@ -344,7 +344,7 @@ export class Stage {
       // 大桌保留桌面道具的投影，避免每個人都再畫一遍。
       for (const part of s.casters) part.castShadow = n <= 6;
       if (Math.abs(s.a - a) > .001) { const o = s.a, d = Math.atan2(Math.sin(a - o), Math.cos(a - o)); s.a = a; s.x = x; s.z = z; this.go(.6, q => { const w = o + d * q; s.g.position.x = Math.cos(w) * SIT; s.g.position.z = Math.sin(w) * SIT; s.g.rotation.y = Math.atan2(-s.g.position.x, -s.g.position.z); }, ease.io); }
-      s.g.scale.setScalar(big); s.el.textContent = p.name; s.el.classList.toggle("me", p.id === me); s.el.classList.toggle("off", !p.on || !!p.off); s.here = p.on !== false; s.g.visible = s.here && !(this.near && s.z > 2.1); s.u.drunk = clamp((p.sips || 0) / 14, 0, 1); const z0 = s.u.sleep, z1 = p.off ? 1 : 0; if (z0 !== z1) this.go(.5, q => { s.u.sleep = lerp(z0, z1, q); }, ease.io); // 斷線的人趴著睡
+      s.g.scale.setScalar(big); s.el.textContent = p.name; s.el.classList.toggle("longName", [...p.name].length > 5); s.el.classList.toggle("me", p.id === me); s.el.classList.toggle("off", !p.on || !!p.off); s.here = p.on !== false; s.g.visible = s.here && !(this.near && s.z > 2.1); s.u.drunk = clamp((p.sips || 0) / 14, 0, 1); const z0 = s.u.sleep, z1 = p.off ? 1 : 0; if (z0 !== z1) this.go(.5, q => { s.u.sleep = lerp(z0, z1, q); }, ease.io); // 斷線的人趴著睡
     };
     let prep;
     const step = i => {
@@ -420,18 +420,40 @@ export class Stage {
     if (!changed) return;
     // 桌景只剩一小條時名牌會蓋光整張桌子，名字下面清單都有，只留輪到的人
     this.lb.classList.toggle("noRoom", tags.length >= 8 && bottom - top < 170);
-    if (tags.length >= 8) {
+    if (tags.length >= 8 || tags.some(t => t.el.classList.contains("longName"))) {
       const mid = R / 2;
       for (const t of tags) t.y = clamp(t.y, top + t.h, bottom - t.h - 2);
       tags.sort((a,b) => Math.abs(a.x - mid) - Math.abs(b.x - mid));
       for (let i = 0; i < tags.length; i++) {
-        const t = tags[i], right = t.x >= mid;
+        const t = tags[i];
+        // 移開後再檢查前面所有名牌，避免擠回另一張。
+        const fits = (x, y) => {
+          for (let j = 0; j < i; j++) {
+            const p = tags[j];
+            if (Math.abs(x - p.x) < p.w + t.w && Math.abs(y - p.y) < p.h + t.h) return false;
+          }
+          return true;
+        };
+        if (fits(t.x, t.y)) continue;
+        let best = Infinity;
+        const tryAt = (x, y) => {
+          const d = (x - t.X) ** 2 + (y - t.Y) ** 2;
+          if (d >= best || x < t.w || x > R - t.w || y < top + t.h || y > bottom - t.h || !fits(x, y)) return;
+          best = d; t.x = x; t.y = y;
+        };
+        const x = t.x, y = t.y;
         for (let j = 0; j < i; j++) {
-          const p = tags[j], dx = p.w + t.w, dy = p.h + t.h;
-          if (Math.abs(t.y - p.y) >= dy || Math.abs(t.x - p.x) >= dx) continue;
-          const x = p.x + (right ? dx : -dx);
-          if (x >= t.w && x <= R - t.w) t.x = x;
-          else t.y = p.y + (t.y >= p.y ? dy : -dy);
+          const p = tags[j];
+          tryAt(p.x - p.w - t.w, y); tryAt(p.x + p.w + t.w, y);
+          tryAt(x, p.y - p.h - t.h); tryAt(x, p.y + p.h + t.h);
+        }
+        if (best === Infinity) {
+          for (let j = 0; j < i; j++) {
+            const p = tags[j];
+            for (const a of [t.w, R - t.w, p.x]) {
+              tryAt(a, p.y - p.h - t.h); tryAt(a, p.y + p.h + t.h);
+            }
+          }
         }
       }
     }
@@ -452,7 +474,7 @@ export class Stage {
   // ── 喝！ 鏡頭轉到那個人正面，舉杯、仰頭、酒面往下掉 ──
   async drink(ids, sips) {
     const L = ids.map(i => this.seat.get(i)).filter(Boolean); if (!L.length || !this.ok) return; const back = this.cn, at = this.at, yw = this.yaw, one = L.length === 1 && ["idle", "special", "bottle", "bomb"].includes(this.mode), md = this.mode; this.busy = 1;
-    if (one) this.camTo("drink", .7, Math.atan2(-L[0].x, -L[0].z), [L[0].g.position.x, L[0].g.position.z]); else this.camTo("table", .5);
+    if (one) this.camTo("drink", .7, Math.atan2(-L[0].x, -L[0].z), [L[0].g.position.x, L[0].g.position.z]); else if (md !== "king") this.camTo("table", .5);
     await this.wait(.4); await Promise.all(L.map(async (s, i) => {
       const u = s.u, was = s.lv, to = Math.max(0, was - .2 * sips); await this.go(.4, q => { u.drink = q; }, ease.io, i * .07); sfx("gulp");
       await this.go(.75, (q, k) => { u.tip = Math.sin(Math.min(1, k * 1.25) * Math.PI / 2) * (k > .85 ? (1 - k) / .15 : 1); u.set(lerp(was, to, clamp(k * 1.5 - .3, 0, 1))); }, ease.lin); u.tip = 0;
@@ -535,9 +557,9 @@ export class Stage {
       const L = out === "post" ? [0, 2] : [1]; L.forEach(i => { const o = P.c[i], z = i === 0 ? .3 : i === 2 ? -.3 : .16; this.cue(.45, q => { o.rotation.z = z * q; o.position.y = .06 + Math.sin(q * Math.PI) * .5; }); });
     });
   }
-  _king(add) { this.camTo("king"); this.noTags = true; this.P.deck = []; for (let i = 0; i < 14; i++) { const c = add(M.makeCard(), -1.2 + Math.sin(i * 3) * .014, .03 + i * .028, Math.cos(i * 5) * .014); c.rotation.set(Math.PI / 2, 0, Math.sin(i * 7) * .025); this.P.deck.push(c); } }
+  _king(add) { this.camTo("king", .9, 0, [-1.2, 0]); this.noTags = true; this.P.deck = []; for (let i = 0; i < 14; i++) { const c = add(M.makeCard(), -1.2 + Math.sin(i * 3) * .014, .03 + i * .028, Math.cos(i * 5) * .014); c.rotation.set(Math.PI / 2, 0, Math.sin(i * 7) * .025); this.P.deck.push(c); } }
   deckLeft(n) { this.P?.deck?.forEach((c, i) => c.visible = i < Math.ceil(n / 52 * 14)); }
-  drawCard(c, now) { const P = this.P; if (!P?.deck || P.c === c) return; P.c = c; const m = M.makeCard(); m.userData.face(c); this.prop.add(m); const old = P.cur, z = Math.random() * .3 - .15; P.pile = [...(P.pile || []), m]; if (P.pile.length > 4) this.drop(P.pile.shift()); const n = P.pile.length; void old; sfx("card"); const y = .05 + n * .024; P.pile.forEach((p, i) => { if (p !== m) p.position.y = .05 + i * .024; }); this.go(now ? .01 : .7, (q, k) => { m.position.set(lerp(-1.2, 1.2, q), lerp(.45, y, q) + Math.sin(k * Math.PI) * 1.5, 0); m.rotation.set(lerp(Math.PI / 2, -Math.PI / 2, q), Math.sin(k * Math.PI) * .3, z * q); }, ease.io); }
+  drawCard(c, now) { const P = this.P; if (!P?.deck || P.c === c) return; if (!P.pile) this.camTo("king", .7); P.c = c; const m = M.makeCard(); m.userData.face(c); this.prop.add(m); const old = P.cur, z = Math.random() * .3 - .15; P.pile = [...(P.pile || []), m]; if (P.pile.length > 4) this.drop(P.pile.shift()); const n = P.pile.length; void old; sfx("card"); const y = .05 + n * .024; P.pile.forEach((p, i) => { if (p !== m) p.position.y = .05 + i * .024; }); this.cue(now ? .01 : .7, (q, k) => { m.position.set(lerp(-1.2, 1.2, q), lerp(.45, y, q) + Math.sin(k * Math.PI) * 1.5, 0); m.rotation.set(lerp(Math.PI / 2, -Math.PI / 2, q), Math.sin(k * Math.PI) * .3, z * q); }, ease.io); }
   _bottle(add) { this.camTo("bottle"); const g = new T.Group(), b = M.makeBottle(); b.rotation.z = -Math.PI / 2; b.position.set(-1.3, .37, 0); b.scale.setScalar(.98); g.add(b); this.P.b = add(g, 0, 0, 0, 1.15); this.P.ang = 0; }
   spinTo(id, turns) { const s = this.seat.get(id), b = this.P?.b; if (!s || !b) return; if (this.calm) return this.pointAt(id); const a = Math.atan2(-s.z, s.x), from = b.rotation.y; let to = a; while (to < from + turns * TAU) to += TAU; let last = 0; this.cue(3.9, q => { b.rotation.y = lerp(from, to, q); const n = Math.floor((b.rotation.y - from) / (TAU / 12)); if (n !== last) { last = n; sfx("tick"); } }, t => 1 - (1 - t) ** 3.4).then(() => { if (this.P?.b !== b) return; this.marks([], id); const [x, z] = this.spot(s); this.foam(x, .4, z, 14); sfx("ding"); }); }
   pointAt(id) { const s = this.seat.get(id), b = this.P?.b; if (s && b) { b.rotation.y = Math.atan2(-s.z, s.x); this.dirty = 2; } }

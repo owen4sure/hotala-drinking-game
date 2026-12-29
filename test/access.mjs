@@ -414,6 +414,23 @@ try {
     if(dir) await p.screenshot({path:dir+"/save"+width+".png"});
     await p.keyboard.press("Escape");
   }
+  // 手機連線版還有加入隊伍按鈕，橫拿也要看得到兩位隊員。
+  await p.evaluate(()=>{
+    const s=App.sess, t=s.T;
+    s.mode="solo";
+    t.act(s.me,"menu");
+    t.S.players.forEach((q,i)=>q.name="熱炒海瓜子加辣"+"甲乙丙丁戊己庚辛壬癸"[i]);
+    t.act(s.me,"cup",["new"]);
+    t.act(s.me,"cup",["teams",3]);
+    s.changed();
+  });
+  await p.locator(".cupSet .trioTeams").waitFor();
+  const visible = await p.evaluate(()=>{
+    const bottom=document.querySelector(".cupBody").getBoundingClientRect().bottom;
+    return Array.from(document.querySelectorAll(".trioTeams>div"),d=>
+      [...d.children].filter(e=>e.querySelector("img") && e.getBoundingClientRect().bottom<=bottom).length);
+  });
+  if(visible.length!==3 || Math.min(...visible)<2) failures.push("橫拿分隊 "+visible);
   console.log("色組",ratios.size,"按鈕名稱檢查次數",names,"異常",failures.length);
   for(const threshold of [3,4.5]) {
     const values = [...ratios].map(x=>x.split("/")).filter(x=>+x[3]===threshold).map(x=>+x[2]);

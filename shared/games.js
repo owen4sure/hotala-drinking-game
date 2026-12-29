@@ -121,7 +121,7 @@ const beat = (T, g, m, why, rest) => { const w = winner(m), lose = w === null ? 
 
 // 鬧場：先出局的人不用乾等，可以往還在玩的人畫面上丟抹布。丟的人五秒一次，被丟的人四秒內不會再中
 export const ZAP = ["run", "stack", "tray", "order"], ZAP_CD = 5000, ZAP_SAFE = 4000;
-export const prey = (g, p) => g.ph !== "play" || !(p in g.v) ? [] : g.ids.filter(i => i !== p && !(i in g.v) && !(g.A && g.A.includes(i) === g.A.includes(p)));
+export const prey = (g, p) => g.ph !== "play" || !(p in g.v) ? [] : g.ids.filter(i => i !== p && !(i in g.v) && !(g.A && g.A.includes(i) === g.A.includes(p)) && !(g.tms && g.tms[i] === g.tms[p]));
 function zap(T, g, p, x) {
   const t = T.now(); if (T.local || !ZAP.includes(T.S.game) || !prey(g, p).includes(x) || !T.on(x) || T.P(x).off || t - (g.zc?.[p] || 0) < ZAP_CD - 300 || t - (g.zv?.[x]?.[1] || 0) < ZAP_SAFE) return;
   (g.zc ||= {})[p] = t; (g.zv ||= {})[x] = [p, t]; g.zl = [(g.zl?.[0] || 0) + 1, p, x];
@@ -132,7 +132,7 @@ function zap(T, g, p, x) {
 function hot(T, g, p) {
   const t = T.now(); if (T.local || T.S.game !== "catch" || g.ph !== "play" || !g.ids.includes(p) || p in g.v || t - (g.hc?.[p] || 0) < 2500) return;
   const sc = i => { const w = T.P(i).bot && T.bw?.[i]?.a, h = T.hint?.[i]; return w?.[0] === "score" ? w[1] * Math.min(1, (t - g.since) / (w[2] || 1)) : h && h[0] === g.seed ? h[1] : 0; };
-  const L = T.shuf(g.ids.filter(i => i !== p && T.on(i) && !T.P(i).off && !(i in g.v) && !(g.A && g.A.includes(i) === g.A.includes(p)) && t - (g.hv?.[i] || 0) > 2000)).sort((a, b) => sc(b) - sc(a)), x = L[0]; if (!x) return;
+  const L = T.shuf(g.ids.filter(i => i !== p && T.on(i) && !T.P(i).off && !(i in g.v) && !(g.A && g.A.includes(i) === g.A.includes(p)) && !(g.tms && g.tms[i] === g.tms[p]) && t - (g.hv?.[i] || 0) > 2000)).sort((a, b) => sc(b) - sc(a)), x = L[0]; if (!x) return;
   (g.hc ||= {})[p] = t; (g.hv ||= {})[x] = t; g.hl = [(g.hl?.[0] || 0) + 1, p, x]; (g.peppers ||= {})[x] = g.hl; (g.delivered ||= {})[p] = g.hl; const w = T.P(x).bot && T.bw?.[x]?.a; if (w?.[0] === "score" && T.rnd(5) < 3) w[1] = Math.max(0, w[1] - 3);
 }
 // 比分數的動作遊戲共用同一套流程：倒數、開打、收分數、最低分喝
@@ -210,9 +210,10 @@ const arcade = (key, d, cap, bot) => ({
     return { ph: T.local ? "play" : "count", ...(finale[key] && { finale: T.S.mode !== "room" }), ids: T.ids, ...(!T.local && { links: {} }), seed: r - r % 3 + part + 3, due: T.local ? 0 : T.now() + 3400, ...T.split() }; },
   need(T, g) { return g.ph === "play" ? g.ids.filter(i => T.on(i)) : null; },
   tick(T, g) { if (g.ph === "count") {
+    if (g.tms && new Set(g.ids.filter(i => T.on(i) && !T.P(i).off).map(i => g.tms[i])).size < 3) return T.pause();
     if (g.finale === false && T.finale?.round === g.r)
       g.finale = g.ids.every(id => T.P(id)?.bot || T.finale.seats.has(id));
-    if (prize[key] && g.finale && !g.A && T.finale?.round === g.r && g.ids.every(id => T.finale.racers.has(id))) g.race = true;
+    if (prize[key] && g.finale && !g.tms && !g.A && T.finale?.round === g.r && g.ids.every(id => T.finale.racers.has(id))) g.race = true;
     T.go({ ph: "play", due: T.now() + d.limit });
   } else { /* 手機睡著沒交分的，用最後看到的分數 */ g.ids.filter(i => T.on(i)).forEach(i => { const h = T.hint?.[i]; if (T.P(i).off && !(i in g.v)) (g.cut ||= {})[i] = 1; g.v[i] ??= h && h[0] === g.seed ? fair(T, g, d, cap, h[1]) : 0; }); } },
   act(T, g, p, a, x) { if (a === "zap") return zap(T, g, p, x); if (a === "hot") return hot(T, g, p); if (a === "score" && g.ph === "play" && g.ids.includes(p) && !(p in g.v)) { if (Array.isArray(x)) {
@@ -223,7 +224,14 @@ const arcade = (key, d, cap, bot) => ({
   open(T, g) {
     settleLinks(key, g);
     if (g.pot && g.pot[0] in g.v) g.v[g.pot[0]] += g.pot[1];
-    const all = Object.entries(g.v), e = all.filter(([i]) => !T.spare(i)); /* 斷線的不排名。剩不到兩個人能比，這局就不算 */ if (e.length < 2 && g.ids.some(i => T.spare(i))) return T.end({ void: "few", lose: [], ex: all.map(x => x[0]).filter(i => T.on(i) && T.spare(i)), top: all.sort((a, b) => b[1] - a[1]) }); const lo = Math.min(...e.map(x => x[1])), hi = Math.max(...e.map(x => x[1])); e.forEach(([i, s]) => T.best(i, key, s - (g.joins?.[i] || 0) * bonus(key) - (g.pot?.[0] === i ? g.pot[1] : 0))); if (g.A) return beat(T, g, avg(g, i => T.spare(i) ? undefined : g.v[i]), "整隊" + d.why, { top: e.sort((a, b) => b[1] - a[1]) });
+    const all = Object.entries(g.v), e = all.filter(([i]) => !T.spare(i)); /* 斷線的不排名。剩不到兩個人能比，這局就不算 */ if (e.length < 2 && g.ids.some(i => T.spare(i))) return T.end({ void: "few", lose: [], ex: all.map(x => x[0]).filter(i => T.on(i) && T.spare(i)), top: all.sort((a, b) => b[1] - a[1]) }); const lo = Math.min(...e.map(x => x[1])), hi = Math.max(...e.map(x => x[1])); e.forEach(([i, s]) => T.best(i, key, s - (g.joins?.[i] || 0) * bonus(key) - (g.pot?.[0] === i ? g.pot[1] : 0))); if (g.tms) {
+      const avg = [0, 1, 2].map(s => {
+        const rows = e.filter(([i]) => g.tms[i] === s && !T.P(i).off);
+        return rows.length ? rows.reduce((sum, row) => sum + row[1], 0) / rows.length : 0;
+      });
+      return T.trioResult(avg, { avg, top: e.sort((a, b) => b[1] - a[1]) });
+    }
+    if (g.A) return beat(T, g, avg(g, i => T.spare(i) ? undefined : g.v[i]), "整隊" + d.why, { top: e.sort((a, b) => b[1] - a[1]) });
     // 金牌能救自己，不把原本免喝的人拖下水。
     const base = g.pot ? Math.min(...e.map(([id, v]) => v - (g.pot[0] === id ? g.pot[1] : 0))) : lo;
     const lose = lo === hi || lo !== base ? [] : e.filter(x => x[1] === lo).map(x => x[0]);
@@ -290,7 +298,8 @@ const versus = d => ({
     if (!C && g.A && !d.seats && !(g.A.length && g.B.length) && T.ids.length >= this.min) return T.begin(T.S.game); // 有一隊走光了，重新分
     const here = g.order.filter(i => !T.P(i).off);
     if (here.length < this.min) return T.pause();
-    if (C && [g.A, g.B].some((L, s) => !L.some(i => here.includes(i) && T.S.side[i] === s && (C.mode !== "duel" || C.pair[s] === i)))) return T.pause();
+    if (C && g.nt === 3 && (here.length < 6 || new Set(here.map(i => g.tms[i])).size !== 3)) return T.pause();
+    if (C && g.nt !== 3 && [g.A, g.B].some((L, s) => !L.some(i => here.includes(i) && T.S.side[i] === s && (C.mode !== "duel" || C.pair[s] === i)))) return T.pause();
     if (g.A && d.seats && [...g.order, ...Object.keys(g.cpu)].some(i => g.tms[i] !== 0 && g.tms[i] !== 1)) return T.pause();
     T.go({ ph: "play" });
   },
@@ -359,8 +368,8 @@ export const GAMES = {
       "拖著自己瞄，紅鈕丟手榴彈。", "踩到槍就換，被放倒等倒數復活。", "各打各的比放倒幾人，最少的喝。", "分隊廝殺放倒一人得一分。", "最後二十秒，分隊廝殺改得兩分。", "佔桌要獨佔光圈，隊友越多加越快。", "鞭炮拿到敵桌點著一分，炸掉兩分。", "被點火快回桌拆，八秒就爆。", "分隊最低分整隊喝，同分比放倒數。", "並列墊底一起喝，全桌平手免喝。"],
     o: ["兩隊對打", "三隊混戰", "各打各的"],
     start(T, prev) {
-      const nt = T.S.cup ? 2 : [2, 3, 0][T.opt] ?? 2, g = { ph: "ready", nt, md: nt ? prev.md === undefined || prev.nt === 0 ? 0 : (prev.md + 1) % 3 : 0, map: prev.map === undefined ? T.rnd(3) : (prev.map + 1) % 3, tms: {} };
-      const cup = T.S.cup && T.split(); if (cup) { cup.A.forEach(i => g.tms[i] = 0); cup.B.forEach(i => g.tms[i] = 1); g.fix = 1; } else if (nt) { const keep = prev.nt === nt && prev.tms; T.shuf(T.ids).forEach((i, k) => g.tms[i] = keep && keep[i] !== undefined ? keep[i] : k % nt); if (!keep || new Set(Object.values(g.tms)).size < Math.min(nt, T.ids.length)) deal(T, g); } return g;
+      const nt = T.S.cup ? T.S.cup.pt.length : [2, 3, 0][T.opt] ?? 2, g = { ph: "ready", nt, md: nt ? prev.md === undefined || prev.nt === 0 ? 0 : (prev.md + 1) % 3 : 0, map: prev.map === undefined ? T.rnd(3) : (prev.map + 1) % 3, tms: {} };
+      const cup = T.S.cup && T.split(); if (cup && nt === 3) { g.tms = cup.tms; g.fix = 1; } else if (cup) { cup.A.forEach(i => g.tms[i] = 0); cup.B.forEach(i => g.tms[i] = 1); g.fix = 1; } else if (nt) { const keep = prev.nt === nt && prev.tms; T.shuf(T.ids).forEach((i, k) => g.tms[i] = keep && keep[i] !== undefined ? keep[i] : k % nt); if (!keep || new Set(Object.values(g.tms)).size < Math.min(nt, T.ids.length)) deal(T, g); } return g;
     },
     act(T, g, p, a, x) {
       const boss = T.local || p === T.S.host || T.S.mode === "solo"; if (g.ph !== "ready") return;
@@ -371,6 +380,7 @@ export const GAMES = {
     seats: squad,
     over(T, g, r) {
       r.forEach(x => T.best(x.id, "gun", x.k)); const v = i => (r.sc?.[i] || 0) * 1e3 + (r.kt?.[i] || 0), S = [...new Set(r.map(x => x.tm))], lo = Math.min(...S.map(v)), hi = Math.max(...S.map(v));
+      if (T.S.cup && g.nt === 3) return T.trioResult([0, 1, 2].map(v), { tab: [...r], sc: r.sc || [], kt: r.kt || [] });
       const lose = S.length < 2 || lo === hi ? [] : r.filter(x => v(x.tm) === lo).map(x => x.id).filter(i => T.P(i)); if (lo !== hi) { T.drink(lose, 1, g.nt ? "整隊分數最低" : "放倒最少"); T.win(r.filter(x => v(x.tm) === hi).map(x => x.id)); } T.end({ lose, tab: [...r], sc: r.sc || [], kt: r.kt || [], ...(g.nt === 2 && { winner: winner([v(0), v(1)]) }) });
     },
   }),

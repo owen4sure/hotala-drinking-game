@@ -40,8 +40,8 @@ TIP.order = "先看老闆報菜，再照順序點";
 TIP.slide = keys ? "按住滑鼠往後拉，放開滑出去" : "按住往後拉，放開滑出去";
 const goal = { brawl:"撿瓶蓋", tag:"把鞭炮傳出去", seat:"音樂停就搶凳", gun:"瞄準對手" };
 function taskLabel(k, c) {
-  const g = c.g, i = k === "gun" && g.nt ? g.tms?.[c.me] : g.A?.includes(c.me) ? 0 : g.B?.includes(c.me) ? 1 : null;
-  const team = i == null ? "" : (i === 2 ? "綠隊" : teamName(c.S, i)) + " ";
+  const g = c.g, i = c.S.cup?.pt.length === 3 || k === "gun" && g.nt ? g.tms?.[c.me] : g.A?.includes(c.me) ? 0 : g.B?.includes(c.me) ? 1 : null;
+  const team = i == null ? "" : teamName(c.S, i) + " ";
   return team + (k === "gun" ? ["放倒對手","站進光圈","撿鞭炮去敵桌"][g.md || 0] || goal[k] : goal[k]);
 }
 const Tip = ({ k, c }) => k === "gun" ? html`<div class="tp2"><div><b>${taskLabel(k,c)}</b><span>${keys ? "按 WASD" : "黃圈是你，左手走"}</span></div><div><b>開槍</b><span>${keys ? "滑鼠瞄準按住，E 丟鞭炮" : "右手按射連發"}</span></div></div>` : k === "brawl" || k === "tag" || k === "seat" ? html`<div class="tp2"><div><b>${taskLabel(k,c)}</b><span>${keys ? "按 WASD 或方向鍵" : k === "brawl" ? "黃圈是你，左手走" : "左手拖曳"}</span></div><div><b>${k !== "brawl" ? "衝刺" : "攻擊"}</b><span>${keys ? k !== "brawl" ? "按空白鍵" : "按空白鍵，大招 E，技能 Q" : k === "brawl" ? "右手點打或拖瞄" : "右手點衝"}</span></div></div>` : TIP[k] ? html`<div class=${"tp1" + (["splash", "floor", "race2", "tray", "bang", "dodge", "tank"].includes(k) ? " up k-" + k : k === "catch" || k === "order" ? " low" : "")}>${TIP[k]}${k === "bang" && html`<small>${from(c)}</small>`}</div>` : null;
@@ -1063,11 +1063,23 @@ function tag(e, seat) {
         const dy = P && ghost() ? P.y + clamp(b - P.y, -110, 110) : b;
         cam.x = lerp(cam.x, dx, k); cam.y = lerp(cam.y, dy, k);
       } else if (P) { const kl = 1 - .12 ** rt, k = 1 - .001 ** rt; look[0] = lerp(look[0], P.b.vx * .32, kl); look[1] = lerp(look[1], P.b.vy * .32, kl); cam.x = lerp(cam.x, P.x + look[0], k); cam.y = lerp(cam.y, P.y + look[1] + 26, k); }
+      // 轉播把人數與點火提示留在場外，鏡頭只用剩下的高度。
+      const header = e.tv && !seat && W >= 720 && H >= 440;
+      if (header) {
+        H -= 60;
+        x.save(); x.translate(0, 60);
+        x.beginPath(); x.rect(0, 0, W, H); x.clip();
+      }
       const wide = W > H; if (e.sess.screen) { const v = live.map(b => at(b[0])), all = Math.min(W / (A.W + 60), H / (A.H + 60)), sp = i => { const q = v.map(p => p[i]); return Math.max(...q) - Math.min(...q); }, mid = i => { const q = v.map(p => p[i]); return (Math.max(...q) + Math.min(...q)) / 2; }, k = 1 - .05 ** rt; if (!seat && v.length) { cam.x = lerp(cam.x, mid(0), k); cam.y = lerp(cam.y, mid(1) - 50, k); } cam.z = lerp(cam.z || all, seat || !v.length ? all : clamp(Math.min(W / (sp(0) + 280), H / (sp(1) + 430)), all, W / 1700), k); }
       const z = e.sess.screen ? cam.z : (W > 700 || W > H ? Math.max(W / 1580, H / 1200) : Math.max(W / 640, H / 1330)) * (e.see ? .82 : seat ? .88 : 1), vw = W / z / 2, vh = H / z / 2, sx = wide && !e.see ? 124 / z : 130, cx = A.W + 160 < vw * 2 ? A.W / 2 : clamp(cam.x, vw - sx, A.W - vw + sx), cy = A.H + 260 < vh * 2 ? A.H / 2 : clamp(cam.y, vh - Math.min(150, H * .2) / z, A.H - vh + Math.min(230, H * .4) / z), o = fx.off();
       x.fillStyle = "#1b0c07"; x.fillRect(0, 0, W, H); x.save(); x.translate(W / 2 + o[0], H / 2 + o[1]); x.scale(z, z); x.translate(-cx, -cy); x.drawImage(floor, -60, -60, A.W + 120, A.H + 120);
       const inV = (X, Y, m = 100) => Math.abs(X - cx) < vw + m && Math.abs(Y - cy) < vh + m, ents = WL.map((w, i) => ({ y: w[1] + w[3], d: () => inV(w[0] + w[2] / 2, w[1] + w[3] / 2, 190) && x.drawImage(wallS[i], w[0] - 14, w[1] - 44, w[2] + 28, w[3] + 72) }));
-      if (!S) { ents.sort((a, b) => a.y - b.y).forEach(q => q.d()); x.restore(); banner && ban(x, W, H, rt); return; }
+      if (!S) {
+        ents.sort((a, b) => a.y - b.y).forEach(q => q.d()); x.restore();
+        if (header) { x.restore(); tagBar(x, W, rt, live.length, false); }
+        else if (banner) ban(x, W, H, rt);
+        return;
+      }
       for (const s of stools) { // 影子先出現，板凳再掉下來
         const [i, X, Y, bad, by, z0] = s, d = drops[i] ??= { z: z0, k: 0 }; d.z = Math.max(0, d.z - rt); d.k = Math.max(0, d.k - rt * 4); if (!d.z && !fell.has(i)) { fell.add(i); d.k = 1; if (inV(X, Y)) { sfx("step"); fx.burst(X, Y + 24, 6, { k: "smoke", c: "#fff3dc", v: 120, s: 16, l: .35 }); } } if (!inV(X, Y, 60) && !d.z) continue;
         const h = (d.z / ST.FALL) ** 2 * 520, k = 1 - Math.min(1, d.z / ST.FALL) * .55; ents.push({ y: Y - 2, d: () => { ell(x, X, Y + 25, 42 * k, 17 * k); x.fillStyle = `rgba(20,5,0,${.18 + k * .26})`; x.fill(); if (!by && !bad && !d.z) { const g = fx.calm ? 1 : .5 + .5 * Math.sin(T * 8); ell(x, X, Y + 6, 52 + g * 9, 43 + g * 7); x.strokeStyle = `rgba(255,207,51,${.78 + g * .22})`; x.lineWidth = 9; x.stroke(); } x.save(); x.translate(X + (bad ? Math.sin(T * 9 + i) * 1.6 : 0), Y + 4 - h); x.scale(1 + d.k * .16, 1 - d.k * .2); put(x, stoolS(bad ? 1 : 0), 0, 0); x.restore(); } });
@@ -1128,7 +1140,10 @@ function tag(e, seat) {
         else tvSides(x, W, H, z, "鞭炮鬼抓人", "碰對手傳鞭炮", `${hold.length} 串鞭炮`, hold.length ? "引信燒完扣命" : "準備接招");
       }
       const nearest = Math.max(0, ...hold.map(b => 1 - b[5])); if (hold.length && (tk -= rt) <= 0) { tk = lerp(.62, .1, nearest); if (mineHot || !P || hold.some(b => Math.hypot(at(b[0])[0] - cx, at(b[0])[1] - cy) < 700)) sfx("tick"); if (mineHot && mineHot < .35) buzz(8); }
-      if (seat) {
+      if (header) {
+        x.restore();
+        tagBar(x, W, rt, live.length, !hold.length && calm > 0 && e.live() && live.length > 1);
+      } else if (seat) {
         const go = phase === "sit", title = go ? free ? `停！剩 ${free} 張` : "坐滿了" : `第 ${rnd || 1} 輪`;
         const hint = ghost() ? go ? "衝去嚇對手" : "先跟緊，停樂補衝刺" : go ? my?.[14] ? "坐穩了" : "快找板凳坐" : "停樂找黃圈";
         const w = Math.min(W-125, [...title].length*24 + [...hint].length*(e.tv ? 24 : 16) + 35);
@@ -1147,14 +1162,22 @@ function tag(e, seat) {
         const title = my?.[18] ? "快傳出去" : close ? "最近的鞭炮　" + tvName(raw(close[0])) : "剩 " + live.length + " 人";
         label(x,title,W/2,32,24,hold.length?"#ffcf33":"#fff3dc",{o:INK,lw:5});
       }
-      if (!seat && !hold.length && calm > 0 && e.live() && live.length > 1) label(x, "找地方躲好", W / 2, 74, e.tv ? 24 : 18, "#ffcf33", { o: INK, lw: 6, w: 900, f: BODY });
+      if (!header && !seat && !hold.length && calm > 0 && e.live() && live.length > 1) label(x, "找地方躲好", W / 2, 74, e.tv ? 24 : 18, "#ffcf33", { o: INK, lw: 6, w: 900, f: BODY });
       for (let i = feed.length - 1; i >= 0; i--) if ((feed[i].l -= rt) <= 0) feed.splice(i, 1); feed.forEach((f, i) => { x.globalAlpha = Math.min(1, f.l * 2); const size = e.tv ? 24 : 13, h = e.tv ? 34 : 22; x.font = `900 ${size}px ${BODY}`; const w = x.measureText(f.t).width + 18, y = 74 + i * (h + 3); x.fillStyle = f.me === 1 ? "rgba(255,207,51,.95)" : f.me === 2 ? "rgba(213,38,28,.92)" : "rgba(22,8,4,.66)"; rr(x, W - w - 8, y - h / 2, w, h, 7); x.fill(); label(x, f.t, W - 17, y + 1, size, f.me === 1 ? INK : "#fff3dc", { a: "right", w: 900, f: BODY }); x.globalAlpha = 1; });
+      if (header) return;
       banner && ban(x, W, H, rt); if (e.see || !P) return;
       const by = H - (H < 460 ? 78 : 118), jx = joy?.x0 ?? 86, jy = joy?.y0 ?? by; x.globalAlpha = joy ? .95 : .5; ell(x, jx, jy, 58, 58); x.fillStyle = "rgba(22,8,4,.4)"; x.fill(); x.strokeStyle = "rgba(255,243,220,.55)"; x.lineWidth = 3; x.stroke(); { const dx = joy ? joy.x - jx : 0, dy = joy ? joy.y - jy : 0, d = Math.hypot(dx, dy), k = d > 48 ? 48 / d : 1; ell(x, jx + dx * k, jy + dy * k + 3, 28, 28); x.fillStyle = "#998f7d"; x.fill(); ell(x, jx + dx * k, jy + dy * k, 28, 28); x.fillStyle = "#fff3dc"; x.fill(); } x.globalAlpha = 1;
       const cd = ghost() ? MOD.GHOST_CD : MOD.DASH_CD, k = clamp((performance.now() / 1000 - dcAt) / cd, 0, 1), ok = k >= 1, bx = W - 82, R0 = 46 - Math.max(0, press) * 6 + (press < 0 ? Math.sin(T * 60) * 2 : 0); ell(x, bx, by + 4, R0, R0); x.fillStyle = "rgba(22,8,4,.6)"; x.fill(); ell(x, bx, by, R0, R0); x.fillStyle = ok ? ghost() ? "#d6ecf6" : "#ffcf33" : "#6d5a48"; x.fill(); out(x, 3.5); if (!ok) { x.beginPath(); x.arc(bx, by, R0 - 5, -Math.PI / 2, -Math.PI / 2 + TAU * k); x.strokeStyle = "#ffcf33"; x.lineWidth = 6; x.stroke(); } label(x, ghost() ? "嚇" : "衝", bx, by + 1, 40, ok ? INK : "#cbb79c");
       window.App && window.probe?.({ now, me: [P.x, P.y], err: P.err, op: S.b.b.filter(b => b[0] !== me).map(b => [b[0], move[b[0]].x, move[b[0]].y]) });
     }
   };
+  function tagBar(x, W, rt, n, hide) {
+    x.fillStyle = "#1b0c07"; x.fillRect(0, 0, W, 60);
+    if (n) label(x, "剩 " + n + " 人", 100, 30, 24, "#fff3dc");
+    const text = banner ? banner.t + (banner.s ? "　" + banner.s : "") : hide ? "找地方躲好" : "碰對手傳鞭炮";
+    label(x, text, W / 2, 30, Math.min(30, (W - 360) / [...text].length), "#ffcf33");
+    if (banner && (banner.l -= rt) <= 0) banner = null;
+  }
   function ban(x, W, H, rt) { banner.l -= rt; if (seat && banner.map) { if (banner.l <= 0) banner = null; return; } banner.t0 = (banner.t0 || 0) + rt; const k = Math.min(1, banner.t0 * 6), n = [...banner.t].length; x.globalAlpha = Math.max(0, Math.min(1, banner.l * 3)); label(x, banner.t, W / 2, banner.map ? 74 : H * .22, banner.map ? (e.tv ? 24 : 16) : Math.min(36, (W - 50) / n), "#ffcf33", { o: INK, lw: 5 }, banner.map || fx.calm ? 1 : 1.5 - k * .5); if (banner.s) label(x, banner.s, W / 2, H * .22 + 42, e.tv ? 24 : 20, "#fff3dc", { w: 900, f: BODY, o: "rgba(42,22,16,.85)", lw: 6 }); x.globalAlpha = 1; if (banner.l <= 0) banner = null; }
 }
 const KIND = { tray, order, brawl, tag, seat: e => tag(e, 1), sumo, snake, run, roach, catch: catchG, stack };

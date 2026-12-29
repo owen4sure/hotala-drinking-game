@@ -42,3 +42,20 @@ Date.now = real;
 const uniq = [...new Map(bad.map(b => [b.replace(/\[.*?\] /, "").slice(0, 200), b])).values()];
 if (uniq.length) { console.log("種子", seed0); uniq.forEach(b => console.log("✗", b)); process.exit(1); }
 console.log(`亂數動作 ok：${Object.keys(GAMES).length} 款各 ${N} 個，動作種類 ${A.length}，等人才會動的 ${stuck} 款`);
+
+// 先確保三隊真的開打，再亂送隊號、改名與選款。
+for (const k of ["gun","rush","stack"]) {
+  const T = new Table(freshState("room")); T.now = () => now;
+  for (let i = 0; i < 9; i++) T.addPlayer("p" + i, "人" + i);
+  for (const x of [["new"],["teams",3],["ready"],["game",k],["go"]]) assert(T.act("p0","cup",x));
+  assert.equal(T.S.game,k);
+  for (let i = 0; i < N; i++) {
+    const id = "p" + (1 + rnd(8)), v = pick(ODD), g = T.S.g;
+    T.act(id,pick(["score","team","side","next"]),v,g?.r);
+    assert(!T.act(id,"cup",[pick(["mode","name","teams","game","go","new"]),v]));
+    assert.equal(T.S.cup.pt.length,3);
+    if (!i && k === "gun") T.act("p0","go",null,g.r);
+    now += 25; T.pump();
+  }
+}
+console.log("三隊亂數動作通過");

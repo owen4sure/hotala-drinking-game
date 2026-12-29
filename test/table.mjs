@@ -60,4 +60,28 @@ const cam = Object.create(Stage.prototype), mk = (z,here=true) => ({ z,here,g:{v
 Object.assign(cam,{ cam:[0,0,1,1], yaw:0, seat:new Map([["a",near],["b",far],["c",gone]]), tid:"b", ring:{}, mark:{}, go:(d,f)=>{ f(.2,.2); f(1,1); return Promise.resolve(); } });
 const see = () => [near,far,gone].map(s=>s.g.visible);
 for (const n of ["cup","bowl","cards","king","crate","race","shop"]) { cam.camTo(n); assert.deepEqual(see(),[false,true,false],n); cam.camTo("table"); assert.deepEqual(see(),[true,true,false],n); }
+// 低幀率下仍要依實際經過時間推近國王杯鏡頭。
+const kingCam = Object.assign(Object.create(Stage.prototype), {ok:true,an:[],cam:[.68,1.12,8.3,7.65],yaw:0,front:noop});
+kingCam.camTo("king");
+assert.ok(Number.isFinite(kingCam.an[0].at));
+kingCam.an[0].f(1);
+assert.ok(kingCam.cam[2] < 2.7);
+// 十人橫拿的兩行名牌，調位後仍須互不交疊。
+const { PerspectiveCamera } = await import("../vendor/three.js");
+const { SIT } = await import("../js/person.js");
+const seats = Array.from({length:10}, (_,i)=>{
+  const angle=Math.PI/2-i*Math.PI/5;
+  const position={x:SIT*Math.cos(angle),z:SIT*Math.sin(angle)};
+  return [i,{g:{position},el:{offsetWidth:62,offsetHeight:35,style:{}}}];
+});
+Object.assign(cam,{W:844,H:390,frame:{x:17,y:23,w:337,h:343},c:new PerspectiveCamera(32,1,.1,90),
+  seat:new Map(seats),lb:{classList:{toggle:noop}},s:{fog:{}}});
+cam.place();
+cam.c.updateMatrixWorld();
+cam.tags();
+for(const [i,{tag:a}] of seats) {
+  assert.ok(a.y>=a.top+a.h && a.y<=a.bottom-a.h);
+  for(const [, {tag:b}] of seats.slice(i+1))
+    assert.ok(Math.abs(a.x-b.x)>=a.w+b.w-1 || Math.abs(a.y-b.y)>=a.h+b.h-1);
+}
 console.log("PASS 手牌隔離、桌面圖案、52 張牌、多人結算、換款清理與碗內點數");
