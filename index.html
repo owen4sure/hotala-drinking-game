@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
 <title>呼乾啦 HOTALA｜酒桌遊戲</title>
-<meta name="description" content="五十五款酒桌遊戲，一人一支手機，用桌號就能一起玩。免下載、免註冊。">
+<meta name="description" content="酒桌遊戲，一人一支手機，用桌號就能一起玩。免下載、免註冊。">
 <meta name="theme-color" content="#241009">
 <meta property="og:title" content="呼乾啦 HOTALA">
-<meta property="og:description" content="五十五款酒桌遊戲，一人一支手機，用桌號就能一起玩。">
+<meta property="og:description" content="酒桌遊戲，一人一支手機，用桌號就能一起玩。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://owen4sure.github.io/hotala-drinking-game/">
 <meta property="og:image" content="https://owen4sure.github.io/hotala-drinking-game/icons/og.png">
@@ -153,9 +153,9 @@ main.home::before{position:fixed;inset:0;background:linear-gradient(90deg,transp
 <link rel="modulepreload" href="js/seen.js">
 <link rel="modulepreload" href="js/net.js">
 <link rel="modulepreload" href="js/play.js">
-<link rel="modulepreload" href="js/podium.js">
 <link rel="modulepreload" href="js/keep.js">
-<link rel="modulepreload" href="js/sip.js">
+<link rel="modulepreload" href="js/closing.js">
+<link rel="modulepreload" href="js/backdrop.js">
 <link rel="modulepreload" href="js/word.js">
 <link rel="modulepreload" href="shared/arena.js">
 <link rel="modulepreload" href="shared/award.js">
@@ -212,12 +212,12 @@ main.home::before{position:fixed;inset:0;background:linear-gradient(90deg,transp
 <link rel="modulepreload" href="shared/dodge.js">
 <link rel="modulepreload" href="shared/engine.js">
 <link rel="modulepreload" href="shared/floor.js">
-<link rel="modulepreload" href="shared/together.js">
 <link rel="modulepreload" href="shared/games.js">
 <link rel="modulepreload" href="shared/gun.js">
 <link rel="modulepreload" href="shared/live.js">
 <link rel="modulepreload" href="shared/mini.js">
 <link rel="modulepreload" href="shared/race2.js">
+<link rel="modulepreload" href="js/race3.js">
 <link rel="modulepreload" href="shared/seat.js">
 <link rel="modulepreload" href="shared/slide.js">
 <link rel="modulepreload" href="shared/snake.js">
@@ -234,12 +234,12 @@ main.home::before{position:fixed;inset:0;background:linear-gradient(90deg,transp
 <div id="tags" aria-hidden="true"></div>
 <div id="app" class="frontPage" hidden>
 <div class="bar" style="justify-content:flex-end;position:absolute;right:0;top:var(--st);z-index:3"><button id="prof" class="mec" aria-label="我的紀錄"><img id="headshot" class="cup" alt="" hidden><span id="who">取名選造型</span></button></div>
-<header class="logo"><h1 aria-label="呼乾啦"><span>呼</span><span>乾</span><span>啦</span></h1><p>55 款酒桌遊戲，一人一支手機</p></header><div class="gap" data-stage></div>
-<main id="front" class="home"><ol class="st3"><li>房主開桌</li><li>朋友用相機掃碼</li><li>房主挑遊戲</li></ol><button id="open" class="b">開一桌</button>
+<header class="logo"><h1 aria-label="呼乾啦"><span>呼</span><span>乾</span><span>啦</span></h1><p><span id="dishCount">52 款</span>遊戲，可連線或輪流玩</p></header><div class="gap" data-stage></div>
+<main id="front" class="home"><button id="open" class="b">開一桌</button>
 <form class="join" id="quick"><input id="number" class="code" maxlength="512" placeholder="桌號（四個字母）" aria-label="四個字母的桌號" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button class="b pap">入座</button></form>
-<div class="alt"><button id="solo" class="lk"><b>跟電腦練</b><small>一個人先試玩</small></button><button id="names" class="lk"><b>一支手機輪流玩</b><small>免開桌，輪流傳手機</small></button><button class="lk" id="tv"><b>當大螢幕</b><small>這台轉播給大家看</small></button></div>
+<div class="alt"><button id="solo" class="lk"><b>跟電腦練</b><small>自己練</small></button><button id="names" class="lk"><b>一支手機輪流玩</b><small>一支手機傳著玩</small></button><button class="lk" id="tv"><b>當大螢幕</b><small>這台轉播給大家看</small></button></div>
 <button id="resume" class="b drk sm" hidden></button><p class="fine">未滿十八歲請喝飲料。喝酒不開車。</p></main>
-<section id="joining" hidden><p id="message" role="status"></p><form id="identify" class="join" hidden><input class="code" id="nickname" maxlength="8" placeholder="暱稱，最多八字" aria-label="暱稱，最多八字" required><button class="b">坐下</button></form><button class="lk" id="cancelName" hidden>回首頁</button></section>
+<section id="joining" hidden><p id="message" role="status"></p><form id="identify" class="join" hidden><input class="code" id="nickname" maxlength="16" placeholder="暱稱，最多八字" aria-label="暱稱，最多八字" required><button class="b">坐下</button></form><button class="lk" id="cancelName" hidden>回首頁</button></section>
 </div>
 <script>
 (function () {

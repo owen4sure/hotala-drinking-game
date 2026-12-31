@@ -18,8 +18,8 @@ for (const k of Object.keys(GAMES)) {
   assert.deepEqual(lost, [], k + " 結算少了欄位"); seen.push(k);
 }
 Date.now = real;
-// 喊菜漏單數一定要到手機上
+// 喊菜已下架，舊桌結算仍需保留漏單數。
 { const T = new Table(freshState("room")); for (let i = 0; i < 4; i++) T.addPlayer("p" + i, "人" + i, [0, 0]);
-  T.act("p0", "lob", "shout"); T.act("p0", "start"); T.end({ lose: [], win: -1, sc: [3], miss: [4], tab: {} });
+  T.S.game = "shout"; T.S.g = { ph:"end", v:{}, lose:[], win:-1, sc:[3], miss:[4], tab:{} };
   assert.deepEqual(T.viewFor("p1").g.miss, [4]); assert.deepEqual(T.viewFor("tv").g.miss, [4]); }
 console.log("結算欄位 ok，走到結尾 " + seen.length + " 款；自動走不到的 " + short.join("、"));

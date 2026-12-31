@@ -34,24 +34,20 @@ function table(k) {
 const t = table("minor");
 const vote = (i, x) => t.act("p" + i, "vote", x, t.S.g.r);
 vote(0, 1);
-vote(0, 0);
-assert.equal(t.viewFor("p0").g.v.p0, 0);
-assert.equal(t.viewFor("p1").g.v.p0, 9);
+assert.equal(vote(0, 0),false);
+assert.equal(t.S.g.v.p0,1);
+assert.equal(t.viewFor("p0").g.v.p0, 1);
+assert.equal(t.viewFor("p1").g.v.p0, 1);
 for (let i = 1; i < 10; i++) vote(i, i % 2);
-assert.equal(t.S.g.ph, "swap");
-assert.deepEqual(t.viewFor("p1").g.cnt, [5, 5]);
-assert.equal(t.viewFor("p1").g.fst, undefined);
-assert.equal(t.viewFor("tv").g.my, undefined);
-for (let i = 0; i < 10; i++) vote(i, 0);
-assert.equal(t.S.g.lose.length, 10);
-assert.equal(t.S.g.n, 1);
+assert.equal(t.S.g.ph, "end");
+assert.deepEqual(t.S.g.lose, ["p2","p4","p6","p8"]);
 
 const timer = table("timer");
-for (let rd = 0; rd < 3; rd++) {
-  const g = timer.S.g;
-  for (const id of timer.ids) timer.act(id, "score", g.goal + (id === "p1" ? 10 : 0), g.r);
-  assert.equal(g.sum.p1, [10, 20, 40][rd]);
-  if (rd < 2) GAMES.timer.tick(timer, g);
-}
+const g = timer.S.g;
+timer.now=()=>g.at; timer.pump();timer.now=()=>g.at+g.goal*10;
+for (const id of timer.ids) timer.act(id, "score", g.goal + (id === "p1" ? 10 : 0), g.r);
+assert.equal(g.ph, "end");
+assert.equal(g.sum.p1, 10);
+assert.equal(timer.P("p1").sips, 1);
 assert.deepEqual(timer.S.g.lose, ["p1"]);
-console.log("計分十一款、十人選票及三回合誤差通過");
+console.log("計分十一款、十人選票及單局誤差通過");

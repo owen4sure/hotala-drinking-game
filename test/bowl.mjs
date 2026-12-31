@@ -1,11 +1,112 @@
-// 十八啦：認了、不服再擲、喝幾口
-import { Table, freshState } from "../shared/engine.js"; import { GAMES, sibala } from "../shared/games.js";
-let clock = 1e12; Date.now = () => clock; let bad = 0; const ok = (c, m) => { if (!c) { bad++; if (bad < 15) console.log("✗", m); } };
-const mk = n => { const T = new Table(freshState("room")); for (let i = 0; i < n; i++) T.addPlayer("p" + i, "玩家" + i, [0, 0]); T.S.host = "p0"; T.act("p0", "lob", "bowl"); T.act("p0", "start"); return T; }, A = (T, p, a, x) => T.act(p, a, x, T.S.g.r), st = {};
-for (let z = 0; z < 400; z++) { const T = mk(4); A(T, "p0", "keep"); ok(!("p0" in T.S.g.v), "沒擲不能認"); A(T, "p0", "roll"); ok(T.S.g.c.p0 && !("p0" in T.S.g.v), "擲完還能選"); A(T, "p0", "roll"); A(T, "p0", "roll"); ok(T.S.g.k.p0 === 2 && "p0" in T.S.g.v, "兩次不服就定了"); const d = T.S.g.c.p0.join(); A(T, "p0", "roll"); ok(T.S.g.c.p0.join() === d, "不能再擲"); for (const p of ["p1", "p2", "p3"]) { A(T, p, "roll"); A(T, p, "keep"); } if (T.S.g.ph === "boot") { const t = T.S.g.t; A(T, T.ids.find(i => i !== t), "boot", 0); ok(T.S.g.ph === "boot", "別人不能替他決定"); A(T, t, "boot", t); ok(T.S.g.ph === "boot", "不能踢自己"); A(T, t, "boot", 0); } const g = T.S.g; ok(g.ph === "end", "結束"); if (g.lose.length) { const m = sibala(g.v[g.lose[0]])[0]; ok(g.n === 1 + (m === 3) + (g.lose.includes("p0") ? 2 : 0), "喝幾口 " + g.n); } }
-for (const n of [2, 4, 8]) { let sip = 0, t = 0, Z = 300; for (let z = 0; z < Z; z++) { const T = mk(n); let k = 0; while (T.S.g.ph !== "end" && k++ < 200) for (const p of T.ids) { if (T.S.g.ph === "end") break; const b = GAMES.bowl.bot(T, T.S.g, p); if (b) A(T, p, b[0], b[1]); while (T.S.g.ph === "boom") { clock += 3100; T.pump(); } } ok(T.S.g.ph === "end", "電腦能玩完"); sip += T.S.g.n; t += Object.values(T.S.g.k).reduce((a, b) => a + b, 0); } console.log(`${n} 人 輸家平均 ${(sip / Z).toFixed(1)} 口　全桌不服 ${(t / Z).toFixed(1)} 次`); }
-{ const T = mk(3); ["p0", "p1"].forEach(p => { A(T, p, "roll"); A(T, p, "keep"); }); A(T, "p2", "roll"); T.act("p0", "open", null, T.S.g.r); clock += 16000; T.pump(); ok(T.S.g.ph === "end" && T.S.g.v.p2, "不等了：擲過的算數"); }
-{ const T = mk(3), g = T.S.g; delete g.c; delete g.k; g.v.p0 = [6, 6, 3, 2]; ["p1", "p2"].forEach(p => { A(T, p, "roll"); A(T, p, "keep"); }); clock += 16000; T.pump(); ok(T.S.g.ph === "end" && T.S.g.v.p0, "舊桌子接得起來"); }
-{ let won = 0; for (let z = 0; z < 600; z++) { const T = mk(3); T.S.g.c = { p0: [2, 2, 1, 3], p1: [5, 5, 4, 4], p2: [6, 6, 5, 4] }; ["p0", "p1", "p2"].forEach(p => A(T, p, "keep")); ok(T.S.g.ph === "boot" && T.S.g.t === "p0", "最小的人決定"); A(T, "p0", "boot", "p2"); ok(T.S.g.ph === "boom" && T.S.g.last === "p0" && !T.viewFor("p1").g.nx && T.viewFor("p1").g.c.p2.join() === "6,6,5,4", "先看自己擲，對方的還不能知道"); clock += 3100; T.pump(); ok(T.S.g.ph === "boom" && T.S.g.last === "p2", "再看對方"); if (z % 9 === 0) { T.drop("p0", true); clock += 3100; T.pump(); ok(T.S.g.ph === "end", "撞的人走了也要結算"); continue; } clock += 3100; T.pump(); const g = T.S.g, a = sibala(g.c.p0)[0], b = sibala(g.c.p2)[0]; ok(g.ph === "end", "結算"); ok([T.P("p0").sips, T.P("p1").sips, T.P("p2").sips].join() === (a === b ? "1,0,1" : a < b ? "2,0,0" : "0,0,2"), "小的喝兩口"); won += a > b; } console.log(`撞碗贏 ${Math.round(won / 5.33)}%`); ok(won > 180 && won < 320, "要接近一半");
-  const T = mk(3); T.S.g.c = { p0: [2, 2, 1, 3], p1: [5, 5, 4, 4], p2: [6, 6, 5, 4] }; ["p0", "p1", "p2"].forEach(p => A(T, p, "keep")); T.drop("p0"); ok(T.S.g.ph === "end", "最小的人走了直接結算"); }
-console.log(bad ? `十八啦：${bad} 個問題` : "十八啦 ok"); process.exit(bad ? 1 : 0);
+import assert from "node:assert/strict";
+import { Table, freshState } from "../shared/engine.js"; import { sibala } from "../shared/games.js";
+let clock = 1e12; Date.now = () => clock;
+const mk = n => { const T = new Table(freshState("room")); for (let i = 0; i < n; i++) T.addPlayer("p" + i, "玩家" + i, [0, 0]); T.S.host = "p0"; T.act("p0", "lob", "bowl"); T.act("p0", "start"); return T; }, A = (T, p, a, x) => T.act(p, a, x, T.S.g.r);
+assert.equal(sibala([1,2,3,4]), null);
+assert.equal(sibala([2,2,2,4]), null);
+assert.equal(sibala([5,5,6,6])[0], 12);
+assert.ok(sibala([1,1,1,1])[0] > 12);
+for (const n of [2,4,10,12]) for (let j = 0; j < 100; j++) {
+  const t = mk(n), g = t.S.g;
+  for (const i of t.ids) {
+    A(t,i,"roll");
+    const d = g.v[i];
+    assert.ok(sibala(d));
+    A(t,i,"roll");
+    assert.deepEqual(g.v[i],d);
+  }
+  const points = t.ids.map(i => sibala(g.v[i])[0]);
+  assert.equal(g.ph,"end");
+  t.ids.forEach((id,i) => assert.equal(t.P(id).sips, +(new Set(points).size > 1 && points[i] === Math.min(...points))));
+}
+console.log("十八啦 400 局 PASS");
+for (const n of [2,3,4,6,10,12]) {
+  const t=mk(n), g=t.S.g, before=structuredClone(g.c);
+  for(const i of t.ids){
+    assert.deepEqual(Object.keys(t.viewFor(i).g.c),[i]);
+    assert.ok(sibala(before[i]));
+  }
+  assert.deepEqual(t.viewFor("tv").g.c,{});
+  A(t,"p0","again");
+  const final=structuredClone(t.viewFor("p0").g.c.p0);
+  A(t,"p0","again");
+  assert.deepEqual(g.c.p0,final);
+  assert.equal(t.viewFor("p1").g.v.p0,1);
+  clock+=10000;t.pump();
+  assert.equal(g.ph,"end");
+  assert.deepEqual(g.lose,t.ids.slice(1));
+  for(const i of t.ids) {
+    assert.deepEqual(g.v[i],i==="p0"?final:before[i]);
+    assert.equal(g.points[i],sibala(g.v[i])[0]);
+  }
+}
+// 同一輪只接受當次決定，未停手的點數只發給自己。
+{
+  const t=mk(4), g=t.S.g, due=g.due;
+  clock+=3000;
+  A(t,"p0","again",0);
+  const d=g.c.p0.slice();
+  A(t,"p0","again",0);
+  A(t,"p0","keep",0);
+  assert.deepEqual(g.c.p0,d);
+  assert(!("p0" in g.v));
+  assert.equal(t.viewFor("p0").g.endAt,due+3000);
+  assert.equal(t.viewFor("p1").g.endAt,due);
+  for(const who of ["tv","p1"]){
+    const v=t.viewFor(who).g;
+    assert(!v.c.p0 && !v.previous.p0 && !v.stopped.p0 && !v.until);
+  }
+  A(t,"p1","keep",0);
+  assert.equal(t.viewFor("tv").g.stopped.p1,sibala(g.c.p1)[0]);
+  A(t,"p2","again",0); A(t,"p2","again",1);
+  assert.equal(t.viewFor("p0").g.stopped.p2,sibala(g.c.p2)[0]);
+  clock=due;t.pump();
+  assert.equal(g.ph,"roll");assert.deepEqual(g.idle,["p3"]);
+  clock+=3000;t.pump();
+  assert.equal(g.ph,"end");assert.equal(g.lose[0],"p3"); // 沒擲一定喝，擲最小的看骰運，三人同點就只有他
+  assert.deepEqual(g.c.p0,d);
+}
+{
+  const t=mk(2), g=t.S.g;
+  A(t,"p1","keep",0);
+  A(t,"p0","again",0);
+  A(t,"p0","again",1);
+  const last=g.c.p0.slice();
+  A(t,"p0","again",2);
+  assert.equal(g.ph,"roll");
+  assert.deepEqual(g.c.p0,last);
+  clock+=1300;t.pump();
+  assert.equal(g.ph,"end");
+  assert.equal(g.points.p0,sibala(last)[0]);
+}
+{
+  const t=mk(2), g=t.S.g, start=clock;
+  A(t,"p1","keep",0);
+  clock+=9900;
+  A(t,"p0","again",0);
+  assert.equal(t.viewFor("p0").g.endAt,start+15000);
+  assert.deepEqual(Object.keys(t.viewFor("p1").g.c),["p1"]);
+  clock=start+15000;
+  t.pump();
+  assert.equal(g.ph,"end");
+  assert.equal(g.points.p0,sibala(g.c.p0)[0]);
+}
+for (let round=0;round<100;round++) {
+  const t=new Table(freshState("local"));
+  for (let i=0;i<4;i++) t.addPlayer("p"+i,"同桌"+i,[0,0]);
+  t.S.host="p0";
+  t.act("p0","lob","bowl");
+  t.act("p0","start");
+  const g=t.S.g;
+  assert.equal(new Set(Object.values(g.c).map(d=>d.slice().sort().join(""))).size,4);
+  for (const id of t.ids) {
+    clock+=16000; t.pump();
+    assert.ok(!g.endAt && !g.due && !(id in g.v));
+    A(t,t.next(id),"serve");
+    assert.ok(!g.due);
+    A(t,id,"serve");
+    assert.equal(g.due,clock+10000);
+    A(t,id,"keep",0);
+  }
+  assert.equal(g.ph,"end");
+}

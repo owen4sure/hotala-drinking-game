@@ -1,21 +1,280 @@
-// 掛羊頭：菜色保密、掀蓋對錯、六個杯子、離席、不會卡住。用法：node test/sheep.mjs
-import { Table, freshState } from "../shared/engine.js"; import { GAMES } from "../shared/games.js"; import { deck, CUPS, ANY } from "../shared/sheep.js";
-let clock = 1e12; Date.now = () => clock; let bad = 0; const ok = (c, m) => { if (!c) { bad++; if (bad < 15) console.log("✗", m); } };
-const mk = (n, mode = "room", bot) => { const T = new Table(freshState(mode)); for (let i = 0; i < n; i++) T.addPlayer("p" + i, "玩家" + i, [0, 0], bot); T.S.host = "p0"; T.act("p0", "lob", "sheep"); T.act("p0", "start"); return T; };
-const A = (T, p, a, x) => T.act(p, a, x, T.S.g.r), set = (T, h, t = "p0") => { const g = T.S.g; Object.assign(g, { d: 0, t, last: null, must: 0, h }); }, H = (...L) => Object.fromEntries(L.map((x, i) => ["p" + i, x]));
-for (let n = 2; n <= 12; n++) { const T = mk(n), g = T.S.g, L = Object.values(g.h).flat(); ok(L.length === n * (n <= 4 ? 5 : n <= 8 ? 4 : 3), n + " 人張數"); ok(L.includes(ANY), "有老闆招待"); for (const t of [0, 1, 2]) ok(L.includes(t), n + " 人缺一種肉"); }
-{ const T = mk(3); for (const id of ["p0", "p1", "tv"]) { const g = T.viewFor(id).g, s = JSON.stringify(g); ok(g.h === undefined && g.bad === undefined && g.fib === undefined, "菜和高粱保密"); ok(id === "tv" ? !g.mine : g.mine.length === 5, "只看得到自己的"); ok(g.hc.p1 === 5, "看得到別人幾盤"); } }
-{ const T = mk(3); set(T, H([0, 1, 2, 2, 3], [0, 0], [1, 1])); A(T, "p1", "serve", [0]); ok(!T.S.g.last, "還沒輪到"); for (const x of [[], [0, 1, 2, 3], [0, 0], [9], ["0"], null, 1]) { A(T, "p0", "serve", x); ok(!T.S.g.last, "亂上不收 " + JSON.stringify(x)); }
-  A(T, "p0", "serve", [1, 2]); const v = T.viewFor("p1").g; ok(v.last.n === 2 && v.last.c === undefined, "上了什麼保密"); ok(T.S.g.t === "p1", "換下一個"); A(T, "p0", "lift"); ok(T.S.g.ph === "play", "不能掀自己"); A(T, "p2", "lift"); ok(T.S.g.ph === "flip" && T.S.g.lie === 1 && T.S.g.t === "p0" && T.S.g.by === "p2", "旁邊的人也能掀"); ok(T.viewFor("tv").g.last.c.join() === "1,2", "掀開大家看得到");
-  clock += 5000; T.pump(); ok(T.S.g.ph === "cup", "挑杯子"); T.S.g.bad = 3; A(T, "p1", "glass", 0); ok(T.S.g.ph === "cup", "別人不能挑"); A(T, "p0", "glass", 0); ok(T.S.g.ph === "safe" && T.S.g.tr[0] === 1, "是茶"); const d = T.S.g.d; clock += 3000; T.pump(); ok(T.S.g.ph === "play" && T.S.g.d !== d && T.S.g.rd === 2 && T.S.g.bad === 3, "換招牌，杯子留著"); }
-{ const T = mk(3); set(T, H([0, 3, 2], [0], [1])); A(T, "p0", "serve", [0, 1]); A(T, "p1", "lift"); ok(T.S.g.lie === 0 && T.S.g.t === "p1", "全是真的，掀的人受罰"); clock += 5000; T.pump(); T.S.g.bad = 2; A(T, "p1", "glass", 2); ok(T.S.g.ph === "end" && T.P("p1").sips === 2 && T.P("p0").sips === 0, "高粱兩口"); }
-{ const T = mk(3); set(T, H([1, 2], [0, 0], [1, 1])); A(T, "p0", "serve", [0]); A(T, "p1", "serve", [0]); ok(T.S.g.fib.p0 === 1 && !T.S.g.fib.p1, "騙過算一次"); A(T, "p1", "sus", 1); ok(!("p1" in T.S.g.v), "不能懷疑自己"); A(T, "p2", "sus", 1); ok(T.S.g.v.p2 === 1, "懷疑看得到"); }
-{ const T = mk(2); set(T, H([1], [0])); A(T, "p0", "serve", [0]); ok(T.S.g.must === 1 && T.S.g.t === "p1", "只剩他有菜就要掀"); A(T, "p1", "serve", [0]); ok(T.S.g.last.p === "p0", "不能再上"); clock += 40000; T.pump(); ok(T.S.g.ph === "flip" && T.S.g.t === "p0", "時間到自動掀"); }
-{ const T = mk(4); set(T, H([1], [0], [0], [0])); A(T, "p0", "serve", [0]); T.drop("p1"); ok(T.S.g.t === "p2" && T.S.g.ph === "play", "輪到的人走了 " + T.S.g.t); T.drop("p3"); ok(T.S.g.ph === "play", "還能玩"); }
-{ const T = mk(3, "local"); set(T, H([1, 1], [0], [0])); A(T, "p0", "serve", [0]); A(T, "p2", "lift"); ok(T.S.g.ph === "play", "一支手機只有下一家能掀"); A(T, "p1", "lift"); ok(T.S.g.ph === "flip", "下一家可以"); }
-{ const T = mk(2); T.addPlayer("p9", "晚到", [0, 0]); T.addPlayer("p8", "晚到二", [0, 0]); T.drop("p1"); ok(T.S.g.ids.length === 3 && T.on(T.S.g.t) && T.S.g.ph === "play", "同局剩一個要重開"); }
-const len = [], rds = []; let sus = 0;
-for (let z = 0; z < 600; z++) { const n = 2 + z % 11, T = mk(n); let k = 0, turns = 0, first = 1; while (T.S.g?.ph !== "end" && k++ < 3000) { const g = T.S.g; if (!g) break; if (g.due && ["flip", "safe"].includes(g.ph)) { clock = g.due + 1; T.pump(); continue; } if (z % 9 === 0 && k === 7 && T.ids.length > 3) { T.drop(T.ids[1]); continue; }
-    const b = GAMES.sheep.bot(T, g, g.t); if (!b) { ok(0, "輪到的人沒事做 " + g.ph); break; } const r = g.r; A(T, g.t, b[0], b[1]); if (b[0] === "serve") turns++; if (T.S.g.r === r) { ok(0, "動作沒反應 " + g.ph + b); break; } } ok(T.S.g?.ph === "end", n + " 人走不完"); len.push(turns); rds.push(T.S.g?.rd || 0); }
-const avg = L => (L.reduce((a, b) => a + b, 0) / L.length).toFixed(1); console.log("平均上菜", avg(len), "次，", avg(rds), "輪，最長", Math.max(...len));
-console.log(bad ? `掛羊頭：${bad} 個問題` : "掛羊頭 ok"); process.exit(bad ? 1 : 0);
+import assert from "node:assert/strict";
+import { Table, freshState } from "../shared/engine.js";
+
+let clock = 1e12;
+Date.now = () => clock;
+const act = (T, p, a, x) => T.act(p, a, x, T.S.g.r);
+const view = (T, p = "tv") => T.viewFor(p).g;
+function table(n, mode = "room") {
+  const T = new Table(freshState(mode));
+  for (let i = 0; i < n; i++) T.addPlayer("p"+i, "玩家"+i, [0,0]);
+  return T;
+}
+function mk(n, mode) {
+  const T = table(n, mode);
+  assert(T.act("p0", "lob", "sheep"));
+  assert(T.act("p0", "start"));
+  return T;
+}
+function time(T) {
+  assert(T.S.g.due > clock, "缺少下一步倒數");
+  clock = T.S.g.due;
+  T.pump();
+}
+function next(T) {
+  const g = T.S.g;
+  assert.equal(g.ph, "end");
+  clock = g.since + 1999;
+  assert(!act(T,"p0","next"));
+  clock++;
+  for (const p of T.here) assert(T.act(p,"next",null,g.r));
+  assert.equal(T.S.g.ph, "play");
+}
+
+assert(!table(3-1).can("sheep"));
+assert(!table(5,"local").can("sheep"));
+{
+  const T = mk(3);
+  for (let i=0; i<10 && T.S.g.ph!=="end"; i++) time(T);
+  assert.equal(T.S.g.void, "idle");
+  assert(!T.S.sip && T.S.players.every(p => !p.sips && !p.wins && !p.rounds));
+  next(T);
+}
+{
+  const T = mk(3);
+  assert(!act(T,"p0","touch"));
+  act(T,"p0","serve",1);
+  T.drop("p1",false,true);
+  assert.equal(T.S.g.void,"few");
+  assert(!T.S.sip && T.S.players.every(p => !p.sips && !p.wins));
+}
+
+import { sheep } from "../shared/sheep.js";
+function privateView(T,p){
+  const v=view(T,p);
+  for(const key of ["h","cards","picks","card","miss"]) assert(!(key in v),key);
+  assert.equal(v.served,undefined);
+  return v;
+}
+for(let n=3;n<=12;n++){
+  const T=mk(n),g=T.S.g, [a,b]=g.ids,charged=new Set();
+  for(let round=1;round<=3;round++){
+    assert.equal(g.round,round);
+    assert.equal(g.due-clock,5000);
+    for(const p of [...T.ids,"tv"]){
+      const v=privateView(T,p);
+      assert.deepEqual(v.mine,p==="tv"?undefined:[0,1]);
+      assert.equal(v.meat,g.cards[p]);
+      assert.equal(v.pitch,undefined);
+    }
+    for(const x of [[],[0],[0,1],9,"0",null]) act(T,a,"serve",x);
+    assert.deepEqual(view(T,a).mine,[0,1]);
+    const old=g.r,cards={...g.cards};
+    for(let i=n-1;i>=0;i--){
+      const p=g.ids[i];
+      assert.equal(g.ph,"play");
+      act(T,p,"serve",i%2);
+      if(i){
+        act(T,p,"serve",1-i%2);
+        assert.deepEqual(view(T,p).mine,[]);
+        assert.equal(g.h[p],i%2);
+        assert.deepEqual(g.cards,cards);
+      }
+    }
+    assert(!T.act(a,"serve",1,old));
+    const r=g.r;
+    for(const p of [...T.ids,"tv"]){
+      const v=privateView(T,p);
+      assert.equal(v.meat,undefined);
+      assert.equal(v.pitch,p==="tv"?undefined:g.h[v.from]);
+      if(p!=="tv") assert.equal(v.t,p);
+    }
+    for(let i=n-1;i>=0;i--){
+      const x=g.ids[(i+1)%n];
+      assert.equal(g.ph,"check");
+      assert.equal(g.due-clock,6000);
+      assert.equal(g.r,r);
+      act(T,x,i<2?"flip":"eat");
+      if(i){
+        act(T,x,i<2?"eat":"flip");
+        assert.equal(g.picks[x],i<2);
+        assert.equal(privateView(T).log.length,(round-1)*n);
+        assert(T.ids.every(id=>T.P(id).sips===0));
+      }
+    }
+    assert(!T.act(b,"eat",null,r));
+    assert.equal(g.ph,"show");
+    assert.equal(g.due-clock,3000);
+    for(let i=0;i<n;i++){
+      const p=g.ids[i],x=g.ids[(i+1)%n],card=cards[p],flip=i<2;
+      const lost=card?(flip?p:x):(flip?x:null);
+      assert.deepEqual(view(T).log[(round-1)*n+i],{round,p,x,card,pitch:i%2,flip,lost,late:false,missed:false,repeat:charged.has(lost)});
+      if(lost) charged.add(lost);
+    }
+    assert.equal(Object.values(g.points).reduce((a,b)=>a+b),round*n);
+    assert(T.ids.every(id=>T.P(id).sips===0));
+    assert.deepEqual(g.lose,[]);
+    time(T);
+  }
+  assert.equal(g.ph,"end");
+  assert.equal(g.log.length,3*n);
+  const wins=T.ids.map(id=>g.log.filter(z=>(z.flip===!!z.card?z.x:z.p)===id).length);
+  assert.deepEqual(T.ids.map(id=>g.points[id]),wins);
+  const last=Math.max(...wins)===Math.min(...wins)?[]:T.ids.filter((id,i)=>wins[i]===Math.min(...wins));
+  assert.deepEqual(g.lose,last);
+  assert(T.ids.every(id=>T.P(id).sips===+last.includes(id)));
+  next(T);
+}
+{
+  const T=mk(3),g=T.S.g,[a,b,c]=g.ids;
+  act(T,a,"serve",1);
+  clock=g.due;
+  act(T,c,"serve",0);
+  assert.equal(g.ph,"check");
+  assert(!T.S.sip);
+  assert.equal(view(T,c).pitch,undefined);
+  act(T,c,"eat");
+  assert(!(c in g.picks));
+  clock=g.due;
+  act(T,b,"flip");
+  assert.equal(g.ph,"show");
+  assert(g.log[0].late&&!g.log[0].flip&&g.log[0].lost===b);
+  assert(g.log[1].missed&&g.log[1].repeat);
+  assert.deepEqual(Object.values(g.points),[0,0,0]);
+  while(g.ph!=="end"){
+    time(T);
+    if(g.ph==="play"){
+      for(const p of T.ids) act(T,p,"serve",0);
+      for(const p of T.ids) act(T,p,"eat");
+    }
+  }
+  assert(!T.P(b).wins&&!T.P(c).wins);
+  assert.equal(T.P(b).sips,1);
+  assert.equal(T.P(c).sips,1);
+}
+for(const n of [3,4]){
+  const T=mk(n,"local"),g=T.S.g;
+  for(let round=1;round<=3;round++){
+    for(const p of T.ids) g.cards[p]=1;
+    for(const phase of ["play","check"]){
+      const done=new Set();
+      for(let i=0;i<n;i++){
+        const t=g.t,other=T.next(t);
+        assert(!done.has(t));done.add(t);
+        assert(!g.due&&!view(T,t).mine&&privateView(T,t).meat===undefined);
+        act(T,other,"start");
+        assert.equal(g.ph,"ready");
+        act(T,t,"start");
+        assert.equal(g.ph,phase);
+        assert.equal(privateView(T,other).meat,undefined);
+        if(phase==="play"){
+          assert.equal(g.due-clock,5000);
+          assert.deepEqual(view(T,t).mine,[0,1]);
+          act(T,other,"serve",0);
+          assert.equal(g.t,t);
+          act(T,t,"serve",1);
+        }else{
+          assert.equal(g.due-clock,6000);
+          assert.equal(view(T,t).pitch,1);
+          assert.equal(view(T,t).meat,undefined);
+          act(T,t,"flip");
+        }
+        if(i<n-1) assert.equal(g.ph,"ready");
+      }
+    }
+    assert.equal(g.ph,"show");
+    assert(T.ids.every(p=>T.P(p).sips===0));
+    assert.equal(g.lose.length,0);
+    assert(T.ids.every(p=>g.points[p]===round));
+    time(T);
+  }
+  assert.equal(g.ph,"end");
+  assert.deepEqual(g.lose,[]);
+  assert(T.ids.every(p=>T.P(p).sips===0));
+}
+{
+  const T=mk(3);
+  T.addPlayer("late","晚到",[0,0]);
+  assert(!view(T,"late").mine&&!act(T,"late","serve",1));
+  T.drop("p1");
+  assert.equal(T.S.g.void,"idle");
+  next(T);
+  assert(T.S.g.ids.includes("late")&&T.active(T.S.g.t));
+}
+{
+  const T=mk(4),g=T.S.g,[a,b,c]=g.ids;
+  g.cards[a]=g.cards[b]=1;
+  for(const p of T.ids) act(T,p,"serve",1);
+  act(T,b,"eat");
+  assert.equal(T.P(b).sips,0);
+  const due=g.due;
+  T.lost(b);
+  T.addPlayer(b);
+  assert.equal(g.due,due);
+  assert.equal(privateView(T,b).pitch,1);
+  act(T,c,"flip");
+  for(const p of T.ids.filter(id=>id!==b&&id!==c)) act(T,p,"eat");
+  assert.equal(T.P(b).sips,0);
+  assert(g.log.some(z=>z.lost===b));
+  assert.deepEqual(g.lose,[]);
+  assert.equal(g.log[1].repeat,true);
+  T.drop(a,false,true);
+  T.drop(c,false,true);
+  assert.equal(g.void,"few");
+  assert.equal(T.P(b).sips,0);
+  assert(!view(T).h&&!("card" in view(T)));
+}
+for(const bluff of [false,true]){
+  const T=mk(3),g=T.S.g,[a,b]=T.ids;
+  for(let round=1;round<=3;round++){
+    for(const p of T.ids) g.cards[p]=+(bluff&&p===a);
+    for(const p of T.ids) act(T,p,"serve",0);
+    for(const p of T.ids) act(T,p,"eat");
+    time(T);
+  }
+  assert.deepEqual(g.leaders,bluff?[a]:[]);
+  assert.deepEqual(g.lose,bluff?[b]:[]);
+  assert.equal(T.P(a).wins,+bluff);
+  assert.equal(T.P(b).sips,+bluff);
+}
+for(let z=0;z<600;z++){
+  const n=3+z%10,T=mk(n),g=T.S.g;
+  for(let k=0;k<9&&g.ph!=="end";k++){
+    if(z%9===0&&k===2&&n>3) T.drop(g.t,false,true);
+    if(g.ph==="show"){time(T);continue;}
+    const r=g.r;
+    for(const p of T.ids){
+      const [a,x]=sheep.bot(T,g,p);
+      act(T,p,a,x);
+    }
+    assert.notEqual(g.r,r);
+  }
+  assert.equal(g.ph,"end");
+  assert(T.S.players.every(p=>p.sips<=1));
+}
+{
+  const T=mk(4),[a,b,c,d]=T.ids;
+  for(const even of [true,false]){
+    const g=T.S.g;
+    for(let i=0;i<3;i++){
+      for(const id of T.ids) g.cards[id]=+(even || (i===0?id===d:id===a));
+      for(const id of [a,b,c]) act(T,id,"serve",0);
+      assert.deepEqual(view(T,a).waiting,[d]);
+      act(T,d,"serve",0);
+      for(const id of [a,b,c]) act(T,id,"eat");
+      assert.deepEqual(view(T,b).waiting,[d]);
+      act(T,d,"eat");
+      time(T);
+    }
+    if(even){
+      assert.deepEqual(g.lose,[]);
+      assert(T.ids.every(id=>!T.P(id).sips));
+      next(T);
+    }else{
+      assert.deepEqual(g.lose,[b]);
+      assert.equal(T.P(a).sips,0);
+      assert.equal(g.leaders.includes(a),true);
+      assert(!g.story?.includes("上局落敗"));
+    }
+  }
+}

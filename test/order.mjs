@@ -1,50 +1,83 @@
 import assert from "node:assert/strict";
-import { newOrder, orderStep, pickDish } from "../shared/mini.js";
-
-for (let seed = 0; seed < 100; seed++) {
-  const a = newOrder(seed), b = newOrder(seed);
-  let score = 0, old = a.slot, beat = 1;
-  for (let n = 1; n <= 12; n++) {
-    assert.equal(a.round, n);
-    assert.equal(a.list.length, n + 1);
-    assert.ok(a.beat < beat); beat = a.beat;
-    assert.equal(new Set(a.slot).size, 6);
-    const move = n > 1 && n % 3 === 1;
-    assert.equal(a.slot.filter((v, i) => old[i] !== v).length, move ? 6 : 0); old = a.slot;
-    assert.ok(n >= 5 || a.cancel === -1);
-    assert.ok(n >= 8 || !a.back);
-    if (n === 5) assert.ok(a.cancel >= 0);
-    if (n === 8) assert.equal(a.back, true);
-    if ([4, 5, 8].includes(n)) assert.ok(a.notice);
-    const answer = a.list.filter((_, i) => i !== a.cancel);
-    if (a.back) answer.reverse();
-    assert.deepEqual(b.list, a.list); assert.deepEqual(b.slot, a.slot);
-    for (const w of [a, b]) {
-      assert.equal(pickDish(w, answer[0]), undefined);
-      orderStep(w, w.left);
-      if (move) { assert.equal(w.ph, "move"); orderStep(w, w.left); }
-      for (let i = 0; i <= n; i++) {
-        assert.equal(w.ph, "call"); assert.equal(w.call, i);
-        orderStep(w, w.left);
+import { newOrder, orderStep, pickDish, ORDER_LIMIT } from "../shared/mini.js";
+for(let seed=0;seed<400;seed++){
+  const all=[newOrder(seed),newOrder(seed),newOrder(seed),newOrder(seed)];
+  let total=0, beat=1;
+  for(let n=1;n<=3;n++){
+    const a=all[0], answer=a.list;
+    assert.equal(a.round,n); assert.equal(answer.length,n+3);
+    assert(a.beat<beat); beat=a.beat;
+    answer.forEach((v,i)=>assert.notEqual(v,answer[i-1]));
+    for(const [idx,w] of all.entries()){
+      assert.deepEqual(w.list,answer);
+      assert.equal(pickDish(w,answer[0]),undefined);
+      for(let i=0;i<answer.length;i++){
+        assert.equal(w.ph,"call");assert.equal(w.call,i);orderStep(w,w.left);
       }
-      assert.equal(w.ph, "answer"); assert.equal(w.left, 2 + 1.6 * answer.length);
-      for (const id of answer) { orderStep(w, w === a ? .28 : .63); assert.equal(pickDish(w, id), true); }
-      assert.equal(w.ph, "clear"); assert.equal(w.score, score + answer.length);
-      orderStep(w, w.left);
+      assert.equal(w.ph,"answer");assert.equal(w.left,3);
+      if(idx<2) {
+        for(const id of answer) {orderStep(w,idx?.47:.28);assert.equal(pickDish(w,id),true);}
+        assert.equal(w.ph,"clear");assert.equal(w.score,total+answer.length);
+      } else {
+        assert.equal(pickDish(w,answer[0]),true);
+        if(idx===2) {assert.equal(pickDish(w,(answer[1]+1)%6),false);assert.equal(w.ph,"wrong");}
+        assert.equal(w.score,n);
+      }
+      orderStep(w,w.left);
+      assert.equal(w.ph,"reveal");assert.equal(w.results[n-1],[0,0,2,-2][idx]);
+      assert(Math.abs(w.time-(7*n-1.4))<1e-6);
+      orderStep(w,w.left);
     }
-    score += answer.length;
+    total+=answer.length;
+  }
+  assert(all.every(w=>w.ph==="end" && Math.abs(w.time-ORDER_LIMIT)<1e-6));
+}
+console.log("400 組種子同步三輪，順序、點錯、超時、揭曉通過");
+
+// 共機沿用同樣拍數和答題時間，每一手重新報菜。
+{
+  const {seatSeed,orderBot}=await import("../shared/mini.js");
+  const g={seed:7819,ids:["a","b","c","d"]};
+  const hands=g.ids.map(id=>newOrder(seatSeed(g,id,true)));
+  for (let r=1;r<=3;r++) {
+    assert.equal(new Set(hands.map(w=>w.list.join())).size,4);
+    for(const w of hands) {
+      assert.equal(w.round,r); assert.equal(w.list.length,r+3);
+      orderStep(w,7);
+    }
+  }
+  let state=18,full=0;
+  const T={rnd:n=>(state=state*16807%2147483647)%n};
+  for(let i=0;i<300;i++){
+    const [,score,end,steps]=orderBot(T,{seed:i});
+    assert.equal(end,ORDER_LIMIT*1000);
+    assert(steps.every(([t,n])=>t<=end && n<=15));
+    if(score===15) full++;
+  }
+  assert(full>0 && full<100);
+}
+
+// 同桌每人都拿不同順序，其他裝置不能取得對照表。
+{
+  const {Table,freshState}=await import("../shared/engine.js");
+  for(const mode of ["room","local"]) {
+    const T=new Table(freshState(mode)),n=mode==="local"?4:12;
+    for(let i=0;i<n;i++) T.addPlayer("p"+i,"客人"+i,[0,0]);
+    T.act("p0","lob","order"); T.act("p0","start");
+    const views=T.ids.map(id=>T.viewFor(id).g);
+    assert(views.every(v=>!v.menus && Number.isInteger(v.menu)));
+    const tv=T.viewFor("tv").g;
+    assert(!tv.menus && tv.menu==null);
+    for(let seed=0;seed<300;seed++) {
+      const hands=views.map(v=>newOrder(seed,v.menu));
+      for(let r=1;r<=3;r++){
+        assert.equal(new Set(hands.map(w=>w.list.join())).size,n);
+        for(const w of hands){
+          assert.equal(w.beat,2.6/(r+3));
+          assert(w.list.every((d,i)=>d>=0 && d<6 && d!==w.list[i-1]));
+          orderStep(w,7);
+        }
+      }
+    }
   }
 }
-for (const timeout of [true, false]) {
-  const w = newOrder(99);
-  while (w.ph !== "answer") orderStep(w, w.left);
-  pickDish(w, w.list[0]);
-  for (let i = 1; i >= 0; i--) {
-    if (timeout) orderStep(w, w.left);
-    else assert.equal(pickDish(w, (w.list[1] + 1) % 6), false);
-    assert.equal(w.lives, i); assert.equal(w.score, 1);
-    if (i) { assert.equal(w.ph, "retry"); orderStep(w, w.left); assert.equal(w.at, 1); }
-  }
-  assert.equal(w.ph, "end");
-}
-console.log("100 組種子各跑 12 輪，換位、取消、倒著點、點錯和超時都通過");

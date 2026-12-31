@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { chart, LEAD, BARS, PERFECT, GOOD, recoverBeat } from "../shared/bang.js";
+import { chart, LEAD, BARS, PERFECT, GOOD } from "../shared/bang.js";
 const read = f => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 const app = read("js/app.js"), css = read("css/app.css"), sw = read("sw.js");
 const part = (s, a, b) => s.slice(s.indexOf(a), s.indexOf(b, s.indexOf(a)));
@@ -101,19 +101,27 @@ await check("6 主舞台中斷與恢復", () => {
   stage.r.render = noop; cv.dispatchEvent(new Event("webglcontextrestored"));
   assert.ok(!flat && updates === 2);
   assert.match(app, /stage.onChange\s*=.*upd/);
-  assert.match(read("js/play.js"), /contains\("no3d"\).*g\.d\[me\]/);
+  // 不論有沒有 3D，杯前只排自己的骰子。
+  const cup = part(read("js/play.js"), "function CupTable", "function Spinner");
+  for (const me of ["我", "客", "tv"]) {
+    const faces = [], g = { ids: ["我","客"], t: "我", d: { 我: [1,2,3,4,5], 客: [6,6,6,6,6] } };
+    const render = vm.runInNewContext(cup + "\nCupTable", { html: () => "", Die: null });
+    g.d = new Proxy(g.d, { get(o, id) { faces.push(id); return o[id]; } });
+    render({ c: { g, me, pose: noop, nm: id => id } });
+    assert.deepEqual([...new Set(faces)], [me]);
+  }
 });
 function game(late) {
   let dj = false, now = 20000, stops = 0, misses = 0; const starts = [], keys = {};
   const src = read("js/bangview.js").replace(/^import .*$/gm, "").replace("export function bang", "function bang");
-  const bang = vm.runInNewContext(src + "\nbang", { chart, LEAD, BARS, PERFECT, GOOD, recoverBeat, performance: { now: () => now }, sessionStorage,
+  const bang = vm.runInNewContext(src + "\nbang", { chart, LEAD, BARS, PERFECT, GOOD, performance: { now: () => now }, sessionStorage,
     clamp: (v, a, b) => Math.max(a, Math.min(b, v)), lerp: a => a, removeEventListener: noop, addEventListener: (k, f) => keys[k] = f,
-    jam: (_, b, clock) => { starts.push(clock()); return () => stops++; }, isMuted: () => false, hasMusic: () => true, sfx: noop, buzz: noop, mult: () => 1 });
+    jam: (_, b, clock) => { starts.push(clock()); return () => stops++; }, isMuted: () => false, hasMusic: () => true, sfx: noop, buzz: noop });
   const g = bang({ seed: 2, me: "a", c: {}, g: { ph: "play", since: 1000, v: {} }, live: () => true, dj: () => dj, on: noop,
     fx: { pop: s => { if (s === "漏了") misses++; }, off: () => { throw Error("畫圖"); }, ring: noop, burst: noop }, sess: { now: () => 1000 + late, send: noop } });
   return { starts, get stops() { return stops; }, get misses() { return misses; }, g,
     step(v) { dj = v; assert.throws(() => g.step(x, .01, 360, 720), /畫圖/); },
-    hit(n) { now += (n.t + LEAD) * 1000 - late; keys.keydown({ code: ["KeyA", "KeyS", "KeyD"][n.l] }); } };
+    hit(n) { now += (n.t + LEAD) * 1000 - late; this.step(false); keys.keydown({ code: ["KeyA", "KeyS", "KeyD"][n.l] }); } };
 }
 await check("7 房主接手與交還", () => {
   const a = game(3000); a.step(false); a.step(true); a.step(true); a.step(false);
@@ -121,8 +129,8 @@ await check("7 房主接手與交還", () => {
 });
 await check("8 重開不補播、不補漏、分數保留", () => {
   globalThis.sessionStorage = storage();
-  const a = game(0); a.step(false); a.hit(chart(2).notes[0]); assert.equal(a.g.score(), 3);
-  const b = game(12000); assert.equal(b.g.score(), 3); b.step(true); assert.deepEqual(b.starts, [10]); assert.equal(b.misses, 0); assert.equal(b.g.score(), 3);
+  const a = game(0); a.step(false); a.hit(chart(2).notes[0]); assert.equal(a.g.score(), 2);
+  const b = game(12000); assert.equal(b.g.score(), 2); b.step(true); assert.deepEqual(b.starts, [10]); assert.equal(b.misses, 0); assert.equal(b.g.score(), 2);
 });
 await check("9 貼額頭直橫字級", () => {
   for (const k of [".bwd{", ".bn{", ".btm,.bgd{"]) assert.doesNotMatch(part(css, k, "}"), /cq[wh]/);
@@ -141,12 +149,12 @@ await check("10 鍵盤跟著可視範圍", () => {
 await check("11 人物預覽保底", () => {
   assert.match(css, /\.figv\{[^}]*27vh/); assert.match(css, /\.figv\{[^}]*68vh/);
 });
-await check("12 常亮釋放重取、拒絕只提醒一次", async () => {
+await check("12 常亮釋放重取、被拒後安靜重試", async () => {
   let calls = 0, warns = 0; const lock = new EventTarget(), App = { sess: {} };
   const awake = vm.runInNewContext(part(app, "let lock", "function sit") + "\nawake", { App, document: { addEventListener: noop }, setTimeout: f => setImmediate(f),
     navigator: { wakeLock: { request: async () => { if (++calls > 1) throw Error(); return lock; } } }, toast: () => warns++ });
   await awake(); lock.dispatchEvent(new Event("release")); await new Promise(r => setImmediate(r));
-  assert.equal(calls, 2); await awake(); assert.equal(warns, 1);
+  assert.equal(calls, 2); await awake(); assert.equal(calls, 3); assert.equal(warns, 0);
 });
 await check("舊版橫向分欄與容器尺寸", () => {
   const fallback = css.slice(css.indexOf("@supports not (width:1cqw)"));

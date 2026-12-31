@@ -20,7 +20,7 @@ for (const [fg,bg] of [["mute","paper2"],["red","paper2"],["grn","paper"],["ink"
 const T = new Table(freshState("room"), { onEnd() {} });
 let clock = Date.now();
 T.now = () => clock;
-for (let i = 0; i < 10; i++) T.addPlayer("p"+i, "玩家"+i, [0,0]);
+for (let i = 0; i < 6; i++) T.addPlayer("p"+i, "玩家"+i, [0,0]);
 const host = T.S.host;
 T.act(host, "lob", "bomb");
 T.act(host, "start");
@@ -30,13 +30,13 @@ T.pump();
 const r = T.S.g.r;
 assert.equal(T.S.g.ph, "end");
 clock += 16000;
-for (const id of T.ids.slice(0,9)) T.act(id, "next", null, r);
+for (const id of T.ids.slice(0,5)) T.act(id, "next", null, r);
 T.act(T.ids.find(i => i !== host), "next", "all", r); // 客人不能硬開
 assert.equal(T.S.g.ph, "end");
-assert.equal(Object.keys(T.S.g.rdy).length, 9);
-T.act(T.ids[9], "next", null, r);
+assert.equal(Object.keys(T.S.g.rdy).length, 5);
+T.act(T.ids[5], "next", null, r);
 assert.equal(T.S.g.ph, "set");
-console.log("PASS 色票對比、十人準備與舊版開局訊息");
+console.log("PASS 色票對比、六人準備與舊版開局訊息");
 
 const dir = process.argv[2];
 if (dir) {

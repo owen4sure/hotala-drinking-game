@@ -88,6 +88,8 @@ try {
     const box = await page.locator("#open").boundingBox();
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
     await page.waitForFunction(() => window.response && window.App?.sess?.S?.players.length === 10 && stage.seat.size === 10);
+    // 入座抽屜蓋住時，舞台會暫停繪製。
+    await page.getByRole("button", { name:"自己挑", exact:true }).click();
     await page.waitForFunction(drawn);
     await page.waitForFunction(() => document.querySelector('#app img[src^="data:image/png"]')?.naturalWidth);
     await page.waitForTimeout(500);
@@ -107,9 +109,9 @@ try {
       await report(name);
     }
     bill();
-    await page.waitForFunction(() => document.querySelector(".souvenir img.gp")?.naturalWidth);
+    await page.waitForFunction(() => document.querySelector(".souvenir canvas.gp")?.dataset.mode === "3d");
     await report("合照");
-    await page.locator(".souvenir img.gp").screenshot({ path: dir + "/bill.png" });
+    await page.locator(".souvenir canvas.gp").screenshot({ path: dir + "/bill.png" });
   } else {
     await page.waitForFunction(drawn); // 沒有平行編譯也要有 3D，只是第一次會頓一下
     await report("首頁");

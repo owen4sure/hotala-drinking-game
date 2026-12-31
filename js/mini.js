@@ -1,7 +1,8 @@
 // 端酒不灑、老闆點菜。規則和電腦玩家共用 shared/mini.js。
-import { newTray, trayTick, trayScore, knock, newOrder, pickDish, orderStep, DISH, ORDER_LIMIT, TRAY_LIMIT } from "../shared/mini.js";
+import { newTray, trayTick, trayScore, trayFrame, trayHeld, readTray, newOrder, pickDish, orderStep, DISH } from "../shared/mini.js";
+import { teamName } from "../shared/engine.js";
 import { GAMES } from "../shared/games.js";
-import { TAU, clamp, lerp, rng, sprite, put, rr, ell, lg, rg, txt, label, BODY, bottleS } from "./fx.js";
+import { fitName, drawName, TAU, clamp, lerp, rng, sprite, put, rr, ell, lg, rg, txt, label, BODY, bottleS } from "./fx.js";
 import { buzz, sfx } from "./audio.js";
 
 const INK = "#2a1610", RED = "#d5261c", GOLD = "#ffcf33", PAPER = "#fff3dc", WHITE = "#fffdf4";
@@ -35,73 +36,35 @@ function sign(x, X, Y, w, h, color = RED) {
   rr(x, X - w / 2 + 5, Y - h / 2 + 5, w - 10, h - 10, 8); stroke(x, 1.5, "#ffc562");
 }
 
-// 活著時在桌邊留一排成績，結束才展開排行榜。只用收到的實際分數。
-function scores(e, game) {
-  let wait = 0, dead = 0, rows = [], final;
-  function board(x, X, Y, width, cols, count) {
-    const cw = Math.min(204, width / cols), size = cw < 160 ? 13 : 15;
-    for (let i = 0; i < Math.min(count, rows.length); i++) {
-      const p = rows[i], d = e.pos[p.id].d, cx = X + (i % cols - (Math.min(rows.length, cols) - 1) / 2) * cw, cy = Y + Math.floor(i / cols) * 31;
-      box(x, cx, cy, cw - 6, 26, 10, "#200b06df");
-      x.fillStyle = e.g.A ? e.g.B.includes(p.id) ? "#ffac90" : "#a9daff" : PAPER;
-      x.font = "700 " + size + "px " + BODY; x.textAlign = "left"; x.textBaseline = "middle";
-      x.fillText(p.name, cx - cw / 2 + 11, cy, cw - 95);
-      x.textAlign = "right"; x.fillStyle = d[2] ? PAPER : GOLD; x.fillText(game.fmt(d[0]), cx + cw / 2 - 11, cy, 72);
-    }
-  }
-  return (x, dt, W, H, n, done, reason, side = 0, rimY = 0) => {
-    if (!e.live()) return;
-    // 切到背景再回來時，也要在房間收分前送出手上的成績。
-    if (!done && e.sess.now() >= (e.g.due || e.g.since + game.limit) - 1300) { done = true; reason = "時間到"; }
-    wait -= dt;
-    if (wait <= 0 || done && !dead) {
-      wait = .25;
-      if (!e.c.local) e.sess.send({ t: "pos", link: e.link?.packet, d: e.g.race ? [n, +!!e.held, +done, e.centerTime || 0] : [n, +!!e.held, +done] });
-      rows = e.c.S.players.filter(p => p.on && p.id !== e.me && e.pos[p.id] && e.g.ids.includes(p.id))
-        .sort((a, b) => e.pos[b.id].d[0] - e.pos[a.id].d[0]);
-    }
-    if (!done) {
-      if (e.g.pot) {
-        label(x, e.medal(), side ? side/2 : W/2, rimY || H*.55, 16, GOLD, hintStyle);
-      } else if (e.cheer?.until > performance.now()) {
-        label(x, e.cheer.name + "守住金圈", side ? side/2 : W/2, rimY || H*.55, 16, GOLD, hintStyle);
-      } else if (rimY && rows.length) {
-        const p = rows[0];
-        const gap = n - e.pos[p.id].d[0];
-        label(x,[...p.name].slice(0,3).join("") + " " + game.fmt(e.pos[p.id].d[0]) + (gap ? (gap > 0 ? "　領先 " : "　差 ") + Math.abs(gap) : "　平手"),W/2,rimY,16,GOLD,hintStyle);
-      } else if (side) board(x, side / 2, H * .52, side, 1, game === GAMES.tray ? 3 : 4);
-      else board(x, W / 2, H - 29, W - 8, W >= 610 ? 3 : 2, W >= 610 ? 3 : 2);
-      return;
-    }
-    if (!dead) { e.finish(n); final = game.fmt(n); }
-    dead += dt;
-    const z = Math.min(1, dead * 5);
-    x.fillStyle = "rgba(22,8,4," + .8 * z + ")"; x.fillRect(0, 0, W, H);
-    label(x, reason, W / 2, H * .26, 30, PAPER, outline);
-    label(x, final, W / 2, H * .41, Math.min(80, W / 6), GOLD, outline, 1 + (1 - z) * .3);
-    if (!e.c.local && !e.zap()) {
-      txt(x, "等其他人玩完", W / 2, H * .41 + 58, 18, PAPER, body);
-      board(x, W / 2, H * .41 + 98, W - 12, W >= 610 ? 3 : 2, H < 500 ? 9 : 12);
-    }
-  };
-}
-
 // iOS 必須在使用者按下按鈕的當下呼叫，不能等下一格。
 let permission, request;
-export const needsTilt = () => !!window.DeviceOrientationEvent?.requestPermission && !permission;
-export function askTilt() {
-  if (!needsTilt()) return permission !== "denied";
+let enabled = false;
+export const tiltOn = () => enabled;
+export async function askTilt() {
+  if (enabled) return enabled = false;
+  if (!window.DeviceOrientationEvent) return false;
+  if (!window.DeviceOrientationEvent.requestPermission) return enabled = true;
   if (!request) {
     try {
       request = window.DeviceOrientationEvent.requestPermission().then(v => (permission = v) === "granted")
         .catch(() => { permission = "denied"; return false; });
     } catch { permission = "denied"; return false; }
   }
-  return request;
+  return enabled = await request;
 }
 function controls(e) {
-  const keys = {}, fine = matchMedia("(pointer:fine)").matches;
-  let zero, angle, last = -1, touched = false, id, startX, startY, dragX = 0, dragY = 0, tx = 0, ty = 0;
+  const keys = {}, changes=[];
+  let inputX=0,inputY=0;
+  // 將觸控變化記在對應的物理步，補畫時不把新手勢套回過去。
+  function sample() {
+    if (e.me in e.g.v) return;
+    // 倒數時先推著的手勢留到第一步，開打不用再動一下才算。
+    if (!e.live()) { changes.length=0; changes.push({tick:0,x:dragX,y:dragY}); return; }
+    const tick=Math.floor(e.elapsed()*100+1e-7);
+    if (changes.length && changes[changes.length-1].tick===tick) changes.pop();
+    changes.push({tick,x:dragX,y:dragY});
+  }
+  let zero, angle, last = -1, id, startX, startY, dragX = 0, dragY = 0, tx = 0, ty = 0;
   const sense = v => {
     if (!Number.isFinite(v.beta) || !Number.isFinite(v.gamma)) return;
     const a = window.screen.orientation?.angle ?? window.orientation ?? 0;
@@ -114,31 +77,37 @@ function controls(e) {
     last = performance.now();
   };
   const key = v => { if (v.code.startsWith("Arrow")) { v.preventDefault(); keys[v.code] = +(v.type === "keydown"); } };
-  const reset = () => { id = null; dragX = dragY = 0; for (const k in keys) keys[k] = 0; };
-  const firstTap = () => { if (!touched) { touched = true; askTilt(); } };
-  e.on("click", firstTap);
+  const reset = () => { id = null; dragX = dragY = 0; sample(); for (const k in keys) keys[k] = 0; };
   e.on("pointerdown", v => {
-    if (v.pointerType !== "touch") firstTap();
     if (id != null) return;
     id = v.pointerId; startX = v.clientX; startY = v.clientY;
     e.el.setPointerCapture?.(id);
   });
   e.on("pointermove", v => {
     if (id !== v.pointerId) return;
-    dragX = (v.clientX - startX) / 58; dragY = (v.clientY - startY) / 58;
+    // 推過頭時中心跟著拇指走，一回頭盤子就動。
+    const dx = v.clientX - startX, dy = v.clientY - startY, d = Math.hypot(dx, dy);
+    if (d > 58) { startX = v.clientX - dx * 58 / d; startY = v.clientY - dy * 58 / d; }
+    dragX = (v.clientX - startX) / 58; dragY = (v.clientY - startY) / 58; sample();
   });
-  const up = v => { if (id === v.pointerId) { id = null; dragX = dragY = 0; } };
-  e.on("pointerup", v => { firstTap(); up(v); }); e.on("pointercancel", up); e.on("lostpointercapture", up);
-  addEventListener("deviceorientation", sense); addEventListener("keydown", key); addEventListener("keyup", key); addEventListener("blur", reset);
+  const up = v => { if (id === v.pointerId) { id = null; dragX = dragY = 0; sample(); } };
+  e.on("pointerup", up); e.on("pointercancel", up); e.on("lostpointercapture", up);
+  if (enabled) addEventListener("deviceorientation", sense);
+  addEventListener("keydown", key); addEventListener("keyup", key); addEventListener("blur", reset);
   return {
     x: 0, y: 0,
-    read(t) {
+    read(tick) {
+      while (changes.length && changes[0].tick<=tick) {
+        const q=changes.shift();
+        inputX=q.x; inputY=q.y;
+      }
       const signal = last >= 0 && performance.now() - last < 700 && permission !== "denied";
       const dx = (keys.ArrowRight || 0) - (keys.ArrowLeft || 0), dy = (keys.ArrowDown || 0) - (keys.ArrowUp || 0);
-      const tilt = signal && !dx && !dy && !dragX && !dragY;
-      this.x = tilt ? tx : dragX + dx; this.y = tilt ? ty : dragY + dy;
-      return tilt ? "輕輕傾斜手機" : fine ? "滑鼠拖曳或按方向鍵" :
-        t < .7 && permission !== "denied" && !touched ? needsTilt() ? "點一下開感應" : "拿穩手機" : "手指拖曳調整方向";
+      const tilt = signal && id == null && !dx && !dy && !dragX && !dragY;
+      if(e.live() && Math.hypot(tilt?tx:inputX+dx,tilt?ty:inputY+dy)>.06) e.moved=true;
+      this.x = tilt ? tx : inputX + dx; this.y = tilt ? ty : inputY + dy;
+      this.tilt = tilt;
+      this.origin = id == null ? null : [startX,startY];
     },
     end() { removeEventListener("deviceorientation", sense); removeEventListener("keydown", key); removeEventListener("keyup", key); removeEventListener("blur", reset); },
   };
@@ -204,92 +173,245 @@ const suds = () => sprite("miniSuds", 76, 60, x => {
   oval(x, -16, 16, 5, 9, WHITE);
   oval(x, -8, 0, 2.2, 2, WHITE); oval(x, -2, -3, 1.6, 1.5, WHITE);
 });
-const arrow = () => sprite("miniArrow", 86, 70, x => {
-  x.beginPath(); x.moveTo(-35, -10); x.lineTo(1, -10); x.lineTo(1, -28); x.lineTo(36, 0); x.lineTo(1, 28); x.lineTo(1, 10); x.lineTo(-35, 10); x.closePath();
-  fill(x, RED, 10); stroke(x, 4, WHITE);
-});
-
-export function tray(e) {
-  const w = newTray(e.g.seed), hand = controls(e), fx = e.fx, hud = scores(e, GAMES.tray);
-  let acc = 0, t = 0, hit = 0, sent = 0, pop = 0, say = "", sayT = 0; const slosh = [];
-  return { end: hand.end, zap() { if (!w.done) knock(w); }, step(x, dt, W, H) {
-    const wide = W >= H * 1.35, k = Math.min(W / (wide ? 760 : 420), H / (wide ? 404 : 690), 1.85);
-    const cx = W / 2, cy = H * (wide ? .5 : H < W * 1.6 ? .46 : .49), side = cx - 202 * k;
-    const hint = hand.read(w.tick / 100 + (e.raw ?? dt));
-    t += dt; hit = Math.max(0, hit - dt); pop = Math.max(0, pop - dt); sayT = Math.max(0, sayT - dt);
-    if (e.live() && !w.done) {
-      acc += e.raw ?? dt;
-      w.finale = e.g.finale; w.race = e.g.race;
-      // 撞擊時畫面停一拍，累積的時間在恢復時補算。
-      if (fx.stop > 0) return;
-      while (acc + 1e-10 >= .01 && !w.done) {
-        acc -= .01;
-        const until = w.next - w.tick, lost = w.lost, n = w.c.length;
-        if (until === 1 && e.link?.use({ dx: w.dx, dy: w.dy, r: 166*k })) w.push *= .5;
-        trayTick(w, hand.x, hand.y);
-        if (w.inRing) e.centerTime = (e.centerTime || 0) + 1;
-        if (w.gold) e.held = true;
-        if (e.link && w.tick % 400 === 200 && w.c.some(c => c.on && c.x * c.x + c.y * c.y <= .09)) e.link.send(Math.floor(w.tick / 400), { sprite: mug() });
-        if (until === 61) { sfx("count"); buzz(16); }
-        if (until === 1) { hit = .32; fx.stop = .045; fx.shake(9); sfx("cup"); buzz(34); }
-        else if (w.hit > .28 && t - sent > .09) { sent = t; sfx("clink", Math.min(1, w.hit)); buzz(8); }
-        if (w.c.length > n && n) { sfx("ding"); pop = .4; say = `第 ${w.c.length} 杯來了`; sayT = 1.3; }
-        if (w.lost > lost) {
-          e.moment("在 " + (w.tick/100).toFixed(1) + " 秒掉了 " + (w.lost-lost) + " 杯" + (!w.n ? "，盤子空了" : ""));
-          for (const c of w.c) if (c.end === w.tick) fx.burst(c.x * 143, c.y * 130 - 10, w.n ? 26 : 44, { c: [WHITE, WHITE, "#ffd43c"], v: 235, up: 64, s: 5, g: 420, l: .65 });
-          fx.shake(w.n ? 10 : 16); sfx("crash"); buzz(w.n ? [40, 20, 40] : [65, 30, 85]); say = w.n ? `掉了，剩 ${w.n} 杯` : ""; sayT = 1.3;
+// 客人沿盤面投影後的半徑靠近，手碰到盤緣才施力。
+function customer(x, dx, dy, remaining, calm) {
+  const d=Math.hypot(dx,dy), u=dx/d, v=dy/d;
+  const walk=calm ? 0 : Math.sin(remaining*.21);
+  const r=d+27+Math.max(0,remaining)*.19;
+  x.save(); x.translate(-u*r,-v*r);
+  const a=1-Math.max(0,remaining)/690;
+  x.scale(a,a);
+  for(const side of [-1,1]) {
+    oval(x,side*11,19+walk*side*6,9,5,INK);
+  }
+  box(x,0,5,42,32,12,"#247773",2,PAPER);
+  line(x,-5,-6,0,6,3,PAPER); line(x,5,-6,0,6,3,PAPER);
+  line(x,0,5,u*20,v*20,12,"#ffba7a");
+  oval(x,u*21,v*21,7,7,"#ffd098",1,INK);
+  x.translate(0,Math.abs(walk)*-4);
+  oval(x,0,-20,24,24,"#341e17",2,PAPER);
+  oval(x,0,-15,21,19,"#ffc288");
+  for (const s of [-1,1]) {
+    oval(x,s*10,-33,11,7,"#341e17");
+    oval(x,s*8+u*4,-17+v*3,2.6,4,INK);
+    oval(x,s*14,-10,4,2,"#ef8959");
+  }
+  oval(x,u*3,-7,4,4,INK);
+  x.restore();
+}
+function renderTray(x,w,X,Y,k,calm,after=0) {
+  const hit=w.impact, age=hit ? w.tick-hit.at+after : 100;
+  const kick=Math.max(0,1-age/32);
+  // 撞擊的晃動疊在手指的傾斜上，反推當下盤子就有反應。
+  const ax=clamp(w.ax+kick*(hit?.x||0),-1,1);
+  const ay=clamp(w.ay+kick*(hit?.y||0),-1,1);
+  // 繞兩軸轉動盤面，杯底、陰影與碰撞點用同一個正射投影。
+  const pitch=.5-ay*.44, roll=ax*.56;
+  const a=Math.cos(roll), b=Math.sin(roll)*Math.sin(pitch), h=Math.cos(pitch);
+  x.save(); x.translate(X,Y); x.scale(k,k);
+  oval(x,0,28,178,142,"#25090180");
+  const warn=w.next-w.tick;
+  if(!w.done && warn<=155 || age<10) {
+    const u=age<10?hit.x:w.dx, v=age<10?hit.y:w.dy;
+    customer(x,190*u*a,190*(u*b+v*h),age<10?-age:warn,calm);
+  }
+  x.save(); x.transform(a,b,0,h,0,0); put(x,platter(),0,0); x.restore();
+  for (const c of [...w.c].sort((p,q)=>(p.x-q.x)*b+(p.y-q.y)*h)) {
+    const fall=c.on ? 0 : (w.tick-c.end+after)/65;
+    if(fall>=1) continue;
+    const edge=c.x*c.x+c.y*c.y>.64;
+    const lean=edge ? (calm ? .16 : .24*Math.sin(w.tick*.34)) : 0;
+    const r=156+(calm?0:Math.min(.6,fall)*73);
+    const cx=c.x*r*a, cy=(c.x*b+c.y*h)*r;
+    x.save(); x.translate(cx,cy);
+    if(c.on) {
+      oval(x,2,4,37,24*h,"#47180860");
+      oval(x,0,0,31,21*h,"#41160799");
+    }
+    if(c.on || fall<.52 && !calm) {
+      x.rotate(roll*.68+lean+fall*2.7*(c.x<0?-1:1));
+      x.scale(1,1-ay*.14);
+      put(x,mug(),0,-21);
+      put(x,suds(),ax*5, -35+ay*5,1,roll*.55+lean);
+      if(edge && c.on) {
+        for(const m of [-1,1]) line(x,40*m,-44,48*m,-53,4,PAPER);
+      }
+    } else {
+      const t=calm ? .35 : (fall-.52)/.48;
+      x.globalAlpha=1-t*t;
+      for(let i=0;i<22;i++){
+        const angle=i*2.4, r=(12+t*60)*(1+i%4*.23);
+        const dx=Math.sin(angle)*r,dy=Math.cos(angle)*r+t*t*58-25;
+        if(i%3) oval(x,dx,dy,3+i%5,6+i%7,i%2?GOLD:WHITE,0,null,angle);
+        else {
+          x.beginPath(); x.moveTo(dx,dy); x.lineTo(dx+13,dy-14);
+          x.lineTo(dx+7,dy+10); x.closePath(); fill(x,"#bce7eb",2,WHITE);
         }
-        if (w.done && w.n) { sfx("finish"); buzz([30, 30, 60]); }
       }
     }
-    const on = w.c.filter(c => c.on), spill = w.done && !w.n, edge = Math.max(0, ...on.map(c => Math.hypot(c.x, c.y))), warn = w.next - w.tick <= 60 && !w.done;
-    const o = fx.off(), q = hit * 3 * Math.cos(hit * 30);
-    counter(x, W, H);
-    const strip = wide ? 375 * k : W * .66;
-    box(x, cx, cy, strip, H * 2, 0, "#ae1f14", 6);
-    for (let s = -1; s <= 1; s += 2) line(x, cx + s * (strip / 2 - 9), 0, cx + s * (strip / 2 - 9), H, 3, "#ee9235");
-    x.save(); x.translate(cx + o[0], cy + o[1]); x.scale(k, k);
-    x.save(); x.scale(1, .91); put(x, platter(), 0, 0);
-    if (e.link || w.lost && w.n === 1 || w.finale && w.tick >= 5000) oval(x, 0, 0, 43, 43, w.center || w.gold ? "#ffe269aa" : "#77250066", 5, GOLD);
-    if (edge > .65) { ell(x, 0, 0, 157, 157); stroke(x, 19, "rgba(216,30,6," + Math.min(.85, (edge - .65) * 2.4) + ")"); }
     x.restore();
-    // 遠的先畫，近的蓋在上面。剛端上來的杯子從上面落下，掉出去的翻倒滑走
-    for (const c of [...w.c].sort((a, b) => a.y - b.y)) {
-      const drop = c.on ? 0 : Math.min(1, (w.tick - c.end) / 38 + (w.done ? (c.fall = (c.fall || 0) + dt) * 2.6 : 0)); if (drop >= 1) continue;
-      const land = Math.max(0, 1 - (w.tick - c.at) / 26), sl = slosh[c.i] ||= [0, 0], X = c.x * (143 + drop * 78), Y = c.y * (130 + drop * 65) + drop * drop * 90, a0 = x.globalAlpha;
-      x.globalAlpha = a0 * (1 - land * .7) * (drop > .7 ? (1 - drop) / .3 : 1);
-      oval(x, X + 4, Y + 6, 38, 25, "#47180854"); oval(x, X, Y, 30, 19, "#41160790");
-      sl[0] = lerp(sl[0], clamp(-c.vx * 3, -6, 6), 1 - Math.exp(-dt * 15)); sl[1] = lerp(sl[1], clamp(-c.vy * 3, -5, 5), 1 - Math.exp(-dt * 15));
-      x.save(); x.translate(X, Y - land * land * 90); x.rotate(w.ax * .14 + drop * 1.8 * (c.x < 0 ? -1 : 1)); x.scale(1 + q * .1, 1 - q * .12);
-      put(x, mug(), 0, -21); put(x, suds(), sl[0] + Math.sin(t * 5 + c.i), -35 + sl[1] + Math.sin(t * 7 + c.i * 2), 1, .09 * Math.sin(t * 6 + c.i) + sl[0] * .05);
-      x.restore(); x.globalAlpha = a0;
+  }
+  x.restore();
+}
+export function tray(e) {
+  const w=newTray(e.g.seed,e.c.local?e.g.ids.indexOf(e.me):0), hand=controls(e);
+  const feeds={}, calm=e.fx.calm;
+  // 只在收到新盤面時解包，兩次回報間補畫移動。
+  function remote(id) {
+    const f=feeds[id] ||= {w:newTray(e.g.seed)};
+    const d=e.pos[id]?.d;
+    if(f.d!==d && d?.length===6) {
+      f.d=d;
+      f.rest=false; f.prev=f.w.c;
+      f.at=performance.now();
+      f.valid=readTray(f.w,d);
+      f.target=f.w.c.map(c=>({...c}));
     }
-    if (w.finale && w.tick >= 5000) {
-      ell(x,0,0,43,39); stroke(x,5,"#84250d");
-      stroke(x,3,w.gold ? "#fff6cf" : GOLD);
+    if(!f.valid) return;
+    const t=calm?1:Math.min(1,(performance.now()-f.at)/200);
+    if(t<1 || !f.rest) {
+      f.w.c.forEach((c,i)=>{
+        const prev=f.prev.find(q=>q.i===c.i);
+        if(prev) {
+          c.x=lerp(prev.x,f.target[i].x,t);
+          c.y=lerp(prev.y,f.target[i].y,t);
+        }
+      });
+      f.rest=t===1;
     }
-    if (warn) {
-      const d = 104 + Math.sin(t * 24) * 8;
-      put(x, arrow(), w.dx * d, w.dy * d * .91, 1, Math.atan2(w.dy * .91, w.dx));
+    return f.w;
+  }
+  let packet=-25, told=0, after=0, message="", until=0, sound=0;
+  const say=(text,ticks)=>{message=text; until=w.tick+ticks;};
+  function advance() {
+    const target=Math.floor(e.elapsed()*100+1e-7);
+    while(!w.done && w.tick<target) {
+      hand.read(w.tick);
+      trayTick(w,hand.x,hand.y);
+      if(w.tick===w.impact?.at) { sfx("cup"); buzz(34); }
+      else if(w.hit>.28 && w.tick>sound) { sound=w.tick+10; sfx("clink"); }
+      if(w.next-w.tick===145) sfx("count");
+      for(const c of w.c) {
+        if(c.end===w.tick) {
+          const side=Math.abs(c.x)>Math.abs(c.y)?c.x>0?"右":"左":c.y>0?"下":"上";
+          say(side+"邊掉了一杯",90); sfx("crash"); buzz(40);
+        }
+        if(!c.on) continue;
+        const d=c.x*c.x+c.y*c.y;
+        if(d>.68) c.risk=true;
+        if(c.risk && d<.39) {
+          c.risk=false;
+          if(!w.done && until-w.tick<55) {
+            say("救回來了！",85); sfx("ding"); buzz([14,28,25]);
+          }
+        }
+      }
+      if(w.done && w.n) { sfx("finish"); buzz([30,30,60]); }
     }
-    fx.draw(x); x.restore();
-    e.feel?.clock(TRAY_LIMIT - w.tick/100);
-    const score = trayScore(w), a = wide ? side / 2 : cx - 37, b = wide ? W - side / 2 : cx + 79;
-    const u = wide ? Math.min(1.5, side / 175) : Math.min(1.4, W / 365, H / 700);
-    const sy = wide ? H * .29 : H * .117, iy = wide ? H * .41 : Math.min(H * .78, H - 66 - 97 * u);
-    sign(x, a, sy, 156 * u, 68 * u);
-    label(x, (score + (e.extra?.() || 0)) + " 元", a, sy, Math.round(Math.min(38 + pop * 20, score >= 100 ? 33 : 40) * u), GOLD, outline);
-    label(x, `剩 ${Math.max(0, Math.ceil(TRAY_LIMIT - w.tick / 100))} 秒`, a, sy + 46 * u, Math.round(18 * u), PAPER, hintStyle);
-    const msg = sayT > 0 && say ? say : warn ? w.msg : w.finale && w.tick >= 5000 ? w.gold ? "守住！每秒多 4 元" : "進金圈每秒多 4 元" : edge > .65 ? "快拉回來" : w.center ? "守住了，雙倍" : w.lost && w.n === 1 ? "進金圈賺雙倍" : w.n > 1 ? `每秒賺 ${w.n} 元` : "穩住第一杯";
-    label(x, msg, wide ? b : cx, iy, Math.floor(Math.min(29 * u, ((wide ? side : W) - 18) / msg.length)), warn ? GOLD : PAPER, outline);
-    // 水平珠跟著實際輸入跑，手指離開後會回正。
-    const by = wide ? iy + 52 * u : sy;
-    oval(x, b, by, 26 * u, 26 * u, "#3e150e", 3, "#eab24f");
-    line(x, b - 20 * u, by, b + 20 * u, by, 1.5, "#ffdfac88"); line(x, b, by - 20 * u, b, by + 20 * u, 1.5, "#ffdfac88");
-    oval(x, b + w.ax * 19 * u, by + w.ay * 19 * u, 7 * u, 7 * u, GOLD, 2, WHITE);
-    label(x, hint, wide ? b : cx, wide ? by + 45 * u : H - 24, Math.round((wide ? 16 : 18) * u), PAPER, hintStyle);
-    hud(x, dt, W, H, score, w.done, spill ? "全部灑光" : "端到打烊", wide ? side : 0, wide ? 0 : iy + 39*u);
-  } };
+    // 掉杯當下就通知全桌，名次不用多等一包。
+    if(!e.c.local && (w.tick-packet>=25 || w.done || w.lost!==told)) {
+      packet=w.tick; told=w.lost; e.sess.send({t:"pos",d:trayFrame(w)});
+    }
+    if(w.done) e.finish([trayScore(w),e.g.seed,"played",trayHeld(w)]);
+  }
+  return {score:()=>trayScore(w),held:()=>trayHeld(w),end:hand.end,step(x,dt,W,H) {
+    const g=e.g, wide=W>H*1.4, mid=W/2, over=e.c.over;
+    if(w.done) after+=dt*100;
+    e.finishMotion=over && w.done && after<58 && !calm;
+    if(!e.see && !w.done && e.live() && !(e.me in g.v)) advance();
+    const watch=e.see || !e.c.local && (w.done && !w.n && after>54 || !w.done && e.me in g.v);
+    if(watch && !e.el.hasAttribute("data-tray-watch")) e.el.setAttribute("data-tray-watch","");
+    const live=watch?g.ids.filter(i=>i!==e.me && !(i in g.v) && e.c.P(i)?.on && !e.c.P(i)?.off):[];
+    const score=i=>e.c.final?.v?.[i] ?? (i===e.me&&!e.see ? trayScore(w) : g.v[i]??e.pos[i]?.d[0]);
+    const color=i=>g.A ? g.A.includes(i)?"#9adbff":"#ffb29c":PAPER;
+    const seconds=over?0:Math.max(0,Math.ceil(20-e.elapsed()));
+    counter(x,W,H);
+    const strip=Math.min(W*.72,H*.94);
+    x.fillStyle="#971d14"; x.fillRect(mid-strip/2,0,strip,H);
+    for(const s of [-1,1]) line(x,mid+s*(strip/2-7),0,mid+s*(strip/2-7),H,2,"#ea9959");
+    function name(i,X,Y,width,size,prefix) {
+      drawName(x,fitName(prefix+e.c.raw(i),width,size,12),X,Y,color(i));
+    }
+    function totals(y) {
+      [g.A,g.B].forEach((ids,j)=>{
+        const values=ids.map(score);
+        const cups=values.every(Number.isFinite)?(values.reduce((n,v)=>n+Math.floor(v/10000),0)/ids.length).toFixed(1)+" 杯":"等回報";
+        const X=watch&&!over?mid+(j?1:-1)*(wide?188:78):wide?sx:mid+(j?69:-69);
+        const Y=y+(wide&&(!watch||over)?j*32:0);
+        box(x,X,Y,148,27,7,j?"#b42618":"#125888");
+        txt(x,(j?"紅隊平均 ":"藍隊平均 ")+cups,X,Y,16,WHITE,body);
+      });
+    }
+    if(watch && live.length && !over) {
+      const leaders=e.tv && live.length>2;
+      if(leaders) {
+        live.sort((a,b)=>(score(b)||0)-(score(a)||0));
+        live.length=2;
+      }
+      const duel=live.length===2, count=duel?2:1;
+      const top=g.A&&!wide?85:52;
+      if(e.see && g.A) totals(wide?25:60);
+      const height=H-top-(live.length>2?(wide?112:Math.ceil(live.length/3)*48+18):0);
+      const width=W/(wide?count:1), row=height/(wide?1:count);
+      txt(x,(leaders?"領先兩盤":duel?"最後對決":"觀戰")+"　"+seconds+" 秒",mid,25,23,GOLD);
+      for(let j=0;j<count;j++){
+        const id=duel?live[j]:live.includes(e.focus)?e.focus:live[0];
+        const feed=remote(id), d=e.pos[id]?.d;
+        const X=wide?width*(j+.5):mid, Y=top+(wide?0:j*row);
+        const ok=!!feed;
+        if(live.length<=2) name(id,X,Y+15,width-26,20,ok?feed.n+" 杯　":"");
+        if(ok) renderTray(x,feed,X,Y+row*.5+20,Math.min(width/497,(row-36)/482),calm);
+        else txt(x,d?GAMES.tray.fmt(d[0]):"等盤面連線",X,Y+row/2,19,PAPER);
+      }
+      return;
+    }
+    const k=Math.min(W/495,(H-(wide?4:123))/474,1.95);
+    const sy=wide?H*.36:39, sx=wide?(mid-202*k)/2:mid;
+    const cy=H*(wide ? .52 : .53);
+    const title=w.done && w.n ? "守住了！" : watch ? "觀戰" : "我的盤";
+    const best=over && watch && e.c.final?.top?.[0]?.[0];
+    const finalCups=best && Math.floor(score(best)/10000);
+    const last=best && remote(best);
+    const show=last && last.n===finalCups ? last : null;
+    if(show) show.done=true;
+    const owner=best||e.me;
+    renderTray(x,show||w,mid,cy,k,calm,after);
+    if(!watch && !w.done && !over) e.feel.clock(seconds);
+    box(x,sx,sy,wide?Math.min(sx*2-10,215):Math.min(340,W-18),54,9,"#42140e");
+    const team=g.A?(g.A.includes(owner)?"藍隊":"紅隊"):"";
+    if(!e.see || best) name(owner,sx,sy-11,wide?sx*2-24:W-110,17,(best?"撐最久":team?team+" · 你":title)+"　");
+    txt(x,best?GAMES.tray.fmt(score(best)):(w.n||0)+" 杯　"+seconds+" 秒",sx,sy+12,23,GOLD);
+    const by=wide?sy+54:sy+45;
+    if(e.see && g.A) totals(by);
+    if(over || w.done) {
+      const won=w.n && w.done;
+      const empty=over && e.c.final?.top?.every(([,n])=>n<2000);
+      const reason=won?"撐滿二十秒！":empty?"全桌掉光，提早收盤":!seconds?"時間到！":message || "盤子空了";
+      if(won || finalCups) for(let i=0;i<38;i++) {
+        const a=i*2.4,r=(158+i%5*10+(calm?0:Math.min(30,after)))*k;
+        line(x,mid+r*Math.cos(a),cy+r*.86*Math.sin(a),mid+(r+12)*Math.cos(a),cy+(r+12)*.86*Math.sin(a),5,i%2?PAPER:GOLD);
+      }
+      const banner=wide?cy+98*k:H-48;
+      box(x,mid,banner,Math.min(W-20,reason.length*31+36),48,8,"#701b11");
+      txt(x,reason,mid,banner,30,GOLD);
+      return;
+    }
+    const X=wide?W-sx:mid, Y=wide?H*.48:H-58;
+    const warn=w.next-w.tick<=155;
+    const hint=until>w.tick?message:warn?"要撞了！":hand.tilt?"傾斜手機穩住盤子":"酒往哪滑，手指就往反邊拖";
+    if(wide && hint.length>9) {
+      txt(x,"酒往哪滑",X,Y-14,21,PAPER);
+      txt(x,"手指就往反邊拖",X,Y+16,21,GOLD);
+    } else txt(x,hint,X,Y,until>w.tick?26:22,until>w.tick||warn?GOLD:PAPER);
+    if(!e.moved && !hand.tilt) txt(x,"按住滑動，放開回平",X,Y+(wide?52:34),15,PAPER,body);
+    if(hand.origin && e.live()) {
+      const rect=e.el.getBoundingClientRect(), ox=hand.origin[0]-rect.left, oy=hand.origin[1]-rect.top;
+      const dx=w.ax*54, dy=w.ay*54;
+      oval(x,ox,oy,8,8,"#48130e",2,PAPER);
+      line(x,ox,oy,ox+dx,oy+dy,4,GOLD);
+      oval(x,ox+dx,oy+dy,10,10,GOLD,2,PAPER);
+    }
+  }};
 }
 
 // 點菜台的六道招牌。盤緣、碗底跟食材一起快取。
@@ -388,7 +510,7 @@ const dish = i => sprite("miniDish" + i, 144, 104, x => {
 
 function layout(g, W, H) {
   const wide = W > H, u = Math.min(wide ? W / 667 : W / 390, H / (wide ? 375 : 720), 1.75);
-  const cols = wide ? 3 : 2, h = (wide ? 82 : 166) * u, foot = Math.max(50, 42 * u);
+  const cols = wide ? 3 : 2, h = (wide ? 82 : 166) * u, foot = g.teams ? 80 : 50;
   g.cols = cols; g.u = u; g.top = h; g.w = Math.min((W - 16 * u) / cols, 225 * u);
   g.h = Math.min((H - h - foot) / (6 / cols), 211 * u);
   g.left = (W - cols * g.w) / 2;
@@ -396,17 +518,28 @@ function layout(g, W, H) {
 }
 const colX = (g, i) => g.left + (i % g.cols + .5) * g.w;
 const rowY = (g, i) => g.top + (Math.floor(i / g.cols) + .5) * g.h;
-const heart = () => sprite("miniHeart", 32, 32, x => {
-  x.beginPath(); x.moveTo(0, 13); x.bezierCurveTo(-24, -4, -9, -19, 0, -9); x.bezierCurveTo(9, -19, 24, -4, 0, 13);
-  fill(x, "#ff5034", 2.8); oval(x, -7, -6, 2.8, 2, WHITE, 0, null, -.6);
-});
-function menuTile(x, g, id, X, Y, pulse, lit, cancel, moving) {
+function menuTile(x, g, id, X, Y, pulse, lit, covered) {
   const u = g.u, a = g.w - 13 * u, b = g.h - 17 * u, fs = Math.min(26 * u, b * .22);
   x.save(); x.translate(X, Y - 3 * u - pulse * 4 * u);
-  const k = 1 - moving * .31;
-  x.scale(k * (1 - pulse * .048), k * (1 + pulse * .048));
+  x.scale(1 - pulse * .048, 1 + pulse * .048);
+  if (covered) {
+    const k=Math.min(a/150,b/114);
+    x.save(); x.translate(0,-fs*.6); x.scale(k,k);
+    if (lit) put(x,dish(id),0,0,1);
+    else {
+      oval(x,0,13,61,20,"#d8ab69");
+      oval(x,0,9,58,18,"#754020");
+      x.beginPath(); x.arc(0,10,52,Math.PI,TAU); x.quadraticCurveTo(0,35,-52,10);
+      fill(x,"#b87b42",2,"#ebbe7c");
+      for(let j=-1;j<=1;j++) line(x,-32,-9+j*7,32,-9+j*7,2,"#995624");
+      oval(x,0,-41,11,6,"#ffe2a0");
+    }
+    x.restore();
+    label(x,DISH[id],0,b/2-fs*.65,Math.round(fs),lit?GOLD:PAPER,outline);
+    x.restore(); return;
+  }
   box(x, 0, 7 * u, a, b, 14 * u, lit ? "#be5110" : "#9c4c28", 3 * u);
-  box(x, 0, 0, a, b, 14 * u, lit ? cancel ? "#ffb6a5" : GOLD : PAPER, 3 * u);
+  box(x, 0, 0, a, b, 14 * u, lit ? GOLD : PAPER, 3 * u);
   rr(x, -a / 2 + 6 * u, -b / 2 + 6 * u, a - 12 * u, b - 12 * u, 9 * u); stroke(x, (lit ? 3 : 1.6) * u, lit ? WHITE : "#d79957");
   const size = Math.min((b - fs - 15 * u) / 104, (a - 16 * u) / 144);
   put(x, dish(id), 0, -fs * .64, size * (1 + pulse * .06), pulse * .095);
@@ -417,115 +550,134 @@ function menuTile(x, g, id, X, Y, pulse, lit, cancel, moving) {
       line(x, s * a * .34, -b * .13, s * a * .41, -b * .23, 4 * u, RED);
       line(x, s * a * .33, -b * .21, s * a * .36, -b * .33, 4 * u, RED);
     }
-    if (cancel) {
-      line(x, -a * .36, b * .33, a * .36, -b * .33, 12 * u, WHITE);
-      line(x, -a * .36, b * .33, a * .36, -b * .33, 7 * u, RED);
-      line(x, -fs * 2.1, y, fs * 2.1, y, 4 * u, RED);
-    }
   }
   x.restore();
 }
 const pitch = [0, 2, 4, 7, 9, 12];
 export function order(e) {
-  const w = newOrder(e.g.seed), fx = e.fx, g = {}, hud = scores(e, GAMES.order);
-  let advised = 0, hintAt = -1, tap = -1, pop = 0, mistake = "", acc = 0;
+  const w = newOrder(e.g.menu==null?e.seed:e.g.seed,e.g.menu), fx = e.fx;
+  const ids=e.c.local?[e.me]:e.g.ids;
+  const teams=e.g.A?[e.g.A,e.g.B]:e.g.tms?[0,1,2].map(i=>e.g.ids.filter(id=>e.g.tms[id]===i)):[];
+  const side=id=>teams.findIndex(l=>l.includes(id)), mine=side(e.me);
+  const mates=teams[mine]?.filter(id=>id!==e.me) || [];
+  const g={teams:teams.length}, colors=["#194876","#972719","#16633a"];
+  const name=id=>e.c.nm(id);
+  const points=id=>e.c.final?.v?.[id] ?? (id===e.me?w.score:e.g.v?.[id] ?? e.pos[id]?.d[0] ?? 0);
+  let early=0, sendAt=0, lastResult, sent=false;
+  let tap = -1, pop = 0, answeredAt=0;
   const fail = text => {
-    e.moment("第 " + w.round + " 輪第 " + (w.at+1) + " 道" + (text === "時間到" ? "沒趕上" : "點成" + DISH[tap]) + "，要點的是" + DISH[w.answer[w.at]]);
-    mistake = text; fx.shake(11); fx.stop = .065; sfx("bad"); buzz([50, 35, 70]); };
+    e.moment("第 " + w.round + " 輪第 " + (w.at+1) + " 道" + (text === "時間到" ? "沒趕上" : "點成" + DISH[tap]) + "，要點的是" + DISH[w.list[w.at]]);
+    fx.shake(11); fx.stop = .065; sfx("bad"); buzz([50, 35, 70]); };
   e.on("pointerdown", v => {
-    if (!e.live() || w.ph !== "answer") return;
+    if (e.see || e.c.over || e.c.local && !e.live()) return;
+    if (e.g.ph==="count" || w.ph==="call" || w.ph==="reveal" && w.round<3) { early=performance.now()+550; return; }
+    if (!e.live() || w.ph!=="answer" || e.elapsed()>=w.time+w.left) return;
     v.preventDefault();
     const b = e.el.getBoundingClientRect(), X = v.clientX - b.left, Y = v.clientY - b.top;
     for (let i = 0; i < 6; i++) {
-      const cx = colX(g, w.slot[i]), cy = rowY(g, w.slot[i]);
+      const cx = colX(g, i), cy = rowY(g, i);
       if (Math.abs(cx - X) > g.w / 2 - 2 || Math.abs(cy - Y) > g.h / 2 - 2) continue;
       tap = i; pop = .29;
-      const ok = pickDish(w, i);
+      const ok = pickDish(w, i); e.moved=true;
       fx.burst(cx, cy, ok ? 10 : 16, { c: ok ? [GOLD, WHITE] : [RED, PAPER], k: "bit", s: 10, v: g.h * 1.4, g: 280, l: .39 });
+      if (w.ph!=="answer") answeredAt=w.time;
       if (!ok) fail("點錯啦");
       else {
         sfx("combo", pitch[i]); e.feel?.score(false); fx.ring(cx, cy, g.h * .52, WHITE, .27, 5);
-        if (w.ph === "clear") { e.link?.send(w.round - 1, { sprite: dish(tap) }); sfx("coin"); fx.stop = .04; }
+        if (w.ph === "clear") {
+          sfx(w.score===15?"win":"coin");
+          if (w.score===15 && !fx.calm) fx.burst(e.W/2,e.H*.45,48,{c:[GOLD,PAPER,RED],k:"bit",s:14,v:420,g:360,l:1});
+        }
       }
       break;
     }
   });
-  return { step(x, dt, W, H) {
+  return { score:()=>w.score, step(x, dt, W, H) {
     layout(g, W, H);
+    if (e.c.local && !e.live() && !e.c.over && !w.time) { counter(x,W,H); return; }
     const u = g.u, wide = g.cols === 3, before = w.ph, call = w.call;
     if (e.live() && w.ph !== "end") {
-      acc += e.raw ?? dt;
-      if (fx.stop > 0) return;
-      orderStep(w, acc); acc = 0;
+      orderStep(w,e.elapsed()-w.time);
       if (w.ph === "call" && (before !== "call" || w.call !== call)) {
         sfx("combo", pitch[w.list[w.call]]);
-        if (w.cancel === w.call) { sfx("scratch"); buzz(30); }
       }
       if (w.ph !== before) {
-        if (w.ph === "move") sfx("whoosh");
         if (w.ph === "answer") { sfx("ding"); buzz(16); }
-        if (before === "answer" && (w.ph === "retry" || !w.lives)) fail("時間到");
+        if (before === "answer" && w.ph === "reveal") fail("時間到");
       }
     }
     pop = Math.max(0, pop - dt);
-    const ph = w.ph, answering = ph === "answer", calling = ph === "call", cancel = calling && w.call === w.cancel;
-    const p = ph === "end" ? 1 : 1 - w.left / w.duration, move = ph === "move" ? p * p * (3 - 2 * p) : ph === "intro" ? 0 : 1;
-    if (answering && advised !== w.round && e.link) {
-      const slot = w.slot[w.answer[w.at]], score = w.score;
-      if (e.link.use(() => ({ x: colX(g,slot), y: rowY(g,slot), w: g.w, current: w.ph === "answer" && w.score === score }))) {
-        advised = w.round; hintAt = w.score;
+    const ph=e.g.ph==="count"?"count":w.ph, calling=ph==="call", answer=ph==="answer";
+    const waiting=(ph==="wrong" || ph==="clear") && w.time-answeredAt>1.25;
+    const reveal=waiting || ph==="reveal" || ph==="end" || e.c.over;
+    const result=w.results[w.round-1] ?? 99;
+    if (e.live() && !sent && (w.time>=sendAt || result!==lastResult || ph==="end")) {
+      sendAt=w.time+.25; lastResult=result;
+      if (!e.c.local && !e.see) e.sess.send({t:"pos",d:[w.score,result,+(ph==="end"),w.round]});
+      if (ph==="end" && !e.see) { sent=true; e.finish(w.score); }
+    }
+    const mid=W/2, y=(wide?34:94)*u, count=w.list.length;
+    const exact=w.at===count, perfect=w.score===15;
+    const correction=exact?"":"第 "+(w.at+1)+" 道是"+DISH[w.list[w.at]]+"，保住 "+w.at+" 道";
+    const ready=n=>"準備記 "+n+" 道";
+    const soon=performance.now()<early?"等黃牌再點":"先記";
+    const msg=calling?soon+"　"+DISH[w.list[w.call]]:
+      ph==="count"?(performance.now()<early?"還沒！":ready(count))+"　"+Math.min(3,Math.max(1,Math.ceil(((e.g.since ?? e.sess.now())+3050-e.sess.now())/1000))):
+      answer?e.see?"全桌點菜中":"換你點　"+w.at+" / "+count:
+      perfect?"十五連中！全桌上菜！":exact?count+" 道全對！":correction;
+    counter(x,W,H);
+    if (!reveal) {
+      const lit=calling?w.list[w.call]:ph==="wrong"?w.list[w.at]:pop>0?tap:-1;
+      for(let i=0;i<6;i++){
+        x.globalAlpha=calling && i!==lit ? .65 : ph==="wrong" && i!==lit ? .48 : 1;
+        menuTile(x,g,i,colX(g,i),rowY(g,i),fx.calm || calling || ph==="wrong" || i!==lit?0:Math.sin(pop/.29*Math.PI),i===lit,calling || ph==="count");
       }
-    }
-    const helping = answering && advised === w.round && hintAt === w.score;
-    const lit = helping ? w.answer[w.at] : calling ? p < .8 ? w.list[w.call] : -1 : pop > 0 ? tap : -1, pulse = calling ? Math.sin(Math.min(1, p * 1.5) * Math.PI) : Math.sin(pop / .29 * Math.PI);
-    const o = fx.off(), arc = ph === "move" ? Math.sin(move * Math.PI) : 0;
-    counter(x, W, H);
-    x.save(); x.translate(o[0], o[1]);
-    if (!answering && !calling && ph !== "clear") x.globalAlpha = .58;
-    for (let i = 0; i < 6; i++) {
-      const a = w.old[i], b = w.slot[i];
-      const X = lerp(colX(g, a), colX(g, b), move), Y = lerp(rowY(g, a), rowY(g, b), move);
-      menuTile(x, g, i, X, Y + (a < b ? -1 : 1) * arc * 14 * u, i === lit ? pulse : 0, i === lit, cancel || ph === "retry", arc);
-    }
-    x.globalAlpha = 1;
-    fx.draw(x); x.restore();
-
-    const mid = W / 2, y = (wide ? 34 : 94) * u;
-    const msg = helping ? [...e.link.from].slice(0, 3).join("") + "說 " + DISH[w.answer[w.at]] : calling ? (cancel ? "取消 " : "") + DISH[w.list[w.call]] :
-      answering ? (w.back ? "倒著點" : "換你點") + "  " + w.at + " / " + w.answer.length :
-      ph === "retry" ? mistake + "，剩一命" : ph === "clear" ? w.saved ? "全對，補一命" : "這桌齊了" : ph === "move" ? "換位子囉" : w.round === 1 ? "看老闆報菜" : w.back ? "這輪倒著點" : w.lives === 1 && !w.used ? "全對補一命" : "看老闆報菜";
-    const sw = (wide ? 258 : 316) * u, sh = (wide ? 52 : 62) * u;
-    sign(x, mid, y, sw, sh, cancel || ph === "retry" ? "#87170f" : RED);
-    label(x, msg, mid, y + u, Math.round((wide ? 26 : 30) * u), answering || ph === "clear" ? GOLD : PAPER, outline, calling ? 1 + .06 * pulse : 1);
-    if (cancel) line(x, mid - sw * .04, y + 5 * u, mid + sw * .37, y - 4 * u, 4 * u, GOLD);
-
-    const ry = wide ? y : 32 * u, rx = wide ? (W - sw) / 4 + 27 : W * .31, sx = wide ? W - (W - sw) * .33 : W * .6;
-    label(x, "第 " + w.round + " 輪", rx, ry, Math.round(23 * u), PAPER, outline);
-    e.feel?.clock(ORDER_LIMIT-w.time);
-    label(x, GAMES.order.fmt(w.score), sx, ry, Math.round(27 * u), GOLD, outline);
-    for (let i = 0; i < 2; i++) put(x, heart(), W - (24 + i * 31) * u, ry, u, 0, i < w.lives ? 1 : .28);
-
-    const py = y + sh / 2 + (wide ? 12 : 19) * u, bw = Math.min(W - 30 * u, 640 * u);
-    const ticks = ph === "clear" ? w.answer.length : w.list.length, goal = calling ? w.call + 1 : ph === "clear" ? ticks : 0;
-    const bar = bw - (answering ? 72 : 0) * u, start = mid - bw / 2;
-    if (answering) {
-      box(x, start + bar / 2, py, bar, 9 * u, 5, INK);
-      const left = Math.min(w.left, ORDER_LIMIT - w.time);
-      const width = Math.max(0, left / w.duration) * bar;
-      if (width > 0) box(x, start + width / 2, py, width, 7 * u, 4, left < 3 ? "#ff5832" : GOLD);
-      label(x, Math.ceil(left) + " 秒", start + bar + 38 * u, py, Math.round(17 * u), PAPER, outline);
+      x.globalAlpha=1;
+      fx.draw(x);
+      const sw=Math.min(W-12,(wide?344:365)*u), sh=(wide?52:62)*u;
+      sign(x,mid,y,sw,sh,answer || perfect?GOLD:RED);
+      label(x,msg,mid,y,Math.floor(Math.min(30*u,(sw-20)/msg.length)),answer || perfect?INK:PAPER);
+      const ry=wide?y:32*u, dx=wide?(W-sw)/4:W*.26;
+      label(x,"第 "+w.round+" 輪",wide?dx+18:W*.31,ry,Math.round(21*u),PAPER,outline);
+      label(x,e.see?"全桌":(e.c.local?"":"你 ")+w.score+" 道",W-dx,ry,Math.round(23*u),GOLD,outline);
+      const py=y+sh/2+(wide?12:18)*u;
+      for(let i=0;i<count;i++) oval(x,mid+(i-(count-1)/2)*24*u,py,5*u,5*u,i<(calling?w.call+1:w.at)?GOLD:INK,1,PAPER);
+      if(answer) label(x,Math.ceil(w.left)+" 秒",mid+119*u,py,Math.round(17*u),PAPER,hintStyle);
     } else {
-      for (let i = 0; i < ticks; i++) {
-        const gap = Math.min(24 * u, bar / ticks);
-        oval(x, mid + (i - (ticks - 1) / 2) * gap, py, 5 * u, 5 * u, i < goal ? calling && i === w.cancel ? RED : GOLD : INK, 1.2, "#ffe4b0");
-      }
+      const next=w.round<3 && !waiting && !e.c.over;
+      const title=waiting && !perfect?"第 "+w.round+" 輪　全桌戰況":next?(performance.now()<early?"還沒！":ready(count+1))+"　剩 "+Math.ceil(w.left)+" 秒":perfect?"十五連中！全桌上菜！":"三輪結束";
+      if(next && w.left<=.85 && !g.cue) { g.cue=true; sfx("count"); buzz(15); }
+      const bottom=H-(teams.length?80:12), cols=wide?4:2, cw=Math.min(254,(W-14)/cols);
+      const h=Math.min(90,(bottom-98)/Math.ceil(ids.length/cols));
+      label(x,title,mid,34,wide?30:26,GOLD,outline);
+      label(x,e.see?"第 "+w.round+" 輪":exact?"這輪全對，累計 "+w.score+" 道":correction,mid,70,19,PAPER,hintStyle);
+      ids.forEach((id,i)=>{
+        const d=e.pos[id]?.d, r=id===e.me?result:d?.[3]===w.round?d[1]:99;
+        const slots=Math.min(cols,ids.length-Math.floor(i/cols)*cols);
+        const X=mid+(i%cols-(slots-1)/2)*cw,Y=92+(Math.floor(i/cols)+.5)*h;
+        box(x,X,Y,cw-6,h-4,8,colors[side(id)] || "#642314");
+        drawName(x,fitName(name(id),cw-12,16),X,Y-11,PAPER);
+        const total=e.c.over || ph==="end" || r===99 && (waiting || e.g.v?.[id]!=null);
+        label(x,total?points(id)+" 道":r===99?"等回報":!r?"全對":"第 "+Math.abs(r)+" 道"+(r<0?"超時":"點錯"),X,Y+10,15,GOLD,body);
+      });
     }
-    if (ph === "intro" && w.notice) {
-      const Y = H * .49;
-      box(x, mid, Y + 6, W, 94 * u, 0, "#230901a0");
-      sign(x, mid, Y, Math.min(W - 28, 425 * u), 90 * u);
-      label(x, w.notice, mid, Y, Math.round(36 * u), GOLD, outline, 1 + .06 * Math.sin(p * Math.PI));
+    if(!reveal) g.cue=false;
+    if(teams.length) {
+      const width=W/teams.length;
+      teams.forEach((l,i)=>{
+        const X=width*(.5+i),avg=e.c.final?.avg?.[i] ?? Math.round(l.reduce((v,id)=>v+points(id),0)/Math.max(1,l.length)*100)/100;
+        box(x,X,H-60,width-8,30,7,colors[i]);
+        const text=(mine===i && !e.c.local?"你在":"")+teamName(e.c.S,i)+" 平均 "+avg;
+        drawName(x,fitName(text,width-14,16,10),X,H-60,PAPER);
+      });
+      if(ph!=="count") mates.forEach((id,i)=>{
+        const cols=wide?mates.length:Math.max(2,Math.ceil(mates.length/2)),cw=W/cols;
+        drawName(x,fitName((cw>=170?"隊友 ":"")+name(id)+" "+points(id),cw-8,14,10),(i%cols+.5)*cw,H-(wide?24:33)+Math.floor(i/cols)*20,PAPER);
+      });
+    } else if(!reveal) {
+      const leader=ids.reduce((best,id)=>id!==e.me && e.pos[id] && (!best || points(id)>points(best))?id:best,null);
+      const text=leader?(e.see?"領先　":"對手最高　")+name(leader)+" "+points(leader)+" 道":e.c.local?"累計 "+w.score+" 道":"三輪合計十五道";
+      drawName(x,fitName(text,W-24,17),mid,H-24,PAPER);
     }
-    hud(x, dt, W, H, w.score, ph === "end", w.lives ? "老闆收攤啦" : mistake);
-  } };
+  }};
 }

@@ -8,50 +8,42 @@ export const TUNES = [
   { n: "末班車", b: 138, k: "x...x...x..xx...", s: "....x.......x.x.", h: "x.x.x.x.x.x.x.xx", ch: [[45, 0], [48, 1], [41, 1], [45, 0], [45, 0], [48, 1], [41, 1], [45, 0]], bs: "x.xx..x.x.xx..x.", ty: "square",
     ld: ["A...g...e...g...", "e...d...e.......", "c...d...e...g...", "d...c...a.......", "A.g.e...g.e.d...", "e.d.c...d.c.a...", "a...c...d...e...", "g...e...a......."] },
 ];
-export const LEAD = 2, BARS = 16, PERFECT = .06, GOOD = .14, CAP = 3000, GAP = [.42, .3, .2];
+export const LEAD = 2, BARS = 10, PERFECT = .06, GOOD = .14, CAP = 160, GAP = [.42, .3, .2];
 const rng = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-export function chart(seed) {
-  const r = rng(seed), T = TUNES[Math.floor(r() * TUNES.length)], S = 15 / T.b, flip = r() < .5, L = []; let last = -9, lane = 1, pitch = 72, same = 0;
+export function chart(seed,song=seed) {
+  const r = rng(seed), T = TUNES[Math.floor((song===seed?r():rng(song)()) * TUNES.length)], S = 15 / T.b, flip = r() < .5, L = []; let last = -9, lane = 1, pitch = 72, same = 0;
   for (let i = 0; i < BARS * 16; i++) {
-    const bar = i >> 4, q = i % 16, lv = bar < 4 ? 0 : bar < 10 ? 1 : 2, m = NOTE[T.ld[bar % 8][q]], sn = T.s[q] === "x", kd = T.k[q] === "x", t = i * S;
+    const bar = i >> 4, q = i % 16, lv = bar < 3 ? 0 : bar < 7 ? 1 : 2, m = NOTE[T.ld[bar % 8][q]], sn = T.s[q] === "x", kd = T.k[q] === "x", t = i * S;
     // 前面只敲主旋律的正拍，越後面連小鼓、大鼓也要敲
     if (!(m && (lv || q % 4 === 0) || lv && sn || lv === 2 && kd) || t - last < GAP[lv] - 1e-6) continue;
     const was = lane; if (m) { lane = m > pitch ? Math.min(2, lane + 1) : m < pitch ? Math.max(0, lane - 1) : lane; if (m > pitch && was === 2) lane = 1; if (m < pitch && was === 0) lane = 1; pitch = m; } else lane = sn ? 2 : 0;
-    same = lane === was ? same + 1 : 0; if (same > 2) { lane = (lane + 1 + Math.floor(r() * 2)) % 3; same = 0; }
-    L.push({ t, l: lane }); if (lv && q === 0 && bar % 2 === 0) L.push({ t, l: (lane + 1 + Math.floor(r() * 2)) % 3, two: 1 }); last = t;
+    if (r() < .55) lane = Math.floor(r()*3);
+    if (lane === was && (same || t-last < .36)) lane = (lane + 1 + Math.floor(r()*2)) % 3;
+    same = lane === was ? same + 1 : 0;
+    L.push({ t, l: lane }); last = t;
+  }
+  // 每段都有三色，避免某一軌整局閒置。
+  for (let i=0; i+5<L.length; i+=6) {
+    for (let l=0;l<3;l++) {
+      const group=L.slice(i,i+6);
+      if (!group.some(n=>n.l===l)) group.find(n=>group.filter(m=>m.l===n.l).length>1 && n!==group[0] && n!==group[5]).l=l;
+    }
   }
   if (flip) for (const n of L) n.l = 2 - n.l;
-  const roll = BARS * 16 * S; const bar = n => n ? Math.round(n.t / S) >> 4 : -1;
-  for (let i = 0; i < L.length; i++) {
-    const b = bar(L[i]);
-    if (bar(L[i - 1]) !== b) L[i].first = b;
-    if (bar(L[i + 1]) !== b) L[i].last = b;
-  }
-  return { tune: T, notes: L, step: S, roll, end: roll + 16 * S };
+  const roll = BARS * 16 * S;
+  return { tune: T, notes: L, step: S, roll, end: roll };
 }
-export const LIMIT = Math.ceil((LEAD + Math.max(...TUNES.map(t => (BARS + 1) * 240 / t.b)) + 9) * 1000);
-export const mult = c => 1 + Math.min(3, Math.floor(c / 10));
-// 全部完美能拿幾分，測試和電腦對手用
-export const best = c => c.notes.reduce((s, _, i) => s + 3 * mult(i + 1), 0);
-
-export const recoverBeat = (combo, broken, perfect) => 1 + (perfect && broken ? broken : combo);
-
-export function bangBot(T, g) {
-  const c = chart(g.seed), skill = 73 + T.rnd(22), steps = [];
-  let score = 0, combo = 0, broken = 0;
-  for (const note of c.notes) {
-    const hit = T.rnd(100);
-    if (hit >= skill) { broken = combo; combo = 0; }
-    else {
-      const perfect = hit < skill / 2;
-      combo = recoverBeat(combo, broken, perfect);
-      broken = 0;
-      score += (perfect ? 3 : 1) * mult(combo);
-    }
-    steps.push([Math.round((note.t + LEAD) * 1000), score, combo, 0,
-      combo && note.first != null ? 1 << note.first : 0, combo && note.last != null ? 1 << note.last : 0]);
+export const LIMIT = 25000;
+export const best = c => 2*c.notes.length;
+export function bangBot(T,g) {
+  const c=chart(g.seed), steps=[], error=62+T.rnd(86);
+  let score=0;
+  for(const note of c.notes) {
+    const dt=(T.rnd(201)-100)*error/100000;
+    if(T.rnd(100)<7) continue;
+    if(Math.abs(dt)>GOOD || T.rnd(100)<5) score--;
+    else { score++; if(Math.abs(dt)<=PERFECT) score++; }
+    steps.push([Math.round((note.t+LEAD+dt)*1000),score,0,0]);
   }
-  const pace = 90 + T.rnd(130);
-  for (let at = c.roll * 1000 + pace; at < c.end * 1000; at += pace) steps.push([Math.round(at + LEAD * 1000), ++score, combo, 0]);
-  return ["score", score, Math.ceil((LEAD + c.end + .35) * 1000), steps];
+  return ["score",score,Math.ceil((LEAD+c.end+.35)*1000),steps];
 }

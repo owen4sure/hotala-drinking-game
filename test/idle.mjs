@@ -78,6 +78,18 @@ try {
     }
   });
   await page.goto(url + "?guest=老闆");
+  // 小手機的選單沒有舞台，在首頁確認 3D 畫面能復原。
+  await page.waitForFunction(()=>window.stage?.drawn);
+  // 某一格出錯只少那一格，桌面要自己接回來
+  assert(await page.evaluate(async () => {
+    const paint = stage.paint; let threw = 0;
+    addEventListener("error", e => { if (e.message.includes("故意的")) { e.preventDefault(); } });
+    stage.paint = () => { threw = 1; stage.paint = paint; throw Error("故意的"); };
+    stage.dirty = 2; await new Promise(ok => setTimeout(ok, 300)); window.draws = 0; stage.dirty = 2;
+    await new Promise(ok => setTimeout(ok, 1200)); return threw && window.draws > 0;
+  }), "桌面出錯後要接回來");
+  assert.deepEqual(errors.filter(e=>!e.includes("故意的")),[]);
+  errors.length = 0;
   await page.locator("#solo").click();
   await page.waitForFunction(() => window.App?.sess?.S && window.stage?.drawn);
   async function quiet(name) {
@@ -96,22 +108,13 @@ try {
   await page.locator(".sheet").waitFor();
   await quiet("選單");
   await page.evaluate(() => { App.sheet = null; App.up(); });
-  // 某一格出錯只少那一格，桌面要自己接回來
-  assert(await page.evaluate(async () => {
-    const paint = stage.paint; let threw = 0;
-    addEventListener("error", e => { if (e.message.includes("故意的")) { e.preventDefault(); } });
-    stage.paint = () => { threw = 1; stage.paint = paint; throw Error("故意的"); };
-    stage.dirty = 2; await new Promise(ok => setTimeout(ok, 300)); window.draws = 0; stage.dirty = 2;
-    await new Promise(ok => setTimeout(ok, 1200)); return threw && window.draws > 0;
-  }), "桌面出錯後要接回來");
-  errors.length = 0;
   const games = ["bomb","bottle","tank","minor","timer"];
   const samples = [], rounds = Number(process.env.IDLE_ROUNDS || 15);
   assert(rounds >= 15 && rounds % 5 === 0);
   console.log("round,minutes,dom,nodes,listeners,timers,geometries,textures,allBuffers,allTextures");
   for (let i = 1; i <= rounds; i++) {
     const k = games[(i-1) % games.length];
-    await page.evaluate(k => { App.sess.act("lob",k); App.sess.act("start"); }, k);
+    await page.evaluate(k => { App.sess.T.S.mode="room"; App.sess.act("lob",k); App.sess.act("start"); }, k);
     await page.waitForFunction(k => App.sess.S.game === k && document.querySelector("#app").dataset.dish === k, k);
     await page.waitForTimeout(320);
     assert.equal(await page.evaluate(() => window.locks), 1, k);
@@ -130,6 +133,8 @@ try {
     await page.clock.fastForward(180000);
     if (i % games.length) continue;
     await page.waitForTimeout(1700);
+    await cd.send("HeapProfiler.collectGarbage");
+    await page.evaluate(()=>new Promise(requestAnimationFrame));
     await cd.send("HeapProfiler.collectGarbage");
     const {nodes, jsEventListeners} = await cd.send("Memory.getDOMCounters");
     const sample = await page.evaluate(() => [document.querySelectorAll("*").length, timers.size, stage.r.info.memory.geometries, stage.r.info.memory.textures, resources.Buffer, resources.Texture]);

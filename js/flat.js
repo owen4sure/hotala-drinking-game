@@ -5,20 +5,20 @@ const noop = () => {};
 export function flatStage(cv, lb) {
   return {
     cv, lb, ok: false, seat: new Map(), calm: matchMedia("(prefers-reduced-motion: reduce)").matches,
-    setFrame: noop, clearSeats: noop, say: noop, clink: noop, cheer: noop, result: noop, drink: noop
+    setFrame: noop, clearSeats: noop, say: noop, clink: noop, cheer: noop, result: noop, cancelDrink: noop, drink: noop
   };
 }
 
 export function flatPortraits() {
   return Object.assign(av => flat(av), {
-    body: flat, pose: flat, tub: flat, dish: flatDish, cup: () => "", group: () => "",
+    body: flat, pose: (av, k) => flat(av, k === "act"), tub: flat, dish: flatDish, cup: () => "", group: () => "",
     ready: () => false, actor: () => null, clearActors: noop, show: noop
   });
 }
 
 // 不能跑 3D 的瀏覽器用的平面頭像
-export const flat = av => {
-  const [, , h, hc, sk, w, face, gear] = lookOf(av), key = [h,hc,sk,w,face,gear].join();
+export const flat = (av, raised = false) => {
+  const [, , h, hc, sk, w, face, gear] = lookOf(av), key = [h,hc,sk,w,face,gear,raised].join();
   const cache = flat.cache || (flat.cache = new Map());
   if (cache.has(key)) return cache.get(key);
   const H = PARTS[1].c[hc], S = PARTS[2].c[sk], W = ["#f4ead8", "#d5261c", "#2a5aa0", "#eab42c", "#23283c", "#1d4a66", "#1f7a4d", "#8e2420", "#e79aa6", "#241b19"][w];
@@ -48,6 +48,7 @@ export const flat = av => {
     path("M64 17Q65 0 76 12Q91 7 86 21Q96 33 79 32Q68 44 65 29Q48 24 64 17","#d5261c") + '<circle cx="73" cy="23" r="5" fill="#ffcf33"/>'
   ][gear];
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+    ${raised ? path("M30 83Q5 83 5 43H16Q16 70 35 72Z",W) + path("M5 46Q0 41 1 32L3 21Q6 18 7 22V28L10 16Q14 14 14 19L13 30Q18 25 20 30L16 45Z",S) : ""}
     ${path(back,H)}${path("M14 100Q14 70 50 70T86 100Z",W)}${path("M41 60h18v16q-9 8-18 0Z",S)}
     ${path("M27 40Q27 18 50 18T73 40Q73 69 50 69T27 40",S)}${path(front,H)}
     ${face === 5 ? path("M30 49h12v5H30ZM58 49h12v5H58Z","#ed8468") : ""}

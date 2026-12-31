@@ -1,17 +1,104 @@
-// 賽蝦：分段跑、動手腳有用但不能決定一切、押誰不洩漏
-import { Table, freshState } from "../shared/engine.js"; import { GAMES } from "../shared/games.js";
-let clock = 1e12; Date.now = () => clock; let bad = 0; const ok = (c, m) => { if (!c) { bad++; if (bad < 15) console.log("✗", m); } };
-const mk = n => { const T = new Table(freshState("room")); for (let i = 0; i < n; i++) T.addPlayer("p" + i, "玩家" + i, [0, 0]); T.S.host = "p0"; T.act("p0", "lob", "shrimp"); T.act("p0", "start"); return T; }, A = (T, p, a, x) => T.act(p, a, x, T.S.g.r);
-function play(n, bet, hand) { const T = mk(n); T.ids.forEach((p, i) => A(T, p, "bet", bet(i))); let k = 0, prev = [0, 0, 0, 0, 0];
-  while (T.S.g.ph !== "end" && k++ < 20) { const g = T.S.g; if (g.ph === "race") { ok(g.tr.every((t, i) => t.every((x, q) => x >= (q ? t[q - 1] : prev[i]) - 1e-3 && x <= 1.0001)), "只能往前跑"); prev = g.tr.map(t => t.at(-1)); if (g.leg < 3) ok(Math.max(...prev) < .97, "還沒到終點"); for (const v of ["p0", "tv"]) { const z = T.viewFor(v).g; ok(!z.rk && !z.ps && !z.all.length && Object.keys(z.bets).every(q => q === v), "洩漏押誰"); } clock += 4400; T.pump(); } else if (g.ph === "call") { const z = T.viewFor("tv").g; ok(!Object.keys(z.bets).length && z.rk, "抓人時不能洩漏押誰"); T.ids.forEach(p => A(T, p, "call", 0)); } else { T.ids.forEach((p, i) => A(T, p, "hand", hand(T, i))); } }
-  const g = T.S.g; ok(g.ph === "end" && g.leg === 3 && Math.max(...prev) > .999, "要衝線 " + prev); ok(prev[g.rk[0]] === Math.max(...prev) && prev[g.rk[4]] === Math.min(...prev), "名次跟畫面一致"); return T; }
-const rate = (n, bet, hand) => { let w = 0; for (let z = 0; z < 1500; z++) w += play(n, bet, hand).S.g.rk[0] === 0; return Math.round(w / 15); };
-const base = rate(4, i => i, () => 0), one = rate(4, i => i, (T, i) => i ? 0 : 1), all = rate(8, () => 0, () => 1), all12 = rate(12, () => 0, () => 1), hate = rate(6, i => i % 5, (T, i) => i ? -1 : 1);
-console.log(`一號蝦奪冠：沒人動 ${base}%　四人桌一人幫 ${one}%　八人全幫 ${all}%　十二人全幫 ${all12}%　六人桌五人潑它 ${hate}%`);
-ok(base > 15 && base < 25, "公平"); ok(one > base + 8 && one < 65, "一個人要有感"); ok(all < 92 && all12 < 92, "全推也不能穩贏"); ok(hate < 12, "被圍攻會輸");
-{ const T = mk(3); T.ids.forEach((p, i) => A(T, p, "bet", i)); clock += 4400; T.pump(); A(T, "p0", "hand", 9); A(T, "p0", "hand", "x"); ok(!("p0" in T.S.g.v), "亂傳不理"); A(T, "p0", "hand", 1); clock += 20100; T.pump(); ok(T.S.g.ph === "race" && T.S.g.hands.length === 1, "時間到就開跑"); T.drop("p1"); T.drop("p2"); }
-{ const T = mk(4); T.ids.forEach((p, i) => A(T, p, "bet", i)); clock += 4400; T.pump(); ["p0", "p1", "p2"].forEach(p => A(T, p, "hand", 1)); T.drop("p3"); ok(T.S.g.ph === "race", "最後一個人走了不能卡"); }
-{ const go = f => { const T = mk(4); T.ids.forEach((p, i) => A(T, p, "bet", i)); for (let k = 0; k < 9 && T.S.g.ph !== "call"; k++) { if (T.S.g.ph === "hand") T.ids.forEach(p => A(T, p, "hand", 0)); clock += 4400; T.pump(); } ok(T.S.g.ph === "call", "開獎前要抓人"); const at = i => { const k = T.S.g.rk.indexOf(i); return k === 0 ? 0 : k === 4 ? 2 : 1; }, b = [0, 1, 2, 3].map(at); f(T); return [T.ids.map(i => T.P(i).sips), b, T]; };
-  let [s, b, T] = go(T => { A(T, "p0", "call", ["p0", 0]); ok(!("p0" in T.S.g.v), "不能抓自己"); A(T, "p0", "call", ["p1", 1]); A(T, "p2", "call", ["p1", 1]); A(T, "p3", "call", ["p2", 0]); A(T, "p1", "call", 0); }); ok(s.join() === [b[0], b[1] + 1, b[2], b[3] + 1].join(), "抓到一次只多一口，抓錯自己多一口 " + s + "/" + b); ok(T.S.g.ph === "end" && T.S.g.lose.length === s.filter(x => x).length, "名單跟口數一致");
-  [s, b] = go(T => { clock += 26000; T.pump(); }); ok(s.join() === b.join(), "沒抓人照名次"); [, , T] = go(T => { ["p0", "p1", "p2"].forEach(p => A(T, p, "call", 0)); T.drop("p3"); }); ok(T.S.g.ph === "end", "最後一個走了不能卡"); }
-console.log(bad ? `賽蝦：${bad} 個問題` : "賽蝦 ok"); process.exit(bad ? 1 : 0);
+import assert from "node:assert/strict";
+import { Table, freshState } from "../shared/engine.js";
+import { GAMES } from "../shared/games.js";
+
+let time = 1e12;
+function race(n, mode="room") {
+  const T = new Table(freshState(mode));
+  T.now = () => time;
+  for (let i=0;i<n;i++) T.addPlayer("p"+i, "客"+i, [0,0]);
+  T.S.host = "p0";
+  T.S.slow = 1;
+  T.act("p0","lob","shrimp");
+  T.act("p0","start");
+  if(mode==="room") assert.equal(T.S.g.due-time,8000); else if(n>4) assert(!T.S.game);else assert(!T.S.g.due);
+  return T;
+}
+const act = (T,p,a,x) => T.act(p,a,x,T.S.g.r);
+assert.equal(GAMES.shrimp.how.length,3);
+for (const mode of ["local","room"]) for (const n of [4,10]) {
+  const T = race(n,mode);
+  if (mode==="local" && n>4) continue;
+  for (let round=0;round<2;round++) {
+    const g = T.S.g;
+    if(mode==="local"){time+=60000;T.pump();assert.equal(g.ph,"bet");act(T,"p0","serve");assert.equal(g.due-time,8000);}
+    act(T,"p0","bet",4);assert(!("p0" in g.v));
+    act(T,"p0","bet",0);
+    act(T,"p0","bet",2);
+    assert.equal(g.v.p0,0);
+    for(const p of ["tv","p1"]) {
+      const view = T.viewFor(p).g;
+      assert.equal(view.v.p0,1);
+      assert(!view.bets && !view.tr && !view.rk);
+    }
+    act(T,"p0","open");
+    assert.equal(g.ph,"bet");
+    T.ids.slice(1).forEach((p,i)=>{if(mode==="local"){assert(!g.due);act(T,p,"serve");} act(T,p,"bet",i%3);});
+    assert.equal(g.ph,"race");
+    assert.equal(g.due-time,8000);
+    assert.deepEqual(T.viewFor("tv").g.bets,g.bets);
+    assert(!T.viewFor("tv").g.rk);
+    const rank = [...g.rk];
+    for(const a of ["hand","call","cheer","bet"]) act(T,"p0",a,3);
+    assert.deepEqual(g.rk,rank);
+    assert.deepEqual([...g.style].sort(),[0,1,2]);
+    assert.deepEqual([...rank].sort(),[0,1,2]);
+    const expected = T.ids.map(p=>Number(g.bets[p]===rank[2]));
+    time += 7999; T.pump(); assert.equal(g.ph,"race");
+    time++; T.pump(); assert.equal(g.ph,"end");
+    assert.deepEqual(T.ids.map(p=>Number(g.lose.includes(p))),expected);
+    act(T,"p0","next"); assert.equal(T.S.g.ph,"end");
+    time+=2000;
+    if (mode==="local") act(T,"p0","next");
+    else {
+      T.ids.slice(1).forEach(p=>act(T,p,"next"));
+      assert.equal(T.S.g.ph,"end");
+      act(T,"p0","next");
+    }
+    assert.equal(T.S.g.ph,"bet");
+  }
+}
+const T=race(10);
+act(T,"p0","bet",2);
+time+=8000; T.pump(); assert.equal(T.S.g.ph,"race");
+assert.equal(T.S.g.bets.p0,2);
+assert.equal(Object.keys(T.S.g.bets).length,10);assert.equal(T.S.g.bets.p1,null);
+const lock=structuredClone(T.S.g); T.drop("p1",true,true);
+assert.deepEqual(T.S.g.bets,lock.bets);
+assert.deepEqual(T.S.g.rk,lock.rk);
+time+=8000; T.pump(); assert.equal(T.S.g.ph,"end");
+time+=14999;act(T,"p0","next","all");assert.equal(T.S.g.ph,"end");
+time++;act(T,"p0","next","all");assert.equal(T.S.g.ph,"bet");
+// 舊版欄位不能影響名次。
+const counts=[0,0,0];let wins=0;
+for(let n=0;n<3600;n++){
+  let k=n; T.rnd=m=>{const a=k%m;k=Math.floor(k/m);return a;};
+  const g=T.S.g={ph:"bet",v:Object.fromEntries(T.roster.map(p=>[p,0])),track:0,style:T.shuf([0,1,2])};
+  GAMES.shrimp.open(T,g);
+  counts[g.rk[0]]++;
+  wins+=Number(g.style[g.rk[0]]===g.track);
+}
+assert.deepEqual(counts,[1200,1200,1200]);
+assert.equal(wins,1200);
+console.log("賽蝦 PASS",counts,wins);
+// 舊桌已公布的冠軍不能因還原而換人。
+for (const ph of ["hand","race","call"]) {
+  const S = race(4).S, rk = [2,4,3,1,0];
+  Object.assign(S.g,{ph, legs:3, leg:ph==="hand"?1:3, bets:{p0:2,p1:3}, rk, hands:[["p0",1]]});
+  const restored = new Table(S);
+  assert.equal(S.g.ph,"race");
+  assert.deepEqual(S.g.bets,{p0:2,p1:3});
+  if (ph !== "hand") assert.deepEqual(S.g.rk,rk);
+  assert(!restored.viewFor("tv").g.hands);
+}
+// 全桌同押照常跑，兩種結果都要出現。
+const all=new Set();
+for(let n=0;n<60;n++){
+  const t=race(4),g=t.S.g;
+  for(const id of t.ids)act(t,id,"bet",1);
+  assert.equal(g.ph,"race");
+  time+=8000;t.pump();
+  assert.deepEqual(g.lose,g.rk[2]===1?t.ids:[]);
+  all.add(g.lose.length);
+}
+assert.equal(all.size,2);

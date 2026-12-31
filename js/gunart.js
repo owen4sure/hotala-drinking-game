@@ -2,7 +2,7 @@
 import { TAU, rng, sprite, put, shade, rr, ell, lg, rg, txt, bottleS, capS } from "./fx.js";
 
 const INK = "#2a1610", GOLD = "#ffcf33", MILK = "#fff3dc", RED = "#e0321f";
-const TEAM = ["#2f7fd0", RED, "#2f9e5b"], cast = "rgba(26,9,3,.32)";
+const cast = "rgba(26,9,3,.32)";
 const out = (x, w, c = INK) => { x.lineJoin = x.lineCap = "round"; x.strokeStyle = c; x.lineWidth = w; x.stroke(); };
 const paint = (x, f, w, c) => { if (f) { x.fillStyle = f; x.fill(); } if (w) out(x, w, c); };
 const box = (x, X, Y, a, b, r, f, w, c) => { rr(x, X, Y, a, b, r); paint(x, f, w, c); };
@@ -98,17 +98,22 @@ export const gunS = k => sprite("gun:" + k, 116, 54, x => {
   poly(x, [-4,-6, 7,-5, 2,17, -10,17], tube(x,-4,21,"#995832"), 2.4);
   line(x, [-6,13, 0,13], 2, GOLD); guns[k](x);
 });
-export const pickS = k => sprite("gun:pick:" + k, 64, 64, x => {
-  oval(x, 0, 20, 30, 10, cast);
-  oval(x, 0, 18, 29, 10, "#ffa523", 2, "#a04507");
-  oval(x, 0, 16, 29, 10, "#ffda3b", 2.6, "#fff9a8");
-  poly(x, [-24,0, 24,0, 20,19, -20,19], tube(x,0,19,RED), 2.5);
-  for (let i = -16; i <= 16; i += 8) box(x, i-2.5, 7, 5, 8, 1.6, "#791508", 1, "#ff8053");
-  box(x,-26,-4,52,9,4,"#ff4628",2.4); box(x,-22,-2,44,3,1,"#871307");
-  const s = k === "stick" ? .77 : k === "rocket" ? .81 : .9;
-  turn(x, 0, -7, -.54, s);
-  put(x, gunS(k), -({cap:13,soda:13,stick:20,rocket:13,foam:15})[k], 2);
-  x.restore(); star(x,-23,-14,6); star(x,24,9,4);
+export const pickS = k => sprite("gun:pick:" + k, 102, 86, x => {
+  turn(x,0,-2,-.27,1);
+  const color={soda:"#23649e",stick:"#809536",rocket:RED,foam:"#17969f"}[k];
+  box(x,-17,-4,27,19,7,null,4);
+  line(x,[-4,1,-5,8],4,INK);
+  poly(x,[-26,-4,-6,-4,-14,30,-35,30],"#64361e",3);
+  line(x,[-28,23,-18,23],3,GOLD);
+  box(x,-32,-15,61,19,5,color,3);
+  box(x,24,-13,17,14,2,steel(x,-13,14),3);
+  box(x,37,-16,6,20,2,INK);
+  line(x,[-25,-10,17,-10],3,MILK);
+  if(k==="stick") box(x,-17,-25,35,9,3,"#244251",3);
+  if(k==="soda") box(x,8,3,29,8,2,brass(x,3,8),2);
+  if(k==="foam") oval(x,-9,-18,13,8,"#99efff",3);
+  if(k==="rocket") poly(x,[-11,-6,-3,-14,5,-6,-3,2],GOLD,2);
+  x.restore();
 });
 
 export const capB = () => sprite("gun:capB", 22, 22, x => {
@@ -134,58 +139,6 @@ export const foamB = () => sprite("gun:foamB", 38, 38, x => {
     oval(x,a-.34*r,b-.45*r,.31*r,.18*r,"white",0,null,-.7);
   }
   star(x,3,0,6);
-});
-
-// 鞭炮以同一捲紅紙畫大小兩種，鬧鐘的火花留在引信末端。
-const cracker = () => sprite("gun:cracker", 18, 36, x => {
-  box(x,-7,-14,14,29,3,lg(x,-7,0,7,0,"#a5100b","#ff6241",RED,"#9d130c"),2.3);
-  for (const y of [-11,8]) box(x,-6,y,12,3,0,GOLD);
-  oval(x,0,-14,7,2.6,"#ffb434",1.8); oval(x,0,-14,4,1.4,INK);
-  poly(x,[0,-6,4,0,0,6,-4,0],GOLD);
-});
-export const nadeS = () => sprite("gun:nade", 40, 40, x => {
-  oval(x,0,13,15,5,cast);
-  line(x,[0,1, [-6,-18,7,-10,7,-16]],3.5,INK);
-  dot(x,7,-16,2.2,GOLD,1.4);
-  for (const s of [-1,1]) put(x,cracker(),s*8,3,.73,s*.34);
-  put(x,cracker(),0,3,.85);
-  box(x,-13,2,26,5,2,brass(x,2,5),1.6);
-});
-export const bombS = lit => sprite(lit ? "gun:bomb:on" : "gun:bomb:off", 84, 84, x => {
-  oval(x,0,27,36,12,cast);
-  for (const s of [-1,1]) for (let i = 0; i < 3; i++) put(x,cracker(),s*(17+i*2),-12+i*16,1.13,-s*(1.03-i*.27));
-  put(x,cracker(),0,19,1.1);
-  const fuse = [0,-8, [-6,-37,10,-19,16,-31]];
-  line(x,fuse,6,INK); line(x,fuse,2.5,"#f6bd50");
-  for (const s of [-1,1]) {
-    turn(x, s*16, -12, s*.67);
-    box(x,-4,-10,8,17,3,INK); box(x,-11,-9,22,10,5,brass(x,-10,12),2.5);
-    x.restore();
-  }
-  dot(x,0,5,22,"#803413",2.6); dot(x,0,2,22,brass(x,-20,44),2.8);
-  dot(x,0,2,17.5,lit ? rg(x,0,0,1,19,"#ff8663","#fa2416","#b20f07") : MILK,2);
-  const c = lit ? "#fffad1" : INK;
-  turn(x,0,2);
-  for (let i=0;i<12;i++) { x.rotate(TAU/12); line(x,[0,-15,0,i%3?-14:-12],i%3?1.5:2.5,c); }
-  line(x,[-7,-5,0,0,6,-10],3,c); dot(x,0,0,3,lit?GOLD:RED,1.4);
-  x.restore();
-  if (lit) {
-    dot(x,16,-29,12,rg(x,16,-29,1,12,"#fff9a0","#ffac18aa","#ff450000"));
-    poly(x,[18,-40, [17,-33,28,-31,20,-24], [14,-19,9,-26,11,-33], 14,-30],GOLD,1.8,"#e5410f");
-    star(x,16,-29,6,"white"); star(x,29,-32,4,GOLD); star(x,6,-34,3,GOLD);
-  }
-});
-// 飄帶只在左邊，右邊留透明空間，讓旋轉軸對準角色。
-export const capeS = tm => sprite("gun:cape:" + tm, 100, 60, x => {
-  const c = TEAM[tm];
-  for (const s of [-1,1]) {
-    turn(x,-19,-s*3,s*.45);
-    poly(x,[0,-5, [-14,-12,-19,-1,-28,-6], -24,1,-28,7, [-17,10,-11,1,0,6]],tube(x,-7,14,c),2.3);
-    line(x,[-20,-3,-18,5],2,GOLD); x.restore();
-  }
-  poly(x,[-5,-23, 6,-20, [-8,-2,-2,15,6,21], -5,23, [-17,16,-20,9,-23,0], [-20,-13,-12,-17,-5,-23]],lg(x,0,-22,0,22,shade(c,.46),c,shade(c,-.24)),2.5);
-  line(x,[-4,-19, [-15,-2,-11,13,-3,19]],2,MILK);
-  turn(x,-19,0,.62); box(x,-7,-6,14,12,4,tube(x,-6,12,c),2.3); x.restore();
 });
 
 // 轉盤上的熱炒。瓷盤外沿留一圈青花。
@@ -220,68 +173,6 @@ function dish(k) {
     }
   });
 }
-function candle(x, X, Y) {
-  turn(x,X,Y);
-  oval(x,0,1,9,5,"#bf6816",1.8); oval(x,0,0,7,3,GOLD);
-  box(x,-4,-16,8,17,2,lg(x,-4,0,4,0,"#de341b","#ff9561","#c71f10"),1.5);
-  dot(x,0,-22,14,rg(x,0,-22,1,14,"#ffdd5bba","#ffbf1800"));
-  poly(x,[1,-30, [0,-26,9,-20,1,-16], [-9,-16,-2,-26,1,-30]],GOLD,1.2,"#984513");
-  oval(x,0,-20,2,4,"#fffbe6"); x.restore();
-}
-function table(tm, broken) {
-  return sprite("gun:table:" + tm + broken, 170, 170, x => {
-    const c = TEAM[tm], hem = broken ? "#967449" : GOLD;
-    oval(x,2,20,82,64,cast);
-    const skirt = shade(c,broken ? -.48 : -.41);
-    oval(x,0,14,79,63,skirt,3.5);
-    box(x,-79,-12,158,26,0,skirt);
-    for (const X of [-79,79]) line(x,[X,-12,X,14],3.5);
-    for (let i=-4;i<=4;i++) {
-      const a = i*.33, X = Math.sin(a)*78, Y = Math.cos(a)*61;
-      line(x,[X,Y-10,X,Y+10],3,"#240c0740");
-      line(x,[X+4,Y-10,X+4,Y+8],2,"#fffef338");
-    }
-    oval(x,0,8,78,62,null,3,hem);
-    oval(x,0,-12,79,66,rg(x,-18,-42,6,107,shade(c,.26),c,shade(c,-.28)),3.6);
-    oval(x,0,-12,73,60,null,2.6,hem); oval(x,0,-12,65,53,null,1.2,hem);
-    for (let i=0;i<24;i++) {
-      const a=i*TAU/24; turn(x,69*Math.cos(a),-12+56*Math.sin(a),a);
-      poly(x,[0,-6,2.4,0,0,6,-2.4,0],hem); x.restore();
-    }
-    if (broken) {
-      const r = rng(116);
-      oval(x,0,-12,78,65,rg(x,0,-12,24,75,"#140e0b","#362219","#281712cc","#28171211"));
-      for (let i=0;i<52;i++) {
-        const a = r()*TAU, d = r()*57;
-        oval(x,d*Math.cos(a),-12+d*.82*Math.sin(a),6+r()*14,2+r()*5,"#1d100daa",0,null,a);
-      }
-      for (const [a,b,s] of [[-34,-17,.3],[27,-34,-.4],[21,19,.5]]) {
-        turn(x,a,b,s); oval(x,0,4,22,13,cast);
-        oval(x,0,0,22,13,steel(x,-14,28),2.3);
-        oval(x,0,-3,11,6,"#aeb5b2",1.6,"#5a5148"); oval(x,0,-4,8,4,"#d2cfbf");
-        line(x,[5,12,0,6,6,4,4,1],1.6); x.restore();
-      }
-      for (let i=0;i<24;i++) {
-        const a=r()*TAU, d=r()*56;
-        turn(x,d*Math.cos(a),-12+d*.78*Math.sin(a),a);
-        poly(x,[0,0,6,-2,4,3],i%4?"#716358":"#ff7629"); x.restore();
-      }
-    } else {
-      oval(x,0,-11,52,44,"#340d0940",2,"#ffdb7966");
-      put(x,dish(2),0,-45,.77); put(x,dish(0),-29,-15,1.15,-.21);
-      put(x,dish(1),26,-14,1); put(x,dish(2),1,18,.9);
-      for (const s of [-1,1]) {
-        candle(x,s*52,8);
-        turn(x,s*35,19,s*.66);
-        for (const a of [-2,2]) line(x,[a,-11,a,11],2.6,MILK);
-        x.restore();
-      }
-    }
-  },2);
-}
-export const baseS = tm => table(tm,false);
-export const baseBrokenS = tm => table(tm,true);
-
 // 牆頂的局部座標從左上角開始，正面接著畫在 h 到 h + 32。
 function slab(x,w,h,top,front,r=6) {
   box(x,0,h-13,w,45,r,front,3.4);

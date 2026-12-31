@@ -1,5 +1,5 @@
 // 喊菜：上面是你手上的單，下面是你的檯子。單子要用的東西多半在別人手機上
-import { TAU, clamp, lerp, rr, ell, lg, rg, txt, label, put, sprite, BODY, SIGN } from "./fx.js";
+import { fitName, drawName, TAU, clamp, lerp, rr, ell, lg, rg, txt, label, put, sprite, BODY, SIGN } from "./fx.js";
 import { kitchen, shopWall, shopBar } from "./backdrop.js";
 import { sfx, buzz } from "./audio.js";
 import { teamName } from "../shared/engine.js";
@@ -18,7 +18,7 @@ export function shout(e) {
   const fx = e.fx, g = e.g, A = !!g.A, mk = A ? (g.B.includes(e.me) ? 1 : g.A.includes(e.me) ? 0 : -1) : g.order.includes(e.me) ? 0 : -1, me = e.see ? null : e.me, pan = g.pan, item = me ? pan[me] : [], mine = item.map(i => kinds(i) === "d" ? 3 : kinds(i) === "c" ? 1 : 0);
   let T = 0, t = 0, at = 0, kit = [[0, 0, 0, 0], [0, 0, 0, 0]].slice(0, A ? 2 : 1), ord = {}, win = null, wt = 0, cur = null, inn = 0, gone = null, box = [], hot = [], held = {}, dn = [], pend = 0, lastTap = 0, feed = [], heat = [0, 0], foam = [], boomed = 0, tick = 99, jolt = {}, seenBot = new Set(), callsDue = new Set(), beepAt = 0;
   const pics = {}; let made = -1;
-  const raw = i => { const n = [...e.c.raw(i)]; return n.length > 5 ? n.slice(0, 4).join("") + "…" : n.join(""); }, crewOf = k => A ? k ? g.B : g.A : g.order;
+  const raw = i => e.c.raw(i), crewOf = k => A ? k ? g.B : g.A : g.order;
   const say = (s, c = CREAM, l = 2.6) => { feed.unshift({ s, c, l, a: 0 }); feed.length = Math.min(feed.length, 3); };
   const act = (s, v) => { mine[s] = kinds(item[s]) === "b" ? 0 : v; held[s] = performance.now(); e.sess.live({ k: "c", n: s, s: v }); };
   const down = v => {
@@ -70,7 +70,7 @@ export function shout(e) {
   };
   const hud = (x, W, H, low) => {
     const left = Math.max(0, Math.ceil(LEN - t)), x0 = low ? 62 : 60, y = low ? 26 : 30, R = W - 14;
-    if (A) { const w = low ? W * .36 : (R - x0 - 8) / 2, X = low ? 14 : x0; void X; [0, 1].forEach(s => { const a = x0 + s * ((R - x0 + 8) / 2), bw = (R - x0 - 8) / 2; void w; rr(x, a, y - 20, bw, 40, 11); fil(x, TC[s]); out(x, s === mk ? 4 : 2.5, s === mk ? GOLD : INK); const n = teamName(e.c.S, s); txt(x, n, a + 10, y + 1, size(x, n, 22, bw - 58), "#fff", { a: "left" }); txt(x, kit[s][0], a + bw - 10, y + 1, 30, "#fff", { a: "right" }); }); }
+    if (A) { const w = low ? W * .36 : (R - x0 - 8) / 2, X = low ? 14 : x0; void X; [0, 1].forEach(s => { const a = x0 + s * ((R - x0 + 8) / 2), bw = (R - x0 - 8) / 2; void w; rr(x, a, y - 20, bw, 40, 11); fil(x, TC[s]); out(x, s === mk ? 4 : 2.5, s === mk ? GOLD : INK); const n = teamName(e.c.S, s); txt(x, n, a + 10, y + 1, size(x, n, 22, bw - 58), "#fff", { a: "left" }); if(e.see) txt(x, kit[s][0], a + bw - 10, y + 1, 30, "#fff", { a: "right" }); }); }
     else { label(x, `${kit[0][0]} 道`, x0, y, 32, CREAM, { o: INK, lw: 7, a: "left" }); }
     const gy = y + (low ? 28 : 34), tw = 74; if (!A) label(x, `${left} 秒`, R, y, 32, left < 11 ? "#ff8a70" : GOLD, { o: INK, lw: 7, a: "right" });
     if (low && !A) gauge(x, x0 + 108, y - 9, Math.max(60, W * .4 - x0 - 120), 18, heat[0] / 100); else gauge(x, 16, gy, W - 32 - (A ? tw : 0), 19, heat[Math.max(0, mk)] / 100); if (A) label(x, `${left} 秒`, R, gy + 9, 25, left < 11 ? "#ff8a70" : GOLD, { o: INK, lw: 6, a: "right" }); return gy + 34;
@@ -111,7 +111,7 @@ export function shout(e) {
     const seat = (id, i) => { const r = Math.floor(i / perRow), m = r === rows - 1 ? n - r * perRow : perRow, gw = (W - 30 - side * 2) / m, team = A ? +g.B.includes(id) : 0, X = 15 + side + (i % perRow + .5) * gw, Y = y1 - (rows - 1 - r) * hh * pt, q = ord[id], j = jolt[id] || 0, M = face(id), bounce = q && q.l < 3 ? Math.abs(Math.sin(T * 16 + i)) * 7 : Math.sin(T * 2.4 + i) * 2; if (M) { const S = hh * 1.2, tl = q && q.l < 3 ? Math.sin(T * 24 + i) * .03 : Math.sin(T * 1.6 + i * 2) * .012; x.save(); x.translate(X, Y + 8); x.rotate(tl); x.drawImage(M, -S / 2, -S * .94 - bounce - Math.max(0, j) * 16, S, S); x.restore(); } if (A) { rr(x, X - 26, Y - hh * .98 - 4, 52, 6, 3); fil(x, TC[team]); }
       const by = Y - hh * .98 - (tv ? 20 : 9), bw = Math.min(104, gw - 14); if (q) { const k = clamp(q.l / q.m, 0, 1); rr(x, X - bw / 2, by - 9, bw, 18, 9); fil(x, "rgba(22,8,4,.8)"); rr(x, X - bw / 2 + 3, by - 6, Math.max(12, (bw - 6) * k), 12, 6); fil(x, k > .5 ? "#4cc07a" : k > .27 ? "#ffb02e" : "#ff4a2a"); if (q.l < 3) label(x, "快！", X + Math.sin(T * 30) * 2, by - 30, 30, "#ffd0c0", { o: "#7a100b", lw: 7 }); } if (j > .2) label(x, "接住！", X, by - 32 - (1 - j) * 20, 26, "#9fe8c2", { o: INK, lw: 7 }); if (j < -.2) label(x, "漏掉了", X, by - 32, 24, "#ff9a86", { o: INK, lw: 7 }); return [X, Y]; };
     for (let r = 0; r < rows; r++) { L.forEach((id, i) => { if (Math.floor(i / perRow) === r) seat(id, i); }); if (r < rows - 1) { const Y = y1 - (rows - 1 - r) * hh * pt; rr(x, -10, Y - 12, W + 20, 15, 4); fil(x, "#7a4422"); out(x, 3); } } shopBar(x, W, H);
-    L.forEach((id, i) => { const r = Math.floor(i / perRow), m = r === rows - 1 ? n - r * perRow : perRow, X = 15 + side + (i % perRow + .5) * ((W - 30 - side * 2) / m), Y = y1 - (rows - 1 - r) * hh * pt; label(x, e.tv ? [...raw(id)].slice(0,Math.max(2,Math.floor((W-30-side*2)/m/24))).join("") : raw(id), X, Y + (r === rows - 1 ? 18 : -17), e.tv ? 24 : tv ? n > 8 ? 17 : 22 : 14, CREAM, { w: 900, f: BODY, o: "rgba(22,8,4,.9)", lw: 5 }); });
+    L.forEach((id, i) => { const r = Math.floor(i / perRow), m = r === rows - 1 ? n - r * perRow : perRow, X = 15 + side + (i % perRow + .5) * ((W - 30 - side * 2) / m), Y = y1 - (rows - 1 - r) * hh * pt; drawName(x, fitName(raw(id), (W-30-side*2)/m-6, e.tv ? 24 : tv ? 17 : 14, e.tv ? 24 : 11), X, Y + (r === rows - 1 ? 18 : -17), CREAM, INK); });
     const left = Math.max(0, Math.ceil(LEN - t)), cx = W / 2, big = tv ? 1 : .62, hy = 44 * big + (tv ? 6 : 4);
     if (A) [0, 1].forEach(s => { const bw = Math.min(W * .36, 380), X = s ? W - 20 - bw : tv ? 20 : 20; const Y = tv ? 92 : 64; rr(x, X, Y, bw, 66 * big, 14); fil(x, TC[s]); out(x, 4); const nm = teamName(e.c.S, s); txt(x, nm, X + 16 * big, Y + 34 * big, size(x, nm, 36 * big, bw * .6), "#fff", { a: "left" }); txt(x, `${kit[s][0]} 道`, X + bw - 14 * big, Y + 34 * big, 44 * big, "#fff", { a: "right" }); gauge(x, X, Y + 78 * big, bw, 22 * big, heat[s] / 100); });
     else { const bw = Math.min(W - 60, 620); label(x, `${kit[0][0]} 道`, cx, 102 * big + 12, 76 * big, CREAM, { o: INK, lw: 13 * big }); gauge(x, cx - bw / 2, 152 * big + 14, bw, 26 * big, heat[0] / 100); }

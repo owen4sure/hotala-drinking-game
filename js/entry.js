@@ -1,5 +1,5 @@
 import { flat } from "./flat.js";
-import { randLook, clean, uid } from "../shared/look.js";
+import { randLook, nameInput, cleanName, uid, menu, WIRE } from "../shared/look.js";
 // 首頁與遊戲共用一條連線。規則到齊前只接桌況。
 export function client() {
   const rules = { okSeen(o) {
@@ -14,7 +14,7 @@ export function client() {
   const me = store.get("me") || tabMe() || { id: uid(12), secret: uid(32), name: "", av: randLook() };
   // 以前只有杯子的人：杯子和酒留著，長相先隨機給一個
   if (me.av?.length !== 8) me.av = [...(me.av || [0, 0]).slice(0, 2), ...randLook().slice(2)];
-  if (new URLSearchParams(location.search).has("guest") && local) Object.assign(me, { id: uid(12), secret: uid(32), name: new URLSearchParams(location.search).get("guest") });
+  if (new URLSearchParams(location.search).has("guest") && local) Object.assign(me, { id: uid(12), secret: uid(32), name: cleanName(new URLSearchParams(location.search).get("guest")) });
   let warned = false;
   const saveMe = () => {
     if (local && new URLSearchParams(location.search).has("guest")) return;
@@ -45,24 +45,18 @@ export function client() {
     open() {
       if (this.dead) return; const w = this.w = new WebSocket(API.replace(/^http/, "ws") + "/ws?room=" + this.code); this.pong = Date.now();
       const retry = !!this.S; this.tab ??= uid(16);
-      w.onopen = () => !this.dead && this.w === w && w.send(this.fan ? JSON.stringify({ t: "fan", k: this.fanId ??= fanKey(), name: me.name }) : this.screen ? '{"t":"tv"}' : JSON.stringify({ t: "hi", delta: 1, tab: this.tab, retry, id: me.id, secret: me.secret, name: me.name, av: me.av, seen: rules.okSeen(store.get("seen")) }));
+      w.onopen = () => !this.dead && this.w === w && w.send(this.fan ? JSON.stringify({ t: "fan", wire:WIRE, party:1, talk:1, table6:1,slideSync:1, circuit: 1, bends:1, k: this.fanId ??= fanKey(), name: me.name }) : this.screen ? JSON.stringify({t:"tv",wire:WIRE,party:1,talk:1,table6:1,slideSync:1,circuit:1,bends:1}) : JSON.stringify({ t: "hi", wire:WIRE, party:1, talk:1, table6:1,slideSync:1, circuit: 1, bends:1, delta: 1, fast: 1, tab: this.tab, retry, id: me.id, secret: me.secret, name: me.name, av: me.av, seen: rules.okSeen(store.get("seen")) }));
       w.onmessage = e => { if (this.dead || this.w !== w) return; let m = JSON.parse(e.data);
-        if (m.t === "w" && ["floor", "splash", "race2"].includes(m.k)) {
+        if (m.t === "w" && ["floor", "splash", "race2", "brawl", "gun", "tank", "sumo", "dodge"].includes(m.k)) {
           m = rules.expandFrame?.(m, this.frame);
           if (!m) return;
           this.frame = m;
         }
-        if (m.t === "s" && m.S) { if (!this.up) this.pong = Date.now(); if (!this.sync) this.off = m.now - Date.now(); const back = !this.up; this.S = m.S; this.tv = m.tv || 0; this.fans = m.fans || this.fans; if (m.my) this.my = m.my; if (!this.screen) rules.noteSeen?.(m.S); this.up = true; this.tries = 0; if (m.S.game !== "draw" || m.S.g?.ph !== "draw" && m.S.g?.ph !== "end") this.ink = []; this.redo(back); if (back) this.emit("back"); this.emit("s"); if (!this.sync) this.ping(); }
+        if (m.t === "s" && m.S) { if (!this.up) this.pong = Date.now(); if (!this.sync) this.off = m.now - Date.now(); const back = !this.up; if (m.S.game==="draw" && this.S?.g?.canvas!==m.S.g?.canvas) this.ink=[]; this.olderServer = (m.wire || 0) < WIRE || (m.S.game==="slide" && !!m.S.g && m.S.g.ph!=="end" && !m.S.g.starts); this.S = m.S; this.tv = m.tv || 0; this.fans = m.fans || this.fans; if (m.my) this.my = m.my; if (!this.screen) rules.noteSeen?.(m.S); this.up = true; this.tries = 0; if (m.S.game !== "draw" || m.S.g?.ph !== "draw" && m.S.g?.ph !== "end") this.ink = []; this.redo(back); if (back) this.emit("back"); this.emit("s"); if (!this.sync) this.ping(); }
         else if (m.t === "my") { this.my = m.my; this.emit("s"); }
         else if (m.t === "pos" && m.batch) {
           if (this.S?.g?.ph !== "play" || m.seed !== this.S.g.seed || !rules.GAMES?.[this.S.game]?.score) return;
-          if (m.pot && this.S.g.race) {
-            this.S.g.pot = m.pot;
-            const d = m.batch[m.pot[0]];
-            if (d) d[0] += m.pot[1];
-          }
           for (const p in m.batch) if (p !== this.me) this.emit("pos", { p, d: m.batch[p] });
-          if (m.links) this.emit("links", { seed: m.seed, links: m.links });
         }
         else if (m.t === "pong") { this.pong = Date.now(); const rtt = Date.now() - m.c; if (!this.sync || rtt <= this.rtt + 20) { this.rtt = rtt; this.off = m.now + rtt / 2 - Date.now(); this.sync = 1; } this.lag = rtt; }
         else if (["none", "auth", "full", "moved", "kicked"].includes(m.t)) { this.close(); this.emit("bye", m.t); } else { if (m.t === "ink") this.inked(m); this.emit(m.t, m); } };
@@ -72,14 +66,14 @@ export function client() {
     // 不等瀏覽器走完關閉流程，網路半死不活時那要等很久
     lost() { if (this.dead) return; const w = this.w; this.w = null; try { w?.close(); } catch {} this.up = false; this.sync = 0; this.emit("s"); clearTimeout(this.rt); this.rt = setTimeout(() => this.open(), Math.min(8000, 400 * 2 ** this.tries++)); }
     // 斷線瞬間按的那一下會消失。連回來時，如果還是同一回合、伺服器也沒收到，就補送一次
-    redo(back) { const p = this.pend; if (!p) return; const g = this.S?.g; if (g && g.r === p.r && g.ph === "end" && p.a === "next" && !p.x && !g.rdy?.[this.me] && Date.now() - p.at < 120000) { if (back) this.send({ t: "a", a: "next", x: null, r: p.r }); return; } if (!g || g.r !== p.r || g.ph === "end" || this.me in g.v || Date.now() - p.at > 120000) { this.pend = null; return; } if (back) this.send({ t: "a", a: p.a, x: p.x, r: p.r }); }
+    redo(back) { const p = this.pend; if (!p) return; const g = this.S?.g; if (g && g.r === p.r && g.ph === "end" && p.a === "next" && (!p.x || p.x === "ready") && !g.rdy?.[this.me] && Date.now() - p.at < 120000) { if (back) this.send({ t: "a", a: "next", x: p.x, r: p.r }); return; } if (!g || g.r !== p.r || g.ph === "end" || this.me in g.v || Date.now() - p.at > 120000) { this.pend = null; return; } if (back) this.send({ t: "a", a: p.a, x: p.x, r: p.r }); }
     // 畫布內容留一份在這裡，畫面重開時才補得回來
     send(m) { if (this.screen && m.t !== "ping" && !(this.fan && ["e", "pick", "fv"].includes(m.t))) return false; if (m.t === "ink") this.inked(m); if (this.w?.readyState !== 1) return false; this.w.send(JSON.stringify(m)); return true; }
     ping() {
       // 回前景時，計時器或狀態訊息可能比前景事件早到。
       if (this.background && !document.hidden) { this.background = false; this.pong = Date.now(); }
       if (this.up && !document.hidden && Date.now() - this.pong > 14000) return this.lost();
-      this.send({ t: "ping", c: Date.now() });
+      this.send({ t: "ping", c: Date.now(), wire: WIRE, slideSync:1 });
     }
     act(a, x) { if (this.fan && a === "vote") { this.send({ t: "fv", r: this.S?.g?.r, x }); return; } if (this.screen) return; const r = this.S?.g?.r; if (r !== undefined && !["menu", "kick", "host", "bill", "skip", "wish", "pay", "dry", "law", "tame", "slow", "lead", "same"].includes(a)) this.pend = { a, x: x ?? null, r, at: Date.now() }; this.send({ t: "a", a, x: x ?? null, r }); }
     live(m) { return this.send({ t: "l", ...m }); }
@@ -100,12 +94,15 @@ function start() {
   const { me, saveMe, Room, store, api } = early;
   const get = id => document.getElementById(id);
   const home = get("front"), status = get("joining"), msg = get("message"), name = get("nickname"), code = get("number");
+  const count = get("dishCount");
+  if (count) count.textContent = menu.length + " 款";
   const old = store.get("table"), prac = store.get("solo");
   if (old || (prac?.players?.some(p => !p.bot) && Date.now() - prac.seen < 12 * 3600e3)) {
     early.resume = old ? "table" : "solo";
     get("resume").hidden = false;
     get("resume").textContent = old ? "繼續上次的輪流玩" : "繼續剛剛的練習";
   }
+  name.addEventListener("input", e => { if (!e.isComposing) name.value = nameInput(name.value); });
   get("who").textContent = me.name ? "紀錄" : "取名選造型";
   if (me.name) {
     const face = get("headshot");
@@ -164,7 +161,7 @@ function start() {
   };
   get("identify").onsubmit = e => {
     e.preventDefault();
-    const n = clean(name.value, 8);
+    const n = cleanName(name.value);
     if (!n) return name.focus();
     me.name = n;
     saveMe();

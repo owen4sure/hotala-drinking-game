@@ -13,15 +13,17 @@ function turn(game,ph,t,opts={}) {
     show+"\nreturn useShow;")({documentElement:{classList:{contains:()=>true}}},()=>({}),
       fn=>{const stop=fn(); if(opts.cancel) stop?.();}, f=>{jobs.set(f,f);return f;}, f=>jobs.delete(f),
       n=>sounds.push(n),()=>{},()=>{},{},()=>false);
-  useShow({S:{game},g:{ph,t,to:t,since:0},sess:{now:()=>0,...opts},me:"a"},false);
+  useShow({S:{game},g:{ph,t,to:t,acting:ph==="do",pair:[t],since:0},sess:{now:()=>0,...opts},me:"a"},false);
   for(const fn of jobs.values()) fn();
   return sounds;
 }
-for(const [game,ph] of [["spy","talk"],["king","do"],["sheep","play"],["mine","dare"],["deep","talk"]]){
-  assert.deepEqual(turn(game,ph,"a"),["ding"]);
+for(const [game,ph] of [["spy","talk"],["king","do"],["sheep","play"],["mine","play"],["king","king"],["liar","bid"]]){
+  assert.deepEqual(turn(game,ph,"a"),["ding"],game+" "+ph);
   assert.deepEqual(turn(game,ph,"b"),[]);
   for(const key of ["fan","screen","cancel"]) assert.deepEqual(turn(game,ph,"a",{[key]:true}),[]);
 }
+// 深聊改成全桌自由聊，不再點名。
+for(const opts of [{},{screen:true},{fan:true},{cancel:true}]) assert.deepEqual(turn("deep","talk","a",opts),[]);
 assert.deepEqual(turn("stroke","draw","a"),[]);
 const browser = await chromium.launch({headless:true, executablePath:bin, args:["--mute-audio","--disable-background-networking"]});
 try {
@@ -32,7 +34,7 @@ try {
     localStorage.setItem("ht.mute","1");
     const build = new Function("NOTE","window","localStorage","addEventListener","document","Math","globalThis","Date",source + `
       unlock();
-      return {S,relay,SONG,sfx,setMuted,unlock,music,duck,bandAt(score,k,w) {
+      return {S,SONG,sfx,setMuted,unlock,music,duck,bandAt(score,k,w) {
         if (!mg) { mg=ac.createGain(); mg.connect(bus()); mg.gain.value=score.v || .34; }
         band(score,k,w,!!score.v);
       }};
@@ -141,9 +143,7 @@ try {
     }
     const p=await render("mute",p=>p.sfx("boom"),true);
     await render("lifecycle",()=>{},true);
-    for(const n of Object.keys(p.S)) if(n!=="relay") await render(n,p=>p.sfx(n));
-    for(const key of Object.keys(p.relay)) for(const out of [false,true])
-      await render("relay."+key+"."+(out?"out":"in"),p=>p.sfx("relay",key,out));
+    for(const n of Object.keys(p.S)) await render(n,p=>n==="raceMotor"?p.sfx(n,120):p.sfx(n));
     for(const [name,score] of [...Object.entries(p.SONG),...TUNES.map(s=>[s.n,s])]){
       const step=15/score.b;
       await render("music."+name,p=>{

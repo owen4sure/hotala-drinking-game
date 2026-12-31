@@ -18,10 +18,11 @@ function snapshot(player, state) {
   if (state >= 2) assert(table.act("host", "start"));
   if (state >= 3) {
     for (const id of table.ids) {
-      assert(table.act(id, "vote", 0, table.S.g.r));
-      assert(table.act(id, "cnt", 0, table.S.g.r));
+      assert(table.act(id, "vote", [+(id === "third"),id === "third" ? 3 : 1], table.S.g.r));
     }
     assert.equal(table.S.g.ph, "end");
+    assert.deepEqual(table.S.g.lose, ["third"]);
+    assert.equal(table.P("third").sips,1);
   }
   if (state === 4) assert(table.act("host", "bill"));
   return table.viewFor(player || "tv");

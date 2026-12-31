@@ -1,43 +1,211 @@
-// 神回覆的對決畫面：兩張手寫菜牌從上面垂下來，票一張張貼上去，贏的蓋章、輸的整張掉下去
-import { html, useState, useEffect, useRef, useMemo } from "../vendor/preact.js";
-import { LEN, order, T0, STEP, REVEAL } from "../shared/quip.js";
-import { Zh, useDraft } from "./play.js";
-import { sfx, buzz } from "./audio.js";
-import { useLeft, Clk } from "./word.js";
+import { buzz } from "./audio.js";
+import { html, useState, useEffect } from "../vendor/preact.js";
+import { Gap, Res, Next, Wait, Zh } from "./play.js";
+import { useVote } from "./voteview.js";
+import { useLeft } from "./word.js";
+import { TableArt } from "./art.js";
+import { text } from "../shared/content.js";
+import { key } from "../shared/quip.js";
+import { GAMES, fibInput } from "../shared/games.js";
 
-const sum = d => REVEAL(Object.keys(d.v).length);
-// 空格後面的標點跟著空格走，不會自己跑到下一行開頭
-const Fill = ({ q }) => { const [l0, r = ""] = q.split(/＿+/), o = l0.match(/[「『（《]+$/)?.[0] || "", l = l0.slice(0, l0.length - o.length), z = r.match(/^[。，、？！；：」』》）]+/)?.[0] || ""; return html`${Zh(l)}<span style="white-space:nowrap">${o}<i class="qbl" aria-label="空格"></i>${z}</span>${Zh(r.slice(z.length))}`; };
-const Faces = ({ c, ids, m = 8 }) => html`${ids.slice(0, m).map(p => p === "fans" ? html`<b class="qfan" key=${p}>觀眾</b>` : html`<img key=${p} src=${c.pic(c.P(p)?.av)} alt=${c.raw(p)}/>`)}${ids.length > m && html`<small>+${ids.length - m}</small>`}`;
+function Clock({c}){return html`<b role="timer">${useLeft(c)} 秒</b>`;}
+export function Panel({c,title,children,seconds}){
+  const n=seconds;
+  return html`<${Gap} scene=${c}/><section class="pan talk92">
+    <header><span>${GAMES[c.S.game].n}</span>${n===undefined&&!c.g.endAt?null:n===undefined?html`<${Clock} c=${c}/>`:html`<b role="timer">還剩 ${n} 秒</b>`}</header>
+    <h2>${c.S.game==="quip"&&typeof title==="string"?title.split(/(＿+)/).map(t=>t.startsWith("＿")?html`<span class="blank113">${t}</span>`:Zh(t)):Zh(title)}</h2>${children}</section>`;
+}
+export function End({c,children}){
+  const {g,S}=c, pct=S.game==="letter";
+  const art=["brow","soup","sheep","quip"].includes(S.game)&&!c.sess.screen&&document.documentElement.classList.contains("no3d");
+  return html`${art&&html`<div class="finishArt113"><${TableArt} game=${S.game} phase="end"/></div>`}<div class="pan talk92 finish92">
+    <${Res} c=${c} h=${g.lose?.length?null:"這局免喝"} p=${g.lose?.length?g.why:""}/>
+    ${S.game!=="quip" && g.tab?.length>0 && html`<div class="scores92">${[...g.tab].sort((a,b)=>Number(g.lose.includes(b.id))-Number(g.lose.includes(a.id))).map(z=>html`<div class="line92" data-self=${z.id===c.me && !c.local ? "yes" : null}><img alt="" src=${c.pic(c.P(z.id)?.av)}/><span>${c.raw(z.id)}</span><b>${z.n<0?"棄權":z.n+(pct?"%":S.game==="sign"?" 票":" 分")}</b></div>`)}</div>`}
+    <div class="quotes92">${children}</div>
+    <${Next} c=${c}/></div>`;
+}
+export function Names({c,a,full=[],vote}){
+  return html`<div class="choices92">${c.ids.filter(i=>i!==c.me).map(i=>html`<button key=${i} aria-pressed=${vote && vote.choice===i} disabled=${full.includes(i)||vote?.locked} onClick=${()=>vote?vote.send(i):c.act(a,i)}>${c.raw(i)}${full.includes(i)?" 已滿":""}</button>`)}</div>`;
+}
+function Write({c,d}){
+  const [t,set]=useState(""),k=c.S.game,g=c.g;
+  const [max,hint,label]={
+    fib:[24,g.numeric?"填整數，不用寫單位":"寫一個像真的答案","就掰這個"],letter:[50,"寫一句給這桌朋友","送出，最後公開署名"],
+    quip:[20,"填入你的神回覆","寫好了"],sign:[12,"店名，最多十二字","掛上招牌"]
+  }[k];
+  const invalid=k==="fib"&&g.numeric?!fibInput(t):!key(text(t,max));
+  return html`<form onSubmit=${e=>{e.preventDefault();if(!invalid&&t.trim()&&(k!=="quip"||key(t))) c.act("text",d?[d.d,t]:t)}}>
+    <input inputmode=${g.numeric?"numeric":"text"} aria-label=${hint} placeholder=${hint} maxlength=${max} value=${t} onInput=${e=>set(e.target.value)}/>
+    <button class="b" disabled=${invalid||!t.trim()||k==="quip"&&!key(t)}>${invalid&&t?g.numeric?"請填六位以內整數":"不能只填標點或空白":label}</button></form>`;
+}
+function FibEnd({c}){
+  const {g,sess,raw}=c, game=GAMES.fib;
+  const [,refresh]=useState(0);
+  const elapsed=sess.now()-g.since, until=game.reveal?.(g) || 0;
+  const cards=g.box.map(([t,L],i)=>({t,L,v:Object.keys(g.votes||{}).filter(p=>g.votes[p]===i)}));
+  const fake=cards.filter(b=>b.t!==g.a&&b.v.length).sort((a,b)=>b.v.length-a.v.length);
+  const ms=Math.max(0,elapsed-2000), index=Math.floor(ms/game.step), part=ms%game.step;
+  const b=fake[index], stage=part<180?0:part<420?1:2;
+  const next=elapsed<2000?2000:!b?until:2000+index*game.step+[180,420,game.step][stage];
+  useEffect(()=>{
+    if(elapsed>=until) return;
+    const timer=setTimeout(()=>refresh(n=>n+1),Math.max(1,next-elapsed+1));
+    return ()=>clearTimeout(timer);
+  },[g.r,next,elapsed>=until]);
+  const faces=ids=>ids.map(id=>html`<span key=${id}><img alt="" src=${c.pic(c.P(id)?.av)}/>${raw(id)}</span>`);
+  if(elapsed<until) return html`<${Gap} scene=${c}/><section class="pan talk92 fibShow" aria-live="polite">
+    <header>${elapsed<2000?"收票啦":b?"這句是假的":"正解出爐"}<b>${elapsed>=2000&&b?index+1+" / "+fake.length:"唬爛大王"}</b></header>
+    ${elapsed<2000?html`<h2>誰上當了？</h2><p>${g.q}</p>`:!b?html`<h2>${g.a}</h2><p>${g.q.endsWith("？＿＿")?g.q.slice(0,-2):g.q.replace("＿＿",g.a)}</p>`:
+      html`<h2 key=${index} class=${b.t.length>8?"longFib":""}>${b.t}</h2>
+      <div class="fibFaces">${stage>=1&&html`<b>${b.v.length?"上當了":"沒人上當"}</b>${faces(b.v)}`}</div>
+      <div class="fibFaces maker">${stage===2&&html`<b>${b.L.length?"誰掰的":"店家出的"}</b>${faces(b.L)}`}</div>`}
+  </section>`;
+  return html`<div class="pan talk92 finish92 fibRecap">
+    <${Res} c=${c} h=${g.lose?.length?null:g.botLast?"電腦最後，大家免喝":g.noPlay?"沒人完成作答，這局不算":"全桌同分，免喝"} p=${g.lose?.length?g.tab.some(z=>z.n<0)?"沒寫或沒猜算棄權":g.numeric?"最低分喝，同分比你填的數字誰更近":"最低分":""}/>
+    ${g.void&&html`<p>${g.noPlay||g.void==="idle"?"沒人完成作答":"大家成績相同"}</p>`}
+    <h2>正解是${g.a}</h2>
+    <div class="fibScores fibLedger">${g.tab.map(z=>{
+      const own=cards.find(b=>b.L.includes(z.id)), choice=g.box[g.votes?.[z.id]], hit=g.hit?.[z.id];
+      const caught=z.caught||own?.v||[], lost=g.lose?.includes(z.id);
+      const tied=g.tab.some(r=>r.id!==z.id&&r.total===z.total&&r.gap<z.gap);
+      const why=z.n<0?"漏交":tied?"同分差 "+z.gap:"最低分";
+      return html`<div data-self=${z.id===c.me?"yes":null}>
+        <strong>${raw(z.id)}</strong>
+        <span>${hit?"填 "+g.a+"，寫中免猜":(own?"填 "+own.t:"沒填")+"，"+(choice?"猜 "+choice[0]+(choice[0]===g.a?" 正確":choice[1].length?" 猜錯":" 店家掰的"):"沒猜")}
+          <small>${caught.length?"騙到"+caught.map(raw).join("、"):"沒騙到人"}</small></span>
+        <b>${z.n>=0&&(z.total??z.n)+" 分"}${lost&&html`<small>${why} · 喝</small>`}</b>
+      </div>`;
+    })}</div>
+    <${Next} c=${c}/></div>`;
+}
+export function RoundWait({c,unit="票"}){
+  const {g}=c, waiting=g.need.filter(i=>!(i in g.v));
+  if(g.sealed) return html`<p class="sixWait">${c.ids.length} 人送出</p>`;
+  if(!g.need.length) return null;
+  return html`<p class="sixWait" aria-live="polite">${g.need.length-waiting.length} / ${g.need.length} ${unit}${waiting.length && !(c.S.game==="sneak"&&waiting.length>3)?(waiting.length===1?" · 只等":" · 等")+waiting.map(c.raw).join("、"):""}</p>`;
+}
+export function RoundNames({c,a}){
+  const {g,me,sess}=c;
+  const [ready,setReady]=useState(false);
+  useEffect(()=>{
+    if(a!=="name") return;
+    const timer=setTimeout(()=>setReady(true),850);
+    return ()=>clearTimeout(timer);
+  },[g.r,a]);
+  if(sess.screen||!g.need.includes(me)) return null;
+  if(a==="name"&&!ready) return null;
+  if(me in g.v) return html`<p class="sixPick">你選了 ${c.raw(g.v[me])}</p>`;
+  const candidates=c.ids.filter(i=>i!==me&&i!==g.except&&(!g.targets||g.targets.includes(i)));
+  const offset=a==="name"?0:g.r%(candidates.length||1);
+  return html`<div class=${"choices92 sixNames "+a}>${candidates.slice(offset).concat(candidates.slice(0,offset)).map(i=>html`<button key=${g.r+":"+i} onClick=${()=>c.act(a,i)}>${c.raw(i)}</button>`)}</div>`;
+}
+function Mail({c,e}){
+  const who=e.authors.map(c.raw).join("、"), v=e.votes;
+  const named=Object.entries(e.named||{});
+  return html`<article class="sixVerdict">
+    <b>${who}寫的 · ${e.total?e.hits+" / "+e.total+" 猜中":"沒人投票"}</b>
+    <div>${e.caught?"過半猜中，作者喝一口":named.length?named.map(([p,x])=>c.raw(p)+"點"+c.raw(x)+"喝").join("、"):v?"沒點人":e.authors.includes(c.me)?"點誰喝一口":"等作者點人喝一口"}</div>
+    ${e.mine&&html`<div>你猜${c.raw(e.mine)}</div>`}
+    ${v&&!c.sess.screen&&c.me in v&&html`<div>${v[c.me]?"你猜"+c.raw(v[c.me])+(e.authors.includes(v[c.me])?"，猜對了":"，猜錯了"):"你沒猜"}</div>`}
+  </article>`;
+}
+function Letter({c,left}){
+  const {g,me,sess}=c, named=Object.entries(g.e?.named||{});
+  const hit=g.ph==="show"&&!sess.screen&&named.some(([,x])=>x===me);
+  useEffect(()=>{if(hit) buzz("burst")},[hit,g.r]);
+  const mine=(g.log||[]).filter(e=>me in e.votes);
+  if(g.ph==="end") return html`<${End} c=${c}>
+    ${g.void==="same"&&html`<p>大家都寫「${g.box[0][1]}」，沒人能猜</p>`}
+    ${mine.length>0&&html`<p>你猜中 ${mine.filter(e=>e.authors.includes(e.votes[me])).length} / ${mine.length} 封</p>`}
 
-function Write({ c }) {
-  const { g, me } = c, L = g.mine || [], k = L.findIndex(x => !x.a), x = L[k], [t, set] = useDraft(c), busy = useRef(""), need = g.need || [], wait = need.filter(i => !(i in g.v));
-  const go = safe => { if (!x || busy.current === g.r + ":" + x.d) return; if (!safe && !t.trim()) return; busy.current = g.r + ":" + x.d; sfx(safe ? "clink" : "ok"); buzz(12); c.act(safe ? "safe" : "text", safe ? x.d : [x.d, t]); set(""); setTimeout(() => { busy.current = ""; }, 1500); };
-  const n = useLeft(c, () => go()), mug = useMemo(() => c.sess.screen ? "" : c.pose(me, "think"), [me]), who = html`<ul class="qrd">${g.ids.map(i => html`<li key=${i} class=${i in g.v ? "ok" : ""}><img src=${c.pic(c.P(i)?.av)} alt=""/><span>${c.raw(i)}</span></li>`)}</ul>`;
-  if (c.sess.screen || !g.ids.includes(me)) return html`<div class="qw"><div class="qtop"><b>${c.sess.screen ? "大家正在寫" : "這局已經開始"}</b>${g.endAt > 0 && html`<${Clk} n=${n}/>`}</div><h2>${c.sess.screen ? "兩個人答同一題，越好笑越好" : "等一下你可以投票"}</h2>${who}</div>`;
-  if (!x) return html`<div class="qw"><div class="qtop"><b>寫好了</b>${g.endAt > 0 && html`<${Clk} n=${n}/>`}</div>${L.map(z => html`<div class="qme" key=${z.d}><p><${Fill} q=${z.q}/></p><strong>${z.a}</strong>${z.s > 0 && html`<small>老闆代答</small>`}</div>`)}<div class="qft"><p class="quipHint">先別念出來，等一下投給最好笑的答案</p>${who}<p>${wait.length ? `等 ${wait.map(c.raw).join("、")} 寫完` : "準備開場"}</p>${c.boss && wait.length > 0 && wait.length < need.length && html`<button class="b pap sm" onClick=${() => c.act("open")}>不等了，直接開場</button>`}</div></div>`;
-  return html`<div class="qw"><div class="qtop"><b>${L.length > 1 ? `第 ${k + 1} 題，共 ${L.length} 題` : "你的題目"}</b>${g.endAt > 0 && html`<${Clk} n=${n}/>`}</div><h2 class="qp" key=${x.d}><${Fill} q=${x.q}/></h2><div class="qin"><input class="in" key=${"i" + x.d} maxlength=${LEN} value=${t} placeholder="越好笑越好" aria-label="填進空格的答案" autocomplete="off" enterkeyhint="done" onInput=${e => set(e.target.value)} onKeyDown=${e => e.key === "Enter" && !e.isComposing && go()}/><small>${[...t].length} / ${LEN}</small></div><button class="b" disabled=${!t.trim()} onClick=${() => go()}>寫好了</button><button class="b pap sm" onClick=${() => go(1)}>想不出來，請老闆代答（分數砍半）</button><p class="qtip">還有一人答這題，看誰寫得好笑。</p><img class="qmy" src=${mug} alt=""/></div>`;
+    ${(g.log||[]).map(e=>html`<div class="mailRow"><p>${e.q}</p><${Mail} c=${c} e=${e}/></div>`)}
+    ${g.unread?.length>0&&html`<p>沒抽到 · ${c.names(g.unread)}</p>`}<//>`;
+  if(named.length) return html`<${Panel} c=${c} title="點名啦">
+    <div role="status" class=${"mailCall"+(hit?" mine":"")}>${named.map(([p,x])=>html`<div>${c.raw(p)}點${c.raw(x)}喝</div>`)}</div><//>`;
+  const reading=g.ph==="read", watching=!sess.screen&&g.targets&&!g.targets.includes(me), done=g.own||me in g.v||watching;
+  return html`<${Panel} c=${c} title=${g.box[g.i][1]} seconds=${left}>
+    <p>第 ${g.i+1} / ${g.box.length} 封${reading&&!done?" · 誰寫的？":""}</p>
+    ${reading&&g.previous&&html`<p>上一封你猜${c.raw(g.previous)}</p>`}
+    ${reading?done?html`<p class="sixPick">${watching?"沒寫信，這局旁觀":g.own?"這封是你寫的，裝沒事":"已投給"+c.raw(g.v[me])+"，裝沒事"}</p>`:html`<${RoundNames} key=${g.r} c=${c} a="vote"/>`:
+      html`<${Mail} c=${c} e=${g.e}/><${RoundNames} key=${g.r} c=${c} a="name"/>`}
+    ${reading?html`<p class="sixWait" aria-live="polite">${Object.keys(g.v).length} / ${g.need.length} 票 · 沒投也能被點
+      ${g.wait?.length>0&&html`<br/>等${g.wait.map(c.raw).join("、")}（含作者，作者不用投）`}</p>`:html`<${RoundWait} c=${c} unit="人指定"/>`}<//>`;
+}
+function Shop({c,left}){
+  const {g,me,sess}=c, top=g.top||[];
+  if(g.ph==="end") return html`<div class="pan talk92 finish92">
+    <${Res} c=${c} h=${g.void?"這局不算":g.lose.length?null:"這局免喝"}/>
+    ${g.choice&&html`<p>你投了「${g.choice}」</p>`}
+    ${top.length>1&&html`<p>最高票有好幾位，每位都能點名</p>`}
+    ${!top.length&&html`<p>${g.void==="idle"?"沒人交店名":g.void?"這局不算":"沒有有效票"}</p>`}
+    <h2>${g.q}</h2>
+    ${g.tab.map(({id,n})=>{
+      const card=g.cards.find(z=>z.ids.includes(id));
+      if(card&&card.ids[0]!==id) return null;
+      return html`<div class=${"sixShop"+(top.includes(id)?" best":"")}>
+        <b>${n<0?"未交":n+" 票"}</b><span>${card?.t||"沒掛招牌"}</span>
+        <small>${(card?.ids||[id]).map(p=>c.raw(p)+(top.includes(p)?g.named[p]?"點"+c.raw(g.named[p])+"喝":"沒指定":"")).join("、")}</small></div>`;
+    })}
+    <${Next} c=${c}/></div>`;
+  if(g.ph==="name") return html`<${Panel} c=${c} title=${g.winning?.[0]||"最高票"} seconds=${left}>
+    ${g.winning?.length>1&&html`<div class="otherSigns">${g.winning.slice(1).map(t=>html`<b>${t}</b>`)}</div>`}
+    <p>最高 ${g.tab[0].n} 票 · ${top.map(c.raw).join("、")}</p>
+    ${g.choice&&html`<p>你投了「${g.choice}」</p>`}
+    <strong>點誰喝一口</strong>
+    <${RoundNames} c=${c} a="name"/><${RoundWait} c=${c} unit="人指定"/><//>`;
+  const spectator=!sess.screen&&!g.need.includes(me);
+  const fan=sess.fan, choice=fan?sess.my?.vt?.[0]===g.r?sess.my.vt[1]:null:g.v[me];
+  return html`<${Panel} c=${c} seconds=${left} title=${g.q}>
+    <p>${spectator?"這輪旁觀":choice!=null?"你選了「"+g.cards[choice].t+"」":"點你覺得最好笑的店名"}</p>
+    ${(choice==null||fan)&&html`<div class="choices92 sign92">${g.cards.map((b,i)=>html`<button key=${i} aria-pressed=${i===choice} disabled=${spectator||sess.screen&&!fan||b.own||b.away} onClick=${()=>c.act("vote",i)}>${Zh(b.t)}${b.own?"（你）":b.away?"（離席）":""}</button>`)}</div>`}
+    <${RoundWait} c=${c}/><//>`;
 }
 
-function Duel({ c }) {
-  const { g, me } = c, vote = g.ph === "vote", tv = c.sess.screen, d = g.cur, own = g.own ?? (d ? d.p.indexOf(me) : -1), fv = c.sess.fan && c.sess.my?.vt?.[0] === g.r ? c.sess.my.vt[1] : undefined, can = vote && (c.sess.fan || !tv && (c.local || own < 0 && !(me in g.v))), sel = c.sess.fan ? fv : c.local ? undefined : g.v[me], n = useLeft(c), need = g.need || [], got = need.filter(i => i in g.v).length;
-  const [k, setK] = useState(0), O = d ? order(d.v, d.p.length) : [], end = d && k > O.length, cnt = i => d ? O.slice(0, k).filter(p => d.v[p] === i).length : 0, seen = Math.min(k, O.length);
-  // 開票的進度照伺服器的時間算，每支手機、電視同時翻
-  useEffect(() => { if (vote) { sfx("card"); const h = setTimeout(() => sfx("card"), 350); return () => clearTimeout(h); } let p = -1, h; const f = () => { const t = c.sess.now() - g.since, v = t > sum(d) ? O.length + 1 : Math.max(0, Math.min(O.length, Math.floor((t - T0) / STEP) + 1)); if (v <= O.length) {
-      const next = v === O.length ? sum(d) : T0 + v * STEP;
-      h = setTimeout(f, Math.max(1, next - t + 1));
-    }
-    if (v === p) return; const late = p < 0 && v > 2; p = v; setK(v); if (late) return; if (v > O.length) { sfx(d.full ? "slam" : d.win < 0 ? "bad" : "win"); if (d.full) buzz([40, 30, 90]); else if (d.win >= 0 && d.p[d.win] === me) buzz(40); } else if (v) sfx("clink"); }; f(); return () => clearTimeout(h); }, [g.r]);
-  // 剪影大家共用同一個，看不出是誰；本人的樣子在開票那一刻先畫好
-  const shade = useMemo(() => c.pose(null, "think"), []), guy = useMemo(() => d ? d.p.map((p, i) => c.pose(p, d.win < 0 ? "think" : d.win === i ? "cheer" : "sad")) : [], [d?.p.join()]);
-  const pick = i => { if (!can || i === own) return; sfx("tap"); buzz(12); c.act("vote", i); }, pr = useRef(); pr.current = pick;
-  useEffect(() => { const f = e => { const i = "123".indexOf(e.key); if (e.key.length === 1 && i >= 0 && i < g.box.length && !e.metaKey && !e.ctrlKey) pr.current(i); }; addEventListener("keydown", f); return () => removeEventListener("keydown", f); }, []);
-  const foot = vote ? c.local ? "大家一起指，哪一句比較好笑？點贏的那張" : c.sess.fan ? fv === undefined ? "點一下投票，觀眾席合起來算一票" : "投好了，多數決算觀眾席一票" : tv ? `${got} / ${need.length} 人投了` : own >= 0 ? "你寫的在台上，表情不要露餡" : me in g.v ? `投好了，${got} / ${need.length} 人投了` : "哪一句比較好笑？點一下投票" : !end ? "開票中" : d.win < 0 ? (O.length ? "平手，兩邊都有人笑" : "沒有人投票") : d.tb ? `平手！${c.nm(d.p[d.win])}先拿到票，加二十分` : d.full ? `全部的票都給${c.nm(d.p[d.win])}` : `${c.nm(d.p[d.win])}拿下這題`;
-  return html`<div class=${vote ? "qd2 voting" : "qd2"}><div class="qtop"><b>第 ${g.i + 1} 題，共 ${g.nd} 題</b>${vote && !tv && need.length > 0 && html`<span class="voteCount">已投 ${got} / ${need.length} 人</span>`}${vote && g.endAt > 0 && html`<${Clk} n=${n}/>`}</div><h2 class="qp" key=${"q" + g.i}><${Fill} q=${g.q}/></h2>
-    <div class=${"qsl n" + g.box.length} key=${"s" + g.i}>${g.box.map((t, i) => { const w = end && d.win === i, l = end && d.win >= 0 && !w, v = d ? O.slice(0, k).filter(p => d.v[p] === i) : []; return html`<div key=${i} class=${"qcd c" + i + (w ? " win" : l ? " out" : "") + (w && d.full ? " full" : "")} style=${`--i:${i}`}><button class="qpp" disabled=${!can || i === own} aria-pressed=${sel === i} onClick=${() => pick(i)}><span>${Zh(t)}</span>${sel === i && html`<em>你投的</em>`}${own === i && vote && html`<em>你寫的</em>`}</button>
-      ${w && html`<b class="qst">${d.full ? "神回覆" : d.tb ? "先笑" : "好笑"}</b>`}<div class="qun"><div>${d && html`<div class="qvt"><strong>${seen ? Math.round(cnt(i) / O.length * 100) : 0}<small>%</small></strong><span><${Faces} c=${c} ids=${v} m=${tv && !c.sess.fan ? 10 : 5}/></span></div>`}${end && html`<div class="qby"><img src=${c.pic(c.P(d.p[i])?.av)} alt=""/><b>${c.nm(d.p[i])}</b><u>＋${d.pt[i]}</u>${d.s[i] > 0 && html`<small>代答砍半</small>`}</div>`}</div><i class=${"qgy" + (end ? "" : " who")} key=${"g" + !!end}><img src=${end ? guy[i] : shade} alt=""/></i></div></div>`; })}</div>
-    <p class=${"qfo" + (end ? d.full ? " y" : " e" : "")} role="status" key=${g.r + !!end}>${foot}</p></div>`;
+export function Words(c){
+  const {g,me,S,sess}=c,k=S.game, tv=sess.screen, left=useLeft(c), vote=useVote(c);
+  if(k==="quip") return html`<${Quip} c=${c} key=${g.r} left=${left}/>`;
+  if(k==="letter"&&g.ph!=="write") return html`<${Letter} c=${c} left=${left}/>`;
+  if(k==="sign"&&g.ph!=="make") return html`<${Shop} c=${c} left=${left}/>`;
+  if(g.ph==="end") return html`<${FibEnd} c=${c}/>`;
+  if(k==="fib" && (g.hit || g.missed)) return html`<${Panel} c=${c} title=${g.q} seconds=${left}>
+    <p role="status">${g.hit?"已收卷，你寫中了！先別說出來":"沒交答案，這題棄權"}</p><${Wait} c=${c}/><//>`;
+  if(g.ph==="write"||g.ph==="make"){
+    const d=g.mine?.find?.(z=>!z.a),sent=me in g.v;
+    const title=k==="sign"?"替「"+g.q+"」取個好笑的店名":g.q;
+    return html`<${Panel} c=${c} title=${title} seconds=${left}>
+      ${k==="fib"&&!sent&&html`<p class="fibRule">答對得一分，每騙一人再加一分</p>`}
+      ${k==="quip" && !tv && g.mine?.length>1 && html`<p>已寫 ${g.mine.filter(z=>z.a).length} / ${g.mine.length} 題</p>`}
+      ${tv||sent?html`<p>${sent?["letter","sign"].includes(k)?"已交「"+g.v[me]+"」":"已送出，先別說破":"請在手機上作答"}</p>${["sign","letter"].includes(k)?html`<${RoundWait} c=${c} unit="人交卷"/>`:html`<${Wait} c=${c}/>`}`:html`<${Write} c=${c} d=${d} key=${String(g.r)+":"+d?.d+":"+g.hit}/>`}
+    <//>`;
+  }
+  const choices=g.box.map((b,i)=>({t:k==="fib"?b[0]:b,own:g.mine===i}));
+  return html`<${Panel} c=${c} seconds=${left} title=${g.q}>
+    <p role="status">${vote.note(choices[vote.choice]?.t) || "哪個是真的？"}${g.house>0&&(g.house===1?"有一個是店家掰的":"有 "+g.house+" 個是店家掰的")}</p>
+    <div class=${"choices92 "+k+"92"+(choices.length===4?" fourFib":"")}>${choices.map((b,i)=>html`<button key=${g.r+":"+i} aria-pressed=${vote.choice===i} disabled=${tv || b.own || g.own>=0 || vote.locked} onClick=${()=>vote.send(i)}>${Zh(b.t)}${b.own&&html`<small>你填的</small>`}</button>`)}</div>
+    ${(tv||vote.locked)&&html`<${Wait} c=${c}/>`}
+  <//>`;
 }
-export const Quip = ({ c }) => html`<div class=${"arc qd" + (c.sess.screen && !c.sess.fan ? " big" : "")}>${c.g.ph === "write" ? html`<${Write} c=${c} key=${c.g.r + c.me}/>` : html`<${Duel} c=${c} key=${"d" + c.g.i}/>`}</div>`;
-// 整場最好笑的幾句
-export const best = (g, n = 3) => g.D.flatMap(d => d.p.map((p, i) => ({ p, q: d.q, a: d.a[i], pt: d.pt[i], n: d.n[i], full: d.full && i === d.win }))).filter(x => x.n).sort((a, b) => b.pt - a.pt || b.n - a.n).slice(0, n);
+
+function Quip({c,left}){
+  const {g,me,sess}=c;
+  if(g.ph==="end") return html`<${End} c=${c}>
+    ${g.mutual&&html`<p>互捧的票已扣除</p>`}
+    ${(g.D||[]).map(d=>html`<article class="duel113">${!d.lose?.length&&html`<p>${new Set(d.a.map(key)).size===1?"寫到同一句，這組免喝":"票數一樣，這組免喝"}</p>`}<h2>${d.q.split(/(＿+)/).map(t=>t.startsWith("＿")?html`<span class="blank113">${t}</span>`:t)}</h2>${d.p.map((p,i)=>html`<div class="line92"><b>${c.raw(p)}</b><span>${d.a[i]||"沒寫"}</span><strong>${d.top?.includes(p)?"最高 · ":""}${d.n[i]} 票</strong></div>`)}</article>`)}
+  <//>`;
+  if(g.ph==="write"){
+    const d=g.mine?.find(z=>!z.a)||g.mine?.[0], wait=g.need.filter(i=>!(i in g.v));
+    return html`<${Panel} c=${c} title=${d?.q||"每人寫一句"} seconds=${left}>
+      ${d&&!d.a&&!sess.screen?html`<${Write} c=${c} d=${d}/>`:html`
+        ${d?.a&&html`<p class="key92">你寫了「${d.a}」</p>`}<p>${wait.length===1?"只等":"等"}${c.names(wait)}寫完</p>`}
+    <//>`;
+  }
+  const r=g.reveal,fan=sess.fan, pick=r?g.pick:fan?sess.my?.vt?.[0]===g.r?sess.my.vt[1]:null:g.v[me];
+  const can=!r&&(fan||!sess.screen&&g.own<0&&pick==null);
+  return html`<${Panel} c=${c} title=${g.q} seconds=${left}>
+    <p>第 ${g.i+1} / ${g.nd} 組　${r?r.lose.length?(g.box.includes("")?"沒寫，":"")+c.names(r.lose)+"喝一口":new Set(g.box.map(key)).size===1?"撞句，免喝":"平票，免喝":g.own>=0?"你的回覆上台了":pick!=null?"已投票":"哪句最好笑？"}</p>
+    <div class="choices92 quip92">${g.box.map((t,i)=>html`<button disabled=${!can} aria-pressed=${pick===i} onClick=${()=>c.act("vote",i)}>
+      ${pick===i?"你投了 · ":""}${t||"沒寫"}${r?html`<small>${c.raw(r.p[i])}　${r.n[i]} 票</small>`:null}
+    </button>`)}</div>
+    ${g.wait?.length>0&&html`<p role="status">${g.wait.length===1?"只等":"等"}${g.wait.length>2?g.wait.length+" 人":c.names(g.wait)}投票</p>`}
+  <//>`;
+}

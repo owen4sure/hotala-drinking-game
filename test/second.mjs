@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { GAMES } from "../shared/games.js";
+import { talkStep } from "./endings.mjs";
 import { NOBOT } from "../shared/engine.js";
 import { chromium, bin } from "./lib/browser.mjs";
 const dir = process.env.OUT || mkdtempSync(tmpdir() + "/hotala-");
@@ -30,6 +31,7 @@ try {
     page.on("pageerror",e=>log.push({error:String(e)}));
     try {
       await page.route("**/*", r=>r.request().url().startsWith(origin+"/") ? r.continue() : r.abort());
+      await page.addInitScript({content:"window.talkStep="+talkStep.toString()});
       await page.addInitScript(()=>localStorage.setItem("ht.mute","1"));
       await page.goto(origin+"/?guest=小東");
       await page.getByText("跟電腦練",{exact:true}).first().click({timeout:5000});
@@ -39,8 +41,11 @@ try {
         const real = App.sess;
         ["鹹酥雞加辣","小芳","老王","小林","阿珠","隔壁桌的阿強"].forEach((name,i)=>real.T.addPlayer("guest"+i,name,cast(i+3),1));
         if(room) real.T.S.mode = "room";
+        const {GAMES}=await import("/shared/games.js");
+        const count=Math.min(10,GAMES[k].max||10);
+        real.T.S.players.length=count;
         real.changed();
-        if(real.T.ids.length!==10) throw Error("人數");
+        if(real.T.ids.length!==count) throw Error("人數");
         let clock = Date.now(), seed, n;
         const base = clock;
         const wall=Date.now;
@@ -52,7 +57,7 @@ try {
           const raf=requestAnimationFrame;
           let frame, offset=0;
           window.requestAnimationFrame=f=>raf(t=>{
-            if(f.name==="loop") { frame=f; f(t+offset); }
+            if(f.name==="run") { frame=f; f(t+offset); }
             else f(t);
           });
           clearTimeout(real.tm);
@@ -107,20 +112,62 @@ try {
               n++;
               const g=S.g;
               if(k==="deep"){
-                if(n===1) for(const id of T.ids) T.act(id,"me2",1,g.r);
-                if(n===2) s.act("ask");
-                if(n===3) s.act("next");
+                if(n===1) s.act("next");
+                if(n===2) T.act(T.next(s.me),"stay",null,g.r);
+                if(n===3) s.act("closeTalk");
                 s.changed();
                 if(n===3) break;
                 continue;
+              }
+              // 沒有電腦決策的回合，從該座位實際可見的內容出手。
+              const act=(id,a,x)=>T.act(id,a,x,g.r);
+              if(GAMES[k].tableTalk && window.talkStep(T)){s.changed();continue;}
+              if(k==="spy"&&g.ph==="word") for(const id of T.ids) act(id,"seen");
+              if(k==="spy"&&g.ph==="talk") for(const id of T.ids) act(id,"said","下班會看到");
+              if(k==="stroke"&&g.ph==="word") for(const id of T.ids) act(id,"seen");
+              if(k==="stroke"&&g.ph==="draw") act(g.t,"ink",[[0,9,20,20,300,300]]);
+              if(k==="draw"&&g.ph==="draw"){
+                T.ink=[{group:0,w:9,p:[20,20,300,300]}];
+                for(const id of T.ids) if(id!==g.t) act(id,"guess",0);
+              }
+              if(k==="chain"&&["write","draw","guess"].includes(g.ph)){
+                const r=g.r;
+                clock=g.endAt+250;
+                T.ids.forEach((id,i)=>{
+                  const draw=T.viewFor(id).g.ph==="draw";
+                  act(id,draw?"ink":"text",draw?[[0,9,100,40,70,60]]:"畫圖"+i);
+                });
+                if(g.r!==r){s.changed();continue;}
+              }
+              if(k==="bottle"){
+                if(g.ph==="ready") act(g.from,"spin");
+                if(g.ph==="choose") act(g.t,"kind","ask");
+                if(g.ph==="card") act(g.t,g.count===g.total?"drink":"done");
+              }
+              if(k==="king"&&g.ph==="king"){
+                const nums=T.viewFor(g.t).g.nums;
+                if(!g.q) act(g.t,"task",0);
+                for(const x of nums.slice(0,2)) act(g.t,"give",x);
+              }
+              if(k==="king"&&g.ph==="do"&&!g.acting){
+                clock=g.since+1300;
+                for(const id of GAMES.king.need(T,g)) act(id,"vote",g.pair[0]);
+              }
+              if(k==="bomb"&&g.ph==="run"){clock+=1000;act(g.t,"pass");}
+              if(k==="brow"&&g.ph==="play"){clock+=1000;act(g.refs[0],"hit");}
+              if(g.ph==="end"){s.changed();break;}
+              if(g.ph==="ready" && ["brawl","gun"].includes(k)){s.act("go");continue;}
+              if(L.kind && !L.pre && S.idleUntil && g.ph==="play"){
+                const m=k==="sumo"?{k:"d",a:1,p:1}:k==="tug"?{k:"h",n:0,s:2}:k==="snake"?{k:"i",a:1,u:true}:{k:"i",x:1,y:0};
+                L.msg(s.me,{...m,r:g.r,rd:L.w.rd,n:0});
               }
               player.bot=1;
               if(L.kind && !L.pre){
                 clock+=33; L.loop();
               } else {
-                const at=Math.min(T.dueAt(),s.paintBot());
+                const at=T.dueAt();
                 if(isFinite(at)){
-                  clock=Math.min(clock+3000,Math.max(at,clock)); s.paintBot();
+                  clock=Math.min(clock+3000,Math.max(at,clock));
                   if(T.pump()) s.changed();
                 } else {
                   const act={ready:"go",set:"light",talk:"tovote",out:"more",show:"more"}[g.ph];
@@ -143,8 +190,8 @@ try {
         window.advance=limit=>run(real,limit);
         return info;
       },[k,NOBOT.includes(k),GAMES[k].score && GAMES[k].limit]);
-      if(info.n===9000) throw Error(JSON.stringify(info));
-      const duration={rush:60000,catch:30000,roach:20000,stack:6000,run:4600,order:10000,bang:35000,tray:35000}[k];
+      if(info.n===9000 || !["end","canvas"].includes(info.ph)) throw Error(JSON.stringify(info));
+      const duration=GAMES[k].score && GAMES[k].limit;
       const points=duration ? [0,duration*.43,duration*.86,info.n] :
         [0,Math.floor(info.n/2),Math.max(1,info.n-Math.max(1,Math.floor(info.n*.065))),9000];
       for(let i=0;i<4;i++){
@@ -192,7 +239,7 @@ try {
               if(!visible(b)) blocked.push(b.innerText||b.ariaLabel);
             }
             const tails=[];
-            for(const el of document.querySelectorAll(".pan,.col,.rank,.list")){
+            for(const el of document.querySelectorAll(".pan,.col,.rank,.list,.billList")){
               if(el.scrollHeight<=el.clientHeight || !/auto|scroll/.test(getComputedStyle(el).overflowY)) continue;
               el.scrollTop=el.scrollHeight;
               const last=[...el.querySelectorAll("button,li,p,div")].reverse().find(b=>b.offsetWidth && !b.closest(".foot"));

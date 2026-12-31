@@ -48,7 +48,7 @@ function setup(T) {
 const act = (T, p, a, x) => T.act(p, a, x, T.S.g?.r);
 const send = (R, w, m) => R.webSocketMessage(w, JSON.stringify(m));
 function battle() { const T = table("brawl"); act(T, host, "go"); now = T.S.g.due; T.pump(); assert.equal(T.S.g.ph, "play"); return T; }
-function answer(T, p, n = 0) { act(T, p, "vote", n); act(T, p, "cnt", n); }
+function answer(T, p, n = 0) { act(T, p, "vote", n); }
 function paint() { const T = table("draw"); act(T, T.S.g.t, "word", 0); return T; }
 // 只跑畫面的判斷，省掉舞台、音效與 DOM
 const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
@@ -72,7 +72,7 @@ test("2 重建不延長交棒", async () => {
 });
 test("3 作答時閒置可接手，固定倒數不行", () => {
   const show = T => ui(app.match(/function Lead\([\s\S]*?\n}/)[0] + ";return Lead({c})", { S: T.viewFor(b), me: b, sess: { mode: "room", now: Date.now }, raw: String });
-  const T = table("never"), D = paint();
+  const T = table("deep"), D = table("never");
   assert.ok(!show(T)); now += 91000; assert.ok(T.away()); assert.ok(show(T)); assert.ok(!show(D));
   assert.ok(act(T, b, "lead"));
 });
@@ -118,14 +118,14 @@ test("6 舊分頁重連不能搶座，重新整理和換手機可以", async t =
 });
 test("7 斷線者回來旁觀，下局全桌按完再加入", () => {
   const T = table("never"), seven = ids.slice(0, 7);
-  ids.forEach(i => answer(T, i)); T.lost(last); seven.forEach(i => act(T, i, "next"));
+  ids.forEach(i => answer(T, i)); T.lost(last); now+=2000; seven.forEach(i => act(T, i, "next"));
   assert.deepEqual(T.viewFor(b).g.need, seven); T.addPlayer(last);
   act(T, host, "host", last); assert.equal(T.S.host, last); assert.ok(T.on(last));
   assert.equal(T.next(seven.at(-1)), host); answer(T, last, 1); assert.ok(!(last in T.S.g.v));
   seven.forEach(i => answer(T, i)); assert.equal(T.S.g.ph, "end"); assert.equal(T.P(last).rounds, 1);
-  seven.forEach(i => act(T, i, "next")); assert.equal(T.S.g.ph, "end"); act(T, last, "next");
+  now+=2000; seven.forEach(i => act(T, i, "next")); assert.equal(T.S.g.ph, "end"); act(T, last, "next");
   assert.deepEqual(T.viewFor(last).g.need, ids);
-  const B = table(); B.lost(last); act(B, host, "lob", "bomb"); act(B, host, "start");
+  const B = new engine.Table(engine.freshState("room")); [...ids.slice(0,5),last].forEach(i=>B.addPlayer(i,i)); B.lost(last); act(B, host, "lob", "bomb"); act(B, host, "start");
   B.addPlayer(last); B.S.opt.bomb = 2; act(B, host, "light"); act(B, B.S.g.t, "pass", last);
   assert.notEqual(B.S.g.t, last);
   const D = table(); D.lost(last); D.begin("draw"); D.addPlayer(last);
@@ -133,8 +133,8 @@ test("7 斷線者回來旁觀，下局全桌按完再加入", () => {
   assert.equal(D.viewFor(last).g.word, undefined); assert.ok(!D.viewFor(last).g.need.includes(last));
 });
 test("8 截止當下先結算", () => {
-  const T = table("never"); ids.slice(0, 7).forEach(i => answer(T, i)); act(T, last, "vote", 1);
-  now = T.dueAt(); act(T, last, "cnt", 1); assert.equal(T.S.g.cn, 0); assert.ok(T.S.g.nap.includes(last));
+  const T = table("never"); ids.slice(0, 7).forEach(i => answer(T, i));
+  now = T.dueAt(); act(T, last, "vote", 1); assert.equal(T.S.g.cn, 0); assert.equal(T.P(last).sips,1); assert.deepEqual(T.S.g.miss,[last]);
 });
 test("9 收據印出後不能再欠或還", () => {
   const T = table(); T.drink([b]); act(T, b, "owe", T.S.sip.id); T.drink([b]); const key = T.S.sip.id;
@@ -149,17 +149,29 @@ test("10 聊天中不提示合併，成功才通知房主", async () => {
   await send(R, w, { t: "a", a: "same", x: [host, "new"] }); assert.notEqual(w.last("say")?.m, "接好了，紀錄都在");
   await send(R, w, { t: "a", a: "same", x: [b, "new"] }); assert.equal(w.last("say")?.m, "接好了，紀錄都在"); assert.equal(R.T.P("new").rounds, 1);
 });
-test("11 最後一筆畫完立刻結算、重建，作品還在", async () => {
-  const f = setup(paint()), R = await f.boot(), g = R.T.S.g;
+test("11 作畫重建保留最後一筆，回顧與結算清空", async () => {
+  const T=paint(), state=T.S.g;
+  for(let i=1;i<state.groups[0].length;i++){
+    now=state.due; T.pump(); assert.equal(state.ph,"recap");
+    now=state.due; T.pump(); assert.equal(state.i,i);
+  }
+  const f=setup(T), R=await f.boot(), g=R.T.S.g;
   await send(R, f.W.find(w => w.at.id === g.t), { t: "ink", k: 1, h: 2, w: 8, p: [1, 2, 3, 4] });
-  now = g.endAt; await R.alarm(); assert.equal(g.ph, "end");
+  R.saveInk();
+  const mid=await f.boot(), view=f.socket();
+  await send(mid,view,{t:"tv"});
+  assert.deepEqual(view.last("ink")?.all[0]?.p,[1,2,3,4]);
+  now=g.endAt; await R.alarm(); assert.equal(g.ph,"draw"); // 路上的最後一筆多等一秒
+  now=R.T.dueAt(); await R.alarm(); assert.equal(g.ph,"recap");
+  assert.deepEqual((await f.boot()).T.ink,[]);
+  now=g.due; await R.alarm(); assert.equal(g.ph,"end");
   const back = await f.boot(), screen = f.socket();
-  await send(back, screen, { t: "tv" }); assert.deepEqual(screen.last("ink")?.all[0]?.p, [1, 2, 3, 4]);
+  await send(back, screen, { t: "tv" }); assert.equal(screen.last("ink"),undefined); assert.deepEqual(back.T.ink,[]);
   await send(back, f.W[0], { t: "a", a: "menu" }); assert.deepEqual((await f.boot()).T.ink, []);
 });
-test("12 中途旁觀不算場次，有猜就算", () => {
-  const T = paint(); T.addPlayer("watch"); T.addPlayer("guess"); act(T, "guess", "say", "試猜");
-  now = T.S.g.endAt; T.pump(); assert.equal(T.P("watch").rounds, 0); assert.equal(T.P("guess").rounds, 1);
+test("12 新客試猜仍是旁觀者", () => {
+  const T = paint(); T.addPlayer("watch"); T.addPlayer("guess"); assert.equal(act(T, "guess", "say", "試猜"),false);
+  now = T.S.g.endAt; T.pump(); assert.equal(T.P("watch").rounds, 0); assert.equal(T.P("guess").rounds, 0);
 });
 
 test("R5-1 作廢、正常結算和回菜單都解除旁觀", () => {
@@ -171,7 +183,7 @@ test("R5-1 作廢、正常結算和回菜單都解除旁觀", () => {
     else if (exit === "end") T.end();
     else act(T, host, "menu");
     assert.equal(T.S.bench, undefined);
-    if (exit === "void") { ids.forEach(i => act(T, i, "next")); assert.equal(T.S.g.ph, "ready"); }
+    if (exit === "void") { now+=2000; ids.forEach(i => act(T, i, "next")); assert.equal(T.S.g.ph, "ready"); }
   }
 });
 test("R5-2 首次握手失敗仍主動入座，收到狀態才算重連", t => {
@@ -196,12 +208,23 @@ test("R5-5 回前景先送心跳，持續收不到回覆才斷線", t => {
 test("R5-6 選單、指定分隊和積分賽只算連線的人", () => {
   const T = table(), S = T.S; S.players.length = 4; T.lost("p3");
   act(T, host, "lob", "brow"); act(T, host, "opt", 2);
-  assert.ok(act(T, host, "start")); assert.ok(!S.g.A); act(T, host, "menu");
+  assert.ok(act(T, host, "start")); assert.ok(S.g.coop); assert.deepEqual([...S.g.A].sort(),[host,b,"p2"]); assert.deepEqual(S.g.B,[]); act(T, host, "menu");
   act(T, host, "cup", ["new"]); S.side = { p0: 0, p1: 1, p2: 0 };
-  act(T, host, "cup", ["ready"]); act(T, host, "cup", ["game", "sumo"]);
+  act(T, host, "cup", ["ready"]); assert.ok(!act(T, host, "cup", ["game", "sumo"]));
   T.lost("p2"); act(T, host, "cup", ["go"]); assert.equal(S.cup.mode, "duel"); assert.ok(!S.game);
   assert.ok(!T.can("likely"));
   assert.ok(ui(app.match(/^const whyNot = .*$/m)[0] + ';return whyNot(c,"likely")', { S, ids: T.ids, sess: { mode: "room" } }));
+});
+test("舊選單選到不能玩的動作款，只提示房主且不換款",async()=>{
+  const T=table();
+  for(const x of [["new"],["ready"]]) assert(act(T,host,"cup",x));
+  const f=setup(T),R=await f.boot(), S=R.T.S;
+  const pick=(w,k)=>send(R,w,{t:"a",a:"cup",x:["game",k]});
+  await pick(f.W[0],"tank");assert.equal(S.cup.k,"tank");
+  R.T.lost("p7");
+  await pick(f.W[1],"race2");assert(!f.W[1].last("say"));
+  await pick(f.W[0],"race2");assert.match(f.W[0].last("say").m,/兩隊人數相同/);
+  assert.equal(S.cup.k,"tank");assert(!f.W[1].last("say"));
 });
 test("R5-7 舊版投給旁觀者只提醒本人，能改投", async () => {
   const T = table(); T.lost(last); T.begin("likely"); T.addPlayer(last);
@@ -213,7 +236,7 @@ test("R5-7 舊版投給旁觀者只提醒本人，能改投", async () => {
 test("R5-8 深聊旁觀房主能換題，最後一人離席也接得上", () => {
   for (const leave of [true, false]) {
     const T = table(); T.S.players.length = 2; T.lost(host); T.begin("deep"); T.addPlayer(host);
-    if (leave) { T.drop(b, false, true); assert.equal(T.S.g.t, host); }
-    assert.ok(act(T, host, "next")); assert.ok(T.ids.includes(host));
+    if (leave) { T.drop(b, false, true); assert.equal(T.S.g.t, undefined); assert(!T.P(host).wins); }
+    assert.ok(act(T, host, "next")); now+=3000; T.pump(); assert.ok(T.ids.includes(host));
   }
 });

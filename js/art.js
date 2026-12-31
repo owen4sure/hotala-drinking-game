@@ -1,18 +1,26 @@
-// 搶杯、憋八秒用的插圖。全部是 SVG，動作用 CSS 做
+// 搶杯、心裡讀秒用的插圖。全部是 SVG，動作用 CSS 做
 import { html, useLayoutEffect, useRef } from "../vendor/preact.js";
 const INK = "#2a1610", SKIN = ["#f2c193", "#e0a878", "#f7d3ae", "#c98d5f"], SLV = ["#d5261c", "#2f7fd0", "#2f9e5b", "#a04fc0", "#f0a81f", "#1fa9a5", "#ef6fa0", "#6b7bd6", "#8a5a3a", "#5b6470", "#b7c53a", "#d98a5a"];
 // 從上往下看的手，手指朝上
-const Reach = ({ i = 0 }) => html`<g stroke="#6d3517" stroke-width="4" stroke-linejoin="round"><rect x="-30" y="84" width="60" height="420" rx="12" fill=${SLV[i % 12]} stroke=${INK}/><path d="M-30 106h60" stroke="rgba(255,255,255,.4)" stroke-width="5"/><path d="M-21 92V60q-18-14-16-34l-20-18q-7-9 1-15t15 1l16 14V-32q0-9 8-9t8 9v-14q0-9 8-9t8 9v14-8q0-9 8-9t8 9v15q0-8 7.500-8t7.500 8v52q0 24-18 36v29z" fill=${SKIN[i % 4]}/><path d="M-13-28V-2M3-32V-3M19-28V-2" fill="none" stroke-width="3" stroke-linecap="round"/></g>`;
-const Rays = ({ c, n = 18 }) => html`<g fill=${c}>${Array.from({ length: n }, (_, i) => { const a = i / n * 6.2832, w = 3.1416 / n * .92; return html`<path d=${`M0 0L${900 * Math.cos(a - w / 2)} ${900 * Math.sin(a - w / 2)}L${900 * Math.cos(a + w / 2)} ${900 * Math.sin(a + w / 2)}Z`}/>`; })}</g>`;
-export function Snatch({ go, mine, others, n }) {
-  return html`<svg class=${"snt" + (go ? " go" : "")} viewBox="-195 -330 390 660" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <g class="rays"><${Rays} c=${go ? "#ffe171" : "#8d150e"}/></g>
-    <ellipse cx="0" cy="82" rx="186" ry="180" fill="rgba(30,4,0,.4)"/><circle cx="0" cy="66" r="180" fill="#5e3014"/><circle cx="0" cy="58" r="178" fill="#a8622c"/><circle cx="0" cy="58" r="164" fill="#c47a3a"/>
-    <g fill="none" stroke="#a8622c" stroke-width="5" opacity=".75"><path d="M-150 10q150 26 300 0M-160 60q160 24 320 0M-150 112q150 22 300 0M-112 160q110 18 224 0M-116-44q116 20 232 0"/></g>
-    ${others.map((o, i) => { const L = others.length, a = L < 2 ? 180 : 68 + i / (L - 1) * 224; return html`<g key=${o.id} transform=${`translate(0 58) rotate(${a})`}><g class=${"hnd" + (o.hit ? " hit" : "")} style=${`--d:${(i * .13) % .5}s`}><${Reach} i=${i + 1}/></g></g>`; })}
-    <g transform="translate(0 58)"><g class="mug"><ellipse cx="6" cy="14" rx="70" ry="68" fill="rgba(50,15,0,.4)"/><path d="M56-24h26q16 0 16 24T82 24H56" fill="none" stroke=${INK} stroke-width="22"/><path d="M56-24h26q16 0 16 24T82 24H56" fill="none" stroke="#dff1f6" stroke-width="13"/><circle r="64" fill="#cfe6ec" stroke=${INK} stroke-width="5"/><circle r="54" fill="#f5b22a" stroke=${INK} stroke-width="4"/><path d="M-50-6q-2-34 28-42 18-8 36 2 32 6 34 34 6 20-10 36-14 22-40 20-26 4-38-16-14-14-10-34z" fill="#fffaf0"/><g fill="#efe2c4"><circle cx="-20" cy="-18" r="9"/><circle cx="16" cy="-24" r="6"/><circle cx="24" cy="10" r="10"/><circle cx="-12" cy="20" r="7"/><circle cx="2" cy="-2" r="5"/></g></g></g>
-    ${mine !== null && html`<g transform="translate(0 58)"><g class=${"hnd me" + (mine ? " hit" : "")}><${Reach} i=${0}/></g></g>`}
-    ${mine && html`<g class="spl" transform="translate(0 58)" fill="#fffaf0" stroke=${INK} stroke-width="3">${Array.from({ length: 11 }, (_, i) => html`<circle r=${7 + i % 3 * 4} style=${`--x:${Math.round(Math.cos(i * .571) * (130 + i % 4 * 18))}px;--y:${Math.round(Math.sin(i * .571) * (130 + i % 3 * 22))}px`}/>`)}</g>`}
+const Reach = ({ i = 0 }) => html`<g stroke="#6d3517" stroke-width="4" stroke-linejoin="round"><rect x="-30" y="84" width="60" height="147" rx="12" fill=${SLV[i % 12]} stroke=${INK}/><path d="M-30 106h60" stroke="rgba(255,255,255,.4)" stroke-width="5"/><path d="M-21 92V60q-18-14-16-34l-20-18q-7-9 1-15t15 1l16 14V-32q0-9 8-9t8 9v-14q0-9 8-9t8 9v14-8q0-9 8-9t8 9v15q0-8 7.500-8t7.500 8v52q0 24-18 36v29z" fill=${SKIN[i % 4]}/><path d="M-13-28V-2M3-32V-3M19-28V-2" fill="none" stroke-width="3" stroke-linecap="round"/></g>`;
+export function Snatch({mine,others}) {
+  const seats=others.map((o,i)=>({...o,a:others.length<5?360*(i+1)/(others.length+1):46+268*i/(others.length-1),i:i+1}));
+  if (mine) seats.push({...mine,a:0,i:0});
+  return html`<svg class="rxTable" viewBox="-180 -180 360 360" aria-hidden="true">
+    <circle r="157" fill="#793510"/><circle r="150" fill="#bb6329"/>
+    <circle r="139" fill="#a4491d" stroke="#de893b" stroke-width="2"/>
+    <circle r="99" fill="#8c3118" stroke="#bb6329" stroke-width="3"/>
+    <circle r="92" fill="none" stroke="#e89749" stroke-width="1.5" stroke-dasharray="3 5"/>
+    ${seats.map(o=>html`<g key=${o.id} transform=${"rotate("+o.a+")"}>
+      <g class=${o.hit?"rxPalm reached":"rxPalm"}><g transform=${o.i?"translate(0 113) scale(.32)":"translate(0 114) scale(.43)"}><${Reach} i=${o.i}/></g></g>
+    </g>`)}
+    ${seats.map(o=>{
+      const a=o.a*Math.PI/180;
+      const letters=[...o.name], long=letters.length>4;
+      return html`<g key=${o.id} transform=${"translate("+(-151*Math.sin(a))+" "+151*Math.cos(a)+")"}>
+        <text text-anchor="middle" stroke="#2a1610" stroke-width="4" stroke-linejoin="round" paint-order="stroke" y=${long?-2:5} style=${letters.length>=4?"font-size:12px":""} fill=${o.i?o.hit?"#8df0b4":"#fff7df":"#ffce44"}>${letters.slice(0,4).join("")}${long && html`<tspan x="0" dy="13">${letters.slice(4).join("")}</tspan>`}</text>
+      </g>`;
+    })}
   </svg>`;
 }
 // 憋氣的啤酒杯。抖動速度固定，不會洩漏過了幾秒
@@ -170,6 +178,17 @@ function prop(x,k,end) {
   const { path, oval, box, down, across, pair } = brush(x);
   const brass=across(-65,68,"#a65113","#ffe598","#ffb026","#924015");
   if(k==="spy"||k==="sneak"||k==="never") cat(x,k,end);
+  if(k==="king"){
+    x.rotate(end ? .09:-.08);
+    oval(0,57,74,13,"#48170e80");
+    path("M-67 34L-84 -48L-36 -14L0 -73L36 -14L84 -48L67 34Z",brass,tea,3);
+    path("M-53 21L-66 -23L-31 0L0 -51L31 0L66 -23L53 21Z",red);
+    box(-70,19,140,28,9,brass,tea);
+    box(-61,28,122,8,4,"#b02a14");
+    for(const a of [-82,0,82]) oval(a,a?-49:-74,10,10,rice,gold,4);
+    path("M0 -30L19 -3L0 22L-19 -3Z",rice,gold,4);
+    path("M0 -18L9 -3L0 10L-9 -3Z","#187354");
+  }
   if(k==="minor"){
     oval(0,65,47,12,brass,tea);
     box(-8,-52,16,117,6,across(-8,8,"#af5213",rice,gold,"#993609"),tea);
@@ -234,6 +253,45 @@ function prop(x,k,end) {
     for(let j=0;j<21;j++) box(-24+j*5,39,2,j%5?8:17,1,tea);
     box(78,28,11,43,2,down(28,70,rice,"#917457"),tea);
   }
+  if(k==="soup"||k==="sheep"){
+    oval(0,48,94,23,rice,tea);
+    oval(0,48,86,18,null,"#335f81",3);
+    if(k==="soup"){
+      box(-32,45,64,15,6,"#337397",rice);
+      path("M-85 -6Q-69 59 0 54Q69 59 85 -6",rice,tea);
+      path("M-79 10Q0 53 79 10",null,"#235976",5);
+      oval(0,-5,86,31,rice,"#296083",5);
+      oval(0,-3,75,23,"#bc561e",gold,3);
+      path("M36 -6L79 -66",null,rice,12);
+      for(const [a,b] of [[-28,-9],[12,3],[43,8],[-51,4],[-13,11]]) oval(a,b,6,4,null,"#afe06e",3);
+      for(const a of [-34,-4,26]) path("M"+a+" -32q-14 -11 -3 -23t-1 -23",null,"#ffefccba",5);
+    }else{
+      oval(0,-43,15,12,brass,tea);
+      path("M-80 34Q-72 -39 0 -37Q72 -39 80 34Q0 60 -80 34",down(-35,40,rice,gold,"#ba5120"),tea);
+      path("M-55 4Q-43 -19 -15 -24",null,rice,6);
+      box(-92,31,184,11,5,brass,tea);
+      pair(()=>path("M60 -31L78 -48M74 -13L95 -20",null,gold,5));
+    }
+  }
+  if(k==="quip"||k==="gossip"){
+    pair(i=>{
+      x.translate(34,20*i);x.rotate(-.12);
+      path("M-27 -47H47Q65 -47 65 -29V3Q65 21 47 21H32L49 46L8 21H-27Q-44 21 -44 4V-30Q-44 -47 -27 -47",i>0?gold:rice,tea);
+      for(let j=-1;j<=1;j++) oval(10+j*23,-12,7,7,i>0?red:tea);
+    });
+    if(k==="gossip") cat(x,"spy",end);
+  }
+  if(k==="sign"||k==="brow"){
+    if(k==="brow") {x.translate(0,11);cat(x,"sneak",end);x.translate(0,-56);x.scale(.68,.68);}
+    else {
+      pair(()=>path("M58 -83V-33",null,brass,6));
+      box(-98,-50,196,116,10,brass,tea);
+    }
+    box(-90,-43,180,98,6,red,gold,4);
+    box(-82,-35,164,82,3,null,rice,2);
+    x.fillStyle=rice;x.font='bold 49px "PingFang TC",sans-serif';x.textBaseline="middle";x.textAlign="center";
+    x.fillText(k==="brow"?"？":"營業中",0,8);
+  }
   if(k==="fib"){
     x.translate(0,6); x.rotate(end ? -.15 : .09);
     path("M-45 -7Q-80 -40 -94 -29L-85 0L-95 29Q-65 28 -45 9Z",red,gold);
@@ -254,7 +312,7 @@ function prop(x,k,end) {
   if(end) for(const [a,b,s] of [[-83,-56,1],[74,-68,.76],[-91,45,.61],[90,34,.7]]) star(x,a,b,s);
 }
 
-export const dishesWithArt = new Set(["far","fib","letter","likely","minor","never","sneak","spy"]);
+export const dishesWithArt = new Set(["king","brow","sheep","soup","gossip","quip","sign","far","fib","letter","likely","minor","never","sneak","spy"]);
 export const propFrames = game => [false,true].map(done => sprite("prop:"+game+done,220,200,x=>prop(x,game,done),2));
 
 export function TableArt({ game, phase }) {

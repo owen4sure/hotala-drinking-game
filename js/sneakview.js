@@ -1,89 +1,92 @@
-// 誰偷喝：角色牌、晚上動手腳、天亮對質、投票、攤牌
-import { html, useState, useEffect, useLayoutEffect, useRef } from "../vendor/preact.js";
-import { ROLE } from "../shared/sneak.js";
-import { Pan, Gap, Wait, Next, Res } from "./play.js";
-import { useLeft, Clk } from "./word.js";
-import { sfx, buzz } from "./audio.js";
+import { RoundWait } from "./quipview.js";
+import { buzz,sfx } from "./audio.js";
+import { html,useRef,useEffect,useState } from "../vendor/preact.js";
+import { FULL } from "../shared/sneak.js";
+import { Pan, Gap, Next, penalty, drinkTitle } from "./play.js";
+import { useVote } from "./voteview.js";
+import { useLeft } from "./word.js";
 
-// ── 角色牌 ── 每張都是半身像，線條粗細一致。畫布 120×120
-const K = "#2a1610", SK = "#f3c39b", SD = "#dc9c70", L = `stroke="${K}" stroke-width="3.600" stroke-linejoin="round" stroke-linecap="round"`, N = `fill="none" ${L}`, T = `fill="none" stroke="${K}" stroke-width="2.600" stroke-linecap="round"`;
-const p = (d, f) => `<path d="${d}" fill="${f}" ${L}/>`, sh = (d, f, o = 1) => `<path d="${d}" fill="${f}" opacity="${o}"/>`, dot = (x, y, r = 2.7) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${K}"/>`;
-const body = (c, d, x = 60, w = 34) => p(`M${x - w} 124q-2-31 21-35h26q23 4 21 35z`, c) + sh(`M${x + 15} 91q13 6 12 31h5q0-26-17-31z`, d, .55);
-const neck = (x = 60, s = SK) => p(`M${x - 8} 80h16v11q-8 7-16 0z`, s), head = (x = 60, y = 58, s = SK) => `<ellipse cx="${x - 25}" cy="${y + 4}" rx="5.500" ry="7" fill="${s}" ${L}/><ellipse cx="${x + 25}" cy="${y + 4}" rx="5.500" ry="7" fill="${s}" ${L}/>` + p(`M${x - 25} ${y - 6}q0-23 25-23t25 23v10q-1 25-25 25t-25-25z`, s) + sh(`M${x + 14} ${y + 21}q9-7 9-18v-9q-3 21-20 28 7 1 11-1z`, SD, .45);
-const cheek = (x, y, o = .5) => `<ellipse cx="${x - 16}" cy="${y}" rx="5" ry="3.400" fill="#ef6b57" opacity="${o}"/><ellipse cx="${x + 16}" cy="${y}" rx="5" ry="3.400" fill="#ef6b57" opacity="${o}"/>`;
-const bottle = (x, y, r = 0, c = "#2f8f55") => `<g transform="translate(${x} ${y}) rotate(${r})">${p("M-5-34h10v13q8 6 8 14v26q0 4-4 4h-18q-4 0-4-4v-26q0-8 8-14z", c)}${sh("M-9-6v24h4v-26q-4 1-4 2z", "#fff", .35)}<path d="M-13-3h26v13h-26z" fill="#fff3dc" ${L}/><path d="M-6-40h12v8h-12z" fill="#f0b64a" ${L}/></g>`;
-const mug = (x, y, s = 1, r = 0) => `<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})"><path d="M11-6h8q5 0 5 6v4q0 6-5 6h-8" ${N}/>${p("M-13-12h25v29h-25z", "#f5b52e")}${sh("M-9-5v18h4v-18z", "#fff", .4)}${p("M-16-11q-3-8 5-8 2-7 9-5 7-5 11 2 9-1 6 8-2 4-7 2-3 5-8 1-6 3-9 0-5 3-7 0z", "#fffaf0")}</g>`;
-const ART = {
-  thief: ["#8e1d18", "#c8382c", body("#3b3340", "#1e1824") + neck() + head() + sh("M36 52q24-8 48 0v13q-12 4-20-2h-8q-8 6-20 2z", K) + `<ellipse cx="49" cy="58" rx="5.500" ry="4.200" fill="#fff"/><ellipse cx="71" cy="58" rx="5.500" ry="4.200" fill="#fff"/>` + dot(51.5, 58) + dot(73.5, 58) + `<path d="M50 74q11 7 20-3" ${N}/>` + p("M32 45q0-27 28-27t28 27q-28-9-56 0z", "#3b3340") + p("M31 48q29-12 58 0v-8q-29-12-58 0z", "#574c5e") + `<path d="M44 26q4-4 9-5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".3"/>` + bottle(33, 100, -16) + p("M42 103q-15-9-21 1 5 10 17 7z", SK)],
-  cam: ["#134a78", "#2b78b4", body("#2b6ca3", "#123f66") + p("M52 90l8 12 8-12z", "#fff3dc") + p("M57 101h6l3 21h-12z", "#d5261c") + neck() + head() + `<circle cx="49" cy="60" r="9" fill="#dff3ff" ${L}/><circle cx="72" cy="60" r="9" fill="#dff3ff" ${L}/><path d="M58 60h5" ${N}/>` + dot(51, 61, 3.2) + dot(74, 61, 3.2) + `<path d="M54 76h13" ${N}/>` + p("M31 45q-1-24 29-25t29 25l3 5q-32-11-64 0z", "#17466f") + p("M52 28h16v10q-8 6-16 0z", "#ffcf33") + `<g transform="translate(94 32) rotate(14)">${p("M-15-10h26v17h-26z", "#fffaf0")}${p("M-15-10l-9 3v11l9 3z", "#7d6553")}<circle cx="4" cy="-1.500" r="3" fill="#e8372b"/><path d="M0 8v9" ${N}/></g>`],
-  swap: ["#4c2a6e", "#7f4fae", body("#f6ead0", "#cbb48c") + p("M52 90l8 8 8-8 3 10-11-3-11 3z", "#d5261c") + neck() + head() + dot(50, 60) + dot(70, 60) + `<path d="M44 51q5-4 10-2M76 51q-5-4-10-2" ${T}/><path d="M50 71q10 9 20 0" ${N}/>` + cheek(60, 69, .4) + p("M29 43q31 11 62 0l3 6q-34 12-68 0z", "#241a2e") + p("M39 44l-3-33q24-8 48 0l-3 33q-21 6-42 0z", "#342541") + p("M38 35q22 6 44 0l-1 10q-21 6-42 0z", "#d5261c") + `<g transform="translate(25 97) rotate(-18)">${p("M-10-15h20v29h-20z", "#fffaf0")}<path d="M0-7l5 7-5 7-5-7z" fill="#d5261c"/></g><g transform="translate(96 97) rotate(18)">${p("M-10-15h20v29h-20z", "#fffaf0")}<path d="M0-7l5 7-5 7-5-7z" fill="#1d6aa8"/></g><path d="M44 112q16 9 32 0M71 107l6 5-5 6" fill="none" stroke="#ffcf33" stroke-width="4.500" stroke-linecap="round" stroke-linejoin="round"/>`],
-  mix: ["#0f5a4c", "#23957c", body("#e98a2b", "#a85210") + neck() + p("M33 66q-7-36 27-40 34 4 27 40l-5 6v-20h-44v20z", "#6d3a1d") + head() + p("M35 51q-2-24 25-24t25 24q-9-3-13-10-15 10-37 10z", "#6d3a1d") + `<path d="M44 57l9 4-9 4M76 57l-9 4 9 4" ${N}/><path d="M50 72h20q-1 11-10 11t-10-11z" fill="#8e1d18" ${L}/>` + sh("M54 78h12q-2 4-6 4t-6-4z", "#f58a7a") + [-1, 0, 1].map(i => `<g transform="translate(${60 + i * 31} ${i ? 104 : 109}) rotate(${i * 9})">${p("M-9-13h18l5 25h-28z", i ? "#d5261c" : "#ffcf33")}<path d="M-12 6h24" ${N}/></g>`).join("") + `<path d="M37 84q-8-3-12 3M83 84q8-3 12 3" fill="none" stroke="#fff3dc" stroke-width="3.500" stroke-linecap="round"/>`],
-  drunk: ["#a24a10", "#e2832a", body("#dfe6ec", "#9fb0be") + neck(60, "#f2a285") + head(60, 58, "#f5ab8c") + cheek(60, 69, .95) + `<path d="M43 59q6 6 12 0M65 59q6 6 12 0" ${N}/><path d="M50 74q5-5 9 0t9 0" ${N}/>` + p("M35 46q-1-20 25-20t25 20q-25-8-50 0z", K) + p("M33 49q27-13 54 0v-9q-27-13-54 0z", "#1d6aa8") + p("M84 41l17-7 1 9-15 5zM85 47l14 9-6 7-11-11z", "#1d6aa8") + `<path d="M46 40l5 6M58 37l4 7M70 39l3 6" stroke="#ffcf33" stroke-width="2.800" stroke-linecap="round"/>` + mug(28, 101, .95, -20) + p("M39 108q-7-11-15-3 1 10 12 9z", "#f5ab8c") + `<circle cx="98" cy="80" r="4.500" fill="none" stroke="#fff3dc" stroke-width="2.600"/><circle cx="106" cy="67" r="3" fill="none" stroke="#fff3dc" stroke-width="2.400"/>`],
-  pair: ["#93215a", "#d3558d", `<g transform="translate(-9 25) scale(.8)">${body("#1d6aa8", "#0f3f6a", 46)}${neck(46)}${head(46)}${dot(38, 60)}${dot(56, 60)}<path d="M39 71q8 8 16 0" ${N}/>${cheek(46, 69)}${p("M20 49q-1-26 26-25 27 0 25 25-10-1-15-10-13 10-36 10z", K)}</g><g transform="translate(31 25) scale(.8)">${body("#d5261c", "#93130d", 74)}${p("M44 72q-8-46 30-48 38 2 30 48-8 5-10-3v-18h-40v18q-2 8-10 3z", "#8a4a22")}${neck(74)}${head(74)}${dot(64, 60)}${dot(82, 60)}<path d="M65 71q8 8 16 0" ${N}/>${cheek(74, 69)}${p("M48 51q0-24 26-24t26 24q-14 0-22-12-8 11-30 12z", "#8a4a22")}</g>` + mug(49, 106, .66, 14) + mug(72, 106, .66, -14) + `<path d="M60 77v-9M50 80l-6-7M70 80l6-7" stroke="#ffcf33" stroke-width="4" stroke-linecap="round"/>` + sh("M60 34q-13-9-9-17 5-6 9 1 4-7 9-1 4 8-9 17z", "#ffcf33")],
-  goat: ["#33424b", "#637985", p("M60 17q50 2 50 53 0 33-14 44h-72q-14-11-14-44 0-51 50-53z", "#1f1c20") + sh("M24 48q8-22 28-25-15 9-20 30z", "#fff", .22) + p("M52 6h16v14h-16z", "#7a4a26") + body("#8fae3c", "#5d7a1c") + p("M36 91l10 33h-9l-9-28zM84 91l-10 33h9l9-28z", "#7a4a26") + neck() + head(60, 60) + `<path d="M43 53l10 3M77 53l-10 3" ${T}/>` + dot(50, 62) + dot(70, 62) + `<path d="M51 78q9-8 18 0" ${N}/>` + sh("M84 50q-5 8 0 11 6-3 0-11z", "#7fd0f5") + p("M35 53q-1-21 25-22 26 1 25 22-6-1-10-8-9 5-17 1-10 7-23 7z", "#4a2a1e")],
-  guest: ["#8a5a12", "#d9a032", body("#1f8a5b", "#0f5a39") + p("M49 89l11 9 11-9 4 6-15 11-15-11z", "#fff3dc") + neck() + head() + dot(50, 60) + dot(70, 60) + `<path d="M49 70q11 11 22 0z" fill="#fff" ${L}/>` + cheek(60, 69) + p("M35 52q-3-27 25-26 29-1 25 26-7-3-9-12-12 8-22 3-6 8-19 9z", "#5a3319") + mug(92, 98, 1) + p("M81 104q-2-12 7-12t9 6-3 12z", SK)],
-};
-const FACE = {}; for (const k in ART) { const [a, b, s] = ART[k]; FACE[k] = `<svg viewBox="0 0 120 120" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><path d="M0 0h120v120H0z" fill="${b}"/>${[...Array(9)].map((_, i) => { const t = i / 9 * 6.283, w = .16; return `<path d="M60 64L${60 + Math.cos(t - w) * 130} ${64 + Math.sin(t - w) * 130}L${60 + Math.cos(t + w) * 130} ${64 + Math.sin(t + w) * 130}z" fill="${a}" opacity=".5"/>`; }).join("")}<ellipse cx="60" cy="122" rx="54" ry="9" fill="${a}"/>${s}</svg>`; }
-const Face = ({ k, c = "" }) => html`<i class=${"rf " + c} dangerouslySetInnerHTML=${{ __html: FACE[k] || "" }}></i>`;
-const BACK = html`<svg viewBox="0 0 60 60" aria-hidden="true"><g fill="none" stroke="#f0b64a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><path d="M24 6h12v11q8 5 8 14v20q0 3-3 3H19q-3 0-3-3V31q0-9 8-14z"/><path d="M25 30q0-6 5-6t5 5-5 7v3M30 45v.5"/></g></svg>`;
-const Card = ({ k, up, on, c = "" }) => html`<button class=${`rcd ${c}${up ? " on" : ""}`} onClick=${on} aria-label=${up ? `你是${ROLE[k][0]}，點一下蓋起來` : "翻開你的身分牌"}><span><i>${BACK}<b>你是誰</b><small>點一下翻開</small></i><i>${up && html`<${Face} k=${k}/><b>${ROLE[k][0]}</b>`}</i></span></button>`;
-
-// ── 晚上要做的事 ──
-const Mids = ({ sel, on }) => html`<div class="mids">${[0, 1, 2].map(i => html`<button key=${i} class="o" aria-pressed=${sel.includes(i)} onClick=${() => { sfx("card"); on(i); }}>${BACK}<b>第 ${i + 1} 張</b></button>`)}</div>`;
-const Ppl = ({ c, ids, sel, on, claim, clues }) => html`<div class="spp">${ids.map(i => html`<button key=${i} class="o" data-clue=${clues?.includes(i) || undefined} aria-pressed=${sel.includes(i)} onClick=${() => { sfx("tap"); on(i); }}><img class="cup" src=${c.pic(c.P(i)?.av)} alt=""/><span>${c.raw(i)}${claim && html`<small>${claim[i] ? `自稱${ROLE[claim[i]][0]}` : "什麼都沒說"}</small>`}</span></button>`)}</div>`;
-function Night({ c }) {
-  const { g, me } = c, k = g.me, [sel, set] = useState([]), [md, mode] = useState("p"), ids = g.ids.filter(i => i !== me), mates = g.mates || [], names = L => L.map(c.raw).join("、"), go = x => { sfx("ok"); buzz(20); c.act("night", x); };
-  const add = (x, n) => set(sel.includes(x) ? sel.filter(q => q !== x) : [...sel, x].slice(-n)), one = x => set(sel[0] === x ? [] : [x]);
-  const btn = (t, x, dis) => html`<div class="foot"><button class="b" disabled=${dis} onClick=${() => go(x)}>${t}</button></div>`, skip = t => html`<button class="b pap sm mt" onClick=${() => go(0)}>${t}</button>`;
-  if (k === "thief" && mates.length) return html`<p class="nt">你的同夥是<b>${names(mates)}</b>，等一下互相罩。</p>${btn("知道了", 1)}`;
-  if (k === "thief") return html`<p class="nt">今晚只有你偷喝。挑一張沒人拿的牌偷看，等一下就說你是那個。</p><${Mids} sel=${sel} on=${one}/>${btn(sel.length ? "偷看這張" : "先挑一張", sel[0], !sel.length)}`;
-  if (k === "pair") return html`<p class="nt">${mates.length ? html`跟你一起來的是<b>${names(mates)}</b>，他是好人。` : "另一張「一起來的」沒人拿，你今天是一個人來的。"}</p>${btn("知道了", 1)}`;
-  if (k === "cam") return html`<div class="seg mt">${[["p", "看一個人"], ["m", "看沒人拿的兩張"]].map(([v, t]) => html`<button aria-pressed=${md === v} onClick=${() => { sfx("tap"); mode(v); set([]); }}>${t}</button>`)}</div>${md === "p" ? html`<${Ppl} c=${c} ids=${ids} sel=${sel} on=${one}/>${btn(sel.length ? `看${c.raw(sel[0])}的牌` : "先挑一個人", sel, !sel.length)}` : html`<${Mids} sel=${sel} on=${x => add(x, 2)}/>${btn(sel.length === 2 ? "看這兩張" : `再挑 ${2 - sel.length} 張`, sel, sel.length !== 2)}`}`;
-  if (k === "swap") return html`<p class="nt">挑一個人跟他換牌，天亮會告訴你換到什麼。</p><${Ppl} c=${c} ids=${ids} sel=${sel} on=${one}/>${btn(sel.length ? `跟${c.raw(sel[0])}換` : "先挑一個人", sel[0], !sel.length)}${skip("今晚不換")}`;
-  if (k === "mix") return html`<p class="nt">挑兩個人，把他們的牌對調。你不會知道誰拿到什麼。</p><${Ppl} c=${c} ids=${ids} sel=${sel} on=${x => add(x, 2)}/>${btn(sel.length === 2 ? "把他們對調" : `再挑 ${2 - sel.length} 個人`, sel, sel.length !== 2)}${skip("今晚不亂換")}`;
-  if (k === "drunk") return html`<p class="nt">你喝太多了，會拿錯牌。挑一張沒人拿的跟你換，換到什麼你也不知道。</p><${Mids} sel=${sel} on=${one}/>${btn(sel.length ? "就拿這張" : "先挑一張", sel[0], !sel.length)}`;
-  return html`<p class="nt">先點個你懷疑的人，這次不算投票。</p><${Ppl} c=${c} ids=${ids} sel=${sel} on=${one}/>${btn(sel.length ? `我懷疑${c.raw(sel[0])}` : "先挑一個人", sel[0], !sel.length)}`;
+function Cask({ wine }) {
+  const level = 130 * wine / FULL;
+  return html`<svg class="tapCask" viewBox="0 0 230 182" role="img" aria-label=${"剩 " + wine + " 格"}>
+    <path fill="#853a20" d="M39 15Q14 88 39 166Q115 181 191 166Q216 88 191 15Z"/>
+    <path fill="#ab502c" d="M54 19Q37 90 54 163L176 163Q193 90 176 19Z"/>
+    <path stroke="#592812" stroke-width="3" fill="none" d="M65 20Q49 90 65 166M165 20Q181 90 165 166"/>
+    <path stroke="#e4af50" stroke-width="11" fill="none" d="M35 34Q115 49 195 34M34 143Q115 158 196 143"/>
+    <ellipse cx="115" cy="16" rx="77" ry="11" fill="#57270d" stroke="#d5813b" stroke-width="5"/>
+    <rect x="72" y="26" width="86" height="138" rx="6" fill="#fff1cd"/>
+    <rect x="76" y=${160-level} width="78" height=${level} fill="#ffb719"/>
+    <path d="M77 56h12M77 82h12M77 108h12M77 134h12" stroke="#74350d" stroke-width="2"/>
+    <text x="117" y="110" fill="#661d0e" text-anchor="middle" font-size="54" font-weight="900">${wine}</text>
+  </svg>`;
 }
-// 天亮以後，自己知道的事
-const nm = k => html`<b>${ROLE[k][0]}</b>`, mid = i => `沒人拿的第 ${+i.slice(1) + 1} 張`;
-function Know({ c }) {
-  const { g } = c, f = g.info || {}, k = g.me, isMid = i => /^m\d$/.test(i) && !g.ids.includes(i), see = (f.see || []).map(([i, r]) => html`<li>${isMid(i) ? mid(i) : c.raw(i)}是${nm(r)}</li>`), li = x => html`<li>${x}</li>`;
-  return html`<ul class="know"><${Face} k=${f.now || k}/><li class="nightRole">昨晚拿到${nm(k)}</li>${f.mates?.length > 0 && li(html`${k === "thief" ? "同夥是" : "一起來的是"}<b>${f.mates.map(c.raw).join("、")}</b>`)}${k === "pair" && !f.mates?.length && li("另一張一起來的沒人拿")}${see}${f.with && li(html`你跟${c.raw(f.with)}換了牌，現在你是${nm(f.now)}`)}${f.two && li(`你把${c.raw(f.two[0])}和${c.raw(f.two[1])}的牌對調了`)}${"took" in f && li("你換了一張牌，不知道自己現在是誰")}${f.hunch && li(`第一眼懷疑${c.raw(f.hunch)}`)}${k === "goat" && li("讓大家投你，你就贏了")}</ul>`;
+// 按鈕離場就丟掉手指，避免最後一次按回跨到下一局。
+function Thumb({c,cooling,press}) {
+  const {g}=c, finger=useRef(null), [held,setHeld]=useState(false), [early,setEarly]=useState(false);
+  const release=(e,a)=>{
+    if(finger.current!==e.pointerId) return;
+    finger.current=null;
+    setHeld(false);
+    setEarly(g.peek && g.me==="thief" && a==="lift");
+    c.act(a);
+  };
+  const down=e=>{
+    e.preventDefault();
+    if(finger.current!=null || !e.isPrimary) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    finger.current=e.pointerId;
+    setHeld(true);setEarly(false);
+    if(g.progress>0) press(c.sess.now());
+    c.act("hold");
+  };
+  return html`<div class="sixThumb" role="button" aria-label="按住不放" aria-pressed=${held}
+    data-wait=${g.peek?"yes":"no"} onContextMenu=${e=>e.preventDefault()}
+    onPointerDown=${down} onPointerUp=${e=>release(e,"lift")}
+    onPointerCancel=${e=>release(e,"cancel")} onLostPointerCapture=${e=>release(e,"cancel")}>
+    ${early&&g.peek?"太快，沒偷到":held?g.peek?"按好了，等開始":cooling?"按住，等一下":"已按住":"拇指按住這裡"}
+  </div>`;
 }
-const count = d => { const m = new Map(); d.forEach(k => m.set(k, (m.get(k) || 0) + 1)); return [...m]; };
-const Deck = ({ g, on, mine }) => html`<div class="rdk">${count(g.deck).map(([k, n]) => { const b = html`<${Face} k=${k}/><b>${ROLE[k][0]}</b>${n > 1 && html`<em>${n} 張</em>`}`; return on ? html`<button key=${k} class="o" aria-pressed=${mine === k} onClick=${() => { sfx("tap"); on(k); }}>${b}</button>` : html`<div key=${k} class="o">${b}</div>`; })}</div>`;
-const Claims = ({ c, clues }) => { const { g, me } = c; return html`<p class="hd2">大家說自己是誰${g.suspects && "，按存疑，結算才揭曉"}</p><ul class="clm">${g.ids.map(i => { const k = g.claim[i]; return html`<li key=${i + (k || "")} data-clue=${clues?.includes(i) || undefined} class=${k ? "y" : ""}><img class="cup" src=${c.pic(c.P(i)?.av)} alt=""/><span>${i === me ? "你" : c.raw(i)}<small>${k ? ROLE[k][0] : "還沒說"}</small></span>${k && (!g.suspects || i === me) && html`<${Face} k=${k}/>`}${g.suspects && i !== me && html`<button class="cheer" aria-label=${"懷疑" + c.raw(i)} disabled=${g.suspects.includes(i)} onClick=${() => c.act("cheer", i)}>${g.suspects.includes(i) ? "可疑" : "存疑"}</button>`}</li>`; })}</ul>`; };
-
 export function sneak(c) {
-  const { g, me } = c, inn = g.ids.includes(me), scr = c.sess.screen, who = scr || !inn, [up, show] = useState(false), [see, look] = useState(true), [pick, choose] = useState(null), left = useLeft(c), was = useRef(g.ph);
-  useEffect(() => { choose(null); if (was.current !== g.ph) { was.current = g.ph; if (g.ph === "talk") { sfx("ding"); buzz([40, 60, 40]); look(true); } else if (g.ph === "vote") { sfx("go"); buzz(60); } } if (g.ph === "night") show(false); }, [g.r]);
-  if (g.ph === "night") return html`<${Gap} scene=${c}/><${Pan} c><${Clk} n=${left}/>${who ? html`<h2>${scr ? "天黑了，看自己的手機" : "這局已經開始，下一局就換你"}</h2><p>每個人都在偷偷做一件事。這局有這些牌，三張沒人拿。</p><${Deck} g=${g}/><${Wait} c=${c}/>` : me in g.v ? html`<h2>今晚的事辦好了</h2><p>先想一句自我介紹，天亮後看誰跟你搶身分。</p><div class="mt"><${Card} k=${g.me} up=${up} c="s" on=${() => { sfx("card"); show(!up); }}/></div><${Wait} c=${c} open=${false}/>` : html`<h2>${up ? "輸贏看最後的牌" : "點牌看身分"}</h2><div class="nit"><${Card} k=${g.me} up=${up} c=${up ? "s" : ""} on=${() => { sfx("card"); show(!up); }}/>${up && html`<p class="rds">${ROLE[g.me][1]}</p>`}</div>${up ? html`<${Night} c=${c}/>` : html`<p class="mt">先看身分，再照提示行動。</p>`}`}<//>`;
-  // 蓋牌時一起收起名單上的提示。
-  const f = !who && see && g.info;
-  const clues = f ? [f.hunch, f.with, ...(f.two || []), ...(f.mates || []), ...(f.see || []).map(x => x[0])] : [];
-  const slip = !who && html`<div class=${"slip" + (see ? "" : " no")}>${see ? html`<${Know} c=${c}/><button class="lk" onClick=${() => { sfx("card"); look(false); }}>記住了，蓋起來</button>` : html`<button class="lk" onClick=${() => { sfx("card"); look(true); }}>看我昨晚知道什麼</button>`}</div>`;
-  if (g.ph === "talk") return html`<${Gap} scene=${c}/><${Pan} c><${Clk} n=${left}/><h2>天亮了，誰偷喝？</h2><p>從${g.first === me ? "你" : c.raw(g.first)}開始，一人一句。聽聽看，誰說的跟你看到的對不上？</p>${slip}<${Claims} c=${c} clues=${clues}/>${!who ? html`<p class="mt"><b>你要說自己是誰？</b>唬爛也可以，隨時能改。</p><${Deck} g=${g} mine=${g.claim[me]} on=${k => c.act("claim", k)}/>${me in g.v ? html`<${Wait} c=${c} open=${false}/>` : html`<div class="foot"><button class="b vt2" onClick=${() => { sfx("ok"); c.act("tovote"); }}>${c.boss ? "吵夠了，全桌投票" : "我講完了，可以投票"}</button></div>`}` : html`<p class="mt">這局有這些牌，三張沒人拿。</p><${Deck} g=${g}/>`}<//>`;
-  if (g.ph === "vote") { const x = pick || g.v[me]; return html`<${Gap} scene=${c}/><${Pan} c><${Clk} n=${left}/><h2>投給偷喝的人</h2><p>沒人偷喝，投給出局者的喝一口。${g.deck.includes("goat") && "背鍋出局，其他人各喝一口。"}</p>${who ? html`<${Claims} c=${c}/><${Wait} c=${c}/>` : html`${slip}<${Ppl} c=${c} claim=${g.claim} clues=${clues} ids=${g.ids.filter(i => i !== me)} sel=${x ? [x] : []} on=${choose}/>${me in g.v && (!pick || pick === g.v[me]) ? html`<p class="mt">你投了<b>${c.raw(g.v[me])}</b>，還可以改。</p><${Wait} c=${c}/>` : html`<div class="foot"><button class="b red vt2" disabled=${!x} onClick=${() => { sfx("slam"); buzz(30); c.act("vote", x); }}>${x ? `就是${c.raw(x)}` : "先點一個人"}</button></div>`}`}<//>`; }
-  return html`<${Gap} scene=${c}/><${End} c=${c}/>`;
+  const {g,me}=c, inn=g.ids.includes(me)&&!c.sess.screen, left=useLeft(c), vote=useVote(c);
+  const last=useRef(g.wine), [pressed,press]=useState(0), [flash,show]=useState(false);
+  useEffect(()=>{
+    const ms=g.progress && g.wine && g.ph==="night" ? Math.max(g.dropAt,pressed)+2000-c.sess.now() : 0;
+    if(!(ms>0)) {show(false);return;}
+    show(true);
+    const timer=setTimeout(()=>show(false),ms);
+    return ()=>clearTimeout(timer);
+  },[g.dropAt,g.ph,pressed]);
+  useEffect(()=>{
+    if(g.wine<last.current){sfx("gulp");if(g.progress)buzz("tap");}
+    last.current=g.wine;
+  },[g.wine]);
+  if(g.ph==="end"){
+    const thief=g.ids.find(i=>g.card?.[i]==="thief"), lost=new Set([...g.lose,...(g.nap||[])]);
+    const why=g.how==="none"?g.left?"有人離席":g.nap?.length===g.ids.length?"全桌漏投":"投票未過半":g.how==="caught"?"賊被抓到了":g.hit.length>1?"平票，賊逃走":"賊逃走了";
+    const right=g.ids.filter(i=>g.votes?.[i]===thief);
+    return html`<${Gap} scene=${c}/><${Pan} c kind="thiefEnd">
+      <h2 class="roundHero">${drinkTitle(c,[...lost])}</h2>
+      ${thief&&html`<p>賊是${c.raw(thief)}</p>`}
+      <div class="thiefDetails" key=${g.r}>
+        <p>${g.short?"只偷了 "+(FULL-g.wine)+" 次":why}${g.votes?.[me]?" · 你投給"+c.raw(g.votes[me]):""}</p>
+        ${!g.short&&!g.left&&html`<p class="rightGuess">${right.length?"猜對了 · "+right.map(c.raw).join("、"):"沒人猜對"}</p>`}
+        ${[...lost].map(i=>html`<p class="drinkLine">${penalty(c,i,g.short?"沒偷完":!g.votes?.[i]?"漏投":i===thief?"被抓到了":"猜錯人")}</p>`)}
+        ${!g.short&&!g.left&&html`<ul class="li sneakResult">${g.ids.map(i=>html`<li><span>${c.raw(i)}</span><em>${g.c[i]||0} 票</em></li>`)}</ul>`}
+      </div>
+      <${Next} c=${c}/><//>`;
+  }
+  const thief=g.me==="thief" || g.progress!=null;
+  const title=!g.wine?"桶空了！":g.peek?thief?"你是賊":inn?"你是客人":"大家按住":thief?flash?"等一下再偷":"鬆手再按回":"抬頭看大家的手";
+  return html`<${Gap} scene=${c}/><${Pan} c kind="sixWatch">
+    ${g.ph==="night"?html`<h2>${title}</h2>
+      <div class="caskMeter"><${Cask} wine=${g.wine}/>
+        <div aria-hidden="true">${[1,2,3,4,5].map(i=>html`<i class=${i<=FULL-g.wine?"lit":""}/>`)}</div>
+      </div>
+      <p>${!!g.wine&&left+" 秒 · "}${!g.wine?"鬆手，準備投票":g.peek?thief?"隔兩秒鬆手按回，偷五次":"抬頭看大家的手":thief?"還要偷 "+g.wine+" 次":"抓鬆手又按回的人"}</p>
+      ${inn&&!!g.wine&&html`<${Thumb} key=${g.r} c=${c} press=${press} cooling=${thief&&flash}/>`}`:
+    html`<h2>${thief?"讓誰背鍋？":"誰偷喝？"} · ${left} 秒</h2><p>${vote.locked?vote.note(c.raw(vote.choice)):"抓到賊只罰賊，漏投也喝一口"}</p>
+      ${inn&&!vote.locked&&html`<div class="choices92 sixNames" data-size=${g.need.length-1}>${g.need.filter(i=>i!==me).map(i=>html`<button key=${i} onClick=${()=>vote.send(i)}>${c.raw(i)}</button>`)}</div>`}
+      <${RoundWait} c=${c}/>`}
+  <//>`;
 }
-// 攤牌：一張一張翻
-const flipMs = g => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : Math.min(260, 1700 / g.ids.length);
-// 翻完再一拍才公布結果，留一秒看裁決
-sneak.sipWait = g => g.ph === "end" ? (g.ids.length + 1) * flipMs(g) + 1000 : 350;
-function End({ c }) {
-  const { g } = c, th = g.ids.filter(i => g.card[i] === "thief"), goat = g.ids.filter(i => g.hit.includes(i) && g.card[i] === "goat"), [n, set] = useState(0), all = n > g.ids.length;
-  useLayoutEffect(() => {
-    const ms = flipMs(g); if (!ms) return set(g.ids.length + 1);
-    const timers = g.ids.map((_, i) => setTimeout(() => { set(i + 1); sfx("card"); }, (i + 1) * ms));
-    timers.push(setTimeout(() => set(g.ids.length + 1), (g.ids.length + 1) * ms));
-    return () => timers.forEach(h => clearTimeout(h));
-  }, [g.r]);
-  const hit = g.hit.map(i => `${c.raw(i)}（${ROLE[g.card[i]][0]}）`).join("、"), h = { goat: `${c.names(goat)} 就是想被投`, caught: `抓到了，${c.names(g.lose)} 喝兩口`, escape: `${c.names(th)} 偷喝成功`, none: "今晚沒有人偷喝", wrong: "冤枉好人了" }[g.how], q = { goat: "背鍋的一個人贏，其他人喝一口。", caught: "看最後誰拿到偷喝牌。", escape: `${g.hit.length ? `你們投的是${hit}。` : "你們票太散，沒投到任何人。"}其他人喝一口。`, none: "偷喝的牌都沒人拿，你們也沒亂投人。大家都贏。", wrong: `偷喝的牌都沒人拿。投${g.hit.map(c.raw).join("、")}的人喝一口。` }[g.how];
-  const moved = th.find(i => g.card0[i] !== "thief"), top = g.hit[0];
-  const suspect = g.suspect?.[0];
-  const moment = suspect ? `${g.suspect[1]} 人偷偷懷疑${c.raw(suspect)}，${g.card[suspect] === "thief" ? "這瓶果然沒白查！" : "結果他手上是" + ROLE[g.card[suspect]][0] + "！"}` : moved ? `${c.raw(moved)}原本是${ROLE[g.card0[moved]][0]}，天亮卻拿著偷喝牌。`
-    : top ? `${g.hit.length > 1 ? g.hit.length + " 人並列最高票，各" : c.raw(top) + "拿到最高票，"} ${g.c[top]} 票。`
-    : Object.keys(g.votes || {}).length ? "票全散了，沒有人拿到兩票。" : "這次沒有人投票。";
-  const pk = i => /^m\d$/.test(i) && !g.ids.includes(i), say = ([i, a, x, y]) => a === "peek" ? html`<b>${c.raw(i)}</b>看了${x.map(([j, r], z) => html`${z ? "，" : ""}${pk(j) ? mid(j) : c.raw(j) + "的牌"}，是${ROLE[r][0]}`)}` : a === "swap" ? html`<b>${c.raw(i)}</b>跟${c.raw(x)}換牌，變成${ROLE[y][0]}` : a === "mix" ? html`<b>${c.raw(i)}</b>把${c.raw(x[0])}和${c.raw(x[1])}的牌對調` : html`<b>${c.raw(i)}</b>喝茫了，拿走${mid("m" + x)}，變成${ROLE[y][0]}`;
-  return html`<${Pan} c>${all ? html`<${Res} c=${c} h=${h} p=${q}/>` : html`<h2>攤牌</h2><p>最後誰手上是什麼</p>`}${all && html`<p class="turnPoint">${moment}</p>`}${all && g.log.length > 0 && html`<details class="roundLog"><summary>昨晚行動（${g.log.length}）</summary><ol class="nlg">${g.log.map(l => html`<li>${say(l)}</li>`)}</ol></details>`}<ul class="shw">${g.ids.map((i, z) => { const k = g.card[i], o = g.card0[i], op = z < n; return html`<li key=${i} class=${(op ? "op" : "") + (op && k === "thief" ? " th" : "")}><div>${op ? html`<${Face} k=${k}/>` : BACK}${g.c[i] > 0 && all && html`<em>${g.c[i]} 票</em>`}</div><b>${i === c.me ? "你" : c.raw(i)}</b><small>${op ? ROLE[k][0] : "　"}</small>${op && html`<small class="fr">${o !== k ? `本來是${ROLE[o][0]}` : "　"}</small>`}</li>`; })}</ul>${all && html`<${Next} c=${c} t="再來一晚"/><p class="mds mt">沒人拿的三張：${g.mid.map(k => ROLE[k][0]).join("、")}</p>`}<//>`;
-}
+sneak.sipWait=()=>1200;

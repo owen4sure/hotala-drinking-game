@@ -255,18 +255,19 @@ async function wire() {
     const T=new Table(freshState("room")), id="player000000";
     for(let j=0;j<6;j++) T.addPlayer("player00000"+j,"客人"+j,[0,0,1,3,2,0,0,0],true);
     T.S.host=id;
-    const socket=delta=>({
-      deserializeAttachment:()=>({id,delta}),
+    const socket=(delta,fast=false)=>({
+      deserializeAttachment:()=>({id,delta,fast}),
       send(text){this.text=text}
     });
-    const old=socket(false), phone=socket(true), late=socket(true);
+    const old=socket(false), legacy=socket(true), phone=socket(true,true), late=socket(true,true);
     let decoded, joined;
-    const room=Object.assign(Object.create(Room.prototype),{ctx:{getWebSockets:()=>frames<15?[old,phone]:[old,phone,late]}});
+    const room=Object.assign(Object.create(Room.prototype),{ctx:{getWebSockets:()=>frames<15?[old,legacy,phone]:[old,legacy,phone,late]}});
     const receive=(m,sent=now)=>{
       const bytes=size(m); full+=bytes;
-      if(m.t==="w" && ["floor","splash","race2"].includes(m.k)){
+      if(m.t==="w" && ["floor","splash","race2","brawl","tank","dodge","gun","sumo"].includes(m.k)){
         room.cast(m);
         assert.equal(old.text,JSON.stringify(m));
+        assert.equal(legacy.text,["floor","splash","race2"].includes(m.k)?phone.text:old.text);
         const packet=JSON.parse(phone.text);
         if(packet.base!==undefined) assert.equal(live.expandFrame(packet,null),null);
         decoded=live.expandFrame(packet,decoded);

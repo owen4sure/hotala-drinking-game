@@ -23,8 +23,8 @@ await new Promise(resolve => server.listen(port,"127.0.0.1",resolve));
 const origin = "http://127.0.0.1:" + server.address().port;
 const browser = await chromium.launch({executablePath:bin,args:["--mute-audio","--disable-webgl"]});
 const sizes = [[360,640],[844,390],[375,553],[390,760]];
-const phases = {stroke:"vote",draw:"draw",far:"bet",fib:"vote",shrimp:"call",brow:"recap",chain:"vote",quip:"vote",react:"res",sign:"draw",bomb:"run",cipher:"clue",likely:"pick",never:"end",minor:"swap"};
-if (process.env.TOWER) phases.likely="pal";
+// 檢查各款最擠的階段。
+const phases = {stroke:"vote",draw:"draw",far:"guess",fib:"vote",shrimp:"bet",brow:"lift",chain:"end",quip:"vote",react:"res",sign:"vote",bomb:"run",likely:"pick",never:"pick",minor:"pick"};
 if (process.env.FINISH) for (const k in phases) phases[k]="end";
 const keys = process.argv.slice(2);
 try {
@@ -43,10 +43,12 @@ try {
       const info = await page.evaluate(async ([k,room,target,ready])=>{
         const {cast} = await import("/shared/look.js");
         const real = App.sess;
-        ["鹹酥雞加辣","小芳","老王","小林","阿珠","隔壁桌的阿強"].forEach((name,i)=>real.T.addPlayer("guest"+i,name,cast(i+3),1));
+        const {GAMES}=await import("/shared/games.js");
+        const count=Math.min(10,GAMES[k].max||10);
+        ["鹹酥雞加辣","小芳","老王","小林","阿珠","隔壁桌的阿強"].slice(0,count-4).forEach((name,i)=>real.T.addPlayer("guest"+i,name,cast(i+3),1));
         if(room) real.T.S.mode = "room";
         real.changed();
-        if(real.T.ids.length!==10) throw Error("人數");
+        if(real.T.ids.length!==count) throw Error("人數");
         let clock = Date.now(), seed, n;
         const base = clock;
         Date.now=()=>clock;
@@ -65,20 +67,53 @@ try {
               if(S.game!==k) throw Error("未開局");
             }
             const player=T.P(s.me);
-            while(n<9000 && S.g.ph!=="end" && (S.g.ph!==target || k==="draw" && S.g.log.length<3 || k==="bomb" && !S.g.last)){
+            while(n<9000 && S.g.ph!=="end" && (S.g.ph!==target || k==="draw" && (T.ink||[]).length<3 || ["brow","bomb"].includes(k) && !S.g.last)){
               n++;
               const g=S.g;
-              if(k==="fib" && g.ph==="write"){
-                "滷肉飯 牛肉麵 乾麵 蛋餅 三杯雞 花生湯 米粉 魯蛋 炒飯 豆干".split(" ").forEach((x,i)=>T.act(T.ids[i],"text",x,g.r));
-                T.pump(); s.changed(); continue;
+              const send=(id,a,x)=>T.act(id,a,x,g.r);
+              if(k==="draw"){
+                T.ink=[10,50,100].map(y=>({group:0,w:9,p:[20,y,300,y]}));
+                s.changed(); continue;
               }
+              if(["fib","sign","quip"].includes(k)&&["write","make"].includes(g.ph)){
+                const before=JSON.stringify(g.v);
+                T.ids.forEach((id,i)=>{
+                  if(!["write","make"].includes(g.ph)) return;
+                  const v=T.viewFor(id).g, text=k==="fib"?String(100+i):"滷肉飯"+i;
+                  if(k==="quip"){
+                    const card=v.mine.find(z=>!z.a);
+                    if(card) send(id,"text",[card.d,text]);
+                  }else send(id,"text",text);
+                });
+                if(JSON.stringify(g.v)!==before||g.ph===target){s.changed(); continue;}
+              }
+              if(k==="stroke"&&g.ph==="word") T.ids.forEach(id=>send(id,"seen"));
+              if(k==="stroke"&&g.ph==="draw") send(g.t,"ink",[[0,9,20,20,300,300]]);
+              if(k==="chain"&&["write","draw","guess"].includes(g.ph)){
+                clock=g.endAt+250;
+                const r=g.r;
+                for(const id of T.ids){
+                  const draw=T.viewFor(id).g.ph==="draw";
+                  send(id,draw?"ink":"text",draw?[[0,9,100,40,70,60]]:"畫圖"+T.ids.indexOf(id));
+                }
+                if(r!==g.r){s.changed();continue;}
+              }
+              if(k==="chain"&&g.ph==="poll") for(const id of T.ids){
+                if(g.ph!=="poll") break;
+                send(id,"funny",[g.books.findIndex(b=>b[0][0]!==id),0]);
+              }
+              if(k==="brow"&&g.ph==="ready") send(g.t,"start");
+              if(k==="brow"&&g.ph==="choose") send(g.t,"pick",0);
+              if(k==="brow"&&g.ph==="play"){clock+=1000;send(g.refs[0],"hit");}
+              if(k==="bomb"&&g.ph==="run"){clock+=1000;send(g.t,"pass");}
+              if(g.ph==="end"||g.ph===target && (k!=="brow"||g.last)){s.changed();break;}
               player.bot=1;
               if(L.kind && !L.pre){
                 clock+=33; L.loop();
               } else {
-                const at=Math.min(T.dueAt(),s.paintBot());
+                const at=T.dueAt();
                 if(isFinite(at)){
-                  clock=Math.min(clock+3000,Math.max(at,clock)); s.paintBot();
+                  clock=Math.min(clock+3000,Math.max(at,clock));
                   if(T.pump()) s.changed();
                 } else {
                   const act={ready:"go",set:"light",talk:"tovote",out:"more",show:"more"}[g.ph];
@@ -101,15 +136,17 @@ try {
             return {n,ph:S.g.ph,time:clock-base};
           } finally { Math.random=random; }
         }
+        window.finishRound=()=>{target="end";return run(real);};
         return run(real);
       },[k,NOBOT.includes(k),phases[k],!!process.env.READY]);
       assert.equal(info.ph,phases[k]);
       await page.waitForTimeout(info.ph==="end"?3300:600);
       await page.evaluate(()=>document.querySelector(".sip .lk,.sip.dim")?.click());
-      if(info.ph==="end" && ["sign","cipher"].includes(k)){
+      if(info.ph==="end" && k==="sign"){
         const summary=page.locator(".roundLog summary");
         if(await summary.count()) await summary.tap();
       }
+      if(k==="never"&&info.ph==="pick") await page.getByRole("button",{name:"做過",exact:true}).tap();
       for(const [width,height] of sizes){
         await page.setViewportSize({width,height});
         await page.waitForTimeout(280);
@@ -123,7 +160,7 @@ try {
           const hidden=buttons.filter(b=>!visible(b));
           const blocked=[];
           const list=[...document.querySelectorAll(".pan,.rx.res,.br,.blr,.standings,.bookVote,.books,.verdict,.bookNext")];
-          const cards=[...document.querySelectorAll(".samples button,.frow.bet button,.fb button,.shp button,.players button,.rxl li,.flp>div,.ipal button")];
+          const cards=[...document.querySelectorAll(".samples button,.fkeys button,.fib92 button,.prawnPick,.sign92 button,.books .sum li,.sgx button,.sgt button,.sgk button,.players button,.rxTicket p,.voteNums button,.ipal button")];
           const clipped=cards.filter(b=>{
             const r=b.getBoundingClientRect();
             return [r.top+4,r.bottom-4].some(y=>!b.contains(document.elementFromPoint(r.x+r.width/2,y)));
@@ -139,12 +176,39 @@ try {
         });
         log.push({file,...info,...audit});
         if(audit.blocked.length+audit.covered) { console.error(file,audit.blocked,audit.covered);process.exitCode=1; }
-        if(!process.env.TOWER && !process.env.FINISH && width===844 && ["stroke","far","fib","shrimp","chain","likely","react","never","sign"].includes(k)){
-          assert.ok(audit.cards>=9,file);
-          assert.equal(audit.clipped,0,file);
+        if(!process.env.FINISH && width===844 && ["stroke","far","fib","shrimp","chain","likely","react","never","sign"].includes(k)){
+          if (k==="far") assert.equal(audit.cards,12,file);
+          else if (k==="shrimp") {
+            assert.equal(audit.cards,3,file);
+            assert.deepEqual(await page.locator(".prawnPick").allInnerTexts(),["阿紅","小藍","金寶"]);
+          } else if(k==="react"){
+            assert.equal(audit.cards,2,file);
+            assert.match(audit.text,/我第 .+ 名[\s\S]*最快[\s\S]*最慢[\s\S]*累計/);
+          }
+          else if(["stroke","chain"].includes(k)) assert.equal(audit.cards,k==="chain"?10:6,file);
+          else assert.ok(audit.cards>=9,file+" "+audit.cards);
+          if(k==="chain"){
+            const books=page.locator(".books .sum li");
+            const total=await books.count();
+            for(let j=0;j<total;j++){
+              await page.locator(".bookNav select").selectOption(String(j));
+              const book=books.nth(j);
+              await book.waitFor();
+              await book.locator(".pageStrip>div").last().waitFor();
+              assert.equal(await book.locator(".pageStrip>div").count(),6);
+              for(const part of await book.locator(":scope>b,small,.pageStrip>div>b,.sv").all()){
+                assert(await part.evaluate(el=>{
+                  el.scrollIntoView({block:"center",behavior:"instant"});
+                  const r=el.getBoundingClientRect();
+                  return [r.top+4,r.bottom-4].every(y=>el.contains(document.elementFromPoint(r.x+r.width/2,y)));
+                }),file+" "+j+" "+await part.innerText());
+              }
+            }
+          }else assert.equal(audit.clipped,0,file);
         }
         if(k==="chain"){
-          for(const [i,count] of [[1,1],[2,5],[0,10]]){
+          // 十人桌每本傳六手。
+          for(const [i,count] of [[1,1],[2,6],[0,10]]){
             await page.getByRole("radio").nth(i).check({timeout:1800});
             const books=page.locator(".books li");
             assert.equal(await books.count(),count);
@@ -158,9 +222,20 @@ try {
         const choice=page.locator(".samples button:enabled").last();
         await choice.tap();
         assert.equal(await choice.getAttribute("aria-pressed"),"true");
-        assert.ok(await page.locator(".vt").isEnabled());
-        await page.locator(".vt").tap();
-        await page.getByText(/你投了/).waitFor({timeout:2000});
+        assert.equal(await page.locator(".vt").count(),0);
+        const name=await choice.locator("span").innerText();
+        await page.locator(".inkVote").tap();
+        await page.getByText("你選了「"+name+"」",{exact:true}).waitFor({timeout:2000});
+      }
+      if(["react","never"].includes(k)&&info.ph!=="end"){
+        assert.equal((await page.evaluate(()=>finishRound())).ph,"end");
+        await page.waitForTimeout(3500);
+        for(const [width,height] of sizes){
+          await page.setViewportSize({width,height});
+          if(k==="never") await page.getByText(/10 人作答，.*人做過/).waitFor();
+          else assert.equal(await page.locator(".billList>div").count(),10);
+          await page.screenshot({path:dir+"/"+k+"-end-"+width+".jpg"});
+        }
       }
       assert.ok(!log.some(x=>x.error),JSON.stringify(log.filter(x=>x.error)));
       console.log(k,info.ph,log.map(x=>x.hidden));

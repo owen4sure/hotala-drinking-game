@@ -1,23 +1,38 @@
-// 定時炸彈：主題、亂入的規矩、丟出去、不算
-import { html, useState, useEffect } from "../vendor/preact.js";
-import { Pan, Gap, Res, Next, People } from "./play.js";
-import { sfx, buzz, startTick, stopTick } from "./audio.js";
+import { html, useEffect } from "../vendor/preact.js";
+import { Pan, Gap, Res, Next } from "./play.js";
+import { sfx, buzz } from "./audio.js";
 
-const LIVE = 5500;
-// 剛傳出去的那個詞，幾秒內可以喊不算
-function Nope({ c }) {
-  const { g, me } = c, left = () => LIVE - (c.sess.now() - g.lt), [on, set] = useState(() => left() > 0), mine = g.nv.includes(me);
-  useEffect(() => { const n = left(); set(n > 0); if (n <= 0) return; const t = setTimeout(() => set(false), n); return () => clearTimeout(t); }, [g.r]);
-  if (!g.last || c.local || c.duo.length < 3) return null;
-  if (!on) return html`<div class="bmn"><p>上一手是${c.nm(g.last)}</p></div>`;
-  if (me === g.last || c.sess.screen) return html`<div class="bmn"><p>${g.nv.length ? `${g.nv.length} 人說不算，${g.nq} 人就退回去` : me === g.last ? "丟出去了" : ""}</p></div>`;
-  return html`<div class="bmn"><button class="b pap sm" disabled=${mine} onClick=${() => { sfx("bad"); buzz(20); c.act("no"); }}>${mine ? `不算　${g.nv.length} / ${g.nq}` : `${c.nm(g.last)}說的不算${g.nv.length ? `　${g.nv.length} / ${g.nq}` : ""}`}</button></div>`;
-}
 export function bomb(c) {
-  const { g, me } = c, run = g.ph === "run", my = me === g.t || c.local, pick = c.S.opt.bomb === 2 && c.duo.length > 2, neu = g.tw && g.tn === g.n;
-  useEffect(() => { if (run) startTick(c.S.opt.bomb === 1 ? 2 : 1); return stopTick; }, [run]);
-  useEffect(() => { if (!run) return; if (g.t === me) buzz(g.back ? [60, 40, 60] : 40); if (g.back) sfx("bad"); else if (neu) sfx("spicy"); else if (my && !c.sess.screen && !c.sess.fan) sfx("ding"); }, [g.r]);
-  if (g.ph === "end") return html`<${Gap} c=${c}/><${Pan} c><p>已傳 ${g.n} 手</p><h2>${g.q}</h2><div class="mt"><${Res} c=${c} p="炸彈在手上爆了。"/></div><${Next} c=${c} t="下一顆炸彈"/><//>`;
-  if (!run) return html`<${Gap} c=${c}/><${Pan} c><h2 style="font-size:39px">${g.q}</h2><p>${c.local ? "" : "誰都能點火，"}${c.nm(g.t)}先說第一個詞</p><button class="b red mt" onClick=${() => { sfx("spicy"); c.act("light"); }}>點燃引信</button><//>`;
-  return html`<${Gap} c=${c}/><${Pan} c>${my ? html`<p>已傳 ${g.n} 手</p>` : html`<p class="receiver" role="status">${g.back ? "退回給" : ""}<b>${c.nm(g.t)}</b> 接招 · 已傳 ${g.n} 手</p>`}<h2 class=${"bmq" + (neu && g.tw.k === "swap" ? " new" : "")} key=${g.q}>${g.q}</h2>${g.tw && html`<p class=${"bmt " + g.tw.k} key=${g.tn}>${g.tw.t}</p>`}<${Nope} c=${c}/>${my ? html`<p class="bmy">${g.back ? "大家說不算，再說一個！" : c.local ? `炸彈在 ${c.nm(g.t)} 手上` : "炸彈在你手上！"}</p>${pick ? html`<${People} c=${c} ids=${c.duo.filter(i => i !== g.t)} on=${i => c.act("pass", i)}/>` : html`<button class="b red mt bmb advance" onClick=${() => { sfx("whoosh"); c.act("pass"); }}>說完了，丟出去</button>`}` : null}<//>`;
+  const {g,me,sess}=c, run=g.ph==="run", my=!sess.screen && me===g.t;
+  const start=c.local && (!run || g.hand);
+  useEffect(()=>{
+    if (!my || !run) return;
+    buzz(40); sfx("ding");
+  },[g.r,my,run]);
+  useEffect(()=>{
+    if (!run || g.hand) return;
+    let timer;
+    const pulse=()=>{
+      const elapsed=Math.max(0,sess.now()-g.at), beat=Math.max(156,720-elapsed*.033);
+      if (!document.hidden) {
+        sfx("tick");
+        if (!sess.screen && !matchMedia("(prefers-reduced-motion: reduce)").matches) buzz(beat<320?25:12);
+        const spark=document.querySelector(".feltSpark");
+        if (spark) spark.style.animationDuration=beat/2+"ms";
+      }
+      timer=setTimeout(pulse,beat);
+    };
+    pulse();
+    return ()=>clearTimeout(timer);
+  },[run,g.at,g.hand]);
+  if (g.ph==="end" && c.locked && !g.void) return html`<${Gap} c=${c}/><${Pan} c kind="hotFuse"><p>傳了 ${g.n} 手</p><h2>${c.raw(g.t)} 被炸到了！</h2><//>`;
+  if (g.ph==="end") return html`<${Gap} c=${c}/><${Pan} c><p>已傳 ${g.n} 手</p><h2>${g.q}</h2><div class="mt"><${Res} c=${c} p="炸彈在手上爆了。"/></div><${Next} c=${c} t="下一顆炸彈"/><//>`;
+  return html`<${Gap} c=${c}/><${Pan} c kind="hotFuse">
+    <p role="status">${g.redo?c.raw(g.t)+" 被退回，換個詞":c.local ? (start?"手機交給":"換你喊，")+c.raw(g.t):my?"換你了，大聲喊一個詞":c.raw(g.t)+(run?" 正拿著炸彈":" 先喊")}</p>
+    <h2 class="bmq">${g.q}</h2>
+    ${my && html`<button key=${g.r+(start?"s":"p")} class="b red mt" disabled=${!run&&!start} onClick=${()=>c.act(start?g.hand?"serve":"light":"pass")}>${start?"開始":"傳炸彈"}</button>`}
+    ${run && !start && !!g.last && me!==g.last && !sess.screen && c.S.st?.includes(me) && html`<button class="fuseBack" disabled=${g.votes?.includes(me)} onClick=${()=>c.act("reject")}>
+      重複或離題？退回給${c.raw(g.last)}${!c.local && "　"+g.votes.length+"/"+g.quorum}
+    </button>`}
+  <//>`;
 }

@@ -26,11 +26,13 @@ try {
   await p.goto(base + "?guest=小明");
   await p.getByText("跟電腦練", { exact: true }).first().click();
   await p.waitForFunction(() => window.App?.sess?.mode === "solo");
-  // 重演真的出過的錯：喊菜全桌翻桌，結算少了漏單數
-  await p.evaluate(() => {
-    const s = App.sess, T = s.T; s.act("lob", "shout"); s.act("start");
-    T.end({ lose: [], win: -1, sc: [3], miss: undefined, tab: {} }); delete T.S.g.miss; s.changed();
+  // 喊菜已下架，改讓心裡讀秒的結算收到格式錯誤的成績列，驗證錯誤頁可復原。
+  const broken = () => p.evaluate(() => {
+    const s = App.sess, T = s.T; s.act("menu"); s.act("lob", "timer"); s.act("start");
+    if (T.S.game !== "timer" || !T.S.g) throw Error("心裡讀秒未開局");
+    T.end({ lose: [], sum: {}, fin: [null] }); delete T.S.g.tab; s.changed();
   });
+  await broken();
   await p.locator(".brokenPage").waitFor();
   assert(logs.some(t => t.includes("畫面出錯")), "出錯要留下紀錄");
   assert(!logs.some(t => t.startsWith("未接住")), logs.join("\n"));
@@ -46,8 +48,9 @@ try {
   await p.locator(".pan .o").first().click();
   await p.waitForFunction(() => App.sess.me in App.sess.T.S.g.v || App.sess.T.S.g.ph !== "pick");
   // 出錯那頁按準備也接得下去
-  await p.evaluate(() => { const s = App.sess, T = s.T; s.act("menu"); s.act("lob", "shout"); s.act("start"); T.end({ lose: [], win: -1, sc: [3], tab: {} }); delete T.S.g.miss; s.changed(); });
+  await broken();
   await p.locator(".brokenPage").waitFor(); const r = await p.evaluate(() => App.sess.T.S.g.r);
+  await p.waitForFunction(() => Date.now() - App.sess.T.S.g.since >= 2000);
   await p.getByText("準備，下一局", { exact: true }).click();
   await p.waitForFunction(r => App.sess.T.S.g && App.sess.T.S.g.r !== r && App.sess.T.S.g.ph !== "end", r);
   await p.locator(".brokenPage").waitFor({ state: "detached" });

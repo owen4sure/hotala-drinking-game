@@ -1,3 +1,4 @@
+import { move, SimTable, firstPlay } from "./lib/play.mjs";
 // nice node test/night2.mjs
 import assert from "node:assert/strict";
 import { Table, freshState, PLANS, dishes, pace } from "../shared/engine.js";
@@ -11,14 +12,14 @@ crypto.getRandomValues = a => {
 };
 Date.now = () => now;
 const table = (n=6, mode="room", bot=false) => {
-  const t = new Table(freshState(mode));
+  const t = new SimTable(freshState(mode));
   for (let i=0;i<n;i++) t.addPlayer("p"+i,"客人"+i,[0,0],bot);
   t.S.host = "p0";
   return t;
 };
 const type = k => GAMES[k].live || k === "slide" ? "vs" : GAMES[k].f;
 const T = table(6,"room",true), S = T.S, phases = new Set(), stories = [], water = [];
-const keys = ["minor","far","stack","tray","never","bowl","wave","likely","know","order","bottle","bomb"];
+const keys = ["minor","far","stack","tray","never","bowl","timer","likely","know","order","bottle","bomb"];
 // 每五分鐘開一局，含吃菜聊天時間。限定能用引擎電腦玩家跑到底的款式
 for (let i=0;i<36;i++) {
   now = S.at+i*300000;
@@ -42,12 +43,14 @@ for (let i=0;i<36;i++) {
   const intro = cue(S)[1];
   assert((typeof intro === "function" ? intro() : intro).includes(GAMES[k].n));
   assert(T.act("p0","start"));
+  assert(S.idleUntil);
   for (let j=0;j<500 && S.g.ph !== "end";j++) {
+    firstPlay(T,ms=>now+=ms);
     const at = T.dueAt();
     if (at === Infinity) T.act("p0",S.g.ph === "set" ? "light" : "go",null,S.g.r);
     else { now = Math.max(now,at); T.pump(); }
   }
-  assert.equal(S.g.ph,"end",k);
+  assert.equal(S.g.ph,"end",k); assert.notEqual(S.g.void,"idle",k);
   assert(now < S.at+(i+1)*300000);
   if (S.g.story) {
     assert(!stories.length || i-stories[stories.length-1]>=3);
@@ -64,7 +67,7 @@ const t=table(12), s=t.S;
 assert.equal(t.act("p1","plan",1),false);
 assert.equal(t.act("p1","lob","stack"),false);
 function score(a,b) {
-  t.begin("stack");
+  t.begin("stack"); move(t);
   s.g.v=Object.fromEntries(t.ids.map(id=>[id,id===a?9:id===b?1:3]));
   GAMES.stack.open(t,s.g);
 }
@@ -76,6 +79,7 @@ const r=s.g.r;
 assert(!t.act("p1","next","all",r)); // 客人不能硬開
 t.ids.slice(0,11).forEach(i=>t.act(i,"next",null,r));
 assert.equal(s.g.ph,"end"); t.act("p11","next",null,r); assert.notEqual(s.g.ph,"end");
+t.begin("bomb"); t.act("p0","light",null,t.S.g.r);
 t.P("p0").sips=8; t.P("p1").dry=true;
 t.drink(["p0","p1"],2); assert.deepEqual(s.sip.ns,{p0:1,p1:2});
 assert.match(drinks(s,s.sip),/換水/);
@@ -102,7 +106,7 @@ for (const mode of ["room","local","solo"]) for (const n of [3,6,10,12]) for (le
 }
 console.log("PASS 合菜、連勝、宿敵、減量、準備、稱號、清桌");
 
-// 由即時場地產生救援事件，確認結束前不進公開狀態
+// 水球碰到就出局，舊桌救援紀錄仍能結帳
 const {Live} = await import("../shared/live.js");
 const SP = await import("../shared/splash.js");
 const z=table(4);
@@ -116,22 +120,26 @@ try {
   const w=live.w;
   w.grid.fill(0);
   const a=w.b.p0, b=w.b.p2;
-  b.x=SP.X(71); b.y=SP.Y(71); b.bubble=5;
-  a.x=b.x-42; a.y=b.y; a.mx=1;
-  now+=34; live.loop();
-  assert.equal(a.saves,1);
-  assert.deepEqual(z.S.rescue,["p0","p2"]);
+  b.x=SP.X(71); b.y=SP.Y(71);
+  live.msg(b.id,{k:"f",r:z.S.g.r,rd:w.rd});
+  w.balls[0].due=w.t+.01;
+  now+=40; live.loop();
+  assert.equal(b.down,1);
+  assert.equal(a.saves,0);
+  assert(!z.S.rescue);
+  z.S.rescue=["p0","p2"];
   assert(!z.viewFor("p3").rescue);
+  w.b.p0.k=1; w.sc[a.tm]=1;
   live.done(SP.result(w));
   z.finish(); assert.match(z.S.rcp.aw.find(x=>x[0]==="今晚最經典")[2],/客人0 救回 客人2/);
 } finally { live.stop(); }
-console.log("PASS 水球救援事件與經典局");
+console.log("PASS 水球出局與舊桌經典局");
 
 // 換款給久沒上場的人，連玩仍照座次。只在連局時減量
 {
   const z = table(4), s = z.S;
   for (let j=0;j<3;j++) {
-    z.begin("stack");
+    z.begin("bomb"); z.act("p0","light",null,z.S.g.r); now+=1000; z.act(z.S.g.t,"pass",null,z.S.g.r);
     z.win(["p0","p1"]); z.drink(["p2"],2); z.end({lose:["p2"], n:2});
     assert.equal(s.g.n, j ? 1 : 2);
     assert.equal(z.P("p2").sips, j+2);
@@ -139,75 +147,107 @@ console.log("PASS 水球救援事件與經典局");
   assert.equal(s.law.by,"p2");
   assert(z.act("p2","law",["set",0]));
   z.begin("know"); assert.equal(s.g.t,"p3");
-  z.begin("wave"); assert.equal(s.g.t,"p3");
-  assert(!("tg" in z.viewFor("p0").g));
+  assert.equal(s.g.q.length,3); z.act("p3","vote",2,s.g.r); assert(!("p3" in s.g.v));
+  assert(z.act("p3","vote",0,s.g.r));
+  assert.equal(z.viewFor("p0").g.v.p3,1);
   assert(!z.viewFor("p0").historyBook);
-  z.begin("wave",s.g); assert.equal(s.g.t,"p0");
-  z.end(); z.begin("stack"); assert.equal(z.amount("p2",2),2);
+  z.begin("know",s.g); assert.equal(s.g.t,"p0");
+  z.end(); z.begin("bomb"); assert.equal(z.amount("p2",2),2);
   z.P("p2").sips=8; assert.equal(z.amount("p2",2),1);
   assert.deepEqual(dishes({...s,lastDish:"far"},["spy","stack","chain"]),["stack"]);
-  z.finish(); assert(s.rcp.q.includes(GAMES.wave.n));
+  z.finish(); assert(s.rcp.q.includes(GAMES.know.n));
 }
 console.log("PASS 連局減量、訂規矩、換主角、收尾與私密狀態");
-// 畫家離席重選時，跳過還沒連回來的座位。
-{
-  const t = table(10), s = t.S;
+// 畫家離席作廢，猜題者離席則繼續。兩種情況都不能洩題。
+for(const painter of [false,true]){
+  const t=table(10),s=t.S;
   t.begin("draw");
-  const a = s.g.t, b = t.next(a), c = t.next(b);
-  t.lost(b); t.drop(a,false,true);
-  assert.equal(s.g.t,c);
-  t.addPlayer(b);
-  assert(t.act(s.host,"host",b));
-  assert.equal(s.host,b);
-  assert.equal(s.g.t,c);
+  const a=s.g.t,[b,c]=s.g.ids.filter(i=>i!==a);
+  t.lost(b); t.drop(painter?a:c,false,true);
+  for(const returned of [false,true]){
+    if(returned){t.addPlayer(b);assert(t.act(s.host,"host",b));assert.equal(s.host,b);}
+    assert.equal(s.g.ph,painter?"end":"draw");
+    if(painter) assert(s.g.early && s.g.void && !s.g.lose.length);
+    else assert.equal(s.g.rooms[0].t,a);
+    assert(!s.sip && !t.viewFor(b).g.rooms && !t.viewFor(b).g.word);
+  }
 }
-// 剩一人交分的無效局不應清掉先前的減量。
+// 首輪讓一人撞柱，另外兩輪全桌不射。
+function threeRounds(t) {
+  const g=t.S.g, id=g.ids[0], rnd=t.rnd;
+  for(let rd=1;rd<=3;rd++){
+    assert.equal(g.rd,rd);
+    assert.equal(g.ph,"bet");
+    // 固定窄中寬各一次，首席撞柱後仍是唯一最低。
+    g.ids.forEach((i,j)=>{
+      const lo=Math.floor(j/3), gap=[3,6,9][(rd-1+j)%3];
+      g.gates[i]=[lo,lo+gap+1];
+    });
+    const posts=Object.values(g.gates).flat();
+    const card=g.gates[id].flatMap(p=>[0,13,26,39].map(s=>p%13+s)).find(c=>!posts.includes(c));
+    assert.notEqual(card,undefined);
+    t.rnd=n=>n===52 ? card : rnd.call(t,n);
+    for(const i of g.ids) assert(t.act(i,"stand",rd===1 && i===id?"y":"n",g.r));
+    t.rnd=rnd;
+    assert.equal(g.ph,"flip");
+    assert.equal(g.outs[id],"post");
+    assert.equal(g.delta[id],[-6,0,-9][rd-1]);
+    assert.equal(g.pt[id],[-6,-6,-15][rd-1]);
+    now=g.due; t.pump();
+  }
+  assert.equal(g.ph,"end");
+  for(const i of g.ids.slice(1)) assert.equal(g.pt[i],-3);
+  assert.deepEqual(g.lose,[id]);
+}
+// 三人局寬限內回座，平手中斷連續墊底。
 {
   const t = table(2), s = t.S;
   t.begin("gate");
-  const id = s.g.t, other = t.next(id);
-  t.act(id,"fold",null,s.g.r);
-  t.begin("stack"); now += 3500; t.pump();
+  const [id,other]=s.g.ids;
+  threeRounds(t);
+  assert.equal(t.P(id).sips,1);
+  t.addPlayer("p2","玩家2");
+  t.begin("stack"); move(t); now += 3500; t.pump();
   t.lost(other); now += 8500; t.addPlayer(other);
-  for (const i of t.ids) t.act(i,"score",10,s.g.r);
-  assert.equal(s.g.void,"few");
-  t.begin("stack");
+  for (const i of t.ids) { (t.hint ||= {})[i]=[s.g.seed,1]; t.act(i,"score",1,s.g.r); }
+  assert(s.g.void); assert.deepEqual(s.g.lose,[]);
+  t.begin("bomb"); t.act("p0","light",null,t.S.g.r);
   assert.equal(t.amount(id,2),1);
-  assert.equal(s.historyBook.cold[other],1);
+  assert.equal(s.historyBook.cold[id],1);
+  assert(!s.historyBook.cold[other]);
 }
 
-// 中途入座有選邊，結算及下一局都要算他。
+// 中途入座只旁觀，下一局才算他。
 {
   const t = table(9), s = t.S;
   t.begin("gate");
   t.addPlayer("p9","新來的",[0,0]);
   t.act("p9","dry",1);
   const g = s.g;
-  for (const i of t.ids) if (i !== g.t) t.act(i,"stand","y",g.r);
-  const rnd = t.rnd.bind(t);
-  t.rnd = n => n === 52 ? (g.a + 13) % 52 : rnd(n);
-  t.act(g.t,"shoot",1,g.r);
-  now += 2600; t.pump();
-  assert.equal(g.out,"post");
-  assert.equal(t.P("p9").sips,2);
+  assert(!g.ids.includes("p9"));
+  threeRounds(t);
+  assert.equal(t.P("p9").sips,0);
+  assert(!g.lose.includes("p9") && !t.P("p9").rounds);
   assert(t.P("p9").dry);
-  assert.equal(s.historyBook.cold.p9,1);
-  t.begin("stack");
+  assert.equal(s.historyBook.cold.p9,undefined);
+  t.begin("bomb"); t.act("p0","light",null,t.S.g.r);
+  assert.equal(t.amount("p9",2),2);
   t.drink(["p9"],2);
-  assert.equal(t.P("p9").sips,3);
+  assert.equal(t.P("p9").sips,2);
 }
 // 暫離跨過開局，只旁觀，不搶主角。
 {
   const t = table(10), s = t.S;
   for (let j=0;j<3;j++) {
-    t.begin("stack"); t.win(t.ids.slice(0,9)); t.end();
+    t.begin("stack"); move(t); t.win(t.ids.slice(0,9)); t.end();
   }
   t.lost("p9");
   t.begin("gate");
-  assert.notEqual(s.g.t,"p9");
+  assert(!s.g.ids.includes("p9"));
   t.addPlayer("p9");
   assert(!t.ids.includes("p9"));
-  t.act(s.g.t,"fold",null,s.g.r);
+  threeRounds(t);
+  assert.equal(s.g.ph,"end");
   assert.equal(s.historyBook.cold.p9,undefined);
   assert(!t.viewFor("p9").historyBook);
 }

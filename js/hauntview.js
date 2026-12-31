@@ -1,13 +1,13 @@
 import { flatActor } from "./flat.js";
 // 抓交替：鬧鬼老旅社的走廊。大家往鏡頭這邊逃，紅衣女鬼在後面追。題目和答案在下面
 import { html, useEffect, useRef, useState } from "../vendor/preact.js";
-import { canvasLoop, tagLayout, teamMark, TAU, clamp, lerp, rr, ell, lg, rg, rng, txt, label, put, sprite, FX, BODY, SIGN } from "./fx.js";
+import { fitName, drawName, canvasLoop, TAU, clamp, lerp, rr, ell, lg, rg, rng, txt, label, put, sprite, FX, BODY, SIGN, tagLayout } from "./fx.js";
 import { Zh } from "./play.js";
 import { sfx, buzz, music } from "./audio.js";
-import { teamName } from "../shared/engine.js";
-import { GOAL, START, HX, SHOW } from "../shared/haunt.js";
 
-const short = n => [...n].length > 6 ? [...n].slice(0, 5).join("") + "…" : n, INK = "#1a0f14", TC = ["#2f7fd0", "#e0321f"], sm = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+import { MAXR as GOAL } from "../shared/haunt.js";
+
+const INK = "#1a0f14", sm = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 const out = (x, w = 3, c = INK) => { x.strokeStyle = c; x.lineWidth = w; x.lineJoin = x.lineCap = "round"; x.stroke(); }, fil = (x, c) => { x.fillStyle = c; x.fill(); };
 // 走廊的透視：p 是第幾格，回傳大小、地板高度、半寬
 const cam = (W, H) => { const vx = W / 2, vy = H * .36, half = Math.min(W * .64, H * 1.25), yb = H * .985; return { W, H, vx, vy, s: p => 1 / (1 + (GOAL - p) * .1), y: s => vy + (yb - vy) * s, w: s => half * s, top: s => vy - (vy + H * .32) * s, half }; };
@@ -68,93 +68,149 @@ const lady = () => sprite("lady", 260, 350, x => {
 const claw = () => sprite("claw", 130, 150, x => { x.lineJoin = x.lineCap = "round"; x.beginPath(); x.moveTo(-20, 70); x.bezierCurveTo(-24, 30, -20, 6, -26, -8); x.lineTo(-46, -46); x.quadraticCurveTo(-46, -58, -36, -50); x.lineTo(-16, -22); x.lineTo(-20, -64); x.quadraticCurveTo(-14, -74, -8, -62); x.lineTo(-2, -26); x.lineTo(8, -68); x.quadraticCurveTo(16, -74, 18, -62); x.lineTo(14, -22); x.lineTo(34, -52); x.quadraticCurveTo(44, -56, 42, -44); x.lineTo(26, -4); x.lineTo(46, -10); x.quadraticCurveTo(54, -4, 44, 4); x.lineTo(20, 24); x.bezierCurveTo(16, 40, 20, 54, 22, 70); x.closePath(); fil(x, lg(x, 0, -70, 0, 70, "#f6f7ff", "#b9bdd6")); out(x, 5); for (const [X, Y] of [[-40, -50], [-14, -66], [12, -68], [38, -50]]) { ell(x, X, Y, 4, 7, X * .012); fil(x, "#7a0d1c"); } x.beginPath(); x.moveTo(-32, 44); x.quadraticCurveTo(0, 56, 32, 44); x.lineTo(44, 74); x.lineTo(-44, 74); x.closePath(); fil(x, "#b5172a"); out(x, 5); }, 2);
 const wisp = (x, X, Y, r, T, i) => { const k = 1 + Math.sin(T * 6 + i * 2) * .12; x.fillStyle = rg(x, X, Y, 0, r * 2.6, "rgba(120,220,255,.5)", "rgba(80,150,255,0)"); x.fillRect(X - r * 3, Y - r * 3, r * 6, r * 6); x.beginPath(); x.moveTo(X - r * .8, Y); x.bezierCurveTo(X - r, Y - r * k, X, Y - r * 1.2 * k, X + Math.sin(T * 7 + i) * r * .5, Y - r * 2.3 * k); x.bezierCurveTo(X + r * .5, Y - r, X + r, Y - r * .6, X + r * .8, Y); x.arc(X, Y, r * .8, 0, Math.PI); fil(x, "#9fe6ff"); ell(x, X, Y, r * .4, r * .5); fil(x, "#fff"); };
 
-const HAND = html`<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M31 92c-8-14-19-23-22-35-1-6 7-8 11-2l9 12-7-45c-1-8 9-10 11-2l8 32 2-39c0-8 11-8 11 0l2 39 9-33c2-8 12-5 11 3l-6 38 10-12c5-6 12-2 9 5-6 14-14 26-20 39-8 8-30 9-38 0z" fill="#a90f1f"/><path d="M36 96c2 6 1 10 0 14M55 97c1 8 0 12 1 18" stroke="#a90f1f" stroke-width="5" stroke-linecap="round"/></svg>`;
-
-// 每一格走到哪：先看答案、往前跑、抓交替、鬼追上來
-const T1 = 1000, T2 = 2300, T3 = 3300, T4 = 4300;
+const T1 = 260, T2 = 950, T3 = 980, T4 = 1720;
 export function place(g, id, t) {
   if (g.ph !== "show" || !g.was) return { p: g.pos[id], dead: !!g.dead[id], k: 0 };
-  const w = g.was, e = g.ev, up = e.up[id] || 0, a = w.pos[id], b = a + up, run = up ? sm((t - T1) / (T2 - T1)) : 0, sw = e.swap.find(s => s.includes(id)), was = !!w.dead[id];
-  if (sw) { const [gh, pr] = sw, q = w.pos[pr], k = sm((t - T2) / 700), done = t > T2 + 700; return gh === id ? done ? { p: lerp(q, g.pos[id], sm((t - T2 - 700) / 500)), dead: false, k: 0, lead: 1 } : { p: lerp(a, q, k), dead: true, k: 0, lunge: k } : done ? { p: lerp(q, g.gp, sm((t - T2 - 900) / 900)), dead: true, k: 0 } : { p: q, dead: false, k: 0, fall: t > T1 }; }
-  if (was) return { p: lerp(a, g.gp, sm((t - T3) / (T4 - T3))), dead: true, k: 0 };
-  if (e.got.includes(id)) return { p: b, dead: t > T4 - 120, k: run, fall: !up && t > T1, got: 1 };
+  const w = g.was, e = g.ev, up = e.up[id] || 0, a = w.pos[id], b = a + up, run = up ? sm((t - T1) / (T2 - T1)) : 0;
+
+  if (e.got.includes(id)) return { p: b, dead: t >= T4, k: run, fall: !up && t > T1, got: 1 };
   return { p: lerp(a, b, run), dead: false, k: up && t > T1 && t < T2 ? 1 : 0, fall: !up && t > T1 && t < T4 };
 }
-export const boss = (g, t, el) => g.ph === "show" && g.was ? lerp(g.was.gp + .45, g.gp, sm((t - T3) / (T4 - T3))) : g.ph === "ask" ? g.gp + .45 * clamp(el, 0, 1) : g.gp;
+export const boss = (g, t) => g.ph === "show" && g.was ? lerp(g.was.gp, g.gp, sm((t - T3) / (T4 - T3))) : g.gp;
 
 function scene(cv, api) {
-  const placeTag = tagLayout();
-  const x = cv.getContext("2d"), fx = new FX(), actor = {}, tint = new Map(); let W = 1, H = 1, D = 1, bg = null, cap = 2, slow = 0, last = performance.now(), T = 0, cue = "", hush = 0;
+
+  const x = cv.getContext("2d"), fx = new FX(), actor = {}; let W = 1, H = 1, D = 1, bg = null, cap = 2, slow = 0, last = performance.now(), T = 0, cue = "", hush = 0;
   const fit = () => { W = cv.clientWidth || 1; H = cv.clientHeight || 1; D = Math.min(devicePixelRatio || 1, 2, cap); cv.width = W * D; cv.height = H * D; bg = document.createElement("canvas"); bg.width = cv.width; bg.height = cv.height; const b = bg.getContext("2d"); b.scale(D, D); hall(b, W, H); }; fit();
   const ro = window.ResizeObserver && new ResizeObserver(() => (cv.clientWidth !== W || cv.clientHeight !== H) && fit()); ro?.observe(cv); addEventListener("resize", fit);
-  const who = id => { const c = api.c, av = c.P(id)?.av, sig = av?.join(); let A = actor[id]; if (!A || A.sig !== sig) { const d = c.actor?.(id, "flee") || (c.sess.screen && av && flatActor(av, .32)); if (!d) return null; A = actor[id] = { sig, d }; } return A.d; };
+  const who = id => { const c = api.c, av = c.P(id)?.av, sig = av?.join(); let A = actor[id]; if (!A || A.sig !== sig) { const d = !document.documentElement.classList.contains("no3d") && c.actor?.(id, "flee") || (av && flatActor(av, .78)); if (!d) return null; A = actor[id] = { sig, d }; } return A.d; };
   // 變成鬼的人：同一張臉，整個人泛青光
   const pale = document.createElement("canvas"), px = pale.getContext("2d"); pale.width = pale.height = 260;
   const ghost = (A, X, Y, h, ph) => { px.globalCompositeOperation = "source-over"; px.globalAlpha = 1; px.clearRect(0, 0, 260, 260); A.draw(px, 130, 250, 260, { ph: 0, m: 0 }); px.globalCompositeOperation = "source-atop"; px.fillStyle = lg(px, 0, 0, 0, 260, "rgba(150,225,255,.5)", "rgba(70,130,235,.78)"); px.fillRect(0, 0, 260, 260); px.globalCompositeOperation = "destination-out"; px.fillStyle = lg(px, 0, 165, 0, 250, "rgba(0,0,0,0)", "rgba(0,0,0,1)"); px.fillRect(0, 165, 260, 95); x.globalAlpha = .88; x.drawImage(pale, X - h / 2, Y - h * .96 - h * .1 + Math.sin(ph) * h * .035, h, h); x.globalAlpha = 1; };
   const step = (dt, now) => {
-    const c = api.c, g = c.g, C = cam(W, H), t = c.sess.now() - g.since, el = g.ph === "ask" ? t / (g.len * 1000) : 0; T += dt; const me = c.me, tv = c.sess.screen;
+    const c = api.c, g = c.g, C = cam(W, H), t = fx.calm && g.ph === "show" ? 3000 : c.sess.now() - g.since; if (!fx.calm) T += dt; const me = c.me, tv = c.sess.screen;
     // 聲音和震動跟著經過走，每件事只響一次
-    if (g.ph === "show" && g.ev) { const e = g.ev, k = t < T1 ? "" : t < T2 ? "run" : t < T3 ? "sw" : t < T4 ? "gh" : "end", key = g.r + k; if (k && cue !== key) { cue = key; const s = C.s(g.gp); if (k === "run") { if (e.hit.length) sfx("swing"); g.ids.forEach(i => { const q = g.was.pos[i]; if (e.up[i]) { const z = C.s(q + e.up[i]); fx.pop("+" + e.up[i], lane(g, i, C, z), C.y(z) - H * .55 * z, i === e.fast ? "#ffcf33" : "#bff0c6", Math.max(20, 44 * z)); } else if (!g.was.dead[i]) { const z = C.s(q); fx.burst(lane(g, i, C, z), C.y(z), 7, { c: ["#d8cfc6", "#a99"], k: "smoke", s: 16 * z + 4, v: 70 }); } }); if (e.up[me]) buzz(20); else if (!g.was.dead[me]) sfx("land"); } if (k === "sw" && e.swap.length) { sfx("grab"); fx.shake(9); e.swap.forEach(([a, b]) => { const z = C.s(g.was.pos[b]); setTimeout(() => { fx.burst(lane(g, b, C, z), C.y(z) - H * .28 * z, 26, { c: ["#9fe6ff", "#fff", "#ffcf33"], v: 260, s: 7 }); fx.ring(lane(g, b, C, z), C.y(z) - H * .28 * z, 120 * z + 20, "#9fe6ff", .5, 9); }, 640); if (a === me) buzz([30, 40, 30]); if (b === me) buzz([90, 40, 160]); }); } if (k === "gh" && g.gp > g.was.gp) sfx("ghost"); if (k === "end" && e.got.length) { sfx("scream"); fx.shake(16); e.got.forEach(i => { const z = C.s(g.gp); fx.burst(lane(g, i, C, z), C.y(z) - H * .28 * z, 22, { c: ["#ff5a5a", "#9fe6ff", "#fff"], v: 230, s: 7 }); if (i === me) buzz([120, 50, 200]); }); } if (k === "end" && !hush && g.over) sfx("win"); } }
+    if (g.ph === "show" && g.ev) { const e = g.ev, k = t < T1 ? "" : t < T2 ? "run" : t < T4 ? "gh" : "end", key = g.r + k; if (k && cue !== key) { cue = key; if (k === "run") { if (e.hit.length) sfx("swing"); g.ids.forEach(i => { const { X, Y, h } = lane(g, i, g.pos[i]); if (!e.up[i]) fx.burst(X, Y, 7, { c: ["#d8cfc6", "#a99"], k: "smoke", s: h * .12, v: 70 }); }); if (e.up[me]) buzz(20); else if (!g.was.dead[me]) sfx("land"); } if (k === "gh" && g.gp > g.was.gp) sfx("ghost"); if (k === "end" && e.got.length) { sfx("scream"); fx.shake(4); e.got.forEach(i => { const { X, Y, h } = lane(g, i, g.gp); fx.burst(X, Y - h * .28, 12, { c: ["#ff5a5a", "#9fe6ff", "#fff"], v: 230, s: 7 }); if (i === me) buzz([120, 50, 200]); }); } if (k === "end" && !hush && g.over && !e.got.length) sfx("win"); } }
     if (g.ph === "ask") { const n = Math.ceil(g.len - t / 1000), key = g.r + "t" + n; if (n < 4 && n > 0 && cue !== key) { cue = key; sfx("tick"); } }
-    const [ox, oy] = fx.off(), sway = g.ph === "ask" && g.hx === "swap" && !fx.calm ? Math.sin(T * 1.3) * .035 : 0; x.setTransform(D, 0, 0, D, 0, 0); x.save(); x.translate(ox, oy); if (sway) { x.translate(W / 2, H / 2); x.rotate(sway); x.scale(1.08, 1.08); x.translate(-W / 2, -H / 2); } x.drawImage(bg, 0, 0, W, H);
+    const [ox, oy] = fx.off(); x.setTransform(D, 0, 0, D, 0, 0); x.save(); x.translate(ox, oy); x.drawImage(bg, 0, 0, W, H);
     // 壁燈，忽明忽暗
-    const off = g.ph === "ask" && g.hx === "dark"; for (const sd of [-1, 1]) [-12.2, -6.8, -1.4, 4.1, 9.6].forEach((p, i) => { const s = C.s(p + (sd > 0 ? 3 : 0)), X = C.vx + sd * C.w(s) * .985, Y = lerp(C.y(s), C.top(s), .63), z = H * .06 * s, on = off ? 0 : Math.sin(T * 23 + i * 7 + sd) > -.93 || Math.sin(T * 1.7 + i * 3) < .4 ? 1 : .25; if (on) { x.globalCompositeOperation = "lighter"; x.fillStyle = rg(x, X, Y, 0, z * 7, `rgba(255,176,84,${.36 * on})`, "rgba(255,120,40,0)"); x.fillRect(X - z * 7, Y - z * 7, z * 14, z * 14); x.globalCompositeOperation = "source-over"; } x.beginPath(); x.moveTo(X - z * .6, Y - z * .7); x.lineTo(X + z * .6, Y - z * .7); x.lineTo(X + z * .34, Y + z * .5); x.lineTo(X - z * .34, Y + z * .5); x.closePath(); fil(x, on ? "#ffe2a0" : "#5a4a3c"); out(x, Math.max(1, 2.4 * s), "#2a140c"); });
+    for (const sd of [-1, 1]) [-12.2, -6.8, -1.4, 4.1, 9.6].forEach((p, i) => { const s = C.s(p + (sd > 0 ? 3 : 0)), X = C.vx + sd * C.w(s) * .985, Y = lerp(C.y(s), C.top(s), .63), z = H * .06 * s, on = fx.calm ? 1 : Math.sin(T * 23 + i * 7 + sd) > -.93 || Math.sin(T * 1.7 + i * 3) < .4 ? 1 : .25; if (on) { x.globalCompositeOperation = "lighter"; x.fillStyle = rg(x, X, Y, 0, z * 7, `rgba(255,176,84,${.36 * on})`, "rgba(255,120,40,0)"); x.fillRect(X - z * 7, Y - z * 7, z * 14, z * 14); x.globalCompositeOperation = "source-over"; } x.beginPath(); x.moveTo(X - z * .6, Y - z * .7); x.lineTo(X + z * .6, Y - z * .7); x.lineTo(X + z * .34, Y + z * .5); x.lineTo(X - z * .34, Y + z * .5); x.closePath(); fil(x, on ? "#ffe2a0" : "#5a4a3c"); out(x, Math.max(1, 2.4 * s), "#2a140c"); });
     x.fillStyle = lg(x, 0, H, 0, H * .7, "rgba(60,230,140,.34)", "rgba(60,230,140,0)"); x.fillRect(0, H * .7, W, H * .3);
-    const tags = tv && !c.sess.fan && W >= 900 ? [] : null;
-    // 先畫遠的
-    const bp = boss(g, t, el), L = g.ids.map(id => ({ id, ...place(g, id, t) })).sort((a, b) => a.p - b.p || (a.id < b.id ? -1 : 1)); let drawn = false;
-    const lady1 = () => { drawn = true; const s = C.s(bp), X = C.vx + Math.sin(T * 1.1) * C.w(s) * .12, h = H * 1.12 * s, Y = C.y(s) - h * .52 + Math.sin(T * 2.1) * h * .02, z = h / 350, grab = g.ph === "show" && t > T3 && t < T4 + 500 ? sm((t - T3) / 500) : 0; x.fillStyle = rg(x, X, Y, 0, h * .85, "rgba(225,24,48,.4)", "rgba(120,0,30,0)"); x.fillRect(X - h, Y - h, h * 2, h * 2); ell(x, X, C.y(s), h * .24, h * .035); fil(x, "rgba(0,0,0,.45)"); put(x, lady(), X, Y, z, Math.sin(T * 1.6) * .03); for (const d of [-1, 1]) { x.save(); x.translate(X + d * h * (.27 - grab * .06), Y - h * (.02 + grab * .1) + Math.sin(T * 3 + d) * h * .02); x.rotate(d * (.35 - grab * .2) + Math.sin(T * 2.4 + d) * .06); x.scale(d * (1 + grab * .5), 1 + grab * .5); put(x, claw(), 0, 0, z * .82); x.restore(); } };
+    const bp = boss(g, t), L = g.ids.map(id => ({ id, ...place(g, id, t) }));
+    const s = C.s(bp / (g.step || 1)), X = C.vx + Math.sin(T * 1.1) * C.w(s) * .12;
+    const h = H * .94 * s, Y = C.y(s) - h * .62 + Math.sin(T * 2.1) * h * .02, z = h / 350;
+    const grab = g.ph === "show" && t > T3 && t < T4 + 500 ? sm((t - T3) / 500) : 0;
+    x.fillStyle = rg(x, X, Y, 0, h * .85, "rgba(225,24,48,.4)", "rgba(120,0,30,0)"); x.fillRect(X - h, Y - h, h * 2, h * 2); ell(x, X, C.y(s), h * .24, h * .035); fil(x, "rgba(0,0,0,.45)"); put(x, lady(), X, Y, z, Math.sin(T * 1.6) * .03); for (const d of [-1, 1]) { x.save(); x.translate(X + d * h * (.27 - grab * .06), Y - h * (.02 + grab * .1) + Math.sin(T * 3 + d) * h * .02); x.rotate(d * (.35 - grab * .2) + Math.sin(T * 2.4 + d) * .06); x.scale(d * (1 + grab * .5), 1 + grab * .5); put(x, claw(), 0, 0, z * .82); x.restore(); }
+    api.targets = [];
     for (const q of L) {
-      if (!drawn && q.p > bp + .01) lady1(); const s = C.s(q.p), n = g.ids.indexOf(q.id), st = g.ids.length > 4 && n % 2 ? 15 * (tv ? clamp(H / 420, 1, 2.6) : 1) : 0, X = q.lunge ? lerp(lane(g, q.id, C, s), lane(g, g.ev.swap.find(e => e[0] === q.id)[1], C, s), q.lunge) : lane(g, q.id, C, s), Y = C.y(s), h = H * .94 * s, A = who(q.id), mine = q.id === me && !tv;
-      if (g.over && !q.dead && q.p >= GOAL && t > T4) { x.fillStyle = rg(x, X, Y - h * .5, 0, h * .8, "rgba(120,255,170,.5)", "rgba(120,255,170,0)"); x.fillRect(X - h, Y - h * 1.4, h * 2, h * 2); }
+      const { X, Y, h, w, n } = lane(g, q.id, q.p), A = who(q.id), mine = q.id === (api.focus || me) && !tv;
+      if (me in g.v) api.targets.push({id:q.id,x:X,y:Y-h/2+7,w,h:h+22});
       if (!q.dead) { ell(x, X, Y, h * .2, h * .035); fil(x, "rgba(0,0,0,.45)"); }
-      if (A) { if (q.dead) { ghost(A, X, Y, h, T * 2.4 + n); wisp(x, X + h * .32, Y - h * (.7 + Math.sin(T * 2 + n) * .05), h * .055, T, n); } else if (q.fall) { x.save(); x.translate(X, Y - h * .03); x.rotate((X < W / 2 ? 1 : -1) * 1.34 * sm((t - T1) / 260)); A.draw(x, 0, h * .1, h, { ph: 0, m: 0 }); x.restore(); for (let i = 0; i < 3; i++) { const a = T * 4 + i * 2.1; put(x, star(), X + (X < W / 2 ? 1 : -1) * h * .72 + Math.cos(a) * h * .16, Y - h * .3 + Math.sin(a) * h * .05, h / 420); } } else { const v = q.k ? 17 : g.ph === "count" ? 6 : 10, ph = T * v + n * 1.7; A.draw(x, X, Y - Math.abs(Math.sin(ph)) * h * .025, h, { ph, m: 1 }); } }
-      const big = tv || mine || g.ids.length < 7, ny = q.fall ? Y - h * .42 : Y - h * .93 - st; if (tags) {
-        const name = short(c.raw(q.id)), tag = placeTag(q.id,tags, W, H, X, ny, [...name].length * 12 + 4, 15, [0,-32,32,-64,64,96,-96]);
-        if (tag) label(x, name, tag.x, tag.y, 24, q.dead ? "#a8e4ff" : "#fff3dc", { f: BODY, w: 900, o: INK, lw: 5 });
-      } else if (big && !(q.dead && !mine && !tv && g.ids.length > 4)) label(x, mine ? "你" : short(c.raw(q.id)), X, ny, Math.round(clamp(30 * s, 13, 21) * (tv ? clamp(H / 420, 1, 2.6) : 1)), mine ? "#ffcf33" : q.dead ? "#a8e4ff" : "#fff3dc", { f: BODY, w: 900, o: INK, lw: 5 }); if (g.A && !q.dead) { rr(x, X - h * .1, ny + 12, h * .2, 5, 2.5); fil(x, TC[+g.B.includes(q.id)]); teamMark(x,X,ny+15,+g.B.includes(q.id)); }
+      if (A) {
+        if (q.dead) {
+          ghost(A, X, Y, h, T * 2.4 + n);
+          wisp(x, X + h * .32, Y - h * (.7 + Math.sin(T * 2 + n) * .05), h * .055, T, n);
+        } else if (q.fall) {
+          const angle = 1.45 * sm((t - T1) / 260), side = X < W / 2 ? 1 : -1;
+          const size = lerp(h, Math.min(h, w * .8), Math.sin(angle));
+          x.save();
+          x.translate(X - side * size * .45 * Math.sin(angle), Y - size * .22 * Math.sin(angle));
+          x.rotate(side * angle);
+          A.draw(x, 0, 0, size, { ph: 0, m: 0 });
+          x.restore();
+          for (let i = 0; i < 3; i++) {
+            const a = T * 4 + i * 2.1;
+            put(x, star(), X + Math.cos(a) * size * .19, Y - size * .65 + Math.sin(a) * size * .06, size / 330);
+          }
+        } else {
+          const ph = T * (q.k ? 17 : 10) + n * 1.7;
+          A.draw(x, X, Y - Math.abs(Math.sin(ph)) * h * .025, h, { ph, m: 1 });
+        }
+        if (q.got && t > T3) {
+          const f = sm((t - T3) / (T4 - T3));
+          put(x, claw(), X, Y - h * lerp(.97, q.dead ? .5 : .28, f), h / 282);
+        }
+      }
+      const big = tv && !c.sess.fan, size = big ? 22 : 13;
+      const distance = g.pos[q.id] - g.gp;
+      const name = fitName(c.raw(q.id) + " " + distance + "格", w - 6, size, big ? 16 : 10);
+      const fit = Math.min(1, (w - 4) / name.width);
+      const color = mine ? "#ffcf33" : q.dead ? "#a8e4ff" : "#fff3dc";
+      x.save();
+      x.translate(X, Y + name.height / 2 + 2);
+      x.scale(fit, 1);
+      drawName(x, name, 0, 0, color, INK);
+      x.restore();
+
     }
-    if (!drawn) lady1();
-    if (g.ph === "ask" && g.hx === "fog") for (let i = 0; i < 5; i++) { const X = (i * .31 + T * .03 * (1 + i % 3)) % 1.4 * W - W * .2, Y = H * (.45 + i % 3 * .17), r = W * .42; x.fillStyle = rg(x, X, Y, 0, r, "rgba(214,224,232,.3)", "rgba(214,224,232,0)"); x.fillRect(X - r, Y - r, r * 2, r * 2); }
-    if (off) { x.fillStyle = "rgba(3,2,10,.8)"; x.fillRect(-20, -20, W + 40, H + 40); x.globalCompositeOperation = "lighter"; const X = W / 2 + Math.sin(T * 1.2) * W * .2, Y = H * .55; x.fillStyle = rg(x, X, Y, 0, H * .42, "rgba(255,236,180,.3)", "rgba(255,236,180,0)"); x.fillRect(0, 0, W, H); x.globalCompositeOperation = "source-over"; }
+
     // 鬼離你多近，畫面邊緣就多紅
     const mp = L.find(q => q.id === me); if (mp && !mp.dead && !tv && g.ph !== "count") { const k = clamp(1 - (mp.p - bp) / 4, 0, 1) * (.55 + Math.sin(T * 6) * .25); if (k > .05) { x.fillStyle = rg(x, W / 2, H / 2, Math.min(W, H) * .32, Math.max(W, H) * .72, "rgba(200,0,20,0)", `rgba(200,0,20,${k * .62})`); x.fillRect(-20, -20, W + 40, H + 40); } }
     fx.step(dt); fx.draw(x); x.restore();
-    if (g.ph === "ask") api.sweep?.(T, t);
+
   };
-  const lane = (g, id, C, s) => { const n = g.ids.length, i = g.ids.indexOf(id), u = n < 2 ? 0 : (i * 2 / (n - 1) - 1); return C.vx + u * Math.min(C.w(s) * .72, W * .43 * Math.sqrt(s)) * (n < 4 ? .62 : 1); };
+  // 各自佔一條跑道，倒下和名字都留在自己的範圍。
+  const lane = (g, id, p) => {
+    const count = g.ids.length, n = g.ids.indexOf(id);
+    const rows = (W - 10) / count < 61 ? 2 : 1, per = Math.ceil(count / rows);
+    const row = Math.floor(n / per), cols = row ? count - per : per;
+    const w = Math.max(6, (W - 10) / per), X = W / 2 + (n % per - (cols - 1) / 2) * w;
+    const step = Math.max(28, H - 50), progress = clamp((p - g.gp) / 13, 0, 1);
+    const band = H * .39, travel = rows === 2 ? band * .2 : step * .30;
+    const Y = H - (W > 850 ? 54 : 32) - travel * (1 - progress) - (rows - 1 - row) * band;
+    const h = Math.min(w * .98, rows === 2 ? Math.max(20,band - travel - 32) : Math.max(22,step * .50));
+    return { X, Y, h, w, n };
+  };
   const star = () => sprite("hstar", 40, 40, x => { x.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 8 : 17; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.closePath(); fil(x, "#ffcf33"); out(x, 3); });
   const loop = (n, first) => { if (first) last = n; const raw = Math.max(0, Math.min(.25, (n - last) / 1000)); last = n; if (raw < .2) { slow += (raw * 1000 - slow) * .02; if (slow > 25 && D > 1) { cap = Math.max(1, D - .35); slow = 14; fit(); } } step(Math.min(.05, raw), n); for (const k in actor) if (actor[k].d.warm()) break; }; const animation = canvasLoop(cv, loop);
   return () => { animation.stop(); ro?.disconnect(); removeEventListener("resize", fit); };
 }
 
-const PERM = [[0, 1, 2, 3], [1, 3, 0, 2], [3, 2, 1, 0], [2, 0, 3, 1]];
 export function Haunt({ c }) {
-  const { g, me } = c, cv = useRef(), qr = useRef(), api = useRef({}), tv = c.sess.screen, inn = g.ids.includes(me) && !tv, dead = !!g.dead[me], ask = g.ph === "ask", show = g.ph === "show", [n, setN] = useState(null), [wipe, setW] = useState([]), [turn, setT] = useState(0), [late, setL] = useState(0), pt = useRef(null); api.current.c = c;
+  const { g, me } = c, cv = useRef(), api = useRef({}), tv = c.sess.screen, inn = g.ids.includes(me) && !tv;
+  const ask = g.ph === "ask", show = g.ph === "show", done = me in g.v, [late, setL] = useState(false);
+  const [focus,setFocus] = useState(null);
+  const watching = ask && me in g.v && focus?.r === g.r ? focus.id : null;
+  const follow = e => {
+    if (!ask || !(me in g.v)) return;
+    const rect = cv.current.getBoundingClientRect(), x = e.clientX - rect.left, y = e.clientY - rect.top;
+    const hit = api.current.targets?.find(b => Math.abs(b.x-x)<=b.w/2 && Math.abs(b.y-y)<=b.h/2);
+    if (hit) setFocus({r:g.r,id:hit.id});
+  };
+  api.current.focus = watching;
+  api.current.c = c;
   useEffect(() => scene(cv.current, api.current), []);
-  api.current.sweep = (T, t) => { const e = qr.current; if (!e) return; if (g.hx === "dark") { const r = e.getBoundingClientRect(), p = pt.current; e.style.setProperty("--mx", (p ? p[0] - r.left : r.width * (.5 + Math.sin(T * 1.15) * .46)) + "px"); e.style.setProperty("--my", (p ? p[1] - r.top : r.height * (.5 + Math.sin(T * 2.9) * .28)) + "px"); } else if (g.hx === "fog") e.style.filter = `blur(${Math.max(0, 11 - t / 520).toFixed(1)}px)`; };
   useEffect(() => { if (c.sess.mode !== "room" || (c.sess.tv ? tv : c.boss)) music("spook"); return () => music(null); }, [c.boss, c.sess.tv > 0]);
-  useEffect(() => { if (g.ph !== "count") { setN(null); return; } let p = null; const f = () => { const v = Math.ceil((g.since + 3400 - 350 - c.sess.now()) / 1000), k = v > 3 ? 3 : v < 1 ? null : v; if (k !== p) { p = k; setN(k); if (k) sfx("count"); } }, h = setInterval(f, 60); f(); return () => clearInterval(h); }, [g.ph]);
-  useEffect(() => { setW([]); setT(0); setL(0); pt.current = null; if (ask) sfx(g.hx ? "ghost" : "card"); if (!show) return; if (inn) sfx(g.ev.hit.includes(me) ? "ok" : "bad"); const h = setTimeout(() => setL(1), T4); return () => clearTimeout(h); }, [g.r]);
-  useEffect(() => { if (!ask || g.hx !== "swap" || me in g.v) return; const h = setInterval(() => { setT(z => z + 1); sfx("whoosh"); }, 2300); return () => clearInterval(h); }, [g.r, me in g.v]);
-  const by = ask && inn && g.boo?.[me]; useEffect(() => { if (by) { sfx("scream"); buzz([60, 40, 120]); } }, [by, g.r]);
-  const done = me in (g.v || {}), pick = i => { if (!ask || !inn || done) return; if (by && !wipe.includes(i)) { sfx("squish"); setW([...wipe, i]); return; } sfx("tap"); buzz(12); c.act("ans", i); }; api.current.pick = pick;
+  useEffect(() => {
+    setL(false);
+    if (ask) sfx("card");
+    if (!show) return;
+    const h = setTimeout(() => setL(true), Math.max(0, T4 - (c.sess.now() - g.since)));
+    return () => clearTimeout(h);
+  }, [g.r]);
+  const pick = i => { if (!ask || !inn || done) return; sfx("tap"); buzz(12); c.act("ans", i); };
+  api.current.pick = pick;
   useEffect(() => { const f = e => { const i = "1234".indexOf(e.key); if (e.key.length === 1 && i >= 0 && !e.metaKey && !e.ctrlKey) api.current.pick(i); }; addEventListener("keydown", f); return () => removeEventListener("keydown", f); }, []);
-  const pm = PERM[turn % 4], move = i => { if (!ask || g.hx !== "swap") return ""; const k = pm[i]; return `transform:translate(calc(${k % 2 - i % 2}*(100% + 8px)),calc(${(k >> 1) - (i >> 1)}*(100% + 8px)))`; }, up = show && g.ev.up[me], sw = show && g.ev.swap.find(s => s.includes(me)), got = show && g.ev.got.includes(me), picks = i => show ? g.ids.filter(p => g.pk[p] === i) : [];
+  const picks = i => g.ids.filter(p => g.pk[p] === i);
   const votes = i => {
     const ids = picks(i);
     if (!ids.length) return null;
-    if (i !== g.ok) return html`<strong class="missNames">${ids.map(c.nm).join("、")}</strong>`;
+    if (i !== g.ok) {
+      const names = ids.map(c.nm).join("、");
+      return html`<strong class="missNames">${[...names].length > 9 ? ids.length + " 人選錯" : names}</strong>`;
+    }
     return html`<em>${ids.slice(0, 4).map(p => html`<img key=${p} src=${c.pic(c.P(p)?.av)} alt=${c.raw(p)}/>`)}${ids.length > 4 && html`<small>+${ids.length - 4}</small>`}</em>`;
   };
-  const say = () => { if (!show) return ""; if (late && g.over) { const o = g.ids.filter(i => !g.dead[i] && g.pos[i] >= GOAL); return o.length ? `${o.includes(me) && inn ? "你" : c.names(o)}衝出大門了！` : g.ids.every(i => g.dead[i]) ? "全部被抓走了" : "天亮了，鬼走了"; } if (tv || !inn) return g.ev.swap.length && late ? `${c.raw(g.ev.swap[0][0])}抓了${c.raw(g.ev.swap[0][1])}來替` : g.ev.got.length && late ? `${c.names(g.ev.got)} 被抓了` : g.ev.hit.length ? `${g.ev.hit.length} 個人答對` : "沒人答對"; if (sw) return sw[0] === me ? `你抓了${c.raw(sw[1])}來替，活過來了！` : late ? `你被${c.raw(sw[0])}抓去當替死鬼了` : "答錯了，跌倒"; if (got && late) return "鬼追上你了，換你當鬼"; if (g.was.dead[me]) return g.ev.hit.includes(me) ? "答對了，可惜沒人給你抓" : "答錯了，繼續當鬼"; return up ? `答對了，往前跑 ${up} 格${up > 2 ? "，你最快！" : ""}` : me in g.pk ? "答錯了，跌倒" : "來不及答，跌倒"; };
-  const mood = !show ? "" : inn && (g.ev.hit.includes(me) && !(got && late)) || !inn && g.ev.hit.length ? " y" : " x", prey = ask && inn && dead && done && !Object.values(g.boo).includes(me) ? g.ids.filter(i => !g.dead[i] && !(i in g.v) && !(i in g.boo)) : [], mybo = ask && inn && Object.keys(g.boo || {}).find(i => g.boo[i] === me);
-  const need = g.need || [], ok = need.filter(i => i in g.v).length;
-  return html`<div class=${"arc hau" + (tv && !c.sess.fan ? " big" : "")}><div class="hcv"><canvas ref=${cv}/>${n && html`<div class="ct"><span key=${n}>${n}</span></div>`}${show && html`<b class=${"hsay" + mood} key=${g.r + "" + late} role="status">${say()}</b>`}${ask && g.hx && html`<b class="hsay h" key=${g.r}>${HX[g.hx][0]}<small>${HX[g.hx][1]}</small></b>`}</div>
-    <div class="hpn" onPointerMove=${e => { pt.current = [e.clientX, e.clientY]; }} onPointerDown=${e => { pt.current = [e.clientX, e.clientY]; }}>${g.ph === "count" ? html`<div class="hin"><h2>快逃！</h2><p>答對往前跑，答錯會跌倒。</p><p>被紅衣女鬼追上，就換你當鬼。</p>${g.A && inn && html`<p><b style=${`color:${["#8fc4ff", "#ffa08f"][+g.B.includes(me)]}`}>你是${teamName(c.S, +g.B.includes(me))}</b></p>`}${!inn && !tv && html`<p>這局已經開始，你先觀戰。</p>`}</div>` : html`
-      <div class="hbar"><b>第 ${g.n} 題</b>${ask ? html`<i><u key=${g.r} style=${`animation-duration:${g.len}s;animation-delay:-${Math.max(0, (c.sess.now() - g.since) / 1000)}s`}/></i><b>${ok}/${need.length}</b>` : html`<i class="z"></i>`}</div>
-      <div class=${"hqs " + (ask && g.hx || "")} ref=${qr} key=${"q" + g.n + ask}><p>${Zh(g.q)}</p></div>
-      <div class=${show ? "hop revealed" : "hop"}>${g.o.map((t, i) => html`<button key=${g.n + "-" + i} style=${move(i)} class=${show ? i === g.ok ? "ok" : g.pk[me] === i && inn ? "no" : "dim" : ""} aria-pressed=${ask && inn && g.v[me] === i} disabled=${!ask || !inn || done} onClick=${() => pick(i)}><span style=${by && !wipe.includes(i) && !done ? "visibility:hidden" : ""}>${Zh(t)}</span>${show && votes(i)}${by && !wipe.includes(i) && !done && html`<div class="hbl">${HAND}</div>`}</button>`)}</div>
-      <div class="hft">${ask && inn ? by && !done ? html`<b>${c.raw(by)}在你畫面上按了血手印，點一下抹掉</b>` : prey.length ? html`<span>去嚇誰？</span>${prey.slice(0, 4).map(i => html`<button key=${i} onClick=${() => { sfx("ghost"); c.act("boo", i); }}><img src=${c.pic(c.P(i)?.av)} alt=""/>${c.raw(i)}</button>`)}` : mybo ? html`<span>${c.raw(mybo)}的畫面都是血手印</span>` : done ? html`<span>${dead ? "猜猜誰會被你抓到？" : `答題前離鬼 ${g.pos[me] - g.gp} 格`}，等 ${need.length - ok} 人</span>` : dead ? html`<b>你是鬼。答對就有機會抓答錯的人來替你</b>` : html`<span>先答對的跑最遠</span>` : ask && !tv ? html`<span>這局先觀戰，下一局換你</span>` : show && !tv ? html`<span>${g.over ? "" : `離大門還有 ${Math.max(0, GOAL - Math.max(...g.ids.map(i => g.dead[i] ? -9 : g.pos[i]), g.gp))} 格`}</span>` : ""}</div>`}
+  const good = show && g.ev.hit.includes(me);
+  const before = show ? g.was.pos[me] - g.was.gp : 0, after = g.pos[me] - g.gp;
+  const say = !show ? "" : late && g.ev.got.length ? (g.ev.got.length === 1 ? c.nm(g.ev.got[0]) : g.ev.got.length + " 人") + "被抓，結束！"
+    : !inn ? g.ev.hit.length + " 人答對" : (good ? g.ev.up[me] === 3 ? "最快答對" : "答對" : me in g.pk ? "答錯" : "沒答") + "，離鬼 " + before + " 格變 " + after + " 格";
+  const need = g.need || [], waiting = need.filter(i => !(i in g.v)), ok = need.length - waiting.length;
+  return html`<div class=${"arc hau" + (tv && !c.sess.fan ? " big" : "")}><div class="hcv"><canvas ref=${cv} onClick=${follow}/></div>
+    <div class="hpn">${g.q && html`
+      <div class="hbar"><b>第 ${g.n} 題 / ${GOAL}</b>${ask ? html`<i><u key=${g.r} style=${`animation-duration:${g.len}s;animation-delay:-${Math.max(0, (c.sess.now() - g.since) / 1000)}s`}/></i><b>${ok}/${need.length}</b>` : html`<i class="z"></i>`}</div>
+      <div class="hqs" key=${g.n}><p>${Zh(g.q)}</p></div>
+      <div class=${show ? "hop revealed" : "hop"}>${g.o.map((t, i) => html`<button key=${g.n + "-" + i} class=${show ? i === g.ok ? "ok" : g.pk[me] === i && inn ? "no" : "dim" : ""} aria-pressed=${inn && (show ? g.pk[me] === i : done && g.v[me] === i)} disabled=${!ask || !inn || done} onClick=${() => pick(i)}><span>${Zh(t)}</span>${show && votes(i)}</button>`)}</div>
+      <div class="hft">${show ? html`<b class=${"hsay" + (good ? " y" : " x")} role="status">${say}</b>` : ask && waiting.length===1 && waiting[0]!==me ? html`<span>只等${c.raw(waiting[0])}</span>` : watching ? html`<span>${c.nm(watching)} · 離鬼 ${g.pos[watching]-g.gp} 格 · ${watching in g.v?"已答":"作答中"}</span>` : inn && done ? html`<span>已選「${g.o[g.v[me]]}」</span>` : inn && html`<span>鬼在你身後 <b>${after} 格</b>　${after === 1 ? "答錯就被抓" : g.n === GOAL ? "最近的喝" : "被抓就結束"}</span>`}</div>`}
     </div></div>`;
 }

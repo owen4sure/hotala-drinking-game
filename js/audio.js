@@ -88,26 +88,25 @@ function endSource(src, end, ...chain) {
 function tone(f, d = .1, v = .15, w = 0, ty = "sine", f2, to = out) { const t = ac.currentTime + w, o = ac.createOscillator(), g = ac.createGain(); o.type = ty; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * lv, t + .004); fade(g, v * lv, t + d); o.connect(g).connect(to); o.start(t); endSource(o, t + d + .02, g); }
 let nb; function noise(d, v, f, w = 0, ty = "lowpass", q = 1, f2, to = out) { if (!nb) { nb = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const x = nb.getChannelData(0); for (let i = 0; i < x.length; i++) x[i] = R() * 2 - 1; } const t = ac.currentTime + w, s = ac.createBufferSource(), l = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = nb; l.type = ty; l.Q.value = q; l.frequency.setValueAtTime(f, t); if (f2) l.frequency.exponentialRampToValueAtTime(f2, t + d); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * lv, t + .003); fade(g, v * lv, t + d); s.connect(l).connect(g).connect(to); s.start(t, R()); endSource(s, t + d + .02, l, g); }
 const glass = (f, v, w = 0) => { tone(f, .75, v, w); tone(f * 2.76, .5, v * .5, w); tone(f * 5.4, .22, v * .28, w); noise(.02, v * .6, 6000, w, "highpass"); };
-const relay = {
-  roach: [760, 105, "sawtooth"], catch: [330, 630, "sine"],
-  stack: [260, 420, "triangle"], run: [380, 980, "triangle"],
-  tray: [480, 720, "sine"], order: [620, 1240, "sine"],
-  rush: [520, 880, "triangle"], bang: [830, 1120, "sine"]
-};
 const S = {
-  brush() { tone(1430,.058,.14,0,"triangle",870); noise(.025,.085,4000); },
-  relay(key, out) {
-    const [a,b,wave] = relay[key], v = (out ? .29 : .41) * (key === "roach" || key === "rush" ? 2.7 : wave === "triangle" ? 1.25 : 1);
-    tone(a, .085, v, 0, wave, b);
-    if (key === "roach" || key === "rush") noise(.065, v, 3200, .04);
-    else tone(b, .12, v*.8, .065, wave);
+  raceMotor(speed=0) {
+    const hz=115+speed*.31;
+    tone(hz,.22,.44,0,"triangle",hz*1.06);
+    tone(hz*2,.16,.36,0,"sawtooth",hz*2.04);
   },
+  racePass(side=0) {
+    const pan=ac.createStereoPanner?.();
+    if(pan){pan.pan.value=side*.82;pan.connect(out);setTimeout(()=>pan.disconnect(),420);}
+    noise(.32,2.3,2300,0,"bandpass",1.1,380,pan||out);
+  },
+  shutter() { noise(.034,.42,3900); tone(450,.045,.16,0,"triangle",130); noise(.075,.32,1900,.084); },
+  brush() { tone(1430,.058,.14,0,"triangle",870); noise(.025,.085,4000); },
   splash() { noise(.24, .46, 3500, 0, "bandpass", .7, 820); for (let i = 0; i < 3; i++) tone(480 + i * 180, .085, .14, .056 * i, "sine", 1020 + i * 190); },
   settle() { noise(.045, .5, 1650); tone(880, .16, .16, 0, "triangle", 740); tone(1320, .21, .09, .045); },
   ballot() { noise(.075, .35, 2400, 0, "bandpass", .8, 500); tone(360, .055, .18, .028, "triangle", 235); },
   seal() { tone(245, .22, .34, 0, "sine", 88); noise(.07, .3, 1700); glass(1180, .1, .055); },
   goal() { [660, 990, 1320].forEach((f, i) => tone(f, .31, .15, i * .075, "triangle")); noise(.45, .16, 1350, .12, "bandpass", .8, 2450); },
-  knockout() { noise(.09, .55, 2300, 0, "bandpass", .8, 420); tone(330, .22, .3, 0, "triangle", 85); tone(540, .26, .14, .12, "sine", 180); },
+  knockout(hot) { noise(.09, hot ? .68 : .55, 2300, 0, "bandpass", .8, 420); tone(330, .22, hot ? .42 : .3, 0, "triangle", 85); tone(540, .26, .14, .12, "sine", 180); },
   tap() { noise(.035, .3, 2800, 0, "bandpass", 1); tone(620, .07, .13, 0, "triangle", 460); }, back() { tone(500, .09, .13, 0, "triangle", 320); }, ok() { tone(660, .09, .12, 0, "triangle"); tone(990, .16, .12, .07, "triangle"); },
   finish() { tone(740,.16,.2); tone(740,.22,.2,.19); },
   loss() { tone(440,.22,.16,0,"triangle",330); tone(294,.36,.19,.18,"triangle",165); },
@@ -131,7 +130,7 @@ const S = {
   hit() { noise(.11, .8, 1900, 0, "bandpass", .7, 900); tone(420, .12, .3, 0, "square", 140); }, shoot() { noise(.09, .34, 2600, 0, "bandpass", 1, 900); tone(820, .1, .2, 0, "triangle", 340); }, swing() { noise(.17, .32, 900, 0, "bandpass", 1.2, 2800); }, throw() { noise(.2, .28, 1550, 0, "bandpass", 1.2, 460); tone(450,.15,.09,0,"triangle",170); }, smash() { noise(.22, .5, 3600, 0, "bandpass", .7, 900); glass(1650, .1); }, ko() { tone(520, .42, .22, 0, "square", 70); noise(.3, .4, 1200, 0, "lowpass", 1, 200); }, coin() { tone(1319, .06, .1, 0, "square"); tone(1760, .16, .1, .055, "square"); }, plate(n = 0) { glass(720 + n * 24, .13); noise(.05, .3, 1400); }, perfect(n = 1) { glass(900 * 2 ** (Math.min(n, 12) / 12), .16); tone(1200 * 2 ** (Math.min(n, 12) / 12), .2, .07, .05, "triangle"); }, squish() { noise(.12, .3, 700, 0, "lowpass", 2, 200); noise(.12, .6, 1700, 0, "bandpass", 2.5, 600); tone(300, .1, .16, 0, "sawtooth", 110); }, meow() { tone(620, .28, .12, 0, "sawtooth", 430); }, spicy() { tone(880, .3, .13, 0, "sawtooth", 220); }, emote() { tone(780, .1, .16, 0, "triangle", 1180); },
 };
 // 每個聲音的音量倍率：照手機喇叭放得出來的頻率量過，打中要蓋過配樂、按鈕輕輕的就好
-const VOL = { brush: 14, splash: 2, settle: 2, ballot: 4, seal: 1.6, goal: 1.5, knockout: 1.8, finish: 1.15, loss: 1.65, bomb: 0.62, foam: 4.5, cheer: 2, glass: 1.1, ghost: 0.8, scream: 1.4, grab: 0.84, boom: 0.62, ko: 1.15, smash: 2.3, spray: 0.99, slam: 1.1, crash: 1.2, hit: 2, snipe: 6.6, cap: 2.6, win: 1.6, clink: 1.1, go: 1.7, rocket: 2.5, scratch: 3.4, race: 1.1, perfect: 1.2, ding: 1.2, mug: 1.1, dish: 1.4, bowl: 2, squish: 9, coin: 2.3, count: 5.3, shake: 2.1, dice: 1.7, join: 2.1, ok: 2.2, gulp: 1.2, plate: 1.3, spicy: 4.2, cup: 9, meow: 5.1, bad: 2.9, land: 9, shoot: 7.5, swing: 7.5, jump: 6.7, hop2: 7.5, eat: 7.5, combo: 9, card: 10, set: 7, throw: 8, emote: 5.8, pour: 3, ahh: 16, whoosh: 13, tick: 12, tap: 12, back: 9, step: 40 };
+const VOL = { shutter: 3, brush: 14, splash: 2, settle: 2, ballot: 4, seal: 1.6, goal: 1.5, knockout: 1.8, finish: 1.15, loss: 1.65, bomb: 0.62, foam: 4.5, cheer: 2, glass: 1.1, ghost: 0.8, scream: 1.4, grab: 0.84, boom: 0.62, ko: 1.15, smash: 2.3, spray: 0.99, slam: 1.1, crash: 1.2, hit: 2, snipe: 6.6, cap: 2.6, win: 1.6, clink: 1.1, go: 1.7, rocket: 2.5, scratch: 3.4, race: 1.1, perfect: 1.2, ding: 1.2, mug: 1.1, dish: 1.4, bowl: 2, squish: 9, coin: 2.3, count: 5.3, shake: 2.1, dice: 1.7, join: 2.1, ok: 2.2, gulp: 1.2, plate: 1.3, spicy: 4.2, cup: 9, meow: 5.1, bad: 2.9, land: 9, shoot: 7.5, swing: 7.5, jump: 6.7, hop2: 7.5, eat: 7.5, combo: 9, card: 10, set: 7, throw: 8, emote: 5.8, pour: 3, ahh: 16, whoosh: 13, tick: 12, tap: 12, back: 9, step: 40 };
 // 同一種聲音連著響就越來越小聲，十二個人一起開槍才不會吵成一片
 const busy = {}, CROWD = new Set("shoot foam hit throw swing step rocket snipe smash ko coin eat land crash boom cap slam bowl knockout squish".split(" "));
 const cues = new Set("finish win loss go count ding bad goal knockout seal".split(" "));
@@ -143,7 +142,7 @@ export function sfx(n, ...a) {
   for (let i = slots.length - 1; i >= 0; i--) if (slots[i] <= t) slots.splice(i, 1);
   const result = n === "finish" || n === "loss" || n === "win";
   if (slots.length >= (result ? 12 : important ? 11 : 9)) return;
-  const key = n === "relay" ? n + a[0] + !!a[1] : n;
+  const key = n;
   const prev = recent.get(key);
   if (t >= prev && t - prev < (n === "count" ? .32 : .045)) return;
   let k = 1;
@@ -243,8 +242,6 @@ export const hasMusic = () => mus;
 export function setMusic(v) { mus = v; try { localStorage.setItem("ht.music", v ? "1" : "0"); } catch {} if (v && song) beat(); if (!v && mg) try { mg.gain.setTargetAtTime(0, ac.currentTime, .08); } catch {} }
 // 單拍是操作或撞擊，雙拍是提醒，長尾留給出局
 const pulses = {
-  relayroach:[14,22,18], relaycatch:12, relaystack:24, relayrun:[10,20,14],
-  relaytray:32, relayorder:16, relayrush:[14,18,14], relaybang:[10,32,10],
   tap: 10, hit: 28, call: [18, 46, 26], result: [30, 44, 62], burst: [52, 45, 105] };
 export function pulse(p) {
   if (Array.isArray(p)) return pulses[p[p.length - 1] >= 120 ? "burst" : p[p.length - 1] >= 55 ? "result" : "call"];

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { DRAW } from "../shared/content.js";
-import { subjects, doodle, sketch, sign } from "../shared/sign.js";
+import { subjects, doodle, sketch } from "../shared/sign.js";
 import { Table, freshState } from "../shared/engine.js";
 import { finishLine } from "../shared/award.js";
 
@@ -15,76 +15,59 @@ for (const w of subjects) {
 assert.ok(shapes.size >= 30);
 console.log(shapes.size, "種圖案可交卷");
 
-const T = new Table(freshState("solo"));
-for (let i = 0; i < 10; i++) T.addPlayer("p"+i, "玩家"+i, [0,0], i>0);
-T.S.host = "p0";
-T.act("p0", "lob", "sign");
-T.act("p0", "start");
-const g = T.S.g;
-for (const id of T.ids.slice(1)) {
-  const [a,x] = sign.bot(T,g,id);
-  T.act(id,a,x,g.r);
-  assert.deepEqual(T.viewFor(id).g.my,x);
-  assert.equal(T.viewFor("p0").g.K,undefined);
-  assert.equal(T.viewFor("tv").g.my,undefined);
+const T = new Table(freshState("room"));
+for (let i=0;i<10;i++) T.addPlayer("p"+i,"玩家"+i);
+assert(T.act("p0","lob","sign") && T.act("p0","start"));
+const g=T.S.g;
+for(const id of T.ids.slice(1)){
+  const name="招牌"+id;
+  assert(T.act(id,"text",name,g.r));
+  assert.equal(T.viewFor(id).g.v[id],name);
+  for(const other of ["p0","tv"]) assert.equal(T.viewFor(other).g.v[id],1);
 }
-assert.equal(Object.keys(g.K).length,9);
-console.log("掛招牌九人交圖，其他人看不到");
+assert.equal(Object.keys(g.v).length,9);
+T.act("p0","text","本店",g.r);
+for(const id of [...T.ids,"tv"]){
+  const v=T.viewFor(id).g;
+  assert(!v.orders && v.cards.every(c=>!("ids" in c)));
+  assert.equal(v.cards.filter(c=>c.own).length,Number(id!=="tv"));
+}
+console.log("十人招牌只標自己");
 
-globalThis.location = { hostname: "localhost", search: "?guest=甲" };
-const { Here } = await import("../js/net.js");
-const s = new Here("solo",T.S.players);
-try {
-  s.act("lob","draw");
-  s.act("start");
-  assert.equal(s.S.game,"draw");
-  for (const md of [0,1,2]) {
-    s.T.S.opt.draw = md;
-    s.T.begin("draw",{t:"p0"});
-    const q = s.T.S.g;
-    assert.equal(q.t,"p1");
-    assert.equal(s.T.viewFor("p0").g.w2,undefined);
-    s.T.act(q.t,"word",0,q.r);
-    for (const id of ["p0","p2","tv"]) {
-      const v = s.T.viewFor(id);
-      assert.equal(v.g.word,undefined);
-      assert.equal(v.g.w2,undefined);
-      assert.ok(v.g.tip.every(x=>!x));
-      assert.deepEqual(v.lq,[]);
-    }
-    const seen = [];
-    const off = s.on("ink",m=>seen.push(m));
-    s.now = () => q.at;
-    s.changed();
-    assert.equal(seen.length,1);
-    s.now = () => q.at+20000;
-    s.changed();
-    off();
-    assert.ok(seen.length>1);
-    assert.deepEqual(seen,s.ink);
-    assert.equal(new Set(seen.map(m=>m.k)).size===1, md===2);
-    for (const m of seen) {
-      assert.equal(m.p.length%2,0);
-      assert.ok(m.p.length<=400 && m.p.every(x=>x>=0 && x<=1000));
-      assert.ok(!JSON.stringify(m).includes(q.word));
-    }
-    s.act("menu");
-    assert.ok(!s.ink?.length);
+// 走房間的畫筆收發，分組收件與換款清空。
+import {registerHooks} from "node:module";
+registerHooks({resolve:(s,c,next)=>s==="cloudflare:workers"?
+  {url:"data:text/javascript,export class DurableObject{}",shortCircuit:true}:next(s,c)});
+const {Room}=await import("../worker/index.js");
+T.act("p0","menu"); assert(T.act("p0","lob","draw") && T.act("p0","start"));
+const q=T.S.g;
+assert.equal(q.rooms.length,1);
+const sockets=T.ids.map(id=>({id,deserializeAttachment:()=>({id}),seen:[],send(m){this.seen.push(JSON.parse(m));}}));
+const room=Object.assign(Object.create(Room.prototype),{T,ctx:{getWebSockets:()=>sockets},keepInk(){}});
+for(const [group,r] of q.rooms.entries()){
+  for(const id of [...T.ids,"tv"]){
+    const v=T.viewFor(id);
+    assert(!v.g.rooms && !v.lq.length);
+    assert.equal(v.g.word===r.word,id===r.t);
   }
-  s.T.begin("draw",{t:"p9"});
-  const mine = s.T.S.g;
-  assert.equal(mine.t, "p0");
-  s.T.act("p0","word",0,mine.r);
-  s.changed();
-  const mark = {t:"ink", k:1, h:0, w:14, p:[21,32,51,78]};
-  s.send(mark);
-  s.send({...mark,k:2});
-  s.send({t:"ink",c:"undo"});
-  assert.deepEqual(s.ink,[mark]);
-  s.send({t:"ink",c:"clear"});
-  assert.deepEqual(s.ink,[]);
-} finally { s.close(); }
-console.log("電腦畫家三種模式逐筆畫，換款清空");
+  const pen=sockets.find(s=>s.id===r.t);
+  const send=m=>room.webSocketMessage(pen,JSON.stringify({t:"ink",canvas:q.canvas,...m}));
+  const mark={h:0,w:14,p:[21,32,51,78]};
+  await send({...mark,k:1}); await send({...mark,k:2});
+  assert.equal(T.ink.length,2);
+  for(const s of sockets){
+    const seen=s.seen.splice(0);
+    assert.deepEqual(seen.map(m=>m.k),s!==pen && r.ids.includes(s.id)?[1,2]:[]);
+    assert(seen.every(m=>m.group===group && !JSON.stringify(m).includes(r.word)));
+  }
+  await send({c:"undo"});
+  assert.deepEqual(T.ink.map(m=>m.k),[1]);
+  await send({c:"clear"});assert.deepEqual(T.ink,[]);
+  for(const s of sockets)s.seen=[];
+  assert.deepEqual(new Set(r.ids),new Set(T.ids)); await send({...mark,k:3});
+}
+assert.equal(T.ink.length,1);T.act("p0","menu");assert.deepEqual(T.ink,[]);
+console.log("畫筆分組、復原、換款清空 PASS");
 
 for (const kind of ["splash","tank","slide"]) {
   const result = finishLine(kind,[{id:"甲",n:2},{id:"乙",n:2},{id:"丙",n:1}],"丙",ids=>ids.join("、"));

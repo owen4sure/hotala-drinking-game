@@ -1,4 +1,5 @@
-// 知己（拍胸脯）、心電感應（猜左右保命）、深聊到打烊（我也是、幫忙追問）
+// 知己、心電感應（猜左右保命）、深聊到打烊
+import { ballot, deadline, missing } from "./votes.js";
 import * as C from "./content.js";
 export const FOLLOW = ["你最先想到哪個畫面？", "你怎麼會先想到這個？", "這件事讓你想到哪個地方？", "剛剛講到哪裡，你自己最有感？", "這個答案裡，哪個小地方最像你？", "有哪個細節我們一定猜不到？", "你剛剛差點說出口的另一個答案是什麼？", "剛剛哪句話最難講清楚？", "剛剛那段要配個音效，你會怎麼配？", "誰聽了最可能跟你唱反調？", "在座的誰最能懂？", "誰聽完會說「我就知道你會這樣講」？", "換一桌人，你還會這樣講嗎？", "這讓你想起身邊哪個人？", "第一次見面的人可能會誤會什麼？", "認識你很久的人聽完，可能會補充哪個細節？", "你猜在座誰的答案跟你差最多，差在哪？", "這題你最想聽誰接著答？", "幾歲的你會完全不同意現在的答案？", "這跟你小時候想的有什麼不一樣？", "你記得自己從什麼時候開始這樣想嗎？", "今天的心情對你的答案有什麼影響？", "過幾年再抽到這題，你希望什麼沒變？", "要是過幾年想法變了，你猜是發生了什麼事？", "最近有哪件小事讓你特別想這樣回答？", "你這個想法受誰影響最多？", "你平常就這樣，還是這次比較特別？", "換成哪種情況，你就會改口？", "有沒有哪個例外也值得講一下？", "這裡面你最在乎的那個細節是什麼？", "你對剛才哪一點最有把握？", "要是只能留一句話，你最想讓我們記住哪句？", "講完以後，哪個地方你想換個說法？", "剛才哪一段你覺得可以再聊久一點？", "你希望我們接下來問哪個部分？", "如果要舉個生活裡的例子，你會想到什麼？", "真的碰上了，你覺得自己會照剛才說的做嗎？", "有哪一點連你自己講出來都覺得意外？", "剛剛哪一段你最想問大家「你們也會嗎」？", "如果把剛剛那段畫成一張圖，你會先畫什麼？",
   "你如果在家族群組講這件事，誰會先回？", "換作是星期一早上，你會怎麼答？",
@@ -14,20 +15,43 @@ C.BANK.follow = FOLLOW;
 const lead = (T, prev) => T.spotlight ? T.spotlight(prev) : prev.t ? T.next(prev.t) : T.any;
 
 export const know = {
-  n: "知己", f: "talk", min: 2, mins: 3, d: "主角選真心話，其他人猜。很有把握就拍胸脯。",
-  lead: 3,
-  how: ["主角照實選，其他人猜他的答案。", "猜錯各喝一口，兩人玩也一樣。", "有人拍胸脯猜錯，只罰拍錯的人各喝兩口。",
-    "至少兩人猜卻全錯，只罰主角一口。", "有把握就先拍胸脯再選。", "拍胸脯猜對，主角也喝一口。"],
-  start(T, prev) { return { ph: "pick", q: T.draw("know", C.KNOW), t: lead(T, prev), bd: {} }; }, need: T => T.ids,
-  act(T, g, p, a, x) { if (a !== "vote") return; const [i, b] = Array.isArray(x) ? x : [+x, 0]; if (![0, 1, 2, 3].includes(i)) return; g.v[p] = i; (g.bd ||= {})[p] = b && p !== g.t ? 1 : 0; },
-  // 等不到主角選，就換下一個人當主角
-  fillIn(T, g) { if (!(g.t in g.v)) T.begin("know", g); },
-  open(T, g) {
-    if (!(g.t in g.v)) return; const o = Object.keys(g.v).filter(i => i !== g.t), bad = o.filter(i => g.v[i] !== g.v[g.t]), good = o.filter(i => !bad.includes(i)), bd = g.bd || {}, fall = bad.filter(i => bd[i]), sure = good.filter(i => bd[i]); o.forEach(i => T.knew(i, g.t, good.includes(i)));
-    const deep = o.length > 1 && !good.length, lose = fall.length ? fall : deep ? [g.t] : sure.length ? [...bad, g.t] : bad, n = fall.length ? 2 : 1;
-    if (lose.length) T.drink(lose, n, fall.length ? "拍胸脯還猜錯" : deep ? "藏太深" : sure.length ? "主角陪喝" : "不夠懂他"); T.win(good); T.end({ lose, n, fall, sure, bad });
+  ...ballot, n: "知己", min: 2, d: "猜主角的選擇，全猜錯就換他喝。",
+  how: ["主角先選，大家點他可能選的答案", "猜中主角的選擇就贏", "猜錯喝一口，全錯換主角喝一口"],
+  start(T, prev) {
+    const [q, ...choices] = T.draw("know", C.KNOW);
+    return { ph: "pick", q: [q, ...T.shuf(choices).slice(0, 2)], t: lead(T, prev), ...deadline(T) };
   },
-  gone(T, g, id) { delete g.v[id]; if (g.bd) delete g.bd[id]; if (id === g.t) T.begin("know", g); }, bot: (T, g, id) => id in g.v ? null : ["vote", [T.rnd(4), T.rnd(6) ? 0 : 1]],
+  act(T, g, p, a, x) {
+    const i = Array.isArray(x) ? x[0] : x;
+    if (a === "vote" && !(p in g.v) && (p === g.t || g.t in g.v) &&
+        Number.isInteger(i) && i >= 0 && i < g.q.length - 1) {
+      g.v[p] = i;
+      // 主角壓線時，留時間給其他人看選項。
+      if (p === g.t && g.endAt - T.now() < 6000) Object.assign(g, deadline(T,6));
+    }
+  },
+  hide(g, id) {
+    if (id !== g.t && !(g.t in g.v)) g.q = [g.q[0]];
+    ballot.hide(g, id);
+  },
+  open(T, g) {
+    if (!T.active(g.t)) return this.gone(T,g,g.t);
+    if (!this.check(T,g)) return;
+    const others = T.roster.filter(i => i !== g.t), miss = missing(T,g);
+    const right = others.filter(i => g.v[i] === g.v[g.t]);
+    const allWrong = !right.length && !miss.length;
+    const lose = allWrong ? [g.t] : others.filter(i => !right.includes(i));
+    if (lose.length) T.drink(lose, 1, allWrong ? "沒人猜中" : "不夠懂他");
+    T.win(right);
+    T.end({ ids:T.roster, lose, miss, allWrong, n: 1, bad: lose, v: { [g.t]: g.v[g.t] } });
+  },
+  gone(T,g,id) {
+    if (id !== g.t) return;
+    if (T.ids.length < 2) return T.closeRound();
+    T.begin("know", g);
+  },
+  bk: g => +(g.t in g.v),
+  bot: (T,g,id) => id in g.v || id !== g.t && !(g.t in g.v) ? null : ["vote", T.rnd(2)],
 };
 
 // 依 WAVE 題序，由左到右各備五個生活例子。
@@ -203,8 +227,8 @@ function waveHint(T, g) {
 export const wave = {
   n: "心電感應", f: "wit", min: 2, mins: 3, d: "出題人看目標給提示，其他人照提示轉指針。",
   lead: 3,
-  how: ["出題人看紅點給提示，別說數字。", "轉指針猜位置，差十格內免喝。", "剩下比距離，差最遠各喝一口。",
-    "像偏熱就說烤地瓜，可換題一次。", "連線有兩人以上猜，平均取整數。", "再猜紅點在平均的左邊還是右邊。", "剛好在平均兩邊都算。", "猜對邊就免喝，剩下的人比距離。", "並列最遠一起喝。", "全都差超過二十五格，只罰出題人。"], lc: "一支手機猜完位置就直接比，沒有猜左右。",
+  how: ["出題人看紅點給提示，別說數字", "轉指針猜位置，差十格內免喝", "剩下比距離，差最遠各喝一口",
+    "像偏熱就說烤地瓜，可換題一次", "連線有兩人以上猜，平均取整數", "再猜紅點在平均的左邊還是右邊", "剛好在平均兩邊都算", "猜對邊就免喝，剩下的人比距離", "並列最遠一起喝", "全都差超過二十五格，只罰出題人"], lc: "一支手機猜完位置就直接比，沒有猜左右。",
   start(T, prev) { return { ph: "clue", q: T.draw("wave", C.WAVE), tg: 8 + T.rnd(85), t: lead(T, prev), clue: "" }; },
   hide(g, id) { if (id !== g.t) delete g.tg; }, need: (T, g) => g.ph === "guess" ? T.ids.filter(i => i !== g.t) : g.ph === "side" ? T.ids.filter(i => i in g.no) : null,
   act(T, g, p, a, x) {
@@ -223,47 +247,44 @@ export const wave = {
     e.forEach(x => T.knew(x[0], g.t, x[1] <= 10)); if (lose.length) T.drink(lose, 1, all ? "提示太爛" : "差最遠"); T.win(e.filter(x => x[1] === mi && !all).map(x => x[0])); T.end({ lose, v: no, sd, safe: all ? [] : safe });
   },
   tick(T, g) { this.open(T, g); },
-  gone(T, g, id) { delete g.v[id]; if (id === g.t) return T.begin("wave", g); if (g.no) { delete g.no[id]; const L = Object.values(g.no); if (!L.length) return T.begin("wave", g); /* 平均變了，左右重猜 */ const av = Math.round(L.reduce((a, b) => a + b, 0) / L.length); if (av !== g.av) T.go({ ph: "side", av, v: {}, endAt: T.now() + 25000, due: T.now() + 25700 }); } },
+  gone(T, g, id) { if (g.ph === "clue" && id === g.t) T.begin("wave", g); },
   bot: (T, g, id) => g.ph === "clue" && id === g.t ? ["clue", waveHint(T, g), 2600] : g.ph === "guess" && id !== g.t && !(id in g.v) ? ["guess", Math.max(0, Math.min(100, g.tg - 24 + T.rnd(25) + T.rnd(25)))] : g.ph === "side" && id in g.no && !(id in g.v) ? ["lr", T.rnd(2), 2000 + T.rnd(4000)] : null,
 };
 
 export const deep = {
-  n: "深聊到打烊", f: "talk", min: 1, mins: 10, free: 1, d: "輪流聊一題，有同感就接著說。",
-  localHow: ["輪到你就先說，全場題輪流聊。", "不想答就換題或換人。", "隨時能換杯，這款不罰喝。",
-    "按「幫我追問」就有話題。"],
-  lead: 3,
-  how: ["輪到你就先說，全場題輪流聊。", "不想聊可換題或換人，不用解釋。", "沒有輸贏，誰都不用喝。",
-    "按「我也是」，再按「換我答」。", "想接話就按「幫我追問」。", "四杯是四種深度，連線由房主換杯。"],
-  // 講過最少次的人先講，合菜分三段也不會一直輪到同一批
-  who(T, prev) { const n = T.S.dt ??= {}, c = i => n[i] || 0, m = Math.min(...T.ids.map(c)), L = T.ids.filter(i => c(i) === m), x = prev.t && L.includes(T.next(prev.t)) ? T.next(prev.t) : T.pick(L); n[x] = c(x) + 1; return x; },
+  n: "深聊到打烊", f: "talk", min: 1, passMax: 4, mins: 10, free: 1, d: "一桌一題，聊完再換，不計輸贏。",
+  lead: 3, how: ["聊完按下一題，想繼續就按等等", "想接話就說，這桌不比輸贏", "全桌都不用喝"],
   remember(g) {
     const recap = g.recap ||= { total: 0, counts: {}, last: [] };
     recap.total++;
-    const first = g.startedBy || g.t;
-    recap.counts[first] = (recap.counts[first] || 0) + 1;
-    const item = { q: g.q.replace("【全場】", ""), n: Object.keys(g.m2 || {}).length };
-    if (item.n > (recap.best?.n || 0)) recap.best = item;
-    recap.last = [...recap.last.slice(-2), item];
+    recap.last.push({ q: g.q.replace("【全場】", "") });
   },
-  start(T, prev) { const lv = T.S.lv; return { ph: "talk", recap: prev.ph === "talk" ? prev.recap : null, lv, t: this.who(T, prev), q: T.draw("deep" + lv, C.DEEP[lv]), m2: {}, fu: null }; },
-  act(T, g, p, a, x) {
-    if (a === "closeTalk" && (T.local || p === T.S.host)) {
-      this.remember(g);
-      return T.end({ lose: [], m2: {}, fu: null });
-    }
-    const fresh = { m2: {}, fu: null, startedBy: null };
-    if (a === "swap") T.go({ q: T.draw("deep" + g.lv, C.DEEP[g.lv]), ...fresh });
-    if (a === "joinTalk" && p !== g.t && g.m2?.[p] && T.on(p)) T.go({ t: p, startedBy: g.startedBy || g.t, fu: null });
-    if (a === "pass") {
-      const others = T.ids.filter(i => i !== g.t);
-      if (others.length) {
-        const t = T.pick(others);
-        T.go({ t, fu: null, m2: Object.fromEntries(Object.entries(g.m2 || {}).filter(([i]) => i !== t)) });
-      }
-    }
-    if (a === "lv" && [0, 1, 2, 3].includes(x) && (T.S.mode !== "room" || p === T.S.host)) { T.S.lv = x; T.go({ lv: x, q: T.draw("deep" + x, C.DEEP[x]), ...fresh }); }
-    if (a === "me2" && p !== g.t) { g.m2 ||= {}; if (x === 0) delete g.m2[p]; else g.m2[p] = 1; }
-    if (a === "ask") g.fu = [p, T.draw("follow", FOLLOW)];
+  start(T, prev) {
+    const lv = T.S.lv;
+    return { ph: "talk", recap: prev.ph === "talk" ? prev.recap : null, lv, q: T.draw("deep" + lv, C.DEEP[lv]) };
   },
-  gone(T, g, id) { if (g.m2) delete g.m2[id]; if (id === g.t) T.begin("deep", g); },
+  act(T,g,p,a,x) {
+    if (g.pending) {
+      if (a === "stay" && (p !== g.pending || T.local)) T.go({ pending: null, due: 0, endAt: 0 });
+      return;
+    }
+    if (a === "next") return T.go({ pending: p, ...deadline(T,3) });
+    if (!T.local && p !== T.S.host) return;
+    if (a === "closeTalk") return this.close(T,g);
+    if (a === "lv" && [0,1,2,3].includes(x) && g.lv !== x) {
+      T.S.lv = x;
+      T.go({ lv:x, q:T.draw("deep"+x,C.DEEP[x]) });
+    }
+  },
+  close(T,g) {
+    this.remember(g);
+    T.tally();
+    T.go({ ph: "end", pending: null, due: 0, endAt: 0, lose: [] });
+  },
+  tick(T,g) {
+    const plan = T.S.plan;
+    if (plan && plan.done + 1 >= plan.p[plan.i][1]) return this.close(T,g);
+    T.S.lv = (g.lv + 1) % 4;
+    T.onto();
+  },
 };

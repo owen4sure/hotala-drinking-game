@@ -117,7 +117,7 @@ function network(k,one) {
     const L=start(k,m=>{
       due=Math.max(due,clock+one+36*Math.random());
       queue.push([due,JSON.parse(JSON.stringify(m))]);
-      for(const e of m.e) if(k==="sumo"?e[0]==="out":e[0]==="hit" && (k!=="tank" || e[3])) expected++;
+      for(const e of m.e) if(k==="sumo"?e[0]==="out":k==="splash"?e[0]==="out":e[0]==="hit" && (k!=="tank" || e[3])) expected++;
     });
     for(const p of L.T.S.players) p.bot=p.id!==me;
     const map=L.w.map, c=k==="tank"?new TankClient(me):k==="sumo"?new Ring(me):
@@ -134,7 +134,7 @@ function network(k,one) {
           c.push(m,clock);
           if(k==="sumo") for(const v of m.e) if(v[0]==="out") {
             const d=Math.hypot(v[3],v[4]);
-            if(!(d>U.tableR(m.n,m.l) || U.TABLES[m.tb].hole && d<U.HOLE)) far++;
+            if(!(d>U.tableR(m.n,m.l))) far++;
             assert(c.w.b[v[1]].down>0);
             simultaneous++;
           }
@@ -151,11 +151,12 @@ function network(k,one) {
           }
         } else if(c.latest) {
           if(c.P && !(i%57)) c.press(clock);
-          if(k==="dodge" && c.charging && i%57===15) c.release(null,clock);
+          if(k==="dodge" && c.aiming && i%57===15) c.release(null,clock);
           for(const [kind,s,h] of c.step(clock,1/60,mx,my)) {
-            if(k==="splash" && kind==="hit") {
-              const p=c.players[s];
-              if(!p.row[4] || !c.jets.some(j=>j.cells.includes(S.cell(p.x,p.y)))) far++;
+            if(k==="splash" && kind==="out") {
+              // 水柱噴到，或站的格子已經淹水，才算出局。
+              const p=c.players[s], cell=S.cell(p.x,p.y);
+              if(!c.jets.some(q=>q.cells.includes(cell)) && S.edge(cell)>=c.latest.flood) far++;
               simultaneous++;
             }
             if(k==="dodge" && kind==="touch") touched.set(s,[h,clock]);
@@ -180,9 +181,10 @@ for (const one of [80,160,250]) {
   for (const k of ["brawl","gun"]) {
     const times=[];
     let far=0;
-    for (const cfg of k==="gun"?[{gun:0},{gun:3},{gun:9}]:[{f:"shrimp"},{f:"bottle"}]) {
+    for (const cfg of k==="gun"?[{gun:0},{gun:3},{gun:2}]:[{f:"shrimp"},{f:"bottle"}]) {
       seed=77;
       const r=duel({...cfg,one,jit:18,secs:60});
+      if (k==="gun") assert(r.hits>0 && Number.isFinite(r.far),"槍戰缺少命中樣本 "+cfg.gun+" "+one);
       times.push(...r.times); far+=Math.round(r.far*r.hits);
     }
     report(k,one,times,far);
@@ -197,9 +199,16 @@ for (const k of games.slice(0,6)) {
     if(k==="sumo") {
       const c=new Ring("p0");
       c.push({...U.snap(w),at:now},now);
-      const p=c.at("p0");
-      assert(c.dash(0,.6,now)); c.step(t,now+1000*t);
-      assert(c.at("p0")[0]>p[0]);
+      // 座位隨機，往桌心衝才不會先掉下去。
+      const p=[...c.at("p0")], a=Math.atan2(-p[1],-p[0]);
+      const along=()=>{ const q=c.at("p0"); return (q[0]-p[0])*Math.cos(a)+(q[1]-p[1])*Math.sin(a); };
+      assert(c.dash(a,.3,now)); c.step(t,now+1000*t);
+      assert(along()>0);
+      assert.equal(c.dash(a+Math.PI,.3,now+1000*t),null);
+      for(let i=2;i<=31;i++)c.step(t,now+1000*t*i);
+      assert(c.dash(a+Math.PI,.3,now+31000*t));
+      c.step(t,now+32000*t);
+      assert(c.w.b.p0.vx*Math.cos(a)+c.w.b.p0.vy*Math.sin(a)<0);
     } else if(k==="brawl" || k==="gun") {
       const c=new Walker(["p0",b.x,b.y]);
       c.step(0,0,now-4,t); c.step(1,0,now,t);

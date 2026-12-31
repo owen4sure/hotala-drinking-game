@@ -190,10 +190,12 @@ export function* preparePerson(av, cup = true) {
   yield;
   upperG(w, sk); lowerG(w, sk, -1, cup ? 1 : 0); lowerG(w, sk, 1, 0);
 }
-export function makePerson(av, { cup = 1, stand = 0, seed = 0, mini = 0 } = {}) {
+export function makePerson(av, { cup = 1, stand = 0, seed = 0, mini = 0, jersey } = {}) {
   const [v, d, h, hc, sk, w, f, gr] = lookOf(av), P = new T.Group(), U = new T.Group(), Hd = new T.Group(), legs = new T.Group(), hair = PARTS[1].c[hc], add = (p, g, m, o) => { if (!g) return null; const x = mesh(g, m, o); p.add(x); return x; }, flat = { cast: false, recv: true };
   P.add(U, legs); add(legs, hipG(w), CLOTH()); const leg = [-1, 1].map(s => { const t = new T.Group(), b = new T.Group(); t.position.set(s * HX, HY, 0); b.position.y = -T1; t.add(b); legs.add(t); add(t, thighG(w), CLOTH()); add(b, shinG(w, s), CLOTH()); return [t, b, s]; });
-  const used = [], shirt = wearM(used, w, sk);
+  const used = [], shirt = jersey ? take(used,"jersey"+jersey,()=>new T.MeshStandardMaterial({
+    map:tex(8,8,x=>{ x.fillStyle=jersey; x.fillRect(0,0,8,8); }),roughness:.88,envMapIntensity:.55
+  })) : wearM(used, w, sk);
   add(U, torsoG(w), shirt); add(U, collarG(w), CLOTH()); Hd.position.set(0, 3.2, -.05); U.add(Hd); const F = new T.Group(); F.position.set(0, HC, .1); const lg = mini > 1 ? .66 : .84, hs = mini > 1 ? HS * 1.5 : mini ? HS * 1.24 : HS; F.scale.setScalar(hs); F.position.y = HC + (hs - HS) * (mini > 1 ? 1.05 : .8); if (mini) legs.scale.y = lg; if (mini > 1) { legs.scale.x = .95; legs.scale.z = .7; U.scale.set(1.16, 1, 1.16); F.scale.set(hs / 1.16, hs, hs / 1.16); } Hd.add(F); // F 是頭的中心
   add(F, headG(sk), SKIN()); add(F, hairG(h, hc, gr), HAIR()); add(F, gearG(gr), gr === 1 || gr === 2 || gr === 5 ? GLOSS() : gr === 7 ? HAIR() : CLOTH());
   const bc = h === 6 ? "#4a2f22" : shade(hair, hc > 3 ? -.42 : -.12), pg = [patchG("e", 58, 104), patchG("m", 104, 146), patchG("b", 76, 122)], bm = new T.MeshBasicMaterial({ map: blushT(), transparent: true, opacity: .2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), blush = add(F, pg[2], bm, flat), eyM = [0, 1].map(s => faceM(used, () => eyesT(f, s, sk, bc), `ey${f},${s},${sk},${bc}`, 2)), moM = [0, 1, 2].map(o => faceM(used, () => mouthT(f, o, sk), `mm${f},${o},${sk}`, 2)), eyes = add(F, pg[0], eyM[0], flat), mouth = add(F, pg[1], moM[0], flat); blush.renderOrder = 1; eyes.renderOrder = mouth.renderOrder = 2;
@@ -204,6 +206,7 @@ export function makePerson(av, { cup = 1, stand = 0, seed = 0, mini = 0 } = {}) 
   const pole = V3(), dv = V3(), el3 = V3(), nn = V3(), bx = V3(), wr = V3(), sh = V3(), normal = V3(), off = V3(), grip = V3();
   const seg = (g, from, y, n) => { g.position.copy(from); nn.copy(n).addScaledVector(y, -n.dot(y)); if (nn.lengthSq() < .001) nn.set(0, 0, 1).addScaledVector(y, -y.z); nn.normalize(); bx.crossVectors(y, nn); g.quaternion.setFromRotationMatrix(M4.makeBasis(bx, y, nn)); };
   const arm = (i, tx, ty, tz, px, py, pz, out = .5) => { const s = i ? 1 : -1; sh.copy(S0[i]).applyEuler(U.rotation).add(U.position); dv.set(tx, ty, tz).sub(sh); const L = clamp(dv.length(), .55, L1 + L2 - .03); dv.normalize(); wr.copy(sh).addScaledVector(dv, L); const c = (L1 * L1 - L2 * L2 + L * L) / (2 * L), r = Math.sqrt(Math.max(0, L1 * L1 - c * c)); pole.set(s * out, -1, -.28); pole.addScaledVector(dv, -pole.dot(dv)).normalize(); el3.copy(sh).addScaledVector(dv, c).addScaledVector(pole, r); seg(arms[i][0], sh, a1.copy(el3).sub(sh).normalize(), normal.copy(pole).negate()); seg(arms[i][1], el3, a1.copy(wr).sub(el3).normalize(), normal.set(px, py, pz)); };
+  u.poseArm = arm;
   // 用前臂方向和掌心法線反推手腕，重用向量
   const hold = (x, y, z, out) => {
     let X = x, Y = y, Z = z;
@@ -221,10 +224,11 @@ export function makePerson(av, { cup = 1, stand = 0, seed = 0, mini = 0 } = {}) 
     const want = u.look === null ? u.gy : u.look, ez = 1 - Math.exp(-dt * 6);
     u.yaw = still ? want * (1 - dr) : lerp(u.yaw, clamp(want, -1.3, 1.3) * (1 - dr), ez);
     // 喝的時候先收手，笑時肩膀先動，頭慢半拍
-    const free = (1 - dr) * (1 - ch) * (1 - u.sleep), sad = u.sad * free, up = u.up * free * (1 - sad);
+    const rise=u.rise||0, pose=rise ? rise*(still ? 1 : .82+.18*Math.sin(t*6)) : 0;
+    const free = (1 - dr) * (1 - ch) * (1 - u.sleep), sad = u.sad * free, up = Math.max(u.up,pose) * free * (1 - sad);
     const idle = free * (1 - Math.max(sad, up)), laugh = u.laugh * idle, call = u.called * idle * (1 - laugh), wait = u.bored * idle * (1 - laugh) * (1 - call);
     const shake = !still && laugh ? Math.sin(t * 16) * laugh : 0, sway = still ? 0 : Math.sin(t * .8);
-    P.position.y = u.y0 + u.jump;
+    P.position.y = u.y0 + u.jump + rise*T1;
     U.position.set(0, br * .012 + up * .065 - sad * .05 + shake * .052, 0);
     U.rotation.set((stand ? 0 : .1) + u.sleep * .5 + ch * .12 - dr * .1 - up * .08 + sad * .14 + u.run * .22 + laugh * .09 - call * .09 + wait * .075, u.yaw * .22, sway * (.008 + dk * .04) - wait * .065 + shake * .02);
     Hd.rotation.set((stand ? 0 : -.05) + u.sleep * .55 + u.pitch - u.tip * .34 - ch * .1 - up * .12 + sad * .27 + br * .008 - u.run * .12 + (u.talk > 0 && !still ? Math.sin(t * 13) * .03 : 0) - call * .08 + wait * .17 - laugh * .16 + (laugh && !still ? Math.sin(t * 16 - .7) * laugh * .085 : 0), u.yaw * .78, (still ? 0 : Math.sin(t * .8 + .6) * (.014 + dk * .07)) + u.wave * .06 - call * .12 + sad * .085 + wait * .12);
@@ -235,9 +239,9 @@ export function makePerson(av, { cup = 1, stand = 0, seed = 0, mini = 0 } = {}) 
     mouth.material = moM[sad > .35 ? 3 : dr > .55 || call > .45 ? 2 : up > .4 || ch > .4 || laugh > .25 || u.talk > 0 && Math.sin(t * 16) > 0 || u.wave > .4 ? 1 : 0];
     bm.opacity = .16 + dk * .6 + laugh * .15;
     // 坐：大腿平放、膝蓋九十度、腳掌踩地。站和跑：同一副關節換角度
-    for (const [T0, B, s] of leg) { if (stand) { const p = u.ph + (s > 0 ? PI : 0), k = u.run, sw = Math.sin(p); T0.rotation.set(-k * (sw * .56 + .3), 0, s * .025); B.rotation.x = k * (.3 + Math.max(0, Math.cos(p)) * 1.1 + Math.max(0, -sw) * 1.05); } else { T0.rotation.set(-PI / 2 + .035, 0, s * .1, "ZXY"); B.rotation.set(PI / 2 - .035 + (s > 0 ? .1 : -.14), 0, 0); } }
+    for (const [T0, B, s] of leg) { if (stand) { const p = u.ph + (s > 0 ? PI : 0), k = u.run, sw = Math.sin(p); T0.rotation.set(-k * (sw * .56 + .3), 0, s * .025); B.rotation.x = k * (.3 + Math.max(0, Math.cos(p)) * 1.1 + Math.max(0, -sw) * 1.05); } else { T0.rotation.set((-PI / 2 + .035)*(1-rise), 0, s * .1, "ZXY"); B.rotation.set((PI / 2 - .035 + (s > 0 ? .1 : -.14))*(1-rise), 0, 0); } }
     if (stand) { const k = Math.sin(u.ph), r = u.run; P.position.y += Math.abs(Math.cos(u.ph)) * .12 * r; if (r > .01) { arm(0, -1.05 + k * .12, 1.75 + k * .35, .35 + k * 1.15, 1, .1, 0, .35); arm(1, 1.05 + k * .12, 1.75 - k * .35, .35 - k * 1.15, -1, .1, 0, .35); return; } }
-    const wv = Math.max(u.wave * free, up, call * .65, laugh * .25), wx = up > u.wave ? 1.52 : 1.58 + (still ? 0 : Math.sin(t * 11) * .19 * u.wave);
+    const wv = Math.max(u.wave * free, up, call * .65, laugh * .25), wx = pose && !still ? 1.55+.55*Math.sin(t*8) : up > u.wave ? 1.52 : 1.58 + (still ? 0 : Math.sin(t * 11) * .19 * u.wave);
     if (G) { // 右手握杯，杯底貼著桌面
       let cx = -.66, cy = tb, cz = 2.72, rx = 0, rz = 0, o = .55;
       if (dr > 0) { a1.set(0, HC - .47 * HS, .1 + .84 * HS).applyEuler(Hd.rotation).add(Hd.position).applyEuler(e1.copy(U.rotation)).add(U.position); const a = .2 + u.tip * .85, c = Math.cos(a), q = Math.sin(a), k = sm(0, 1, dr); cx = lerp(cx, a1.x, k); cy = lerp(cy, a1.y - (gH * c - gR * q), k) + Math.sin(k * PI) * .2; cz = lerp(cz, a1.z + gH * q + gR * c, k); rx = -a * k; o = lerp(.55, .8, k); }

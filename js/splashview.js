@@ -1,4 +1,4 @@
-import { tagLayout, teamMark, TAU, clamp, lerp, sprite, put, shade, rr, ell, lg, rg, label, BODY } from "./fx.js";
+import { headName, TEAM_TEXT, fitName, drawName, nameWidth, teamMark, TAU, clamp, lerp, sprite, put, shade, rr, ell, lg, rg, label, BODY } from "./fx.js";
 import { Playout, between, Walker, Crowd } from "./sync.js";
 import { poseS } from "./arcade.js";
 import { sfx, buzz } from "./audio.js";
@@ -6,71 +6,143 @@ import { teamName } from "../shared/engine.js";
 import * as G from "../shared/splash.js";
 const { X, Y, W, H, S, R } = G, BW = W * S, BH = H * S;
 
-// 水柱一口氣噴滿整格。下一包已經困住也不能提早變水泡。
-// 自己先看預測噴水，水泡和救援等伺服器確認。
+// 手指和鍵盤共用同一個方向判定。
+export function direction(x,y) {
+  if (!x && !y) return -1;
+  return Math.abs(x) >= Math.abs(y) ? x > 0 ? 0 : 2 : y > 0 ? 1 : 3;
+}
+const DX = [1,0,-1,0], DY = [0,1,0,-1];
 export class SplashSync {
   constructor(me, map, send) {
-    this.me = me; this.send = send; this.buf = []; this.players = {};
+    this.me = me; this.send = send; this.pend = []; this.buf = []; this.jets = []; this.players = {};
     this.field = { map, grid: [], occ: Array(W * H) };
     this.walk = (b, dt) => G.move(this.field, b, dt);
   }
   reset(m, now) {
     this.rejoin = false; this.stepped = now; this.buf.length = 0; this.play = new Playout(); this.crowd = new Crowd();
-    this.frame = m; this.players = {}; this.P = null; this.queue = []; this.jets = []; this.nextPut = 0;
+    this.frame = m; this.players = {}; this.P = null; this.queue = []; this.jets = []; this.nextPut = 0; this.pend = [];
     for (const q of m.b) {
-      this.players[q[0]] = { id: q[0], x: q[1], y: q[2], a: q[3], row: q, ph: 0, m: 0, hit: 0 };
+      this.players[q[0]] = { id: q[0], x: q[1], y: q[2], a: q[3], row: q, ph: 0, m: 0 };
       if (q[0] === this.me) {
-        this.P = new Walker(q, this.walk, 1/120); this.P.n = q[11];
-        Object.assign(this.P.b, { vx: q[20], vy: q[21], a: q[3] });
+        this.P = new Walker(q, this.walk, 1/120); this.P.n = this.turned = q[11]; this.P.speed = G.SPEED;
+        Object.assign(this.P.b, { id:q[0], vx: q[20], vy: q[21], a: q[3] });
       }
     }
   }
   push(m, now) {
     const old = this.latest; if (old && m.at <= old.at) return;
-    if (!old || old.rd !== m.rd || old.r !== m.r || this.rejoin || m.at - old.at > 500 || now - this.play.last > 1500) this.reset(m, now);
-    else if (m.e.length) {
-      // 同一包內剛被噴到就被戳破，至少留一格讓大家看清楚。
-      const instant = m.e.filter(v => v[0] === "hit" && !m.b.find(q => q[0] === v[1])[4]);
-      if (instant.length) {
-        const cut = m.e.findIndex(v => (v[0] === "out" || v[0] === "save") && instant.some(h => h[1] === v[1]));
-        const rows = m.b.map(q => {
-          const hit = instant.find(h => h[1] === q[0]);
-          if (!hit) return q;
-          const p = q.slice(); p[1] = hit[2]; p[2] = hit[3]; p[4] = 5; p[6] = 0; return p;
-        });
-        this.queue.push({ ...m, b: rows, pause: 0, sc: old.sc, e: m.e.slice(0,cut) }, { ...m, e: m.e.slice(cut) });
-      } else this.queue.push(m);
-    }
+    if (!old || old.rd !== m.rd || old.r !== m.r && !old.pre || (old.b.length !== m.b.length || old.b.some((q,i)=>q[0]!==m.b[i][0])) || this.rejoin || m.at - old.at > 500 || now - this.play.last > 1500) this.reset(m, now);
+    else if (m.e.length) this.queue.push(m);
     this.latest = m; this.buf.push(m); if (this.buf.length > 45) this.buf.shift(); this.play.push(m.at, now);
     const q = this.self = m.b.find(b => b[0] === this.me);
     if (!q) return;
     const f = this.field;
     if (f.tiles !== m.grid) { f.tiles = m.grid; f.grid = Array.from(m.grid, Number); }
     f.occ.fill(0); f.flood = m.flood;
-    for (const s of m.balls) f.occ[s[0]] = 1;
+    for (const s of m.balls) f.occ[s[0]] = this.players[s[3]] || 1;
+    if (q[6] || q[19] || m.pause || m.pre || m.end) this.pend.length = 0;
+    this.settle(now);
+    for (const s of this.pend) if (!s.seen) f.occ[s.i] ||= this.players[this.me];
     const p = this.P;
-    if (q[6] || q[19] || m.pause) p.warp(q[1], q[2]);
+    if (q[6] || q[19] || m.pause || m.pre || p.b.down) {
+      p.warp(q[1], q[2]); p.b.walking = false; p.b.leaving = 0;
+    }
     else {
-      this.play.echo(p.ack(q, now));
+      // 倒數的輸入沒有行走時間，從開打首包重新對帳。
+      if(old?.pre) {
+        p.sent.clear(); p.at=-1e9;
+        p.b.vx=q[20]; p.b.vy=q[21];
+      }
+      // 轉彎會回溯到按下的位置。舊方向的快照不能拿來移動新巷道。
+      // 同方向的定時重送不算轉彎，慢網路才對得到帳。
+      if (q[11]>=this.turned) this.reconcile(q,now);
       // 對帳位移不能把人移進隔壁的箱子或水球。
       const i = G.cell(p.b.x, p.b.y);
-      if (i !== G.cell(q[1], q[2]) && (f.grid[i] || f.occ[i])) {
+      if (i !== G.cell(q[1], q[2]) && f.grid[i]) {
         p.warp(q[1], q[2]); p.b.vx = q[20]; p.b.vy = q[21];
       }
     }
-    Object.assign(p.b, { bubble: q[4], down: q[6], kick: q[15], fast: q[16], slow: q[17], away: q[19] });
+    Object.assign(p.b, { down: q[6], cd:Math.max(q[13],this.pend.some(s=>!s.seen) ? (this.nextPut-now)/1000 : 0), kick: q[15], fast: q[16], away: q[19] });
+  }
+  // 自己剛放的球先畫、先擋路。裁判的快照有了就換成真的，等太久沒來就收掉。
+  settle(now) {
+    for (let j=this.pend.length-1;j>=0;j--) {
+      const s=this.pend[j];
+      if (!s.seen && this.latest.balls.some(b=>b[3]===this.me && b[0]===s.i)) s.seen=this.latest.at;
+      const lost=!s.seen && this.latest.balls.some(b=>b[0]===s.i); // 同一格被別人先放
+      if (s.seen ? this.frame.at>=s.seen : lost || now-s.at>Math.max(this.play.rtt,this.wait ?? 600)+300) {
+        this.pend.splice(j,1);
+        if (!s.seen && this.field.occ[s.i]===this.players[this.me]) this.field.occ[s.i]=0;
+      }
+    }
+  }
+  balls(m) {
+    if (!this.pend.length || m.end) return m.balls;
+    const mine=this.pend.filter(s=>!m.balls.some(b=>b[0]===s.i)).map(s=>
+      [s.i,G.FUSE-(this.stepped-s.at)/1000+(this.fuseAge||0),s.range,this.me,0,0]);
+    return mine.length ? m.balls.concat(mine) : m.balls;
+  }
+  // 只重走已確認的這次輸入，不能把整條路徑平移進牆。
+  reconcile(q,now) {
+    const p=this.P, sent=p.sent.get(q[11]), last=p.h[p.h.length-1];
+    if (sent===undefined || !last) return;
+    const at=sent+q[12]*1000;
+    this.play.echo(this.wait=now-at);
+    if (at>last[0]) return;
+    const b={...p.b,x:q[1],y:q[2],vx:q[20],vy:q[21],walking:true,fast:q[16]};
+    this.walk(b,(last[0]-at)/1000);
+    p.err=Math.hypot(p.b.x-b.x,p.b.y-b.y);
+    if (p.err<.8) return;
+    const x=p.x, y=p.y;
+    p.b=b;
+    p.ex=y===b.y ? x-b.x : 0;
+    p.ey=x===b.x ? y-b.y : 0;
   }
   sendInput(m) { return this.send({ ...m, rd: this.latest.rd, r: this.latest.r }); }
-  canPress() {
-    const q = this.self, m = this.latest;
-    if (!q || this.rejoin || m.pause || m.end || !m.l || q[19] || q[13] > 0) return false;
-    if (q[6]) return m.b.some(o => !o[6] && !o[19] && !o[4] && o[10] !== q[10]);
-    if (q[4]) return true;
-    return this.stepped >= this.nextPut && q[5] > 0 && G.free(this.field, G.cell(this.P.x, this.P.y));
+  // 拇指很難推得筆直：斜推時留在原本的方向，要明顯偏過去才換。
+  // 前面是牆、拇指又偏向旁邊，就順著牆走，不停在原地。
+  steer(mx, my) {
+    let d = direction(mx,my);
+    const ax=Math.abs(mx), ay=Math.abs(my), size=Math.hypot(mx,my), old=this.lean;
+    if (d>=0 && old>=0 && d%2!==old%2) {
+      const keep=old%2 ? ay : ax, turn=old%2 ? ax : ay;
+      if (turn<keep*1.4) d=old%2 ? my>0 ? 1 : 3 : mx>0 ? 0 : 2;
+    }
+    this.lean=d;
+    const b=this.P?.b;
+    if (d>=0 && b && Math.min(ax,ay)>size*.38) {
+      const side=d%2 ? mx>0 ? 0 : 2 : my>0 ? 1 : 3, i=G.cell(b.x,b.y);
+      const left=d%2 ? DY[d]*(Y(i)-b.y) : DX[d]*(X(i)-b.x);
+      if (left<=.01 && !G.free(this.field,G.next(i,DX[d]+DY[d]*W)) && G.free(this.field,G.next(i,DX[side]+DY[side]*W))) d=side;
+    }
+    this.dir=d;
+    return d < 0 ? [0,0] : [DX[d],DY[d]];
   }
+  stunned() { return this.players[this.me]?.row[6] || this.self?.[6]; }
+  action() {
+    const q=this.self, m=this.latest;
+    if (!q || this.rejoin || m.pause || m.end || m.pre || !m.l || q[19]) return "準備";
+    if (this.stunned()) return "暈";
+    const i=G.cell(this.P.b.x,this.P.b.y);
+    if (this.field.occ[i] || this.stepped<this.nextPut && i===this.placed) return "腳下有球";
+    const sent=this.pend.filter(s=>!s.seen);
+    if (q[5]<=sent.length) {
+      let wait=G.FUSE;
+      for (const s of sent) wait=Math.min(wait,G.FUSE-(this.stepped-s.at)/1000);
+      for (const s of m.balls) if (s[3]===this.me) wait=Math.min(wait,s[1]);
+      return Math.max(1,Math.ceil(wait))+" 秒後";
+    }
+    if (q[13]>0 || this.stepped<this.nextPut || !G.free(this.field,i)) return "1 秒後";
+    return "放球";
+  }
+  canPress() { return this.action()==="放球"; }
   press() {
     if (!this.canPress() || this.sendInput({ k: "f", l: this.lag || 0 }) === false) return false;
-    if (!this.self[6] && !this.self[4]) this.nextPut = this.stepped + 200;
+    this.placed=G.cell(this.P.b.x,this.P.b.y);
+    this.nextPut = this.stepped + 200;
+    this.pend.push({ i:this.placed, at:this.stepped, range:this.self[8] });
+    this.field.occ[this.placed] = this.players[this.me];
+    this.P.b.cd = .2;
     return true;
   }
   step(now, dt, mx, my) {
@@ -80,42 +152,52 @@ export class SplashSync {
     const time = this.play.time(now, dt), batch = this.queue[0], due = batch && batch.at <= time;
     const tm = due ? batch.at : time, { a, b, k } = between(this.buf, tm);
     this.lag = this.play.ahead(now) - tm;
-    if (this.P && !this.latest.pause && !this.rejoin) {
-      const m = this.P.step(mx, my, now, dt); if (m) this.sendInput({ ...m, l: Math.round(this.play.rtt) });
+    if (this.P && this.self && !this.latest.pause && !this.rejoin) {
+      [mx, my] = this.steer(mx, my);
+      const { x, y, mx:ox, my:oy } = this.P.b;
+      const m =this.P.step(mx, my, now, this.latest.pre || this.self[6] ? 0 : dt);
+      if (this.P.b.x!==x) this.P.ey=0;
+      if (this.P.b.y!==y) this.P.ex=0;
+      if (m && (m.x!==ox || m.y!==oy)) this.turned = m.n;
+      if (m) this.sendInput({ ...m, px: Math.round(x * 10) / 10, py: Math.round(y * 10) / 10, l: Math.round(this.play.rtt) });
     }
     let ready = true;
     for (let i = 0; i < b.b.length; i++) {
       const q = b.b[i], id = q[0], p = this.players[id], mine = id === this.me;
       const pos = mine ? [this.P.x, this.P.y] : this.crowd.at(id, a.b[i], q, k, dt);
-      const impact = batch?.e.find(e => e[1] === id && ["hit", "out", "slow", "save"].includes(e[0]));
-      const contact = batch?.e.find(e => e.length === 7 && e[4] === id);
-      if ((impact || contact) && batch.at - tm < 75) {
+      const impact = batch?.e.find(e => e[1] === id && e[0] === "out");
+      if (impact && batch.at - tm < 75) {
         const f = clamp(1 - (batch.at - tm) / 75, 0, 1);
-        pos[0] = lerp(pos[0], impact ? impact[2] : contact[5], f); pos[1] = lerp(pos[1], impact ? impact[3] : contact[6], f);
+        pos[0] = lerp(pos[0], impact[2], f); pos[1] = lerp(pos[1], impact[3], f);
+      }
+      // 轉角對帳仍貼格線，兩軸不能同時殘留誤差。
+      if (!mine && !impact) {
+        const i=G.cell(pos[0],pos[1]);
+        if (Math.abs(pos[0]-X(i)) < Math.abs(pos[1]-Y(i))) pos[0]=X(i);
+        else pos[1]=Y(i);
       }
       const dx = pos[0] - p.x, dy = pos[1] - p.y, d = Math.hypot(dx, dy);
       const f = d ? Math.min(1, 540 * dt / d) : 1;
-      if (due && (impact || contact) && f < 1) ready = false;
+      if (due && impact && f < 1) ready = false;
       p.x = f === 1 ? pos[0] : p.x + dx * f; p.y = f === 1 ? pos[1] : p.y + dy * f;
       p.a = mine ? this.P.b.a : q[3]; p.m = lerp(p.m, Math.min(1, d * f / Math.max(1, G.SPEED * dt)), 1 - Math.exp(-dt * 14));
-      p.fall = Math.max(0,(p.fall || 0) - dt); p.ph += dt * (3 + p.m * 11); p.hit = Math.max(0, p.hit - dt);
+      p.ph += dt * (3 + p.m * 11);
     }
     const ev = due && ready ? this.queue.shift().e : [];
     if (ready) {
       this.frame = due ? batch : k < 1 ? a : b;
       for (const q of this.frame.b) {
         const p = this.players[q[0]];
-        if (!p.row[6] && q[6]) p.fall = .38;
         p.row = q;
       }
     }
     for (let j = this.jets.length - 1; j >= 0; j--) if ((this.jets[j].life -= dt) <= 0) this.jets.splice(j, 1);
     for (const e of ev) {
-      if (e[0] === "jet") this.jets.push({ cells: e[2], life: .34 });
-      if (e[0] === "hit" || e[0] === "save") this.players[e[1]].hit = .26;
+      if (e[0] === "jet") this.jets.push({ id:e[1], cells: e[2], life: .34 });
     }
     this.elapsed = clamp((tm - this.frame.at) / 1000, 0, .1);
-    this.fuseAge = this.P ? Math.max(0, (this.play.ahead(now) - this.frame.at) / 1000) : this.elapsed;
+    if (this.pend.length) this.settle(now);
+    this.fuseAge = this.P ?Math.max(0, (this.play.ahead(now) - this.frame.at) / 1000) : this.elapsed;
     return ev;
   }
 }
@@ -129,15 +211,7 @@ const line = (x, a, b, c, d, w, col) => { x.beginPath(); x.moveTo(a, b); x.lineT
 const FONT = BODY.replace("sans-serif", '"Heiti TC",sans-serif');
 const word = (x, t, a, b, size, c = CREAM, lw = 0, scale = 1) => label(x, t, a, b, size, c, { f: FONT, w: 900, o: lw ? INK : "", lw }, scale);
 const COLORS = ["#52b8ff", "#ff6344"];
-const lamp = () => sprite("spLamp", 84, 152, x => {
-  for (let i = -2; i <= 2; i++) line(x, i * 2, 38, i * 4, 62 - Math.abs(i) * 4, 4, "#ed9224");
-  for (const y of [-49, 35]) box(x, -17, y, 34, 13, 4, GOLD, 4);
-  oval(x, 0, 0, 35, 42, lg(x, -36, 0, 36, 0, "#881706", "#fa3d1d", "#ff712a", "#a1170c"), 4);
-  for (let i = -2; i <= 2; i++) {
-    x.beginPath(); x.moveTo(i*5, -40); x.bezierCurveTo(i*22, -23, i*22, 23, i*5, 40); stroke(x, 2, "#76190066");
-  }
-  oval(x, -16, -21, 5, 8, "#fff4a177"); word(x, "炒", 0, 0, 32, CREAM, 4);
-}, 2);
+const PAINT = ["#54dfff","#ff7052","#72ed97","#ff91b4","#ffa130","#73a7ff","#fef6df","#39d4bc","#ff5959","#bdec44","#ffc1a3","#a2cfff"];
 const fabric = () => sprite("spCloth", 96, 48, x => {
   x.fillStyle = "#531c11"; x.fillRect(-48, -24, 96, 48);
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = 1; k < 5; k++) {
@@ -158,16 +232,6 @@ function floor(map) {
       box(x, -31, -31, 62, 62, 5, shade(c,-.18));
       box(x, -31, -31, 62, 59, 5, c);
       line(x, -26,-29,26,-29, 3,"#fffadc5c");
-      if (map === 1) for (const a of [-10, 12]) line(x, a-12, 17, a+10, -16, a < 0 ? 8 : 3, "#ffffff40");
-      else for (let j=0;j<3;j++) oval(x,(i*17+j*23)%51-25,(i*13+j*4)%48-24,2+j,1.6,"#68240d25");
-      if (i%23 === 2 && map !== 1) {
-        oval(x, 0,0,20,20,"#58362842",2,"#64331b66");
-        for (let j=-1;j<=1;j++) line(x,j*9,-12,j*9,12,4,"#49241466");
-      }
-      if (map === 2 && G.belt(i)) {
-        box(x,-32,-29,64,58,2,"#623729",3);
-        for (let j=-1;j<=1;j++) box(x,j*21-9,-24,18,48,3,"#99603c");
-      }
       x.restore();
     }
   }, 1.4);
@@ -184,7 +248,7 @@ function crate(k, map) {
       for (let j=-1;j<=1;j++) box(x,-17,-12+j*8,34,4,2,shade(c,.26));
       for (const a of [-23,23]) oval(x,a,10,2.5,2.5,GOLD);
       for (const a of [-17,0,17]) line(x,a,21,a,24,5,c);
-    } else if (k === 2) {
+    } else {
       box(x,-29,-30,58,58,5,"#924425",4);
       box(x,-29,-35,58,52,5,"#e08a38",4);
       for (let j=-1;j<=1;j++) box(x,-23,j*13-15,46,13,2,j?"#be6022":"#dc7828",2,"#793719");
@@ -193,29 +257,23 @@ function crate(k, map) {
         for (const j of [-1,1]) oval(x,21*j,-9-a*j*19,2.6,2.6,INK);
       }
       line(x,-21,22,21,22,2,"#f2a557");
-    } else {
-      box(x,-28,-23,56,50,5,"#b5c9bd",4);
-      box(x,-30,-33,60,48,6,"#fff8de",4);
-      for (const j of [-1,1]) { box(x,j*18-4,-31,8,56,1,"#2b8e98"); line(x,j*18,-30,j*18,12,2,"#98e2d8"); }
-      x.rotate(-.15); box(x,-11,-20,22,22,2,RED); word(x,"鮮",0,-9,16);
     }
   }, 1.8);
 }
-const balloon = (bubble = false) => sprite("spBall"+bubble, 84, 90, x => {
-  if (!bubble) {
-    oval(x,0,21,27,10,"#3b1a1266");
-    box(x,-7,-34,14,13,4,RED,3); line(x,-6,-25,6,-25,5,GOLD);
-  }
-  const r = bubble ? 36 : 25;
-  oval(x,0,0,r,r, bubble ? rg(x,-9,-11,1,49,"#eaffff0f","#85ffff42","#00addbe6") : rg(x,-9,-12,2,36,"#bcfffa","#18cada","#0966a7"),4,bubble?"#006785":INK);
+const balloon = () => sprite("spBall", 84, 90, x => {
+  oval(x,0,21,27,10,"#3b1a1266");
+  box(x,-7,-34,14,13,4,RED,3); line(x,-6,-25,6,-25,5,GOLD);
+  const r = 25;
+  oval(x,0,0,r,r,rg(x,-9,-12,2,36,"#bcfffa","#18cada","#0966a7"),4,INK);
   x.beginPath(); x.arc(0,0,r-4,.35,2.04); stroke(x,3,"#abffff");
   ell(x,-r*.45,-r*.52,r*.26,r*.13,-.7); fill(x,"#fff"); oval(x,-r*.68,-r*.2,2,2,"white");
-  if (!bubble) { oval(x,5,6,5,4,"#73edff"); oval(x,12,-2,2,2,"white"); }
+  oval(x,5,6,5,4,"#73edff"); oval(x,12,-2,2,2,"white");
 }, 2);
-const item = k => sprite("spItem"+k, 68, 72, x => {
+const item = k => sprite("spItem"+k, 94, 94, x => {
+  oval(x,0,0,46,46,rg(x,0,0,17,46,"#fffde4","#fff982b0","#fff88000"));
   oval(x,0,20,24,9,"#38170955"); box(x,-23,-24,46,48,12,"#963411",4);
-  box(x,-23,-28,46,46,12,k===5?"#b5ffb2":"#ffd753",4); line(x,-14,-23,14,-23,3,CREAM);
-  word(x, ["","球","遠","速","踢","針"][k],0,-4,29,INK);
+  box(x,-23,-28,46,46,12,"#ffd753",4); line(x,-14,-23,14,-23,3,CREAM);
+  word(x, ["","球","遠","速","踢"][k],0,-4,29,INK);
 }, 2);
 const water = wet => sprite("spWater"+wet,64,64,x=>{
   box(x,-32,-32,64,64,wet?0:8,wet?"#147894eb":"#19d7ff",3,wet?"#247f96":"#0186b6");
@@ -227,14 +285,15 @@ const water = wet => sprite("spWater"+wet,64,64,x=>{
 }, 1.5);
 
 export function splash(e) {
-  const placeTag = tagLayout();
   const { me, fx, see } = e, map = e.g.map, team = !!e.g.A, net = new SplashSync(me, map, m => e.sess.live(m));
   const keys = {}, ids = [...e.g.order, ...Object.keys(e.g.cpu || {})], backdrop = floor(map), chest = [null, crate(1,map), crate(2,map), crate(3,map)];
   for (const id of ids) e.who?.(id, "kid");
   const before = G.snap(G.fromGame(e.g, () => .36));
-  let t = 0, joy, press = 0, hint = "", hintT = 0, pattern, lastRound = 0, follow;
-  const name = id => id === me ? "你" : [...(e.g.cpu?.[id]?.name || e.c.raw(id))].slice(0,3).join("");
-  function fire() { if (e.live()) net.press(); }
+  const scores = [], hits = [], paint = new Map(ids.map((id,i)=>[id,team ? COLORS[before.b[i][10]] : id===me ? GOLD : PAINT[i%PAINT.length]]));
+  const color = id => paint.get(id) || CREAM;
+  let t = 0, joy, button, press = 0, hint = "", hintT = 0, pattern, lastRound = 0;
+  const name = id => id === e.me && !e.tv && !e.c.local ? "你" : e.g.cpu?.[id]?.name || e.c.raw(id);
+  function fire() { if (e.live() && net.press()) tap(); }
   function tap() { press = .16; buzz(10); sfx("tap"); }
   function pointer(v) {
     const rect = e.el.getBoundingClientRect(), a = v.clientX - rect.left, b = v.clientY - rect.top;
@@ -242,13 +301,15 @@ export function splash(e) {
     if (v.type === "pointerdown") {
       if (a < 60 && b < 60) return;
       e.el.setPointerCapture?.(v.pointerId);
-      if (a > e.W/2) fire();
-      else joy = { id: v.pointerId, x: a, y: b, dx: 0, dy: 0 };
+      if (button && Math.hypot(a-button.x,b-button.y)<=button.r) {
+        fire();
+        // 放球的手指也能接著滑動逃開。
+        if (!joy) joy = { id:v.pointerId, x:a, y:b, dx:0, dy:0, fire:true };
+      }
+      else if ((!joy || joy.fire) && a < (e.W || rect.width)/2) { joy = { id:v.pointerId, x:a, y:b }; aim(a,b); }
     } else if (joy?.id === v.pointerId) {
       if (v.type === "pointermove") {
-        const dx = a - joy.x, dy = b - joy.y, len = Math.hypot(dx,dy), k = len > 7 ? 7/len : 1;
-        joy.active = len >= 7;
-        joy.dx = dx*k; joy.dy = dy*k; joy.x = a - joy.dx; joy.y = b - joy.dy;
+        aim(a, b);
       }
       else joy = null;
     }
@@ -258,6 +319,13 @@ export function splash(e) {
     v.preventDefault(); keys[v.code] = +(v.type === "keydown");
     if (v.code === "Space" && keys.Space && !v.repeat) fire();
   }
+  function aim(a,b) {
+    // 拇指推太遠時圓盤跟著走，往回拉馬上反向。
+    joy.dx=a-joy.x; joy.dy=b-joy.y;
+    const len=Math.hypot(joy.dx,joy.dy);
+    if (len>24) { joy.x=a-24*joy.dx/len; joy.y=b-24*joy.dy/len; joy.dx*=24/len; joy.dy*=24/len; }
+    joy.active = len >= 7;
+  }
   const blur = () => { joy = null; for (const k in keys) keys[k] = 0; };
   const listeners = { keydown: key, keyup: key, blur };
   if (!see) {
@@ -266,285 +334,288 @@ export function splash(e) {
   }
   const apply = m => {
     if (m.k !== "splash" || m.r !== e.g.r) return;
-    const old = net.self;
     net.push(m, performance.now());
-    const q = net.self;
-    if (q && old && (q[18] > old[18] || q[6] && q[13] > old[13])) tap();
   };
   function effects(ev) {
-    let sprayed = false;
+    let sprayed = false, chain = 0;
     for (const [k,id,a,b,by] of ev) {
-      if (id === me && (k === "put" || k === "help")) tap();
       if (k === "jet") {
-        if (!sprayed) { sfx("spray"); fx.shake(4); sprayed = true; }
+        if (!sprayed) { sfx("spray"); if (!fx.calm) fx.shake(2); sprayed = true; }
+        if (b && ++chain<=4) {
+          if (chain===1) sfx("clink");
+          if (!fx.calm) fx.ring(X(a[0]),Y(a[0]),85,GOLD,.28,7);
+        }
         for (const i of a) fx.burst(X(i),Y(i),5,{ c:["#fff",SKY,"#54efea"], v:150, l:.38, s:6, up:75, g:390 });
       }
-      if (k === "help") fx.pop("救我！",clamp(a,72,BW-72),Math.max(75,b-60),GOLD,34);
-      if (k === "land") { fx.ring(a,b,S,SKY,.3,9); fx.burst(a,b,12,{ c:SKY, v:154 }); sfx("squish"); }
-      if (k === "save" || k === "out" || k === "hit") {
-        fx.ring(a,b,62,k==="save"?"#a8ff96":CREAM,.26,6);
-        if (k !== "hit") {
-          const x = clamp(a,72,BW-72);
-          let y = Math.max(65,b-32);
-          for (const pop of fx.t) if (Math.abs(pop.x-x)<115 && Math.abs(pop.y-y)<42) y=pop.y<110 ? pop.y+48 : pop.y-48;
-          fx.pop(k === "save" ? "得救！" : "出局！",x,y,GOLD,32);
+      if (k === "out") {
+        fx.ring(a,b,62,CREAM,.26,6);
+        if (by) {
+          hits.push({id,by,at:t});
+          if (id!==by) net.players[id].point = {at:t,by};
         }
-        if (by === me && id !== me && k === "hit") { e.feel?.impact(false); buzz(12); }
-        if (id === me) { if (k !== "save") e.feel?.impact(true); fx.stop = .065; fx.shake(10); buzz(k === "save" ? [12,38,12] : k === "out" ? [48,25,75] : 38); sfx(k === "out" ? "ko" : k === "hit" ? "squish" : "ding"); }
+        if (by === me && id !== me) { e.feel?.impact(false); buzz(12); }
+        if (id === me) { e.feel?.impact(true); buzz([48,25,75]); sfx("ko"); }
       }
       if (k === "item") {
         fx.burst(X(a),Y(a),9,{c:GOLD, k:"bit", v:115});
-        if (id === me) { hint = G.ITEMS[b-1]; hintT = 1.2; sfx("coin"); buzz(12); }
+        if (id === me) { hint = G.ITEMS[b-1]; hintT = b<=2 ? 1.2 : 0; sfx("coin"); buzz(12); }
       }
-      if (k === "flood") { sfx("pour"); fx.shake(6); }
-      if (k === "point") { if (id === net.players[me]?.row[10]) e.feel?.score(); sfx("win"); fx.stop = .08; }
+      if (k==="point" && id===net.players[me]?.row[10]) e.feel?.score(false);
     }
   }
-  const names = [], alive = p => p && !p.row[6] && !p.row[19];
+  const field = { grid:[], occ:Array(W*H) }, cells = [], danger=new Uint8Array(W*H);
+  const names = [], alive = p => p && !p.row[19];
   function player(x,p,crowded) {
-    const q = p.row, id = p.id, mine = id === me, c = team ? COLORS[q[10]] : mine ? GOLD : "#ff5036";
+    const q = p.row, id = p.id, mine = id === me, c = color(id);
     if (q[19]) return;
-    const side = q[6], f = side ? 1 - (p.fall || 0)/.38 : 0;
-    const portrait = e.H > e.W, left = p.x < BW/2;
-    const edgeX = portrait ? left ? 62 : BW-62 : left ? -S/2 : BW+S/2;
-    const a = lerp(p.x,edgeX,f), b = lerp(p.y,portrait ? BH+125 : p.y,f) - Math.sin(f*Math.PI)*48;
-    const pulse = Math.sin(p.ph), jump = Math.abs(pulse)*p.m*6, hit = Math.sin(p.hit/.26*Math.PI);
-    oval(x,a,b+6,25,12,"#30150b77");
-    oval(x,a,b,R,R,mine?"#ffc2248c":c+"77",mine?14:8,INK);
-    oval(x,a,b,R,R,"transparent",mine?10:4,mine?GOLD:c);
-    const actor = e.who?.(id, "kid"), moving = p.m > .12 && !q[4] && !side;
-    x.save(); x.translate(a,b-jump-(q[4]?9+4*pulse:0));
-    const h = 1+hit*.17+pulse*.028;
-    x.scale(h,1/h); if (q[7]) x.globalAlpha = .73 + .23*Math.sin(t*21);
-    if (crowded) x.scale(1.09,1.09);
-    if (actor) actor.draw(x,0,11,128,{ a:p.a, ph:p.ph, m:moving });
-    else { x.translate(0,-15); x.rotate(p.a); x.scale(.77,Math.cos(p.a)<0?-.77:.77); put(x,poseS(q[9],+moving,Math.floor(p.ph*8/TAU)&7),0,0); }
+    const side = mine ? net.stunned() : q[6], a = p.x, b = p.y;
+    const pulse = fx.calm ? 0 : Math.sin(p.ph), jump = Math.abs(pulse)*p.m*5;
+    x.save(); x.globalAlpha = side ? .78 : 1;
+    const base=sprite("spBase"+c+mine,60,60,ctx=>{
+      oval(ctx,0,6,25,12,"#30150b77");
+      oval(ctx,0,0,R,R,c+"77",mine?14:8,INK);
+      oval(ctx,0,0,R,R,"transparent",mine?10:4,c);
+    },1.5);
+    put(x,base,a,b);
+    const actor = e.who?.(id, "kid"), moving = p.m > .12 && !side;
+    x.save(); x.translate(a+p.shift,b-jump);
+    if (crowded) x.scale(.9,.9);
+    if (actor) actor.draw(x,0,11,96,{ a:p.a, ph:p.ph, m:moving && !fx.calm });
+    else { x.translate(0,-15); x.rotate(p.a); x.scale(.77,Math.cos(p.a)<0?-.77:.77); put(x,poseS(q[9],+moving,fx.calm?0:Math.floor(p.ph*8/TAU)&7),0,0); }
     x.restore();
-    if (mine) { x.beginPath(); x.arc(a,b,R,.15,Math.PI-.15); stroke(x,6,GOLD); }
-    if (q[4]) {
-      put(x,balloon(true),a,b-25,1.04+.045*pulse);
-      x.beginPath(); x.arc(a,b-25,39,-Math.PI/2,TAU*q[4]/5-Math.PI/2); stroke(x,5,GOLD);
-    }
-    if (q[17]) put(x,water(false),a,b,.36,0,.78);
-    p.px = a; p.py = b; p.high = actor ? 104 : q[4] ? 85 : 61;
-  }
-  // 名牌最後貼，先留自己的位置。撞到別人的名牌或頭就換邊。
-  function badge(x,p,z,people) {
-    const q = p.row, id = p.id, mine = id === me, a = p.px, b = p.py, c = COLORS[q[10]];
-    if (q[19] || q[6]) return;
-    const crowded = people.length >= 8;
-    const tag = (mine ? "你" : crowded ? [...name(id)].slice(0,2).join("") : name(id)) + (q[4] ? " "+Math.ceil(q[4]) : "");
-    const s = Math.max(mine?25:21,(e.tv?24:mine?16:p===follow?13:crowded?12:13)/z), width = s * [...tag].length + 12;
-    const h = mine ? s*.8+8 : s*.65+4, above = Math.max(p.high,68+h), below = 26+h;
-    const spot = placeTag(id,names,BW,BH,a,b,width/2+5,h,[-above,below,-above-42,below+42],mine||p===follow);
-    if (team || !spot) teamMark(x,a,b,team?q[10]:-1,5/z,c);
-    if (!spot) {
-      // 角落擠滿人時，自己的標記留在腳下。
-      if (mine) {
-        const r = 8/z, y = Math.min(BH-r,b+12);
-        oval(x,a,y,r,r,GOLD,3,INK);
-        word(x,"你",a,y,12/z,INK);
-      }
-      return;
-    }
-    const {x:cx,y} = spot;
-    x.globalAlpha = crowded && !mine && p!==follow ? .94 : 1;
-    box(x,cx-width/2,y-s*.65,width,s*1.3,9,mine?GOLD:team?c:INK,4);
-    word(x,tag,cx,y,s,mine||team?INK:CREAM);
-    x.globalAlpha = 1;
-    if (mine) {
-      x.beginPath(); const d = y < b ? 1 : -1;
-      x.moveTo(cx-9,y+d*s*.58); x.lineTo(cx+9,y+d*s*.58); x.lineTo(cx,y+d*(s*.8+6)); fill(x,GOLD);
-
+    if (mine) { x.beginPath(); x.arc(a,b,R,.15,Math.PI-.15); stroke(x,6,c); }
+    x.restore();
+    p.high = actor ? (crowded ? 57 : 65) : 47;
+    if (team) teamMark(x,a,b,q[10],10,COLORS[q[10]]);
+    if (!side && q[14]>0) {
+      oval(x,a,b-18,38,43,"#86faff40",5,"#1685a7");
+      oval(x,a,b-18,36,41,"transparent",4,"#eaffff");
+      ell(x,a-18,b-46,10,4,-.65); fill(x,"#fff");
+      oval(x,a+22,b+6,4,4,"#fff");
     }
   }
-  function arena(x,m,z) {
+  // 名字固定在頭上，底色透明，不為了閃避而跳位。
+  function place(p,z,edge,crop) {
+    const mine=p.id===me, tag=name(p.id)+((mine ? net.stunned() : p.row[6]) ? " 暈" : "");
+    const size=(mine ? 14 : 12)/z, w=nameWidth(tag,size)/2+2, h=size*.65;
+    p.mark={x:clamp(p.x+p.shift,crop+w,BW-crop-w),y:Math.max(edge+h,p.y-p.high-h),w,h,tag,size};
+    names.push(p.mark);
+  }
+  function badge(x,p) {
+    const mine=p.id===me, {tag,size,x:a,y:b}=p.mark;
+    headName(x,tag,a,b,size,mine?GOLD:e.g.A?TEAM_TEXT[p.row[10]] || CREAM:CREAM);
+  }
+  function arena(x,m,z,edge,crop) {
     names.length = 0;
+    const balls=net.balls(m);
     put(x,backdrop,BW/2,BH/2);
-    const wet = m.flood, warn = wet < 5 && m.l <= G.LIMIT - 28 + wet * -3;
     for (let i=0;i<W*H;i++) {
-      if (map === 2 && G.belt(i)) {
-        const k = G.belt(i), a = X(i) + k * (t*36%16-8);
-        for (const j of [-1,1]) line(x,a-9*k,Y(i)+j*12,a+6*k,Y(i),6,GOLD);
-      }
       if (+m.grid[i]) put(x,chest[m.grid[i]],X(i),Y(i));
-      else if (+m.items[i]) put(x,item(+m.items[i]),X(i),Y(i)+Math.sin(t*5+i)*4);
-      if (G.edge(i)<wet) put(x,water(true),X(i),Y(i));
-      else if (warn && G.edge(i)===wet) put(x,water(true),X(i),Y(i),1,0,.32+.2*Math.sin(t*11));
+      else if (+m.items[i]) put(x,item(+m.items[i]),X(i),Y(i)-7+(fx.calm?0:Math.sin(t*5+i)*6));
     }
-    for (const [i,left,range,id,d,rem] of m.balls) {
-      const time = Math.max(0,left-(net.fuseAge||0)), k = Math.max(0,(rem-(net.elapsed||0))/.13);
-      const a = X(i) - (d%W)*S*k, b = Y(i) - Math.trunc(d/W)*S*k;
-      names.push({ x:a, y:b, w:32, h:32 });
-      const pulse = Math.sin(t*(time<.65?27:11))*.08;
-      if (time<.8) {
-        const warnCell = j => {
-          if (time) box(x,X(j)-S/2,Y(j)-S/2,S,S,0,"#ff311358",7,"#af1d0eee");
-          else put(x,water(false),X(j),Y(j));
-        };
-        warnCell(i);
-        for (const dir of [1,-1,W,-W]) {
-          let j = i;
-          for (let u=0;u<range;u++) {
-            j = G.next(j,dir); if (j<0 || m.grid[j]==="1") break;
-            warnCell(j);
-            if (+m.grid[j] || m.balls.some(v=>v[0]===j)) break;
-          }
+    // 和伺服器共用噴水範圍，連鎖水球也從放下時就標亮。
+    if (field.tiles !== m.grid) { field.tiles=m.grid; field.grid=Array.from(m.grid,Number); }
+    field.occ.fill(0);
+    for (const s of balls) field.occ[s[0]]=1;
+    danger.fill(0);
+    for (const [i,left,range,id] of balls) {
+      const time = Math.max(0,left-(net.fuseAge||0));
+      cells.length=0; G.cross(field,i,range,cells);
+      const flash=time<.85 && (fx.calm || Math.sin(t*17)>0);
+      const tile=sprite("spRisk"+color(id)+flash,64,64,
+        ctx=>box(ctx,-29,-29,58,58,5,flash?"#eb2715aa":"#ffb31942",4,color(id)),1.5);
+      for (const j of cells) {
+        if (danger[j] && !flash) continue;
+        danger[j]=1;
+        put(x,tile,X(j),Y(j));
+      }
+    }
+    for (const v of net.jets) for (const i of v.cells) {
+      put(x,water(false),X(i),Y(i),1,0,Math.min(1,v.life*6));
+      box(x,X(i)-29,Y(i)-29,58,58,4,"transparent",6,color(v.id));
+    }
+    const people = Object.values(net.players).filter(alive), focus=net.players[me];
+    for (const p of people) {
+      let shift=0;
+      if (p!==focus) for (const q of people) if (q!==p && Math.abs(q.y-p.y)<46) {
+        const gap=Math.max(0,36-Math.abs(q.x-p.x));
+        shift+=(Math.sign(p.x-q.x) || (p.id<q.id?-1:1))*gap*.4;
+      }
+      p.shift=clamp(shift,-14,14);
+      if (p!==focus) player(x,p,people.length>=8);
+    }
+    if (alive(focus)) player(x,focus,people.length>=8);
+    fx.draw(x);
+    if (alive(focus)) {
+      const i=G.cell(focus.x,focus.y);
+      box(x,X(i)-30,Y(i)-30,60,60,6,"transparent",9,INK);
+      box(x,X(i)-30,Y(i)-30,60,60,6,"transparent",6,color(me));
+      if (!team) e.locate?.(focus.x,focus.y,18);
+      const body=net.P?.b;
+      if (body && !body.down && !body.walking && (body.mx || body.my)) {
+        const j=G.next(i,body.mx+W*body.my);
+        if (j>=0 && (+m.grid[j] || field.occ[j])) {
+          names.push({x:X(j),y:Y(j),w:32,h:32});
+          box(x,X(j)-31,Y(j)-31,62,62,6,"transparent",6,CREAM);
         }
       }
-      if (!time) continue;
-      x.save(); x.translate(a,b); x.scale(1+pulse,1-pulse); ell(x,0,0,36,36); x.strokeStyle="#fffdf6"; x.lineWidth=5; x.stroke(); put(x,balloon(),0,0); x.restore();
-      x.beginPath(); x.arc(a,b,28,-Math.PI/2,TAU*time/G.FUSE-Math.PI/2); stroke(x,5,time<.8?RED:id===me?GOLD:CREAM);
     }
-    for (const v of net.jets || []) for (const i of v.cells) put(x,water(false),X(i),Y(i),1,0,Math.min(1,v.life*6));
-    const people = Object.values(net.players);
-    for (const p of people) if (p.id!==me) player(x,p,people.length>=8);
-    if (net.players[me]) player(x,net.players[me],people.length>=8);
-    for (const [,x0,y0,a,b,l] of m.air) {
-      const f = clamp(1-(l-net.elapsed)/G.FLIGHT,0,1);
-      oval(x,a,b,S,S,"#8afcff33",4,"#dcfeff");
-      const portrait = e.H > e.W;
-      const ax = lerp(portrait ? x0 < 0 ? 62 : BW-62 : x0,a,f), ay = lerp(portrait ? BH+125 : y0,b,f)-Math.sin(Math.PI*f)*96;
-      names.push({ x:ax, y:ay, w:22, h:22 });
-      put(x,balloon(),ax,ay,.64);
+    for (const p of people) names.push({x:p.x+p.shift,y:p.y-15,w:24,h:33});
+    for (const [i] of balls) names.push({x:X(i),y:Y(i),w:32,h:32});
+    // 加分跟著被噴的人，顏色跟著得分的人。
+    for (const p of people) if (p.point && t-p.point.at<.9) {
+      const rise=fx.calm ? 0 : 9*Math.sin((t-p.point.at)*Math.PI/.9);
+      const a=p.x+p.shift, b=Math.max(edge+9/z,p.y-p.high-rise/z);
+      names.push({x:a,y:b,w:11/z,h:9/z});
+      word(x,"+1",a,b,16/z,color(p.point.by),6);
     }
-    fx.draw(x);
-    for (const p of people) if (!p.row[19] && !p.row[6]) names.push({ x:p.px, y:p.py-21, w:30, h:46 });
-    // 自己退到場邊後，白色框跟著仍在場上的人。
-    const self = net.players[me];
-    if (alive(self)) follow = null;
-    else if (!alive(follow) || net.players[follow.id] !== follow) follow = people.find(alive);
-    const focus = follow || self;
-    if (alive(focus)) {
-      const r = S*.52, c = follow ? CREAM : GOLD;
-      x.save(); x.translate(focus.px, focus.py);
-      for (let i=0;i<4;i++) {
-        x.beginPath(); x.moveTo(r*.42,r); x.lineTo(r,r); x.lineTo(r,r*.42);
-        stroke(x,10,INK); stroke(x,6,c); x.rotate(Math.PI/2);
+    if (alive(focus)) place(focus,z,edge,crop);
+    for (const p of people) if (p!==focus) place(p,z,edge,crop);
+    for (const p of people) {
+      const {x:a,y:b}=p.mark, c=color(p.id);
+      if (Math.abs(a-p.x)>18 || Math.abs(b-p.y)>p.high+30 || b>p.y) {
+        const u=p.x+p.shift, v=b<p.y-25 ? p.y-p.high*.68 : p.y;
+        const start=clamp(u,a-p.mark.w+9,a+p.mark.w-9);
+        line(x,start,b,u,v,4,INK);
+        line(x,start,b,u,v,2.5,c);
       }
-      x.restore();
-      if (focus===self) e.locate?.(self.px,self.py,27);
-      badge(x,focus,z,people);
     }
-    if (self?.row[6] && !self.row[19] && !self.fall) {
-      const r = 10/z;
-      oval(x,self.px,self.py+r,r,r,GOLD,4,INK);
-      word(x,"你",self.px,self.py+r,14/z,INK);
+    for (const p of people) badge(x,p);
+    for (const [i,left,,id,d,rem] of balls) {
+      const time=Math.max(0,left-(net.fuseAge||0)), k=Math.max(0,(rem-(net.elapsed||0))/.13);
+      const a=X(i)-(d%W)*S*k, b=Y(i)-Math.trunc(d/W)*S*k;
+      const ball=sprite("spBall"+color(id),80,84,ctx=>{
+        oval(ctx,0,0,29,29,INK,6,color(id));
+        put(ctx,balloon(),0,0,.88);
+      },1.5);
+      put(x,ball,a,b);
+      x.beginPath(); x.arc(a,b,23,-Math.PI/2,TAU*time/G.FUSE-Math.PI/2); stroke(x,4,time<.8?RED:CREAM);
     }
-    for (const p of people) if (p!==focus && p.row[4]) badge(x,p,z,people);
-    for (const p of people) if (p!==focus && !p.row[4]) badge(x,p,z,people);
   }
-  function controls(x, left, right, y, r, row) {
-    const dx = joy?.dx || 0, dy = joy?.dy || 0, k = r*.58/7;
-    const cx = left + dx*k, cy = y + dy*k;
-    oval(x,left,y+4,r,r,"#240b07",4);
-    oval(x,left,y,r,r,"#80341a",4,"#e39a55");
-    for (let j=0;j<4;j++) {
-      x.save(); x.translate(left,y); x.rotate(j*TAU/4);
-      for (const a of [-1,1]) line(x,a*7,-r*.69,0,-r*.83,3,CREAM);
-      x.restore();
-    }
-    oval(x,cx,cy+4,r*.53,r*.53,"#c38959",3);
-    oval(x,cx,cy,r*.53,r*.53,CREAM,3);
-    word(x,"走",cx,cy,Math.round(r*.45),INK);
-    const side = row?.[6], trapped = row?.[4], cd = side ? row[13] : 0, off = !net.canPress();
-    const b = y + press*32, text = side ? cd ? Math.ceil(cd)+" 秒" : "丟球" : trapped ? row[14] ? "用針" : team ? "求救" : "連點" : "放球";
+  function controls(x, left, right, y, r) {
+    // 一個圓盤，跟其他對戰一樣；亮的那一邊就是實際走的方向。
+    const on=joy?.active ? net.dir ?? direction(joy.dx,joy.dy) : -1, hand=joy && !joy.fire, X=hand ? joy.x : left, Y=hand ? joy.y : y, R=58;
+    button={x:right,y,r};
+    x.save(); x.globalAlpha=joy ? .95 : .7;
+    oval(x,X,Y,R,R,"rgba(22,8,4,.4)",3,"rgba(255,243,220,.55)");
+    if (on>=0) { x.beginPath(); x.arc(X,Y,R-5,on*TAU/4-.55,on*TAU/4+.55); stroke(x,8,GOLD); }
+    const dx=joy?.active ? joy.dx*1.5 : 0, dy=joy?.active ? joy.dy*1.5 : 0;
+    oval(x,X+dx,Y+dy+3,28,28,"#99917f"); oval(x,X+dx,Y+dy,28,28,"#fff3dc");
+    x.restore();
+    const text=e.live() ? net.action() : "準備", off=text!=="放球", b=y;
     oval(x,right,y+6,r,r,"#852509",4);
     oval(x,right,b,r,r,off?"#a38e71":GOLD,4);
-    oval(x,right,b,r-6,r-6,off?"#74543e":RED,2);
+    oval(x,right,b,r-6,r-6,off?"#74543e":press>0?"#ad2117":RED,2);
     x.beginPath(); x.arc(right,b,r-11,3.65,5.43); stroke(x,3,"#ffae71");
-    word(x,text,right,b+1,Math.round(r*.46),CREAM,3);
-    if (cd) { x.beginPath(); x.arc(right,b,r-3,-Math.PI/2,(1-cd/5)*TAU-Math.PI/2); stroke(x,5,SKY); }
+    word(x,text,right,b+1,Math.round(r*(text.length>2 ? .39 : .46)),CREAM,3);
   }
-  function hud(x,w,h,m,z,top) {
-    const tall = h>w, small = tall && h<640, tv = see && w>=980, scale = tv ? 1.45 : 1, mid = w/2, margin = (w-BW*z)/2;
-    const p = net.players[me]?.row, mine = p?.[10], side = p?.[6], trapped = p?.[4], active = m.b.filter(b=>!b[6]&&!b[19]);
-    const seconds = Math.ceil(m.l), title = G.MAPS[map]+"  第 "+m.rd+" 局";
-    const nameOf = i => team ? teamName(e.c.S,i) : name(m.b.find(q=>q[10]===i)[0]);
+  function hud(x,w,h,m,z,width) {
+    const margin = (w-width*z)/2, a = margin/2, b = w-a;
+    const r = Math.min(56,margin*.34,h*.15), y = h-r*1.22-16;
+    const seconds = Math.ceil(m.l), p = net.players[me]?.row;
     e.feel?.clock(seconds);
-    const first = m.sc.indexOf(Math.max(...m.sc));
-    const hot = m.flood || seconds <= G.LIMIT-27;
-    const clue = side ? "丟小球讓對手變慢" : trapped ? p[14] ? "按一下戳破水泡" : team ? "靠向隊友求救" : "快連點掙脫" :
-      team && p?.[14] && m.sc[mine]<m.sc[1-mine] && m.l>G.LIMIT-3 ? "落後隊每人送一根針" :
-      hintT>0 ? hint : (m.rd===2 || !team && m.rd===3) && m.l>G.LIMIT-2.5 ? "加一球，多噴一格" : hot ? "要淹了，往中間跑" : active.some(q=>q[4] && q[10]===mine) ? "快碰隊友救人" : active.some(q=>q[4]) ? "快碰對手的水泡" : "炸箱子，轉彎躲水";
-    const info = p && !side ? "水球 "+p[5]+"  射程 "+p[8]+(p[14]?"  針":"")+(p[15]?"  踢":"") : "場上 "+active.length+" 人"+(follow?"  看 "+name(follow.id):"");
-    const topY = small ? 70 : tall ? top-63 : 20*scale;
-    function sign(a,b,width,text,size,c=RED) {
-      box(x,a-width/2,b-size, width,size*2+4,9,"#300f09",3);
-      box(x,a-width/2,b-size-2,width,size*2,9,c,2,"#f5b546");
-      word(x,text,a,b-1,size,CREAM,3);
-    }
-    if (small) word(x,title+"  先拿兩分",mid+14,34,18,GOLD,4);
-    else if (tall) {
-      for (const a of [39,w-39]) { line(x,a,62,a,86,3,GOLD); put(x,lamp(),a,88,.61); }
-      sign(mid,topY-46,220,"水球大戰　"+title,17);
-    } else {
-      const a = margin/2, b = w-a;
-      sign(a,alt(94),Math.min(184*scale,margin-40),"水球大戰",Math.round(20*scale));
-      word(x,title,a,alt(139),Math.round(15*scale),GOLD,4);
-      word(x,"先拿兩分",a,alt(168),Math.round(16*scale),CREAM,4);
-      if (margin>200) put(x,lamp(),b,alt(67),.64*scale);
-      word(x,info,b,alt(132),Math.min(Math.floor((margin-12)/[...info].length),Math.round((margin<164 ? 12 : 15)*scale)),CREAM,4);
-      word(x,clue,b,alt(171),Math.round((margin<164?15:18)*scale),GOLD,4);
-      if (tv) {
-        for (let j=0;j<active.length;j++) {
-          const q = active[j], a = j%2 ? b : margin/2;
-          word(x,name(q[0])+"  "+m.sc[q[10]]+" 分",a,alt(205+20*(j>>1)),21,team?COLORS[q[10]]:CREAM,5);
-        }
+    word(x,seconds+" 秒",b,26,23,seconds<10?"#ff956e":GOLD,4);
+    if (team) {
+      for (let i=0;i<2;i++) {
+        const t=teamName(e.c.S,i)+" "+m.sc[i];
+        word(x,t,i?b:a,59,16,COLORS[i],3,Math.min(1,(margin-6)/nameWidth(t,16)));
       }
-    }
-    function alt(v) { return v*h/390; }
-    const chips = team ? [0,1] : [mine ?? first, mine===first || mine===undefined ? m.sc.reduce((a,v,i)=>i!==first && (a===first || v>m.sc[a])?i:a, first) : first];
-    const chipW = Math.min((tall?112:122)*scale,mid-48*scale);
-    chips.forEach((i,j)=>{
-      const a = mid+(j?1:-1)*(chipW/2+40*scale), c = team ? (i?"#bd2919":"#1667a2") : mine===i ? "#89410d" : INK;
-      box(x,a-chipW/2,topY-15*scale,chipW,31*scale,10,c,2,mine===i?GOLD:CREAM);
-      const text = nameOf(i);
-      word(x,text,a-14*scale,topY,Math.min(16,Math.floor(72/[...text].length)),CREAM,2,scale);
-      word(x,String(m.sc[i]),a+chipW*.31,topY,22,GOLD,3,scale);
+    } else if (p) word(x,"你 "+m.sc[p[10]]+" 分",b,58,17,CREAM,3);
+    const rows = Math.ceil(m.b.length/2), gap = Math.min(36,(y-r*1.22-86)/rows);
+    const count=[0,0];
+    m.b.forEach((q,i)=>{
+      const col=team?q[10]:i%2;
+      const id = q[0], mine = id===me, out = q[6] || q[19], u = col ? b : a, v = 72+gap*(count[col]++ + .5);
+      const width = Math.min(166,margin-12), c = team ? COLORS[q[10]] : mine ? GOLD : CREAM;
+      const text = mine ? e.c.raw(id) : name(id);
+      const size=Math.min(16,Math.floor(gap*.58)), layout=fitName(text,width-34,size,11);
+      const score=q[22] ?? m.sc[q[10]];
+      // 只重畫有變化的計分列，換款時一起釋放。
+      const row=scores[i] || (scores[i]={canvas:document.createElement("canvas")});
+      const canvas=row.canvas;
+      if (row.layout!==layout || row.id!==id || row.score!==score || row.out!==out || row.gap!==gap || row.width!==width) {
+        Object.assign(row,{layout,id,score,out,gap,width});
+        canvas.width=Math.ceil((width+4)*2); canvas.height=Math.ceil((gap+2)*2);
+        const ctx=canvas.getContext("2d");
+        ctx.setTransform(2,0,0,2,canvas.width/2,canvas.height/2);
+        box(ctx,-width/2,-gap*.44,width,gap*.88,6,mine?(team ? "#482216" : "#8d270f"):"#32140e",mine?2:1,mine?c:"#a56239");
+        oval(ctx,-width/2+6,0,3.5,3.5,color(id));
+        ctx.save(); ctx.translate(-6,0);
+        ctx.scale(Math.min(1,(width-34)/layout.width),Math.min(1,(gap*.88-2)/layout.height));
+        drawName(ctx,layout,0,0,out?"#d4b69e":c,INK);
+        ctx.restore();
+        word(ctx,String(score),width/2-13,0,15,team?c:GOLD);
+      }
+      x.drawImage(canvas,u-canvas.width/4,v-canvas.height/4,canvas.width/2,canvas.height/2);
     });
-    word(x,String(seconds),mid,topY,31,seconds<10?"#ff8d65":CREAM,6,scale);
-    if (small) {
-      word(x,clue,mid,top+BH*z+22,18,GOLD,4);
-      word(x,info,mid,top+BH*z+43,14,CREAM,4);
-    } else if (tall) {
-      word(x,"先拿兩分",mid,topY+32,15,CREAM,4);
-      word(x,clue,mid,top+BH*z+27,20,GOLD,4);
-      word(x,info,mid,top+BH*z+51,15,CREAM,4);
-    }
-    if (!see) {
-      const r = small ? 46 : tall ? 54 : Math.min(55,margin*.32), a = tall ? 76 : margin/2;
-      controls(x,a,w-a,h-(small?73:tall?91:83),r,p);
-      if (e.feel?.hintAlpha && !trapped && !side) {
-        x.globalAlpha = e.feel.hintAlpha;
-        word(x,"拖著走",a,h-16,14,CREAM,3);
-        word(x,"點一下",w-a,h-16,14,CREAM,3);
-        x.globalAlpha = 1;
-      }
-    }
-    if (m.pause && m.pause<(m.end?1.28:.83)) {
-      const text = m.last<0 ? "平手" : nameOf(m.last)+(m.end?"贏了！":"拿一分！");
-      const width = Math.min(w-28,360*scale);
-      sign(mid,top+BH*z*.5,width,text,Math.min(32*scale,Math.floor((width-22)/[...text].length)));
+    if (!see && !m.end) {
+      controls(x,a,b,y,r);
+      if (hintT>0) word(x,hint,b,y-r-12,15,GOLD,3);
     }
   }
   return {
     off:[e.sess.on("w",apply),e.sess.on("back",()=>{ blur(); net.rejoin = true; })],
-    end() { if (!see) for (const k in listeners) removeEventListener(k,listeners[k]); },
+    end() {
+      if (!see) for (const k in listeners) removeEventListener(k,listeners[k]);
+      for (const row of scores) row.canvas.width=row.canvas.height=0;
+      scores.length=0;
+    },
     step(x,dt,w,h) {
       t+=dt; press=Math.max(0,press-dt); hintT-=dt;
       const dx = joy ? joy.dx : (keys.KeyD||0)-(keys.KeyA||0), dy = joy ? joy.dy : (keys.KeyS||0)-(keys.KeyW||0);
       const len = Math.hypot(dx,dy), strength = len && (!joy || joy.active) ? 1/len : 0;
       const ev = net.step(performance.now(),e.raw??dt,dx*strength,dy*strength);
-      const m = net.frame || before, tall = h>w, z = tall ? Math.min((w-16)/BW,(h-(h<640?272:320))/BH) : Math.min((h-(see&&w>980?105:56))/BH,(w-264)/BW);
-      const top = tall ? h<640 ? 97 : (h-BH*z)/2-19 : (h-BH*z)/2+(see&&w>980?23:17);
+      while (hits.length && t-hits[0].at>1.6) hits.shift();
+      const m = net.latest?.end ? net.latest : net.frame || before;
+      const crop = m.b.length<=3 && m.grid[0]==="1" ? 2*S : 0;
+      const width=BW-2*crop, height=BH-2*crop;
+      const z = h>w ? (w-20)/width : Math.min((h-25)/(height+(crop?22:82)),(w-216)/width);
+      const top = h>w ? (h-BH*z)/2 : h-11-(BH-crop)*z;
       if (lastRound!==m.rd) { lastRound=m.rd; hintT=0; fx.p.length=fx.t.length=0; }
       effects(ev);
       pattern ||= x.createPattern(fabric(),"repeat");
       x.fillStyle = pattern; x.fillRect(0,0,w,h);
-      const [sx,sy] = fx.off();
+      const [sx,sy] = fx.calm ? [0,0] : fx.off();
       x.save(); x.translate((w-BW*z)/2+sx,top+sy); x.scale(z,z);
-      arena(x,m,z); x.restore(); hud(x,w,h,m,z,top);
+      if (crop) { x.beginPath(); x.rect(crop,crop,width,height); x.clip(); }
+      arena(x,m,z,h>w ? crop : crop || ((hits.length?44:3)-top)/z,crop); x.restore();
+      if (hits.length) {
+        const groups=new Map();
+        for (const {by,id} of hits) {
+          if (!groups.has(by)) groups.set(by,{targets:[],points:0});
+          const g=groups.get(by);
+          g.targets.push(by===id?"自己":name(id));
+          if (by!==id) g.points++;
+        }
+        const lines=[];
+        for (const [by,g] of groups) lines.push(name(by)+(g.points?" +"+g.points:"")+" 噴到 "+g.targets.join("、"));
+        const cols=Math.ceil(lines.length/3), span=(w-(h>w?12:Math.max(168,(w-width*z)/2+86)))/cols;
+        const dense=lines.length>2;
+        lines.forEach((msg,i)=>{
+          const row=Math.floor(i/cols), n=Math.min(cols,lines.length-row*cols);
+          const size=dense?12:15, y=dense?10+row*13:13+row*17;
+          word(x,msg,w/2+(i%cols-(n-1)/2)*span,(h>w?h-48:0)+y,size,row%2?CREAM:GOLD,3,Math.min(1,(span-6)/nameWidth(msg,size)));
+        });
+      }
+      if (h>w) {
+        // 直向觀戰的上下空位放戰況。
+        const rows=Math.ceil(m.b.length/2), gap=Math.min(30,(top+crop*z-60)/rows);
+        if (team) for (const i of [0,1]) {
+          const teamText=teamName(e.c.S,i)+" "+m.sc[i];
+          word(x,teamText,w*(i ? .81 : .19),26,16,COLORS[i],3,Math.min(1,(w*.33)/nameWidth(teamText,16)));
+        }
+        word(x,Math.ceil(m.l)+" 秒",w/2,26,20,GOLD);
+        const count=[0,0];
+        m.b.forEach((q,i)=>{
+          const col=team?q[10]:i%2;
+          const text=name(q[0])+"  "+(q[22] ?? m.sc[q[10]])+" 分"+(q[6]?"  暈":"");
+          const layout=fitName(text,w/2-10,14);
+          x.save(); x.translate(w*(col ? .75 : .25),44+gap*(count[col]++ + .5));
+          x.scale(Math.min(1,(w/2-10)/layout.width),Math.min(1,(gap-2)/layout.height));
+          drawName(x,layout,0,0,team?COLORS[col]:CREAM,INK);
+          x.restore();
+        });
+      } else hud(x,w,h,m,z,width);
     }
   };
 }

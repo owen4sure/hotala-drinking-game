@@ -6,12 +6,12 @@ import { NOTE, TUNES } from "../shared/bang.js";
 import { hanging } from "../js/icons.js";
 import { Feedback } from "../js/fx.js";
 const read = file => readFileSync(new URL("../js/" + file + ".js", import.meta.url), "utf8");
-const signs = Object.keys(GAMES).map(hanging);
-assert.equal(new Set(signs).size, 55);
+const signs = Object.keys(GAMES).filter(k => !GAMES[k].retired).map(hanging);
+assert.equal(new Set(signs).size, signs.length);
 for (const mark of signs) assert.ok(decodeURIComponent(mark).includes("<svg"));
 const audio = read("audio").replace(/^import .*$/m, "").replace(/export /g, "");
-const factory = new Function("NOTE", "addEventListener", "localStorage", audio + "\nreturn {pulse, countdown, speed: () => pressure, S, SONG, relay};");
-const { pulse, countdown, speed, S, SONG, relay } = factory(NOTE, () => {}, { getItem: () => null });
+const factory = new Function("NOTE", "addEventListener", "localStorage", audio + "\nreturn {pulse, countdown, speed: () => pressure, S, SONG};");
+const { pulse, countdown, speed, S, SONG } = factory(NOTE, () => {}, { getItem: () => null });
 assert.equal(pulse(10), pulse("tap"));
 assert.deepEqual(pulse([35,25,65]), pulse("result"));
 assert.ok(pulse("hit") > pulse("tap"));
@@ -39,10 +39,13 @@ for (const game of ["likely","never","minor"]) assert.deepEqual(scene(game,"end"
 assert.deepEqual(scene("spy","out"), ["card","seal"]);
 assert.deepEqual(scene("bottle","spin",{},true), []);
 assert.deepEqual(scene("gate","flip",{out:"in"}), ["card","whoosh","goal"]);
+assert.deepEqual(scene("gate","flip",{out:"in",side:{a:"n"}}), ["card"]);
+assert.deepEqual(scene("gate","flip",{out:"in",side:{a:"y"}},true), []);
+assert.deepEqual(scene("sheep","show",{log:[{flip:true,lost:"b"}]}), ["dish","dish","slam"]);
 assert.deepEqual(scene("bomb","end",{lose:["a"]}), ["boom"]);
 assert.deepEqual(scene("bomb","end",{},false,false), []);
 assert.deepEqual(scene("sheep","flip",{last:{n:2},lie:true}), ["dish","dish","slam"]);
-assert.deepEqual(scene("shrimp","hand",{v:{a:-1}}), []);
+assert.deepEqual(scene("shrimp","race",{}), []);
 globalThis.addEventListener = () => {}; globalThis.window = {}; globalThis.document = {};
 const { Stage } = await import("../js/stage.js");
 // 首個影格的時間戳可能早於舞台初始化
@@ -56,8 +59,8 @@ Object.assign(table, { t: 30, idle: 0, dirty: 1, seat: new Map(["a","b"].map(id 
 for (const seat of table.seat.values()) seat.g.userData = seat.u;
 table.live(.05);
 table.result({ lose:["b"], podiumWins:["a"] });
-assert.deepEqual(seen,[["a","bored"],["b","bored"],["a","up"],["b","sad"]]);
-console.log("PASS 55 款圖樣、倒數、震動、公開揭曉、卸載、久候與勝負");
+assert.deepEqual(seen,[["a","bored"],["b","bored"],["a","wave"],["b","sad"]]);
+console.log("PASS 上架遊戲圖樣、倒數、震動、公開揭曉、卸載、久候與勝負");
 
 if (process.argv.includes("--audio")) {
   const { chromium, bin } = await import("./lib/browser.mjs");
@@ -67,7 +70,7 @@ if (process.argv.includes("--audio")) {
     const page = await browser.newPage({ viewport: { width:375, height:553 }, serviceWorkers:"block" });
     await page.route("**/*", r => r.fulfill({ contentType:"text/html", body:"<!doctype html>" }));
     await page.goto("http://127.0.0.1:18197/?guest=波形");
-    const rows = await page.evaluate(async ({ audio, NOTE, TUNES, sounds, songs, keys }) => {
+    const rows = await page.evaluate(async ({ audio, NOTE, TUNES, sounds, songs }) => {
       localStorage.setItem("ht.mute","1");
       // 注入離線時鐘，音訊只流到記憶體
       const build = new Function("NOTE","window","localStorage","addEventListener", audio + `
@@ -99,9 +102,7 @@ if (process.argv.includes("--audio")) {
         while(last>first && Math.abs(data[last])<.0001) last--;
         logs.push({label, peak, voices, start:first/44.1, ms:(last-first+1)/44.1, rms:Math.sqrt(sq / Math.max(1,last-first+1))});
       }
-      for (const n of sounds) if (n !== "relay") await render(n, 1.8, p => p.fx(n));
-      for (const key of keys) for (const out of [false,true])
-        await render("relay."+key+"."+out, .4, p=>p.fx("relay",key,out));
+      for (const n of sounds) await render(n, 1.8, p => n==="raceMotor" ? p.fx(n,120) : p.fx(n));
       for (const n of ["brush","hit"]) await render(n+"10",1,p=>{
         for (let i=0;i<10;i++) p.fx(n);
       });
@@ -121,7 +122,7 @@ if (process.argv.includes("--audio")) {
         at(3); p.fx("finish");
       });
       return logs;
-    }, {audio, NOTE, TUNES, sounds:Object.keys(S), songs:SONG, keys:Object.keys(relay)});
+    }, {audio, NOTE, TUNES, sounds:Object.keys(S), songs:SONG});
     for (const row of rows) console.log(row.label, row.peak.toFixed(5), row.rms.toFixed(6),row.start.toFixed(2),row.ms.toFixed(1));
     for (const n of ["brush","hit"]) assert.equal(rows.find(r=>r.label===n+"10").voices,rows.find(r=>r.label===n).voices);
     for (const {label,peak,rms,start} of rows) {

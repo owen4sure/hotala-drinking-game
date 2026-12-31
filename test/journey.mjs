@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { GAMES, CATS } from "../shared/games.js";
-import { available, NOBOT, freshState, Table } from "../shared/engine.js";
+import { GAMES, CATS, has } from "../shared/games.js";
+import { available, passMax, NOBOT, freshState, Table } from "../shared/engine.js";
 
 const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
 const part = (a,b) => {
@@ -13,7 +13,7 @@ const part = (a,b) => {
 };
 const { shortlist, lucky, drawDish } = vm.runInNewContext(
   part("const catOf =", "\n") + part("const whyNot =", "// 欠的酒") + "({shortlist,lucky,drawDish})",
-  { GAMES, NOBOT, available }
+  { GAMES, CATS, has, NOBOT, available, passMax }
 );
 for (const mode of ["local", "room", "solo"]) {
   const T = new Table(freshState(mode)), S = T.S;
@@ -22,15 +22,28 @@ for (const mode of ["local", "room", "solo"]) {
     T.addPlayer("p" + n, "客人" + n, [0,0]);
     const keys = shortlist(c, 0, "", 0);
     assert.deepEqual([...keys], Object.keys(GAMES).filter(k => T.can(k)));
-    assert.equal(shortlist(c, 0, "", -1).length, 55);
-    assert(shortlist(c, 0, "", 3).every(k => GAMES[k].min <= 3));
+    const all = Object.keys(GAMES).filter(k => has(k) && (!c.local || T.can(k)));
+    assert.deepEqual([...shortlist(c, 0, "", -1)], all);
+    assert.equal(all.includes("run"), !c.local || T.can("run"));
+    const display=shortlist(c,0,"",-1,"",true);
+    assert.deepEqual([...display].filter(k=>T.can(k)),[...keys]);
+    assert.deepEqual([...display],Object.keys(GAMES).filter(k=>has(k) &&
+      (!c.local || n<=passMax(k) && (!GAMES[k].phones || n<=GAMES[k].localMax))));
+    if (c.local) {
+      for (const k of Object.keys(GAMES)) {
+        assert.equal(shortlist(c,0,"",-1,GAMES[k].n).includes(k), T.can(k), k+" 搜尋 "+n);
+      }
+    }
+    if (mode==="room") assert(shortlist(c, 0, "", 3).every(k => GAMES[k].min <= 3));
+    else assert.deepEqual([...shortlist(c,0,"",3)],[...keys]);
     const cats = CATS.flatMap(q => shortlist(c, 0, q.id, 0));
     assert.deepEqual(cats.sort(), [...keys].sort());
     assert.deepEqual([...shortlist(c, 2, "", 0)], [...keys].filter(k => GAMES[k].mins <= 2));
     drawDish(c,keys);
     const preview = shortlist(c, 0, "", 12);
     const pick = lucky(c, preview);
-    assert(pick ? T.can(pick) : !keys.length);
+    assert.equal(!!pick,preview.some(k=>T.can(k)));
+    if (pick) assert(T.can(pick) && preview.includes(pick));
     if (keys.length > 2) {
       S.lob = keys[0];
       S.cnt = Object.fromEntries(keys.slice(2).map(k => [k, 3]));
@@ -46,7 +59,7 @@ for (const mode of ["local", "room", "solo"]) {
 const App = {}, jobs = [];
 let now = 0;
 const toast = vm.runInNewContext(part("let tt, previous", "\n};") + "\n};toast", {
-  App, upd() {}, setTimeout(fn,ms) { jobs.push({fn,ms}); }, clearTimeout() {}, Date:{now:()=>now}
+  App, surface:()=>"home", upd() {}, setTimeout(fn,ms) { jobs.push({fn,ms}); }, clearTimeout() {}, Date:{now:()=>now}
 });
 toast("已記帳"); toast("已記帳");
 assert.equal(jobs.length,1);
@@ -59,9 +72,10 @@ console.log("選款、人數、權限與提示時間 PASS");
 
 const play = readFileSync(new URL("../js/play.js", import.meta.url), "utf8");
 const pending = vm.runInNewContext(play.slice(play.indexOf("const waitTips"), play.indexOf("export const Wait =")) + "Pending", {
-  html: (_, names, hint) => ({ names, hint })
+  html: (_, prefix, names, hint) => ({ prefix, names, hint })
 });
 const c = { S: { game: "fib" }, me: "a", g: { ph: "write", v: { a: "假答案" } }, sess: {}, P: i => i === "b", raw: () => "小林" };
+assert.equal(pending({ c, ids: ["b"] }).prefix, "只等");
 assert.equal(pending({ c, ids: ["b"] }).names, "小林");
 assert.equal(pending({ c, ids: ["#1"] }), null);
 assert.equal(pending({ c: { ...c, sess: { screen:true } }, ids:["b"] }), null);
@@ -94,21 +108,169 @@ for (const name of ["a","b","c"]) table.addPlayer(name,name,[0,0]);
 table.S.host = "a";
 const act = (id,a,x) => table.act(id,a,x,table.S.g?.r);
 act("a","lob","deep"); act("a","start");
-const answerer = table.S.g.t, listener = answerer === "b" ? "c" : "b";
-act(listener,"me2",1); act(listener,"ask");
-assert.equal(table.S.g.m2[listener],1);
-assert.equal(table.S.g.fu[0],listener);
-act(listener,"pass"); assert.notEqual(table.S.g.t,answerer);
+const question=table.S.g.q;
+act("b","next");
+assert.equal(table.S.g.pending,"b");
+act("c","stay");
+assert.equal(table.S.g.pending,null);
+assert.equal(table.S.g.q,question);
 act("a","lv",3); act("b","lv",1);
 assert.equal(table.S.g.lv,3);
+act("a","closeTalk");
+assert.equal(table.S.g.ph,"end");
 act("a","menu");
 const view = { S:table.viewFor("a"), sess:{mode:"room"} };
 assert.equal(lucky(view,["deep","never"]),"never");
 act("a","lob","never"); act("a","start");
-for (const id of ["a","b","c"]) { act(id,"vote",0); act(id,"cnt",0); }
-act("a","next"); act("b","next");
+// 舊手機只答有無，仍可結算。
+for (const id of ["a","b","c"]) act(id,"vote",0);
+assert.deepEqual(table.S.g.lose,[]);
+const end = table.S.g.since;
+table.now = () => end + 1999;
+assert(!act("a","next"));
+table.now = () => end + 2000;
+assert(act("a","next")); assert(act("b","next"));
 assert.equal(table.S.g.ph,"end");
 act("c","next"); assert.equal(table.S.g.ph,"pick");
 act("b","bill"); assert(!table.S.rcp);
 act("a","bill"); assert(table.S.rcp);
 console.log("深聊、換款、全桌準備與結帳權限 PASS");
+
+// 換隊只影響下一局，有人先準備也要重按。
+{
+  const T=new Table(freshState("room"));
+  for (const id of ["a","b","c","d"]) T.addPlayer(id,id,[0,0]);
+  T.S.host="a";
+  let now=1e12;
+  T.now=()=>now;
+  const send=(id,a,x)=>T.act(id,a,x,T.S.g?.r);
+  send("a","lob","run"); send("a","start");
+  T.end({lose:[],top:[]});
+  now+=2000;
+  assert(send("b","next"));
+  assert(!send("b","opt",1));
+  assert(send("a","opt",2));
+  assert(!T.S.g.rdy);
+  assert(send("b","next"));
+  assert(send("a","side",["a",1]));
+  assert(!T.S.g.rdy);
+  assert.equal(T.S.game,"run");
+  assert(send("a","opt",1));
+  assert(!send("a","next","all"));
+  now+=13000;
+  assert(!send("b","next","all"));
+  assert(send("a","next","all"));
+  assert.equal(T.S.g.A.length,2);
+  assert.equal(T.S.g.B.length,2);
+  send("a","menu");
+  const cup=(op,v)=>send("a","cup",[op,v]);
+  cup("new"); cup("ready"); cup("mode","duel");
+  assert(cup("game","slide"));
+  assert(!send("b","cup",["game","run"]));
+  cup("set"); cup("shuf"); cup("ready");
+  assert.equal(T.S.cup.k,"slide");
+  assert.equal(T.S.cup.mode,"duel");
+  assert.equal(T.S.cup.log.length,0);
+}
+console.log("換隊、準備、十五秒與單挑返回 PASS");
+
+// 第一戰在分隊前挑，返回不送下一戰。
+{
+  const T=new Table(freshState("room"));
+  for (let i=0;i<10;i++) T.addPlayer("p"+i,"同學"+i,[0,0]);
+  T.S.host="p0";
+  const cup=(...x)=>T.act("p0","cup",x);
+  assert(cup("new"));
+  assert(!T.act("p1","cup",["game","stack"]));
+  assert(!cup("game","bowl"));
+  assert(cup("game","stack"));
+  assert(cup("ready"));
+  assert.equal(T.S.cup.k,"stack");
+  assert.equal(T.S.cup.mode,"team");
+  const events=[];
+  const back=vm.runInNewContext(part("function back(c)", "const Bar =")+"back",{sheet:n=>events.push(n)});
+  const c={boss:true,S:T.S,act:(...x)=>events.push(x.join())};
+  back(c);
+  assert(cup("go"));
+  back({...c,g:T.S.g});
+  back({...c,g:{ph:"end"}});
+  assert.deepEqual(events,["cup,set","cupq","cupq"]);
+}
+
+// 終場廣播與正式成績只能停一次，舊桌缺終場廣播時由手機補停。
+for (const k of Object.keys(GAMES).filter(has)) {
+  let time=0, i=0, notify;
+  const state=[], refs=[];
+  let refIndex=0;
+  const sess={now:()=>time,on:(type,fn)=>{notify=fn;return noop;}};
+  const useHold=vm.runInNewContext(part("const HOLD =", "\n")+part("function useHold(c)", "// 清單超過")+"useHold",{
+    App:{}, GAMES, useRef:v=>refs[refIndex++] ||= {current:v}, useState:v=>{const j=i++;return [state[j]??v,x=>state[j]=x];},
+    useLayoutEffect:f=>f(),useEffect:noop,useShow:noop,sfx:noop,pauseBand:noop,setTimeout:noop
+  });
+  const render=(ph,r)=>{i=refIndex=0;return useHold({S:{game:k},g:{ph,r,since:0},sess});};
+  render(k==="react"?"res":"play",1);
+  if (GAMES[k].live) {
+    notify({k,finishR:2,lose:["a"]});
+    assert(!render("play",1).over);
+    notify({k,finishR:1,lose:["a"]});
+    assert.equal(render("play",1).final.lose[0],"a");
+  }
+  const hold=GAMES[k].f==="arcade" && !GAMES[k].live && k!=="timer";
+  for (time of [300,1500,1999,2000,2500,4000]) {
+    const c=render("end",2);
+    assert.equal(!!c.settled,!hold || time>=2000,k+" "+time);
+    assert.equal(!!c.locked,time<(hold?(["rush","catch"].includes(k)?2000:2900):k==="timer"?3300:GAMES[k].live?900:2000),k+" "+time);
+  }
+}
+console.log("分隊前選款、返回與全款結算時序 PASS");
+
+// 頁面用真正的模板組按鈕，分別送點擊和長按。
+{
+  const {html}=await import("../vendor/preact.js");
+  const {cupPool,cupRules,CUP,threeCup}=await import("../shared/engine.js");
+  const buttons=v=>Array.isArray(v)?v.flatMap(buttons):v?.type==="button"?[v.props]:v?.props?buttons(v.props.children):[];
+  let query="";
+  const CupMenu=vm.runInNewContext(part("const catOf =", "\n")+part("const whyNot =", "// 欠的酒")+part("function CupMenu(", "function Cup({")+"CupMenu",{
+    html, GAMES, CATS, has, available, NOBOT, CUP, cupPool, cupRules, threeCup, listDrag:{}, useState:()=>[query,noop], sheet:noop, sfx:noop
+  });
+  for (const mode of ["room","solo"]) {
+    const T=new Table(freshState(mode));
+    for (let i=0;i<4;i++) T.addPlayer("p"+i,"玩家"+i,[0,0],mode==="solo" && i>0);
+    T.S.host="p0";
+    const c={S:T.S,act:(a,x)=>T.act("p0",a,x)};
+    query="";
+    const choices=buttons(CupMenu({c,first:true})).filter(b=>b["data-pick"]);
+    assert.equal(choices.length,Object.keys(GAMES).filter(has).length);
+    assert(choices.find(b=>b["data-pick"]==="bowl").disabled);
+    query="十八";
+    const bowl=buttons(CupMenu({c,first:true})).find(b=>b["data-pick"]==="bowl");
+    assert(bowl.disabled);
+    choices.find(b=>b["data-pick"]==="stack").onClick();
+    assert.equal(T.S.cup.k,"stack");
+  }
+  for (const undo of [false,true]) {
+    let sent=0, timer;
+    const App={roundSip:{n:2,total:8,id:"s"}};
+    const {RoundSip,Paid}=vm.runInNewContext(part("function RoundSip(", "const cupExit")+"({RoundSip,Paid})",{
+      flushSip:noop,
+      App, html, SIPS:n=>n+"口", sfx:noop, toast:noop, upd:noop, useRef:()=>({}), useState:()=>[false,noop],
+      useLayoutEffect:noop, setTimeout:f=>timer=f, clearTimeout:noop
+    });
+    const c={P:()=>({}),g:{r:91},settled:true,sess:{send:m=>{assert.equal(m.t,"drank");sent++;}}};
+    const locked=RoundSip({c:{...c,locked:true}}).props;
+    assert(locked.disabled);locked.onClick();assert.equal(sent,0);
+    const b=RoundSip({c}).props;
+    assert.equal(b.onPointerDown,undefined);
+    b.onClick(); b.onClick();
+    assert.equal(sent,0);assert.equal(App.paid,91);assert.equal(App.roundSip,null);
+    if(undo){
+      const button=Paid().props.children.find(v=>v?.type==="button");
+      button.props.onClick();
+      timer();
+      assert.equal(sent,0);assert.equal(App.paid,null);assert.equal(App.roundSip.id,"s");
+    } else {
+      timer();timer();assert.equal(sent,1);
+    }
+  }
+}
+console.log("分隊搜尋、灰階限制、我喝了防重送 PASS");

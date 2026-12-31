@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { GAMES } from "../shared/games.js";
+import { GAMES, CATS, has } from "../shared/games.js";
 import { Table, freshState, sides, available, NOBOT } from "../shared/engine.js";
 
 function table(n = 3) {
@@ -27,15 +27,14 @@ function round() {
   assert(!act(1, "start"));
   act(0, "start");
   act(1, "vote", 1);
-  assert.equal(view(1).g.my, 1);
+  assert.equal(view(1).g.v.p1, 1);
   for (const id of ["p0", "p2", "tv"]) {
     const g = room.t.viewFor(id).g;
     assert.equal(g.my, undefined);
     assert.equal(g.a, undefined);
     assert.equal(g.ct, undefined);
   }
-  act(1, "cnt", 1);
-  for (const i of [0, 2]) { act(i, "vote", 0); act(i, "cnt", 1); }
+  for (const i of [0, 2]) act(i, "vote", 0);
   assert.equal(view().g.ph, "end");
   assert.equal(view().cnt.never, 1);
   return room;
@@ -118,30 +117,31 @@ console.log("入座、建議、保密、換機、交接、準備、團隊補位�
   const section = (start, end) => app.slice(app.indexOf(start), app.indexOf(end, app.indexOf(start)));
   const { tableCode, shortlist } = vm.runInNewContext(
     section("function tableCode", "function CodeEntry") + section("const catOf =", "\n") +
-    section("const whyNot =", "const plays =") + "({ tableCode, shortlist })", { GAMES, available, NOBOT });
+    section("const whyNot =", "const plays =") + "({ tableCode, shortlist })", { GAMES, CATS, has, available, NOBOT });
   for (const input of ["ａｂＣＤ", " ab-cd ", "https://example.invalid/?openExternalBrowser=1#abcd"]) {
     assert.equal(tableCode(input), "ABCD");
   }
   for (const input of ["ABCDX", "A1BC", "https://example.invalid/#fan/ABCD"]) {
     assert.doesNotMatch(tableCode(input), /^[A-Z]{4}$/);
   }
-  const c = { S: table(3).view(), sess: { mode: "room" } };
+  const c = { S: table(4).view(), sess: { mode: "room" } };
   assert.deepEqual([...shortlist(c, 0, "", 0, " 臥 底 ")], ["spy"]);
   assert.equal(shortlist(c, 1, "", 0, "臥底").length, 0);
   assert.equal(shortlist(c, 0, "", 2, "臥底").length, 0);
   assert.equal(shortlist(c, 0, "", 0, "不存在的遊戲").length, 0);
+  for (const k of ["shout","wave","cipher"]) assert(!shortlist(c, 0, "", -1, GAMES[k].n).includes(k));
   assert.equal(shortlist(c, 0, "", -1, "").length, Object.keys(GAMES).length);
 }
 console.log("桌號、入座連結、關鍵字與複合篩選 PASS");
 
 {
-  const { act, add, view } = table();
+  const { act, add, view } = table(4);
   act(0, "lob", "spy");
   act(0, "start");
-  add(3);
+  add(4);
   assert(view(0).g.word);
-  const late = view(3).g;
-  assert(!late.ids.includes("p3"));
+  const late = view(4).g;
+  assert(!late.ids.includes("p4"));
   for (const key of ["word", "w", "spy"]) assert.equal(late[key], undefined);
 }
 console.log("臥底中途入座不發詞 PASS");

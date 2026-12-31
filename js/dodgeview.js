@@ -1,116 +1,147 @@
 // 躲避球。手機和模擬網路共用這段播放、預測與出手，畫筆只看已經播到的狀態。
-import { tagLayout, teamMark, TAU, clamp, lerp, rng, sprite, put, shade, rr, ell, lg, rg, txt, label, BODY } from "./fx.js";
+import { headName, dimName, TEAM_TEXT, nameWidth, TAU, clamp, lerp, rng, sprite, put, rr, ell, lg, txt, label, BODY } from "./fx.js";
 import { Playout, between, Walker, Crowd, Shots } from "./sync.js";
-import { poseS } from "./arcade.js";
 import { sfx, buzz, pauseBand } from "./audio.js";
 import { teamName } from "../shared/engine.js";
 import * as D from "../shared/dodge.js";
+
+// 丟包後分格補差，避免對帳速度超過玩家推桿。
+class DodgeWalker extends Walker {
+  ack(q,now) {
+    const ms=super.ack(q,now), x=this.x, y=this.y;
+    // 回補位移在牆外時，先約束本體再攤平差額。
+    D.move(this.b,0);
+    this.ex=x-this.b.x; this.ey=y-this.b.y;
+    return ms;
+  }
+
+}
 
 export class DodgeSync {
   constructor(me, team, map, send) {
     this.me = me; this.team = team; this.map = map; this.send = m => send({ ...m, rd: this.latest.rd, r: this.latest.r });
     this.play = new Playout(); this.tag = 0; this.buf = []; this.ids = []; this.players = {};
     this.pos = id => { const p = this.players[id]; return p && !p.away && (p.hp || this.shots.dying(id)) ? p.xy : null; };
-    this.foe = (o, id, s) => {
-      const p = this.players[id], q = p?.latest;
-      return this.players[o]?.tm !== p?.tm && (!s || q?.[4] && !q[6] && !q[7] && !q[21] && !(id === this.me && this.P.b.dash));
-    };
-    this.fly = (s, dt) => D.fly(s, dt, s.k === 2 && this.closest(s, this.players[s.o]?.tm));
+    this.foe = (o,id,s) => !s && this.players[o]?.tm !== this.players[id]?.tm;
+    // 久未收到出手回包，縮短預跑距離，別讓球穿過人再飛回來。
+    this.fly = (s,dt) => s.contact ? false : D.fly(s,s.mine && !s.i && s.age>.08 ? dt*.24 : dt);
   }
-  closest(b, tm) {
-    let best, d = Infinity;
-    for (const id of this.ids) {
-      const p = this.players[id]; if (p.tm === tm || !p.hp || p.away) continue;
-      const r = (p.x - b.x) ** 2 + (p.y - b.y) ** 2; if (r < d) { best = p; d = r; }
+  target(b,angle) {
+    if (angle==null) return D.nearest(this.list,b);
+    const c=Math.cos(angle), s=Math.sin(angle);
+    let best, distance=Infinity;
+    for (const p of this.list) {
+      if (p.tm===b.tm || !p.hp || p.away || !p.latest[4] || p.latest[21]) continue;
+      const dx=p.x-b.x,dy=p.y-b.y,along=dx*c+dy*s;
+      if (along<0 || along>979 || Math.abs(dx*s-dy*c)>D.R+D.RAD || along>=distance) continue;
+      distance=along; best=p;
+    }
+    return best;
+  }
+  groundTarget(b) {
+    let best,dist=Infinity;
+    for (const row of this.latest.floor) {
+      if (row[4]>0 || row[5]) continue;
+      const d=D.touch(b,row[2],row[3]);
+      if (d<dist) { dist=d; best=row; }
     }
     return best;
   }
   push(m, now) {
     if (this.latest && m.at <= this.latest.at) return;
     this.stepped ??= now;
-    const fresh = !this.latest || this.latest.rd !== m.rd || m.r !== this.latest.r || this.rejoin || m.at - this.latest.at > 500 || now - this.play.last > 1500;
+    const fresh = !this.latest || this.latest.rd !== m.rd || m.b.length!==this.ids.length || m.b.some((q,i)=>q[0]!==this.ids[i] || q[10]!==this.players[q[0]].tm) || this.rejoin || m.at - this.latest.at > 500 || now - this.play.last > 1500;
     if (fresh) {
-      this.rejoin = false; this.seq = 0; this.prevMine = null; this.defendUntil = 0; this.buf.length = 0; this.crowd = new Crowd(); this.shots = new Shots(this.me, this.fly, D.R);
-      this.ids = m.b.map(q => q[0]); this.players = {}; this.pending = 0; this.P = null; this.charging = false;
+      this.lock=null; this.rejoin = false; this.buf.length = 0; this.crowd = new Crowd(); this.shots = new Shots(this.me, this.fly, D.R);
+      this.ids = m.b.map(q => q[0]); this.players = {}; this.pending = 0; this.P = null; this.aiming = false;
       for (const q of m.b) {
         const [id, x, y, a, hp] = q;
-        this.players[id] = { id, x, y, a, xy: [x, y], hp, score: q[8], tm: q[10], f: q[9], vx: 0, vy: 0, ph: 0, hit: 0, seq: 0, row: q };
+        this.players[id] = { id, x, y, a, xy: [x, y], hp, score: q[8], tm: q[10], f: q[9], vx: 0, vy: 0, ph: 0, hit: 0, row: q };
         if (id === this.me) {
-          this.P = new Walker(q);
-          Object.assign(this.P.b, { team: this.team, map: this.map, tm: q[10], home: q[22], hp, guard: 0, stun: 0, ice: 0 });
+          this.P = new DodgeWalker(q, D.move); this.P.precise=true; this.P.speed=D.SPEED;
+          Object.assign(this.P.b, { team: this.team, map: this.map, tm: q[10], home: q[22], hp });
         }
       }
     }
+    if (fresh) this.list=this.ids.map(id=>this.players[id]);
     this.latest = m; this.play.push(m.at, now); this.buf.push(m); if (this.buf.length > 40) this.buf.shift();
     this.my = m.b.find(b => b[0] === this.me);
     // 剛進場或恢復連線時，可能漏了出手訊息。從快照接手還在飛的球。
     for (const q of m.b) this.players[q[0]].latest = q;
     if (!fresh) for (const v of m.e) {
       if (v[0] === "s") {
-        const [, i, o, k, x, y, a, tag, power, side] = v;
-        D.volley(k, x, y, a, power).forEach((s, n) => {
+        const [, i, o, k, x, y, a, tag, , side] = v;
+        D.volley(k, x, y, a).forEach((s, n) => {
           const mine = o === this.me && this.shots.find(q => q.mine && q.tag === tag && q.n === n);
-          if (mine) { this.shots.link(i + n, tag, n); mine.fire = s.fire; mine.range = s.range; mine.vx = s.vx; mine.vy = s.vy; }
+          if (mine) { this.shots.link(i + n, tag, n); mine.range = s.range; mine.vx = s.vx; mine.vy = s.vy; }
           else this.shots.add(Object.assign(s, { i: i + n, o, side }), m.at);
         });
-      } else if (v[0] === "x") this.shots.end(v[1], v[2], v[3]);
+      } else if (v[0] === "x") {
+        const s=this.shots.find(s=>s.i===v[1]);
+        if (s && (s.contact || !this.players[s.o].latest[4])) this.shots.L=this.shots.L.filter(o=>o!==s);
+        else this.shots.end(v[1],v[2],v[3]);
+      }
       else if (v[0] === "hit") {
-        // 接球時球飛向接球者，扣的是丟球者的命。兩人和復活的隊友要一起等。
-        this.shots.hit(v[1], v[1] === v[2] ? 1 : 0, v[5], m.at, v).seq = ++this.seq;
+        // 漏掉出手包時從實際接觸點補畫。
+        if (!this.shots.find(s=>s.i===v[5]) && Number.isFinite(v[8]))
+          this.shots.add({i:v[5],o:v[4],x:v[8],y:v[9],vx:0,vy:0,rad:D.RAD},m.at);
+        this.shots.hit(v[1], v[1] === v[2] ? 1 : 0, v[5], m.at, v);
       }
     }
     if (m.ph !== "play") this.shots.L = this.shots.L.filter(s => s.go?.some(h => !h.land));
-    else for (const [i, o, k, x, y, vx, vy, d, range, fire] of m.air) if (!this.shots.L.some(s => s.i === i))
-      this.shots.add({ i, o, k, x, y, vx, vy, d, range, fire: !!fire, rad: D.RAD }, m.at);
+    else for (const [i, o, k, x, y, vx, vy, d, range] of m.air) {
+      const shot=this.shots.L.find(s=>s.i===i);
+      if (shot) shot.travel=d;
+      else this.shots.add({ i, o, k, x, y, vx, vy, d, range, rad: D.RAD, travel:d }, m.at);
+    }
+    for (const [i,, ,x,y,vx,vy] of m.air) if (!vx && !vy) {
+      const s=this.shots.L.find(s=>s.i===i);
+      if (s) { s.contact=true; s.x=x; s.y=y; }
+    }
     if (this.P) {
       const q = this.my, b = this.P.b;
-      if (!q[5] || !q[4] && b.hp) this.charging = false;
+      if (q[24] || !q[4]) {
+        this.P.warp(q[1],q[2]);
+        if (b.hp) this.P.at=-Infinity;
+      }
+      b.away=q[6];
+      if (!q[5] || !q[4] && b.hp) this.aiming = false;
       if (this.pending && (q[15] === this.pending || now - this.sent > 1500)) {
         this.shots.L = this.shots.L.filter(s => s.i || s.tag !== this.pending); this.pending = 0;
       }
-      if (!this.wait(this.me)) {
+      if (!m.count && !m.pre && !q[24] && !this.wait(this.me)) {
         this.play.echo(this.P.ack(q, now));
-        if (q[20] && !b.ice && this.prevMine) {
-          const k = 1000 / Math.max(20, m.at - this.prevMine.at);
-          b.vx = (q[1] - this.prevMine.x) * k; b.vy = (q[2] - this.prevMine.y) * k;
-        }
-        b.ice = q[20]; b.away = q[6];
-        if (now > this.defendUntil || q[5]) { b.guard = q[14]; b.stun = q[19]; }
-        if (now > this.defendUntil || q[13]) b.cd = q[13];
       }
-      this.prevMine = { x: q[1], y: q[2], at: m.at };
     }
   }
   wait(id) {
     return this.shots.dying(id) || this.shots.hits.some(h => !h.land && (h.id === id || h.data[2] === id || h.data[3] === id));
   }
-  get ball() { return this.pending || !this.my || this.wait(this.me) ? 0 : this.my[5]; }
-  get ready() { return this.P && !this.my[6] && this.latest.ph === "play" && !this.wait(this.me); }
+  get ball() { return this.pending || this.my?.[28] || !this.my || this.wait(this.me) ? 0 : this.my[5]; }
+  get ready() { return this.P && !this.latest.count && !this.latest.pre && this.my[4] && !this.my[6] && !this.my[13] && this.latest.ph === "play" && !this.wait(this.me); }
   press(now) {
-    if (!this.ready) return;
-    const b = this.P.b;
-    if (b.stun || b.dash || b.guard) return;
-    if (this.ball) { this.charging = true; this.start = now; this.send({ k: "hold" }); }
-    else if (b.hp && !this.pending) { b.guard = .35; this.defendUntil = now + 350; this.send({ k: "c" }); return "catch"; }
+    if (!this.ready) return "late";
+    if (!this.ball || !this.target(this.players[this.me])) return "early";
+    this.aiming=true; this.mark={p:this.lock,at:now}; this.players[this.me].swing=now;
   }
-  roll(a, now) {
-    if (!this.ready || !D.roll(this.P.b, a)) return false;
-    this.defendUntil = now + 220; this.send({ k: "d", a }); return true;
-  }
-  power(now) { return this.charging ? clamp((now - this.start) / (1000 * D.FULL), 0, 1) : 0; }
-  aim(now) {
-    const b = this.players[this.me], target = this.closest(b, b.tm);
-    return target ? D.aim(b, target, this.power(now)) : b.a;
+  aim() {
+    const b=this.players[this.me], p=this.target(b);
+    return p ? D.aim(b,p) : null;
   }
   release(a, now, cancel = false) {
-    if (!this.charging) return;
-    if (a == null) a = this.aim(now);
-    const power = this.power(now); this.charging = false;
-    if (!this.ready || !this.ball || cancel || this.P.b.dash) { this.send({ k: "cancel" }); return; }
+    if (!this.aiming) return;
+    const auto=a==null;
+    if (auto) {
+      const p=this.lock;
+      a=p && p.hp && p.latest[4] && !p.latest[21] ? D.aim(this.players[this.me],p) : this.aim();
+    }
+    this.aiming = false;
+    if (!this.ready || !this.ball || cancel || a==null || !this.target(this.players[this.me])) return;
     const b = this.players[this.me], tag = ++this.tag;
-    if (this.send({ k: "f", a, s: tag, l: Math.round(this.lag || 0) }) === false) return;
-    D.volley(this.ball, b.x, b.y, a, power).forEach((s, n) => this.shots.mine(s, tag, n));
-    this.pending = tag; b.a = a;
+    if (this.send({ k: "f", a, u:auto, s: tag, l: Math.round(this.lag || 0) }) === false) return;
+    if (!this.my[27]) D.volley(this.ball,b.x,b.y,a).forEach((s,n)=>this.shots.mine(s,tag,n));
+    this.pending=tag; b.kick=now+135;
+    b.a=a;
     this.sent = now; return true;
   }
   step(now, dt, mx, my) {
@@ -120,40 +151,87 @@ export class DodgeSync {
     this.stepped = now;
     const tm = this.play.time(now, dt), ahead = this.play.ahead(now), { a, b, k } = between(this.buf, tm);
     this.lag = ahead - tm; this.frame = k < 1 ? a : b; this.next = b; this.blend = Math.min(1, k);
-    if (this.ready) {
+    if (this.P && (this.latest.count || this.latest.pre)) {
+      const msg=this.P.step(mx,my,now,0);
+      this.P.h.length=0; this.P.sent.clear();
+      if (msg) this.send(msg);
+    } else if (this.P && !this.my[4] && this.latest.ph==="play") {
+      const msg=this.P.step(mx,my,now,0);
+      if (msg) this.send(msg);
+    } else if (this.ready) {
+      if (this.my[11]!==this.P.n && now-this.P.at>100) this.P.at=-Infinity;
       const msg = this.P.step(mx, my, now, dt, D.move); if (msg) this.send(msg);
     }
+    // 自己的球先飛，移動中的對手補上播放時間差，最多預測一小步。
+    let lead=0, outgoing;
+    const self=this.players[this.me], moving=(mx || my) && this.ready;
+    for (const s of this.shots.L) if (self && s.travel!=null && !s.go && !s.contact && !s.end) {
+      if (s.mine) {
+        outgoing=s;
+        lead=clamp((this.latest.at-tm)/1000+dt+(s.d-s.travel)/D.THROW,0,.2);
+      } else if (moving && this.foe(s.o,this.me)) {
+        // 來球追上自己推桿已走到的時間，分格補差。
+        const dx=self.x-s.x, dy=self.y-s.y;
+        if (dx*s.vx+dy*s.vy<0 || Math.abs(dx*s.vy-dy*s.vx)>150*D.THROW) continue;
+        const {vx,vy}=this.P.b, vv=vx*vx+vy*vy;
+        if (vv<900) continue;
+        const aheadBy=((this.P.x-this.my[1])*vx+(this.P.y-this.my[2])*vy)/vv;
+        const diff=(s.travel-s.d)/D.THROW+clamp(aheadBy,0,.42)-dt;
+        s.lag=0;
+        if (diff>0) D.fly(s,Math.min(dt*4,1/15,diff));
+      }
+    }
+    const smooth = 1 - Math.exp(-dt * 13), rate = 1 / Math.max(dt,.001);
     for (let i = 0; i < b.b.length; i++) {
       const id = this.ids[i], p = this.players[id], mine = id === this.me, q = mine ? this.my : this.frame.b[i];
       const held = this.wait(id);
-      if (!held) { p.row = q; p.away = q[6]; }
+      if (!held) { p.row = p.latest; p.away = q[6]; }
       // 還有命中待播時，先留在接觸位置。
       const target = mine ? [this.P.x, this.P.y] : this.crowd.at(id, a.b[i], b.b[i], k, dt);
-      const dx = target[0] - p.x, dy = target[1] - p.y, d = Math.hypot(dx, dy);
-      const f = held && (p.hp !== q[4]) ? 0 : Math.min(1, 840 * dt / (d || 1)), smooth = 1 - Math.exp(-dt * 13);
-      p.x += dx * f; p.y += dy * f; p.xy[0] = p.x; p.xy[1] = p.y;
-      p.vx = lerp(p.vx, dx * f / Math.max(dt, .001), smooth); p.vy = lerp(p.vy, dy * f / Math.max(dt, .001), smooth);
-      p.ph += dt * (4 + Math.min(10, Math.hypot(p.vx, p.vy) * .04)); p.hit = Math.max(0, p.hit - dt);
+      if (!mine && !held && p.hp && (lead || p.lead) && self.tm!==p.tm) {
+        const m=this.crowd.m[id];
+        const near=lead && !p.latest[21] && (outgoing.x-p.x)**2+(outgoing.y-p.y)**2<250**2;
+        const old=p.lead || 0;
+        p.lead=clamp(near ? lead : 0,old-dt*.8,old+dt);
+        const t=p.lead*Math.min(1,D.SPEED/(Math.hypot(m.vx,m.vy)||1));
+        target[0]=clamp(target[0]+m.vx*t,D.LANE+D.R,D.W-D.LANE-D.R);
+        target[1]=clamp(target[1]+m.vy*t,118,D.H-82);
+      }
+      const dx = target[0] - p.x, dy = target[1] - p.y, d = Math.sqrt(dx*dx + dy*dy);
+      const f = held && (p.hp !== q[4]) ? 0 : Math.min(1, 840 * dt / (d || 1));
+      p.x += dx * f; p.y += dy * f;
+      p.vx = lerp(p.vx, dx * f * rate, mine ? 1 : smooth);
+      p.vy = lerp(p.vy, dy * f * rate, mine ? 1 : smooth);
+      p.ph += d * f * TAU / 94;
+      p.hit = Math.max(0, p.hit - dt);
       if (!mine) p.a = q[3];
     }
+    D.separate(this.list);
+    for (const p of this.list) { p.xy[0]=p.x; p.xy[1]=p.y; }
     const ev = this.shots.step(dt, tm, ahead, this.ids, this.pos, this.foe);
-    for (const [k, s0, h] of ev) if (k === "land") {
-      if (globalThis.HL) { const s = s0 || this.shots.find(z => z.i === h.si), p = this.players[h.id]; HL.push(s && p ? +(Math.hypot(s.x - p.x, s.y - p.y) - D.R - D.RAD).toFixed(1) : 999); }
-      const [, , hurt, saved] = h.data;
-      if (hurt) {
-        this.players[h.data[6] === "catch" ? h.id : h.data[4]].score++;
-        const p = this.players[hurt];
-        if (p.seq < h.seq) { p.seq = h.seq; p.hp = Math.max(0, p.hp - 1); p.hit = .35; }
-      }
-      if (saved) { const p = this.players[saved]; if (p.seq < h.seq) { p.seq = h.seq; p.hp = 1; } }
+    for (const [k,s,h] of ev) if (k==="land") {
+      if (h.data[1]!==h.data[2]) continue;
+      const p=this.players[h.id];
+      this.players[h.data[4]].score++;
+      p.hp=0; p.hit=.26;
+      if (globalThis.HL) HL.push(s ? Math.hypot(s.x-p.x,s.y-p.y)-D.R-D.RAD : 999);
     }
-    // 同一人可能先播接殺再播舊命中。相關動畫播完才對帳。
     for (const q of this.latest.b) {
       const id = q[0], p = this.players[id];
       if (!this.wait(id)) p.hp = q[4];
-      if (!this.shots.hits.some(h => !h.land && (h.id === id || h.data[4] === id))) p.score = q[8];
+      if (!this.shots.hits.some(h => !h.land && (h.id === id || h.data[4] === id))) p.score=q[8];
     }
-    if (this.P) this.P.b.hp = this.players[this.me].hp;
+    if (this.P) {
+      const self=this.players[this.me];
+      this.P.b.hp=self.hp;
+      // 按住的這一下認定圈到的人，不中途換人。
+      const m=this.aiming && now-this.mark?.at<450 ? this.mark.p : null;
+      this.lock=this.ball ? m?.hp && !m.away && m.latest[4] && !m.latest[21] ? m : this.target(self) : null;
+    }
+    if (this.team) {
+      this.sc ||= this.latest.sc.slice(); this.sc.fill(0);
+      for (const p of this.list) this.sc[p.tm]+=p.score;
+    }
     this.over = this.latest.ph !== "play" && !this.shots.hits.some(h => !h.land);
     return ev;
   }
@@ -204,8 +282,7 @@ function courtS(map, team, portrait) {
     // 兩邊外場。色帶畫在界線內側，不擋球
     for (const i of [-1, 1]) {
       x.save(); x.scale(i, 1);
-      const c = team ? i < 0 ? "#2879ce" : "#db301e" : "#813716";
-      if (team) box(0, -340, 452, 680, 0, lg(x, 0, 0, 452, 0, c + "00", c + "24"));
+      const c = "#813716";
       box(452, -340, 88, 680, 0, c + "bf");
       for (let v = -348; v < 400; v += 42) line(455, v, 543, v - 47, 17, "#fff6cd19");
       box(432, -340, 20, 680, 0, c);
@@ -216,7 +293,7 @@ function courtS(map, team, portrait) {
         x.beginPath(); x.arc(440, 330, 72, Math.PI, TAU * .75); paint(null, 4, light);
         for (let k = 0; k < 3; k++) {
           const u = 28 + 34 * k;
-          x.beginPath(); x.moveTo(u, 306); x.lineTo(u + 18, 306); x.lineTo(u + 10, 319); x.lineTo(u - 8, 319); paint(team ? c : light);
+          x.beginPath(); x.moveTo(u, 306); x.lineTo(u + 18, 306); x.lineTo(u + 10, 319); x.lineTo(u - 8, 319); paint(light);
         }
         if (sea) for (let k = 0; k < 8; k++) for (const r of [8, 15]) { x.beginPath(); x.arc(151 + 29 * k, 320, r, Math.PI, TAU); paint(null, 3, "#ffffed77"); }
         if (map === 1) for (let k = 0; k < 7; k++) {
@@ -226,18 +303,7 @@ function courtS(map, team, portrait) {
       }
       x.beginPath(); x.arc(440, 0, 135, TAU * .25, TAU * .75); paint(null, 5, light + "bd");
       x.setLineDash([11, 16]); line(266, -319, 266, 319, 4, light + "80"); x.setLineDash([]);
-      // 一對向內的箭頭
-      for (const v of [-210, 210]) for (const u of [474, 495]) {
-        x.beginPath(); x.moveTo(u + 16, v - 16); x.lineTo(u, v); x.lineTo(u + 16, v + 16); paint(null, 7, light + "b5");
-      }
       x.restore();
-      x.save(); x.translate(i * 495, 0); if (portrait) x.rotate(TAU / 4);
-      if (portrait) txt(x, "場外", 0, 1, 34, light, { w: 900, f: BODY, o: "#44190677", lw: 5 });
-      else for (const j of [0, 1]) txt(x, "場外"[j], 0, -18 + 38 * j, 34, light, { w: 900, f: BODY, o: "#44190677", lw: 5 });
-      x.restore();
-    }
-    if (team) for (const i of [-1, 1]) {
-      line(0, 331 * i, 0, 111 * i, 15, "#7e321e6b"); line(0, 331 * i, 0, 111 * i, 8, light);
     }
     // 碗底的店章
     if (portrait) x.rotate(TAU / 4);
@@ -260,141 +326,89 @@ function courtS(map, team, portrait) {
   }, 1.25);
 }
 
-// 飯糰、辣椒、冰塊、豆腐
-function riceS(type, fire = false) {
-  return sprite("dodge:r" + type + +fire, 48, 48, x => {
+function riceS() {
+  return sprite("dodge:rice", 48, 48, x => {
     x.lineJoin = x.lineCap = "round";
     const paint = (c, l = 0, s = INK) => { x.fillStyle = c; x.fill(); if (l) { x.strokeStyle = s; x.lineWidth = l; x.stroke(); } };
     const oval = (a, b, u, v, c, l, t) => { ell(x, a, b, u, v, t); paint(c, l); };
-    const poly = (c, l, ...p) => { x.beginPath(); for (let i = 0; i < p.length; i += 2) x.lineTo(p[i], p[i + 1]); x.closePath(); paint(c, l); };
-    if (fire) {
-      x.beginPath(); for (let n = 0; n < 22; n++) { const r = n % 2 ? 22 : 18; x.lineTo(Math.cos(n * TAU / 22) * r, Math.sin(n * TAU / 22) * r); } x.closePath(); paint("#ffe036", 3, "#d42110");
-    }
-    if (type === 3 || type === 4) {
-      const ice = type === 3;
-      poly(ice ? "#3eb4f6" : "#f9c46d", 3, -15,-10, 2,-16, 15,-9, 15,9, -2,16, -15,10);
-      poly(ice ? "#227fd3" : "#d18240", 0, -1,-2, 13.5,-8, 13.5,8, -1,14);
-      poly(ice ? "#b6fbff" : "#fff8da", 2, -15,-10, 2,-16, 15,-9, -1,-2);
-      if (ice) {
-        poly("#fff", 0, -12,-6, -8,-4, -8,5, -12,2);
-        poly("#90efff", 0, 1,6, 11,-4, 11,1, 1,11);
-        oval(3,-10, 4,1.5, "#fff");
-      } else {
-        for (const [a,b] of [[-11,3],[-6,8],[-6,-1],[8,5]]) oval(a,b,1.6,1.6,"#ad5a2488");
-        oval(-1,-9, 5,3, "#b24a1c"); oval(2,-11, 2.2,4, "#45a13b", 1, .8);
-      }
-    } else if (type === 2) {
-      oval(0, 0, 16, 16, "#ffcc38", 3);
-      x.beginPath(); x.moveTo(-14,7); x.bezierCurveTo(4,8,-6,-13,9,-8); x.bezierCurveTo(22,3,2,19,-14,7); paint(lg(x,0,-6,2,12,"#ff6440","#cf1108"), 2);
-      poly("#59b841", 1.6, 1,-8, 7,-10, 11,-16, 14,-13, 11,-9, 13,-1, 7,-5, 5,-3);
-      oval(2,0, 1.6,3.1, "#fff6cd", 0, .5);
-    } else {
       x.beginPath(); x.moveTo(-16,3); x.quadraticCurveTo(-8,-17,0,-17); x.quadraticCurveTo(8,-17,16,3); x.quadraticCurveTo(20,15,7,15); x.lineTo(-7,15); x.quadraticCurveTo(-20,15,-16,3); paint(lg(x,-3,-8,0,15,"#fff","#fff7d6","#d09e65"), 3);
       rr(x,-7,1,14,15,2); paint("#174437", 2); oval(-3,7,1.4,4,"#599057");
       for (const [a,b,t] of [[-6,-6,.7],[1,-10,-.5],[6,-4,.2],[-11,2,-.3]]) oval(a,b,1,2,"#713410",0,t);
-    }
   }, 3);
 }
 
-const rim = { f: BODY, w: 900, o: INK, lw: 4 };
 function line(x, w, c = INK) { x.lineCap = x.lineJoin = "round"; x.strokeStyle = c; x.lineWidth = w; x.stroke(); }
-function fill(x, c, w, edge) { x.fillStyle = c; x.fill(); if (w) line(x, w, edge); }
+function fill(x, c, w, edge) { if (c) { x.fillStyle = c; x.fill(); } if (w) line(x, w, edge); }
 function oval(x, X, Y, a, b, ...args) { ell(x, X, Y, a, b); fill(x, ...args); }
 function box(x, X, Y, w, h, r, ...args) { rr(x, X, Y, w, h, r); fill(x, ...args); }
-function arc(x, X, Y, r, f, c, w) { x.beginPath(); x.arc(X, Y, r, -TAU / 4, TAU * (f - .25)); line(x, w, c); }
-const lanternS = () => sprite("dodge:lamp", 86, 150, x => {
-  box(x, -3, 24, 6, 35, 2, "#db3422", 2);
-  for (let i = -2; i <= 2; i++) box(x, i * 4 - 1, 51, 3, 17 - Math.abs(i) * 2, 1, i % 2 ? RED : "#ff8b32");
-  for (const y of [-52, 30]) { box(x, -18, y, 36, 13, 4, "#873722", 3); box(x, -15, y + 4, 30, 4, 1, GOLD); }
-  oval(x, 0, -5, 35, 43, rg(x, -4, -10, 5, 45, "#ffbe4c", "#ee3720", "#9b160d"), 4);
-  for (const r of [12, 25]) { ell(x, 0, -5, r, 41); line(x, 1.7, "#9e190da6"); }
-  for (const y of [-37, 27]) box(x, -21, y, 42, 3, 1, GOLD);
-  txt(x, "熱", 0, -3, 34, "#fff1ac", rim);
-});
-const woodS = () => sprite("dodge:wood", 500, 500, x => {
-  const rand = rng(654);
-  for (let i = 0; i < 10; i++) {
-    const a = i * 50 - 250;
-    box(x, a, -250, 50, 500, 0, lg(x, a, 0, a + 50, 0, "#31140e", "#522117", "#42190f", "#35140c"), 1.5);
-    for (let j = 0; j < 26; j++) { const b = a + rand() * 50; oval(x, b, rand() * 500 - 250, .4 + rand(), rand() * 60, j % 2 ? "#1a050535" : "#ffc2630c"); }
-  }
-}, 1.5);
-const keyS = (txt1, col) => sprite("dodge:key" + txt1 + col, 122, 130, x => {
-  oval(x, 0, 11, 58, 52, "#1d0807a6");
-  oval(x, 0, 6, 53, 53, shade(col, -.54), 5);
-  oval(x, 0, -2, 53, 53, lg(x, 0, -55, 0, 50, shade(col, .35), col, shade(col, -.15)), 4);
-  oval(x, 0, -2, 45, 45, "#ffffff09", 2.5, "#fff6c5bc");
-  x.beginPath(); x.arc(0, -2, 39, -2.5, -1.35); line(x, 5, "#ffffff7d");
-  const dark = col === GOLD || col === PAPER;
-  txt(x, txt1, 0, 0, txt1.length > 1 ? 32 : 47, dark ? INK : PAPER, { ...rim, o: dark ? "#fff1af" : INK, lw: 3 });
-});
-const stickS = () => sprite("dodge:joystick", 140, 140, x => {
-  oval(x, 0, 0, 64, 64, "#270f0ad6", 4, "#9b5933");
-  oval(x, 0, 0, 58, 58, "#ffd8851a", 2, "#ffdd949e");
-  for (let i = 0; i < 4; i++) {
-    x.rotate(TAU / 4); x.beginPath(); x.moveTo(-7, -41); x.lineTo(0, -48); x.lineTo(7, -41); line(x, 4, "#ffe3ab");
-  }
-});
-const knobS = () => sprite("dodge:knob", 80, 84, x => {
-  oval(x, 0, 6, 33, 33, "#8c391b", 4); oval(x, 0, 0, 33, 33, rg(x, -9, -13, 1, 49, "#fffdf3", "#ffdc93", "#cf7433"), 3);
-  oval(x, -9, -14, 10, 6, "#fffefa");
-});
-function layout(W, H, see, team) {
-  const portrait = W < H, small = H < 480, tv = see && W >= 900;
-  const pad = tv ? 174 : see ? 16 : small ? W < 720 ? 100 : 125 : 133, top = small ? 54 : portrait ? team ? 76 : 61 : 82;
-  const space = H - top - (portrait && !see ? 154 : 10);
-  const squash = portrait ? clamp(space * 740 / (1140 * (W - 8)), .78, .95) : .82;
-  const z = Math.min((W - (portrait ? 8 : pad * 2)) / (portrait ? 740 : 1140), space / ((portrait ? 1140 : 740) * squash));
-  const bx = W - (portrait ? 76 : pad / 2), by = H - (portrait ? 82 : small ? 73 : 112);
-  return { W, H, portrait, small, tv, z, squash, cx: W / 2, cy: top + space / 2, bx, by,
-    rx: portrait ? W / 2 + 16 : bx, ry: portrait ? by + 4 : by - (small ? 99 : 128), size: small ? W < 720 ? .76 : .9 : 1 };
+// 同一套隊服從倒數畫到終場，低階手機也不等模型。
+function cook(c) {
+  return sprite("dodge:cook"+c,80,98,x=>{
+    oval(x,0,5,31,26,c,2,PAPER);
+    box(x,-11,1,22,22,5,PAPER);
+    oval(x,0,10,6,6,c);
+    for (const d of [-1,1]) oval(x,d*26,8,8,9,"#ffc58a",2,c);
+    oval(x,0,-13,25,22,"#542213");
+    oval(x,3,-11,22,18,"#ffcf96");
+    for (const d of [-1,1]) oval(x,6+d*9,-12,3,5,INK);
+    x.beginPath(); x.arc(6,-7,7,.25,2.9); line(x,2.8,"#812819");
+    for (const d of [-1,1,0]) oval(x,d*15,-34+Math.abs(d)*4,12,11,PAPER,1.5,"#ac643c");
+    box(x,-24,-31,48,11,4,c);
+    oval(x,6,-26,3,3,GOLD);
+  });
+}
+function layout(W,H) {
+  const portrait=W<H, z=W/(portrait ? D.H : D.W), size=clamp(Math.min(W/810,H/390),.8,1.3);
+  return {W,H,portrait,z,squash:(H-36)/(portrait ? D.W : D.H)/z,cx:W/2,cy:H/2+18,
+    bx:W-66*size,by:H-70*size,size};
 }
 function matchView(e) {
-  const placeTag = tagLayout();
-  const { me, fx, see } = e, team = !!e.g.A, map = e.g.map, net = new DodgeSync(me, team, map, m => e.sess.live(m));
-  const keys = {}, order = [], pending = [], stick = 40, tn = i => teamName(e.c.S, i), who = i => i === me ? "你" : e.c.raw(i);
-  const rosterIds = [...(e.g.order || []), ...Object.keys(e.g.cpu || {})];
-  const holding = p => p?.hp && !p.away && p.row[5];
-  let carrier;
-  for (const id of rosterIds) e.who?.(id, "run");
-  let v = layout(e.W, e.H, see, team), T = 0, joy, aim, mouse, mx = 0, my = 0, focus = 0, pulse = 0, banner = "", bannerT = 0, rd = 0;
+  const { me, fx, see } = e, team = !!e.g.A || e.g.nt===3, map = e.g.map, net = new DodgeSync(me, team, map, m => e.sess.live(m));
+  const keys = {}, order = [], pending = [], stick = 30, tn = i => teamName(e.c.S, i), who = i => e.c.raw(i);
+  const palette=["#d62718","#0c739e","#18724b","#b7420e","#283ea7","#8e1d3b","#008784","#503720","#30552b","#a41f0f","#24577b","#725018"];
+  let holdUntil=0, second=11, stickX=0, stickY=0, finishAt, skipped=false, impact;
+  const news=[], points=[];
+  const uniforms=[BLUE,RED,"#087652"];
+  const color=p=>team ? uniforms[p.tm] : palette[p.tm%palette.length];
+  let v = layout(e.W, e.H), joy, aim, mx = 0, my = 0;
   const X = p => v.portrait ? p.y - D.H / 2 : p.x - D.W / 2, Y = p => (v.portrait ? D.W / 2 - p.x : p.y - D.H / 2) * v.squash;
   const angle = (dx, dy) => v.portrait ? Math.atan2(dx, -dy / v.squash) : Math.atan2(dy / v.squash, dx);
   const dir = a => { const t = a - (v.portrait ? TAU / 4 : 0); return Math.atan2(Math.sin(t) * v.squash, Math.cos(t)); };
   const point = ev => { const r = e.el.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
   const manual = () => {
     if (!aim) return null;
-    if (aim.mouse) { const p = net.players[me]; return p ? angle(mouse[0] - v.cx - X(p) * v.z, mouse[1] - v.cy - Y(p) * v.z) : null; }
     const dx = aim.x - aim.x0, dy = aim.y - aim.y0;
-    return Math.hypot(dx, dy) > 12 ? angle(dx, dy) : null;
+    return Math.hypot(dx, dy) > 24.001 ? angle(dx, dy) : null;
   };
   function direction() {
     let dx = (joy ? (joy.x - joy.x0) / stick : 0) + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
     let dy = (joy ? (joy.y - joy.y0) / stick : 0) + (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
-    const d = Math.max(1, Math.hypot(dx, dy)); dx /= d; dy /= d;
-    mx = v.portrait ? -dy : dx; my = v.portrait ? dx : dy;
-  }
-  function roll() {
-    if (!e.live() || !net.ready) return;
-    direction();
-    const a = mx || my ? Math.atan2(my, mx) : net.players[me].a + Math.PI / 2;
-    if (net.roll(a, performance.now())) { sfx("whoosh"); buzz(14); }
+    const d = Math.max(.5, Math.hypot(dx, dy)); dx /= d; dy /= d;
+    stickX=dx; stickY=dy;
+    const len=Math.hypot(dx,dy);
+    dy/=v.squash;
+    const scale=len/(Math.hypot(dx,dy)||1);
+    mx=(v.portrait ? -dy : dx)*scale; my=(v.portrait ? dx : dy)*scale;
   }
   e.on("pointerdown", ev => {
-    ev.preventDefault(); if (!e.live() || !net.ready) return;
+    ev.preventDefault();
+    if (finishAt!=null) { skipped=true; return; }
+    if (!e.live() && e.g.ph!=="count") return;
     try { e.el.setPointerCapture(ev.pointerId); } catch {}
-    const [x, y] = point(ev), o = { id: ev.pointerId, x, y, x0: x, y0: y, mouse: ev.pointerType === "mouse" };
-    if (Math.hypot(x - v.rx, y - v.ry) < 45 * v.size) return roll();
-    if (!o.mouse && x < v.cx) joy ??= o;
-    else if (!aim) {
-      aim = o; if (o.mouse) mouse = [x, y];
-      if (net.press(performance.now()) === "catch") { sfx("swing"); buzz(10); }
+    const [x, y] = point(ev), o = { id: ev.pointerId, x, y, x0: x, y0: y };
+    if (x<v.cx) joy ??= o;
+    else if (!aim && e.g.ph==="count") { aim=o; aim.opening=true; }
+    else if (net.P && net.ball && !aim) {
+      const now=performance.now();
+      if (net.press(now)) { picked={text:"對手保護中",until:now+650}; buzz(10); }
+      else { aim=o; aim.at=now; }
     }
   });
   e.on("pointermove", ev => {
-    const [x, y] = point(ev); if (ev.pointerType === "mouse") mouse = [x, y];
+    const [x, y] = point(ev);
     const o = joy?.id === ev.pointerId ? joy : aim?.id === ev.pointerId ? aim : null;
     if (o) { o.x = x; o.y = y; }
+    if (o && o === aim && manual() !== null) o.dragged = true;
     if (o && o === joy) {
       const dx = x - o.x0, dy = y - o.y0, d = Math.hypot(dx, dy);
       if (d > stick) { o.x0 = x - dx * stick / d; o.y0 = y - dy * stick / d; }
@@ -403,8 +417,10 @@ function matchView(e) {
   const up = ev => {
     if (ev.pointerId === joy?.id) joy = null;
     if (aim && ev.pointerId === aim.id) {
-      if (ev.type === "pointerup") { [aim.x, aim.y] = point(ev); if (aim.mouse) mouse = [aim.x, aim.y]; }
-      if (net.release(manual(), performance.now(), ev.type !== "pointerup")) { sfx("throw"); buzz(18); }
+      if (ev.type === "pointerup") { [aim.x, aim.y] = point(ev); }
+      const a = manual(), cancel = aim.dragged && a === null;
+      if (net.release(a, performance.now(), cancel || ev.type !== "pointerup")) { sfx("throw"); buzz(18); }
+      else if (cancel) picked={text:"收手",until:performance.now()+500};
       aim = null;
     }
   };
@@ -412,249 +428,354 @@ function matchView(e) {
   const key = ev => {
     if (see || ev.repeat) return;
     keys[ev.code] = ev.type === "keydown";
-    if (ev.code === "Space" && keys.Space) { ev.preventDefault(); roll(); }
   };
   const blur = () => { for (const k in keys) keys[k] = false; if (aim) net.release(0, performance.now(), true); aim = joy = null; };
   const listeners = { keydown: key, keyup: key, blur };
   if (!see) for (const k in listeners) addEventListener(k, listeners[k]);
   function roster() {
     if (order.length && order[0] === net.players[order[0].id]) return;
-    rd = net.latest.rd; order.length = pending.length = 0; order.push(...Object.values(net.players)); aim = null; bannerT = 0;
+    news.length=points.length=0; order.length = pending.length = 0; order.push(...Object.values(net.players)); if (!aim?.opening) aim = null;
   }
   function apply(m) {
     if (m.k !== "dodge") return;
     net.push(m, performance.now()); roster();
     for (const a of m.e) {
-      if (a[0] === "s" && a[2] !== me) sfx("throw");
-      if (a[0] === "pick" && a[1] === me) {
-        sfx("eat"); buzz(12);
-        if (a[2] !== 1) { banner = ["", "", "辣椒會追人", "冰塊讓人滑", "豆腐一次三顆"][a[2]]; bannerT = 1.6; }
+      if (a[0] === "s") {
+        const p=net.players[a[2]];
+        p.pick=null;
+        if (a[2]!==me || !a[7]) p.kick=performance.now()+135;
+        if (see || a[2]===me && !a[7]) sfx("throw");
+      }
+      if (a[0] === "x" && net.shots.find(s => s.mine && s.i === a[1])) sfx("land");
+      if (a[0]==="pick") {
+        const p=net.players[a[1]];
+        if (p) {
+          p.picked=performance.now();
+          const self=net.players[me];
+          if (self && p!==self && D.touch(self,a[4],a[5])<145**2)
+            picked={text:who(p.id)+"搶到飯糰",until:p.picked+780};
+        }
+        if (a[1]===me) { sfx("eat"); buzz(12); }
       }
     }
   }
-  function impact(event) {
-    const [, id, hurt, saved, from, , what, fire] = event, p = net.players[id], a = X(p), b = Y(p);
-    const c = what === "ice" ? "#77daff" : what === "catch" ? "#96ff91" : GOLD;
-    fx.ring(a, b, fire ? 120 : 82, c, .36, 9);
-    fx.burst(a, b, fire ? 24 : 13, { c: [PAPER, c, fire ? "#ff591c" : c], l: .4, k: "tri", s: 9, v: 315, g: 360 });
-    const say = what === "ice" ? "滑啦！" : what === "catch" ? "接殺！" : what === "pass" ? "傳得好" : p.hp ? "中！" : "出局！";
-    fx.pop(say, clamp(a, -v.cx / v.z + 110, v.cx / v.z - 110), Math.max(b - 52, -v.cy / v.z + 120), c, 37);
-    if (saved) { const o = net.players[saved]; fx.ring(X(o), Y(o), 90, "#92ff89"); banner = who(saved) + "回來了！"; bannerT = 1.3; }
-    if (what === "catch" && hurt) { const o = net.players[hurt]; fx.burst(X(o), Y(o), 12, { c: GOLD, k: "bit" }); }
-    if (saved === me) buzz([12,38,12]);
-    else if (hurt === me) buzz(net.players[me].hp ? 36 : [48,25,75]);
-    else if (hurt && (what === "catch" ? id : from) === me) e.feel?.score();
-    else if (from === me || id === me) buzz(fire ? [18,22,32] : 14);
-    if (hurt && !net.players[hurt].hp) { pauseBand(480); sfx("knockout"); }
-    else sfx(what === "catch" ? "perfect" : what === "pass" ? "ding" : what === "ice" ? "clink" : fire ? "smash" : "hit");
-    fx.shake(fire ? 12 : 5); if (fire || hurt && !net.players[hurt].hp) fx.stop = fire ? .085 : .05;
+  function react(id,other,shot) {
+    const p=net.players[other], hot=id===me || other===me, now=performance.now();
+    const name=i=>i===me ? "你" : who(i);
+    if (!hot && !see) return;
+    if (see && news.length>=2) news.shift();
+    if (order.length<=4 && other!==me) { p.by=name(id); p.until=now+320; }
+    const start=Math.max(now,news[news.length-2]?.until || 0);
+    news.push({text:name(id)+" 打中 "+name(other),plus:other!==me,until:start+1000});
+    if (other===me) {
+      const from=net.players[id];
+      impact={a:shot && (shot.vx || shot.vy) ? dir(Math.atan2(-shot.vy,-shot.vx)) : Math.atan2(Y(from)-Y(p),X(from)-X(p)),until:now+1000};
+    } else points.push({id,at:now});
+    if (!fx.calm) {
+      fx.ring(X(p),Y(p),88,PAPER,.32,6);
+      fx.burst(X(p),Y(p),12,{c:[PAPER,color(p),GOLD],l:.32,k:"tri",s:8,v:260,g:390});
+
+    }
+    if (hot) { if (!fx.calm) { holdUntil=now+60; fx.stop=.06; fx.shake(10); } buzz(36); pauseBand(200); }
+    sfx("knockout",hot);
   }
-  function player(x, p, now) {
-    const mine = p.id === me, q = p.row, a = X(p), b = Y(p), alive = !!p.hp;
-    const col = team ? p.tm ? RED : BLUE : mine ? GOLD : RED;
-    const cd = mine ? net.P.b : null, rolling = cd ? cd.dash : q[7], guard = cd ? cd.guard : q[14], stunned = cd ? cd.stun : q[19];
-    const power = mine ? net.power(now) : q[17], ball = mine ? net.ball : q[5], an = dir(p.a), pulse = Math.sin(p.ph);
-    const walk = Math.hypot(p.vx, p.vy) > 30, hurt = p.hit / .35, hit = Math.sin(hurt * Math.PI);
-    const z = alive ? 1 : .82, size = 1.25 * z;
-    oval(x, a, b + 19, 40 * z, 19 * z, "#2d100767");
-    oval(x, a, b, D.R * z, D.R * z * v.squash, col + "49", 6, col);
-    if (mine) { ell(x, a, b, (D.R + 6) * z, (D.R + 6) * z * v.squash); line(x, 4, GOLD); }
-    if (guard) { oval(x, a, b, 56, 48, "#bcff9f77", 6, "#268242"); arc(x, a, b, 52, guard / .35, "#ebffcc", 6); }
-    if (q[20]) oval(x, a, b + 14, 48, 22, "#8aeaff78", 3, "#ebffff");
-    if (power) arc(x, a, b, 50, power, power >= 1 ? RED : GOLD, 7);
-    x.save(); x.translate(a, b - (walk ? 5 * Math.abs(pulse) : 1.8 * pulse));
-    if (rolling) x.rotate(TAU * (1 - rolling / D.ROLL));
-    if (hurt) x.rotate((alive ? .14 : 1.3) * hit);
-    x.scale(size * (1 + hit * .22 - pulse * .03), size * (1 - hit * .23 + pulse * .03));
-    if (q[21] > 0 && alive) x.globalAlpha = .65 + .22 * Math.sin(T * 22);
-    const A = e.who?.(p.id, "run");
-    if (A) A.draw(x, 0, 24, 104, { a: an, ph: p.ph, m: walk && !rolling });
-    x.rotate(an); x.scale(1, Math.cos(an) < 0 ? -1 : 1);
-    if (!A) put(x, poseS(p.f, +walk, Math.floor(p.ph * 8 / TAU) & 7), 0, 0);
-    if (guard) for (const j of [-1, 1]) oval(x, 25, j * 20, 10, 9, PAPER, 2.7);
+  let picked, nextAim=0, lastBoard;
+  const labels=[], tags=[], hands=[], bonuses=[];
+  function player(x,p,now) {
+    const mine=p.id===me, a=X(p), b=Y(p), col=color(p), foot=b+D.FOOT*v.squash;
+    const an=dir(p.a), walk=p.vx*p.vx+p.vy*p.vy>900 && !fx.calm;
+    const ball=mine ? net.ball || net.my[28] : p.row[5];
+    const swing=mine && net.aiming && !fx.calm ? clamp((now-p.swing)/105,0,1) : 0;
+    const pull=ball ? 1-swing*.65 : 0;
+    const hop=fx.calm ? 0 : Math.max(0,1-(now-(p.picked ?? -500))/300);
+    const stride=walk ? Math.sin(p.ph)*8 : 0;
+    x.save(); x.translate(a,foot); x.scale(1,v.squash);
+    oval(x,0,0,32,16,col+"88",4,col);
     x.restore();
-    if (ball) put(x, riceS(ball, power >= 1), a + Math.cos(an + .56) * 42, b + Math.sin(an + .56) * 35 - 4, 1.24 + .08 * Math.sin(T * 10));
-    if (mine) e.locate?.(a,b-10,33);
-    p.cap = ball ? (mine ? "你有球" : "持球") : stunned ? "接空" : guard ? "接！" : mine ? "你" : p.name;
-  }
-  const labels=[];
-  function badge(x, p, watching = false) {
-    const mine = p.id === me, a = X(p), b = Y(p), z = p.hp ? 1 : .82;
-    const lives=!team && p.hp>0;
-    const width = [...p.cap].length * 23 + 26, sz = e.tv ? 24/(23*v.z) : Math.min(mine ? Math.max(1.15,16/(23*v.z)) : v.W < 720 && v.small ? 1.23 : 1.13, 132 / width);
-    const gap=86*z, step=38*sz;
-    const spot=placeTag(p.id,labels,v.W,v.H,v.cx+a*v.z,v.cy+b*v.z,width*sz*v.z/2+2,(mine?26:lives?23:18)*sz*v.z,
-      [-gap*v.z,-(gap+step)*v.z,(team?64:85)*v.z,-(gap+2*step)*v.z],true);
-    if (team || !spot) teamMark(x,a,b,team?p.tm:-1,5/v.z,mine?GOLD:undefined);
-    if (!spot) return;
-    const cx=(spot.x-v.cx)/v.z, y=(spot.y-v.cy)/v.z;
-    if (holding(p)) watching = true;
-    if (mine || watching) {
-      rr(x, cx - width*sz/2, y-16*sz, width*sz, 32*sz, 10*sz);
-      x.fillStyle = mine ? GOLD : PAPER; x.fill();
+    x.save(); x.translate(a,b);
+    const shield=p.hp && p.latest[21] && !(mine && net.pending);
+    if (shield) {
+      oval(x,0,-6,44,52,"#95edfbbf",5,"#14657a");
+      oval(x,0,-6,41,49,null,3,"#fff");
+      x.globalAlpha=mine ? .85 : .5;
     }
-    label(x, p.cap, cx, y + sz, 23, mine || watching ? INK : p.cap === "接空" ? GOLD : PAPER, { w: 900, f: BODY, o: mine ? GOLD : watching ? PAPER : "rgba(28,10,4,.9)", lw: 5 }, sz);
-    if (lives) {
-      const d=y>b?1:-1;
-      for(let j=0;j<3;j++) oval(x,cx+(j-1)*13*sz,y+d*17*sz,5*sz,5*sz,j<p.hp?GOLD:"#5c3729",2);
+    if (!p.hp) {
+      const left=p.row[26] ?? p.hit;
+      x.translate(0,12); x.rotate(fx.calm ? 1.2 : 1.35*clamp(Math.min((.26-left)/.07,left/.11),0,1));
     }
-    if (mine) { const j = y > b ? -1 : 1; x.beginPath(); x.moveTo(cx - 8, y + 15 * j); x.lineTo(cx + 8, y + 15 * j); x.lineTo(cx, y + 24 * j); x.closePath(); fill(x, GOLD, 2); }
-  }
-  function ball(x, s) {
-    const a = X(s), b = Y(s), an = dir(Math.atan2(s.vy, s.vx));
-    oval(x, a, b + 24, 18, 8, "#2b10094f");
-    x.save(); x.translate(a, b); x.rotate(an);
-    for (let i = s.fire ? 6 : 3; i >= 1; i--) {
-      const r = 17 - i * 2; oval(x, -i * 13, 0, r * 1.55, r, s.fire ? i > 3 ? "#ff4310a8" : "#ffb211e8" : "#fffbe793");
-    }
-    if (s.fire) for (let j = -1; j <= 1; j += 2) put(x, riceS(s.k), -32, j * 8, .85, 0, .34);
-    x.restore(); x.save(); x.translate(a, b); x.scale(1, v.squash);
-    ell(x, 0, 0, D.RAD + 4, D.RAD + 4); line(x, 5, PAPER);
-    put(x, riceS(s.k, s.fire), 0, 0, D.RAD / 16, Math.sin(T * 19) * .35); x.restore();
-  }
-  function field(x, now, ev) {
-    const { z, cx, cy, portrait, squash } = v, off = fx.off();
-    x.save(); x.translate(cx + off[0], cy + off[1]); x.scale(z, z);
-    x.save(); x.scale(1, squash); put(x, courtS(map, team, portrait), 0, 0); x.restore();
-    if (focus > 0) {
-      const radius = portrait ? 560 : 610, g = rg(x, 0, 0, 240, radius, "#18060000", "#180600bc");
-      x.globalAlpha = focus; box(x, -580, -540, 1160, 1080, 0, g); x.globalAlpha = 1;
-    }
-    if (!net.frame) { x.restore(); return; }
-    const b = net.players[me];
-    if (b && net.charging) {
-      const an = dir(b.a); x.save(); x.translate(X(b), Y(b)); x.rotate(an);
-      for (let i = 1; i <= 9; i++) oval(x, 49 + i * 27 + T * 105 % 27, 0, 6 - i * .3, 6 - i * .3, GOLD, 2.2);
+    if (Math.cos(an)<0) x.scale(-1,1);
+    if (pull && !fx.calm) x.rotate(-.22*pull);
+    for (const d of [-1,1]) oval(x,d*(12+stride),27+d*stride*.4,10,7,INK);
+    put(x,cook(col),0,-Math.abs(stride)*.3);
+    x.restore();
+    if (shield) {
+      x.save(); x.translate(a-28,b+14);
+      x.beginPath(); x.moveTo(0,-15); x.lineTo(13,-10); x.quadraticCurveTo(13,9,0,16);
+      x.quadraticCurveTo(-13,9,-13,-10); x.closePath(); fill(x,"#12637c",3,PAPER);
+      x.beginPath(); x.moveTo(0,-8); x.lineTo(0,8); line(x,4,PAPER);
       x.restore();
     }
-    for (const c of net.frame.floor) {
-      if (c[5] && net.shots.L.some(s => s.i === c[5])) continue;
-      const q = net.next.floor.find(o => o[0] === c[0]) || c, k = net.blend;
-      const p = { x: lerp(c[2], q[2], k), y: lerp(c[3], q[3], k) }, a = X(p), y = Y(p), t = c[6];
-      const f = Math.max(0, 1 - t * 2), h = c[4] ? 210 * c[4] : 12 * Math.abs(Math.sin(t * 17)) * f;
-      oval(x, a, y + 10, 23, 10, "#461d106d", 2.8, c[1] === 1 ? PAPER : GOLD);
-      if (c[1] > 1) { ell(x, a, y + 8, 33 + Math.sin(T * 7) * 4, 18); line(x, 4, GOLD); }
-      ell(x, a, y - 6 - h, 23, 23); line(x, 5, PAPER);
-      put(x, riceS(c[1]), a, y - 6 - h, 1.2 + .1 * f, Math.sin(T * 3 + c[0]) * .14);
+    // 黃圈前緣露在護盾外，混戰時仍看得到腳。
+    if (mine) {
+      x.beginPath(); x.ellipse(a,foot,39,24*v.squash,0,-.46,Math.PI+.46);
+      line(x,10,"#9b4816"); line(x,6,GOLD);
     }
-    labels.length=0;
-    labels.push({x:v.cx,y:0,w:v.W,h:v.small?60:73});
-    order.sort((a, b) => Y(a) - Y(b));
-    for (const p of order) if (!p.away) {
-      p.name ??= [...who(p.id)].slice(0, 5).join("");
-      labels.push({x:v.cx+X(p)*v.z,y:v.cy+Y(p)*v.z,w:33*v.z,h:46*v.z});
-      player(x, p, now);
+    if (p.hp && p.kick>now && !fx.calm) {
+      const reach=32+32*((p.kick-now)/135)**2;
+      x.beginPath(); x.moveTo(a,b); x.lineTo(a+reach*Math.cos(an),b+reach*Math.sin(an));
+      line(x,14,col); line(x,8,"#ffcf96");
     }
-    if (b && !b.away) badge(x,b);
-    if (b?.hp) carrier = null;
-    else if (!holding(carrier) || net.players[carrier.id] !== carrier) carrier = order.find(holding);
-    const target=holding(b) ? net.closest(b,b.tm) : null;
-    if (target) badge(x,target);
-    if (carrier) badge(x,carrier,true);
-    for (const p of order) if (p!==b && p!==carrier && p!==target && !p.away) badge(x, p);
-    for (const s of net.shots.L) if (s.mine || s.lag !== undefined) ball(x, s);
-    // Shots 在碰到那一格移除球，仍要畫出最後一格的接觸點。
-    for (const [k, s] of ev) if ((k === "touch" || k === "land") && s) ball(x, s);
+    if (p.hp && ball) {
+      let sign=Math.cos(an)<0 ? -1 : 1;
+      const py=b-29*pull-hop*5;
+      let px=a+sign*35;
+      const blocked=u=>hands.some(q=>(q.px-u)**2+(q.py-py)**2<46**2);
+      const crowded=u=>order.some(q=>q!==p && !q.away && (X(q)-u)**2+(Y(q)-10-py)**2<45**2);
+      if (blocked(px) || (crowded(px) && !blocked(a-sign*35) && !crowded(a-sign*35))) {
+        sign=-sign; px=a+sign*35;
+      }
+      hands.push({a,b,sign,px,py,hop,col});
+      labels.push({x:v.cx+px*v.z,y:v.cy+py*v.z,w:23*v.z,h:23*v.z,fixed:true});
+    }
+    labels.push({x:v.cx+a*v.z,y:v.cy+b*v.z,w:33*v.z,h:44*v.z,body:true});
+  }
+  function heldBall(x,{a,b,sign,px,py,hop,col}) {
+    x.beginPath(); x.moveTo(a+sign*22,b+6); x.lineTo(px,py);
+    line(x,15,col); line(x,9,"#ffcf96");
+    oval(x,px,py,21,21,GOLD,3,col);
+    put(x,riceS(),px,py,.91+.16*hop);
+  }
+  function badge(p,now) {
+    const mine=p.id===me, a=v.cx+X(p)*v.z,b=v.cy+Y(p)*v.z;
+    const name=mine ? "你" : who(p.id);
+    const sz=v.W<650 || order.length>7 ? 13 : 15;
+    const hit=p.until>now && name+" 被"+p.by+"打中";
+    const cap=hit && nameWidth(hit,sz)<=164 ? hit : name;
+    const nw=nameWidth(cap,sz), w=(nw+16)/2;
+    const spot={x:clamp(a,w+2,v.W-w-2),y:Math.max(50,b-(p.row[5]?59:46)*v.z-10),w,h:9};
+    labels.push(spot);
+    tags.push({spot,w,cap,mine,sz,p,nw,a,b});
+  }
+  function drawBadge(x,{spot,w,cap,mine,sz,p,nw}) {
+    const alpha=mine ? 1 : dimName(labels.filter(q=>q.pad),spot.x,spot.y,w*.6,9);
+    headName(x,cap,spot.x-w+nw/2,spot.y,sz,mine?GOLD:team?TEAM_TEXT[p.tm]:PAPER,alpha);
+    headName(x,String(p.score),spot.x+w-4,spot.y,sz,GOLD,alpha);
+  }
+  function ball(x,s,now) {
+    const a=X(s), b=Y(s), mine=s.o===me, col=mine ? GOLD : RED;
+    const angle=dir(Math.atan2(s.vy,s.vx));
+    const tail=mine ? Math.min(98,22+(s.d || 0)) : 72;
+    const ally=team && net.players[me]?.tm===net.players[s.o].tm && !mine;
+    x.save();
+    if (ally) x.globalAlpha=.46;
+    x.save(); x.translate(a,b); x.rotate(angle);
+    x.beginPath(); x.moveTo(-9,-16); x.lineTo(-tail,0); x.lineTo(-9,16); fill(x,mine ? GOLD : "#d21b12ef");
+    x.beginPath(); x.moveTo(-21,0); x.lineTo(-tail*.76,0); line(x,4,mine ? RED : PAPER);
+    x.restore();
+    oval(x,a,b,22,22,col,2,PAPER);
+    put(x,riceS(),a,b,1.19,fx.calm ? 0 : now*.014);
+    x.restore();
+    labels.push({x:v.cx+a*v.z,y:v.cy+b*v.z,w:22*v.z,h:22*v.z});
+  }
+  function field(x,now) {
+    const {z,cx,cy,portrait,squash}=v;
+    x.save(); x.translate(cx,cy); x.scale(z,z);
+    x.save(); x.scale(1,squash); put(x,courtS(map,team,portrait),0,0); x.restore();
+    const m=net.latest;
+    if (!m) { x.restore(); return; }
+    for (const c of m.floor) {
+      const p={x:c[2],y:c[3]}, a=X(p), b=Y(p);
+      labels.push({x:cx+a*z,y:cy+b*z,w:31*z,h:31*z,body:true});
+
+      oval(x,a,b,D.PICK,D.PICK*squash,"#fff5b510",1.8,"#fff9");
+      oval(x,a,b,29,29,"#fffac37a");
+      oval(x,a,b,21,21,"#fff8c0",3,"#fff");
+      put(x,riceS(),a,b,.88);
+    }
+    const self=net.players[me], an=manual();
+    order.sort((a,b)=>+(a.id===me)-+(b.id===me) || Y(a)-Y(b));
+    for (const p of order) if (!p.away) player(x,p,now);
+    for (const s of net.shots.L) if (s.mine || s.lag!==undefined) ball(x,s,now);
+    for (const [k,s] of pending) if (k==="land" && s) ball(x,s,now);
+    if (!net.over && self?.hp && net.ball && an!==null) {
+      x.save(); x.translate(X(self),Y(self)); x.rotate(dir(an));
+      x.beginPath(); x.moveTo(55,-10); x.lineTo(91,0); x.lineTo(55,10); fill(x,GOLD,3,INK);
+      x.restore();
+    }
+    if (!net.over && net.lock) {
+      const p=net.lock;
+      x.save(); x.translate(X(p),Y(p));
+      for (let i=0;i<4;i++) {
+        x.rotate(Math.PI/2);
+        x.beginPath(); x.arc(0,0,45,.23,1.34);
+        line(x,8,"#912011"); line(x,4,"#fffde2");
+      }
+      x.restore();
+    }
+    if (self && impact?.until>now && !net.ball && !m.floor.length) {
+      x.save(); x.translate(X(self),Y(self)); x.rotate(impact.a);
+      x.beginPath(); x.arc(0,0,56,-.52,.52); line(x,12,PAPER); line(x,8,RED);
+      x.beginPath(); x.moveTo(45,0); x.lineTo(78,-14); x.lineTo(78,14); fill(x,RED,3,PAPER);
+      x.restore();
+    }
+    const best=self && net.ready && !net.my[5] && net.groundTarget(self);
+    if (best) {
+      const dest={x:best[2],y:best[3]}, foot=Y(self)+D.FOOT*squash;
+      oval(x,X(dest),Y(dest),28,28,null,5,GOLD);
+      x.save(); x.translate(X(self),foot);
+      x.rotate(Math.atan2(Y(dest)-foot,X(dest)-X(self)));
+      x.beginPath(); x.moveTo(49,-13); x.lineTo(73,0); x.lineTo(49,13); x.lineTo(53,0); x.closePath();
+      fill(x,GOLD,3,INK); x.restore();
+    }
     fx.draw(x); x.restore();
   }
-  function hud(x, now, a, b) {
-    const { W, H, portrait, cx, bx, by, rx, ry, size, tv, small } = v, m = net.latest;
-    const s = tv ? 1.3 : small ? .88 : 1, p = net.players[me], left = Math.ceil(m?.l ?? (team ? 36 : 100));
-    e.feel?.clock(left);
-    const sc = net.over ? m.sc : net.frame?.ph === "play" ? net.frame.sc : net.before;
-    if (net.frame?.ph === "play") net.before = sc;
-    const clock = String(left), alive = net.frame ? a + b : rosterIds.length;
-    x.save(); x.translate(W < 350 ? cx + 28 : cx, small ? 25 : tv ? 39 : 33); x.scale(s, s);
-    box(x, -123, -21, 246, 45, 16, "#5b2115", 4);
-    for (const i of [0, 1]) {
-      const side = i ? 1 : -1, c = team ? i ? RED : BLUE : "#91271b";
-      box(x, -45 + side * 76, -20, 90, 40, 12, c, 2, "#edb245");
-      const word = team ? tn(i) : i ? see ? "出局" : "得分" : "場上", num = team ? sc?.[i] || 0 : i ? see ? order.filter(p => !p.hp).length : p?.score ?? 0 : alive;
-      const n = [...word].length;
-      label(x, word, side * 89, 0, 17, PAPER, rim, Math.min(1, 50 / (n * 17)));
-      label(x, String(num), side * 49, 0, 26, GOLD, { o: INK, lw: 4 });
+  function hud(x,now) {
+    const {cx,W,H,bx,by,size}=v, m=net.latest, r=46*size, j=W-bx;
+    if (m) {
+      const sec=Math.ceil(m.l), urgent=sec<=10;
+      if (urgent && sec>0 && second!==sec) { second=sec; sfx("count"); buzz(12); }
+      const scores=team ? net.sc.map((n,i)=>tn(i)+" "+n).join(" 比 ") : "";
+      if (e.risk && !m.count && !m.pre && (lastBoard!==m || net.shots.hits.length)) {
+        lastBoard=net.shots.hits.length ? null : m;
+        e.risk(team ? net.sc : net.list.filter(p=>!e.g.cpu?.[p.id]).map(p=>[p.id,p.score]));
+      }
+      const title=m.hurry!=null ? "快丟！"+Math.ceil(m.hurry)+" 秒後收局" : (scores || (m.l>43 && !m.count ? "搶飯糰" : ""))+"  "+sec+" 秒";
+      const sz=urgent ? 20 : 17,w=Math.min(W*.42,nameWidth(title,sz)+22);
+      box(x,0,0,W,36,0,urgent ? "#992517" : "#641e12");
+      const left=56;
+      label(x,title,left+w/2,19,sz,GOLD,{f:BODY,w:900},Math.min(1,(w-14)/nameWidth(title,sz)));
+      while (news.length && news[0].until<now) news.shift();
+      if (!news.length && picked?.until>now)
+        label(x,picked.text,(W+w+left)/2,19,16,PAPER,{f:BODY,w:900});
+      const room=(W-w-left-12)/Math.min(2,news.length || 1);
+      news.forEach(({text,plus},i)=>{
+        if (i>1) return;
+        const center=left+w+room*(i+.5), width=nameWidth(text,21), k=Math.min(1,(room-10)/(width+(plus?36:0)));
+        label(x,text,center-(plus?18*k:0),19,21,PAPER,{f:BODY,w:900},k);
+        if (plus) label(x,"+1",center+(width/2+5)*k,19,21,GOLD,{f:BODY,w:900},k);
+      });
     }
-    box(x, -33, -23, 66, 46, 13, "#34160e", 3, GOLD);
-    label(x, clock, 0, 0, left >= 100 ? 26 : 32, left <= 5 ? "#ff7851" : PAPER, { o: INK });
+    if (m?.count) {
+      const y=v.cy;
+      box(x,cx-27,y-25,54,50,20,"#861e13",2,GOLD);
+      label(x,String(m.count),cx,y+1,32,PAPER,{w:900,f:BODY});
+      labels.push({x:cx,y,w:28,h:26});
+    }
+    if (see || net.over) return;
+    const held=net.ball && net.ready && (net.lock || net.aiming);
+    const jx=clamp(joy?.x0 ?? j,r+8,W-r-8), jy=clamp(joy?.y0 ?? by,r+8,H-r-8);
+    const covered=(x0,y0)=>labels.some(q=>Math.abs(q.x-x0)<r+q.w && Math.abs(q.y-y0)<r+q.h);
+    x.save();
+    const faded=covered(jx,jy);
+    if (faded) x.globalAlpha=.25;
+    oval(x,jx,jy,r+6,r+6,"#56240e99",2,"#fff3dcaa");
+    for (let i=0;i<4;i++) {
+      x.save(); x.translate(jx,jy); x.rotate(i*TAU/4);
+      x.beginPath(); x.moveTo(-6,-r+9); x.lineTo(0,-r+4); x.lineTo(6,-r+9); line(x,3,PAPER); x.restore();
+    }
+    const u=jx+stickX*r*.54, t=jy+stickY*r*.54;
+    if (!faded) oval(x,u,t+3,r*.5,r*.5,"#8e4116");
+    oval(x,u,t,r*.5,r*.5,lg(x,u,t-24,u,t+24,PAPER,"#f5b540"),2,PAPER);
+    x.restore(); x.save();
+    const dim=covered(bx,by);
+    x.globalAlpha=held ? dim ? .72 : 1 : .30;
+    if (!dim) oval(x,bx,by+4,r,r,"#782718");
+    oval(x,bx,by,r,r,held ? RED : "#452017",3,PAPER);
+    oval(x,bx,by,r-6,r-6,null,1,"#fff3dc99");
+    if (held) label(x,"丟",bx,by+1,40*size,PAPER);
+    else if (!dim && (net.my?.[28] || net.ball)) { // 手上有球但對手都在泡泡裡：先亮球，不能丟
+      x.globalAlpha=1;
+      put(x,riceS(),bx,by,size);
+    }
     x.restore();
-    const msg = bannerT > 0 ? banner : p && !p.hp ? "場外撿球，丟回去！" : focus > .6 ? "最後單挑" : team ? "第 " + (rd || 1) + " 局　搶兩勝" : "挨三下就出局";
-    if (portrait && !see) {
-      label(x, msg, cx, H - 143, 17, GOLD, rim);
-      if (team) for (const i of [0, 1]) {
-        const X = cx + (i ? 1 : -1) * 92, n = i ? b : a;
-        if (n) label(x, n + " 人", X, 66, 14, i ? "#ff9a80" : "#93d1ff", rim);
-      }
-    }
-    else {
-      const r = (W - v.z * 1140) / 2, y = small ? 100 : 165;
-      if (!portrait && r >= 91) {
-        label(x, D.MAPS[map].n, r / 2, y, small ? 17 : 21, GOLD, rim);
-        const sub = team ? "第 " + (rd || 1) + " 局" : "大亂丟";
-        label(x, sub, r / 2, y + 29, small ? 20 : 25, PAPER, rim);
-        if (team) for (const i of [0, 1]) {
-          const X = r / 2 + (i ? 20 : -20);
-          oval(x, X, y + 65, 16, 16, i ? RED : BLUE, 2.5); label(x, String(i ? b : a), X, y + 65, 18, PAPER, rim);
-        }
-      }
-      if (focus > .6 || bannerT > 0 || p && !p.hp) {
-        const space = cx - 125 * s - 126, mid = W - 126 - space / 2;
-        label(x, msg, space > 95 ? mid : cx, space > 95 ? small ? 26 : 41 : 68, 18, GOLD, rim, space > 95 ? Math.min(1, space / ([...msg].length * 19)) : 1);
-      }
-    }
-    if (net.over) {
-      const t = team ? tn(m.last) + (m.ph === "end" ? "贏了！" : "拿下一局") : left ? "勝負揭曉" : "時間到";
-      box(x, cx - 150, v.cy - 36, 300, 72, 17, "#42170ded", 3, GOLD);
-      label(x, t, cx, v.cy, Math.min(38, 266 / [...t].length), GOLD, { o: INK, lw: 6, f: BODY, w: 900 });
-    }
-    if (see || !p) return;
-    const jx = clamp(joy?.x0 ?? W - bx, size * 68, cx - size * 65), jy = clamp(joy?.y0 ?? by, size * 70 + 60, H - size * 69);
-    const dx = joy ? joy.x - joy.x0 : 0, dy = joy ? joy.y - joy.y0 : 0;
-    const k = 33 * size / stick;
-    put(x, stickS(), jx, jy, size); put(x, knobS(), jx + dx * k, jy + dy * k, size);
-    const ball = net.ball, power = net.power(now), cd = net.P.b.cd;
-    put(x, keyS(ball ? "丟" : "接", ball ? RED : GOLD), bx, by + (aim ? 4 : 0), size * (aim ? .92 : 1), 0, !p.hp && !ball || net.P.b.stun ? .48 : 1);
-    if (ball) put(x, riceS(ball, power === 1), bx + 33 * size, by - 36 * size, size);
-    if (power > 0) arc(x, bx, by, 53 * size, power, GOLD, 6);
-    put(x, keyS("翻滾", PAPER), rx, ry, size * .77, 0, cd || !p.hp ? .45 : 1);
-    if (e.feel?.hintAlpha && p.hp) {
-      x.globalAlpha = e.feel.hintAlpha;
-      label(x,"拖著走",jx,H-13,14,PAPER,rim);
-      label(x,ball ? "放開丟" : "點一下接",bx,H-13,14,PAPER,rim);
-      x.globalAlpha = 1;
-    }
-    if (cd) arc(x, rx, ry, 38 * size, 1 - cd / 2, GOLD, 5);
+    labels.push({x:jx,y:jy,w:r+8,h:r+8,pad:true},{x:bx,y:by,w:r+8,h:r+8,pad:true});
+  }
+  function result(x,now) {
+    const m=net.latest, {cx,cy,W}=v, local=e.c.local, self=net.players[me];
+    const loss=m.lose || e.c.final?.lose || [], idle=m.inactive || [];
+    const rows=m.b.filter(q=>!e.g.cpu?.[q[0]]).sort((a,b)=>idle.includes(a[0])-idle.includes(b[0]) || b[8]-a[8]);
+    const i=rows.findIndex(q=>q[0]===me);
+    const scores=team ? m.sc.map((n,j)=>tn(j)+" "+n).join(" 比 ") :
+      rows.slice(Math.max(0,i-2),Math.max(3,i+3)).map(q=>(q[0]===me?"你":who(q[0]))+" "+q[8]).join("　");
+    const drink=e.c.P?.(me)?.dry ? "喝一口飲料" : "喝一口";
+    const lost=loss.includes(me), tie=m.teamTie || !team && !idle.length && rows.every(q=>q[8]===rows[0][8]);
+    const score=i>=0 ? rows[i][8] : 0;
+    const verdict=local ? who(me)+" 打中 "+score+" 球" : see || !self ? "終場比分" :
+      lost ? (idle.includes(me) ? "你沒操作" : team ? tn(self.tm)+"輸了" : "你 "+score+" 分最低")+"，"+drink :
+      tie ? "平手，免喝" : "你 "+score+" 分，免喝";
+    if (!e.el.hasAttribute("aria-label")) e.el.setAttribute("aria-label",verdict+"。"+scores);
+    const width=Math.min(W-54,540);
+    const hint=!see && !skipped && !fx.calm && now-finishAt<420;
+    box(x,cx-width/2,cy-58,width,hint ? 140 : 116,20,"#66190df5",2,GOLD);
+    const center=(s,y,n,c)=>label(x,s,cx,y,n,c,{f:BODY,w:900},Math.min(1,(width-28)/nameWidth(s,n)));
+    center(verdict,cy-16,30,GOLD);
+    center(scores,cy+23,20,PAPER);
+    if (hint) center("點一下略過慢動作",cy+59,15,PAPER);
   }
   return {
     off: [e.sess.on("back", () => { net.rejoin = true; }), e.sess.on("w", apply)],
     end() { if (!see) for (const k in listeners) removeEventListener(k, listeners[k]); },
     step(x, dt, W, H) {
       const resized = W !== v.W || H !== v.H;
-      if (resized) v = layout(W, H, see, team);
-      const now = performance.now(), rt = e.raw || dt; T += dt; bannerT -= dt;
+      if (e.finished && !resized) return;
+      if (resized) v = layout(W, H);
+      const now = performance.now(), rt = e.raw || dt;
       direction();
-      const ev = net.step(now, rt, mx, my);
+
+      if (net.latest?.ph==="end" && finishAt==null) finishAt=now;
+      const slow=finishAt!=null && !skipped && !fx.calm && now-finishAt<420;
+      const at=slow ? finishAt+(now-finishAt)*.3 : now;
+      const ev=net.step(at,slow ? rt*.3 : rt,mx,my);
       if (ev) { roster(); pending.push(...ev); }
-      // 定格只停畫面，期間的碰球和命中等恢復再播。
-      if (!resized && fx.stop > 0 && !fx.calm) return;
-      for (const [kind, , h] of pending) if (kind === "land") impact(h.data);
-      let a = 0, b = 0;
+      if (aim && net.aiming && !aim.opening) {
+        const angle=manual();
+        if (angle!=null) {
+          net.lock=net.target(net.players[me],angle);
+          if (now>=nextAim) { net.send({k:"aim",a:angle}); nextAim=now+100; }
+        }
+      }
+      if (!x || now<holdUntil && !resized && !pending.length) return;
+      for (const [kind,shot,h] of pending) if (kind==="land" && h.data[1]===h.data[2]) react(h.data[4],h.id,shot);
+      if (aim?.opening && net.ready) { aim.opening=false; aim.at=now; net.press(now); }
+      if (!net.aiming && !aim?.opening) aim=null;
       for (const p of order) {
-        if (p.hp && !p.away) { if (p.tm === 0) a++; else b++; }
-        if (p.id === me && net.charging) p.a = manual() ?? net.aim(now);
-        else if (p.id === me && mouse) p.a = angle(mouse[0] - v.cx - X(p) * v.z, mouse[1] - v.cy - Y(p) * v.z);
-        else if (Math.hypot(p.vx, p.vy) > 60 && !p.row[17]) p.a = Math.atan2(p.vy, p.vx);
+        if (p.id===me && net.ball) p.a=manual() ?? net.aim() ?? p.a;
+        else if (p.row[5]) p.a=p.row[3];
+        else if (!(p.kick>now) && p.vx*p.vx+p.vy*p.vy>3600) p.a=Math.atan2(p.vy,p.vx);
       }
-      const duel = order.length > 2 && a + b === 2 && (!team || a === 1) && !net.over;
-      focus = lerp(focus, +duel, 1 - Math.exp(-dt * 5));
-      if (duel) { const was = pulse; pulse = (pulse + rt) % .84; if (pulse < was || was < .16 && pulse >= .16) sfx("cup"); }
-      const wood = woodS();
-      for (let i = 0; i < W; i += 500) for (let j = 0; j < H; j += 500) put(x, wood, i + 250, j + 250);
-      for (const i of [-1, 1]) {
-        const X = v.cx + i * (v.cx - (v.portrait ? 25 : v.small ? 90 : 106));
-        if (v.W >= 350 && (i > 0 || !v.portrait)) put(x, lanternS(), X, v.portrait ? 29 : v.small ? 35 : 55, v.portrait ? .45 : v.small ? .63 : .95, .05 * Math.sin(T * 2 + i));
+      labels.length=tags.length=hands.length=bonuses.length=0;
+      labels.push({x:28,y:28,w:28,h:28});
+      x.save();
+      field(x,now);
+      hud(x,now);
+      const self=net.players[me];
+      while (points.length && now-points[0].at>=700) points.shift();
+      for (const pt of points) {
+        const p=net.players[pt.id], y=Math.max(50,v.cy+Y(p)*v.z-50*v.z-(fx.calm ? 0 : (now-pt.at)*.042));
+        const u=v.cx+X(p)*v.z+(p===self ? 42 : 0);
+        bonuses.push({x:u,y,w:16,h:12});
       }
-      if (focus > .01) { x.fillStyle = "#130703"; x.globalAlpha = focus * .68; x.fillRect(0, 0, W, H); x.globalAlpha = 1; }
-      field(x, now, pending); hud(x, now, a, b); pending.length = 0;
+      for (const p of net.list || []) if (p!==self && !p.away) badge(p,now);
+      for (const tag of tags) drawBadge(x,tag);
+      for (const {x:u,y} of bonuses) {
+        box(x,u-15,y-11,30,22,9,RED);
+        label(x,"+1",u,y+1,16,PAPER,{w:900,f:BODY});
+      }
+      x.save(); x.translate(v.cx,v.cy); x.scale(v.z,v.z);
+      for (const hand of hands) heldBall(x,hand);
+      x.restore();
+      if (self && !self.away) {
+        badge(self,now);
+        drawBadge(x,tags[tags.length-1]);
+      }
+      if (finishAt!=null && net.over) {
+        // 多人局由共用結算牌顯示。
+        if (e.c.local || see) result(x,now);
+        if (!slow) e.finished=true;
+        x.restore(); pending.length=0; return;
+      }
+      x.restore();
+      pending.length=0;
     }
   };
 }

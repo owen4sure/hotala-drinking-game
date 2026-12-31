@@ -31,6 +31,7 @@ console.log(dir);
 try {
   const page = await browser.newPage({serviceWorkers:"block", reducedMotion:"reduce",viewport:{width:390,height:760}});
   let file = "home";
+  page.on("console",m=>{if(m.text().startsWith("畫面出錯")) errors.push([file,m.text()]);});
   page.on("pageerror",e=>errors.push([file,e.stack]));
   await page.route("**/*",r=>r.request().url().startsWith(origin+"/") ? r.continue() : r.abort());
   await page.addInitScript(()=>localStorage.setItem("ht.mute","1"));
@@ -39,6 +40,7 @@ try {
   await page.waitForFunction(()=>window.App?.sess?.mode==="solo");
   await page.evaluate(async ()=>{
     const {cast}=await import("/shared/look.js");
+    const {GAMES}=await import("/shared/games.js");
     const s=App.sess;
     clearTimeout(s.tm);
     ["鹹酥雞加辣","小芳","老王","小林","阿珠","隔壁桌的阿強"].forEach((name,i)=>s.T.addPlayer("guest"+i,name,cast(i+3),1));
@@ -50,6 +52,8 @@ try {
     window.simulate=(k,local)=>{
       now=base;
       const data=JSON.parse(initial);
+      const {max,passMax,localMax}=GAMES[k];
+      data.players.length=Math.min(data.players.length,max||12,local?passMax||localMax||12:12);
       data.mode=local?"local":"room";
       data.code="TEST";
       const real=new s.constructor(local?"local":"solo",[],data);
@@ -69,14 +73,21 @@ try {
         const secret=[];
         if(S.g && ph==="end") view.players.forEach(p=>delete p.bot);
         if(!local && S.g && ph!=="end"){
-          const fields={gossip:["Q","to","sp"],sheep:["h","bad","fib","mine"],never:["a","ct","my"],minor:["fst","my"],chain:["books","see"],react:["R","seq","yes"],spy:["word","w","spy"],draw:["word","w2"],liar:["d"],far:["a"],fib:["a","f"],stroke:["word"],soup:["bt"],wave:["tg"],sneak:["card0","mid0","card","mid","log"],sign:["K","W","D","X","O","M"],quip:["D"],king:["deck"],mine:["bad"]};
+          const fields={gossip:["Q","to","sp"],sheep:["h","bad","fib","mine"],never:["a","ct","my"],minor:["fst","my"],chain:["books","see"],react:["R","seq","yes"],spy:["word","w","spy"],draw:["word","w2","rooms","options","choice"],liar:["d"],far:["a"],fib:["a","f"],stroke:["word"],soup:["bt"],wave:["tg"],sneak:["card0","mid0","card","mid","log"],sign:["K","W","D","X","O","M"],quip:["D"],king:["deck"],mine:["bad"]};
           if(k==="brow" && ph==="play" && view.g.q.length>S.g.hit.length)throw Error("額頭題目");
           if(k==="cipher" && view.g.key.some((x,i)=>x!=null && !(i in S.g.op)))throw Error("暗號底牌");
-          if(k==="shrimp" && Object.keys(view.g.bets||{}).length)throw Error("押注");
+          if(k==="shrimp"){
+            if(view.g.rk) throw Error("提前公開名次");
+            if(ph==="bet" && (view.g.bets || view.g.tr || Object.values(view.g.v).some(x=>x!==1))) throw Error("押注未保密");
+            if(ph==="race" && JSON.stringify(view.g.bets)!==JSON.stringify(S.g.bets)) throw Error("起跑後押注不符");
+          }
           if(k==="haunt" && ph==="ask" && view.g.ok!=null)throw Error("追逐答案");
-          if(k==="raid" && ph==="ask" && S.g.seer && view.g.mv!=null)throw Error("酒桶招式");
+          if(k==="raid" && ph==="ask" && view.g.mv!==S.g.mv)throw Error("酒桶招式");
           if(k==="letter" && view.g.box.some(([id],i)=>id && !(ph==="show" && i===S.g.i)))throw Error("匿名信作者");
+          if(k==="draw" && ph==="draw") secret.push(...S.g.rooms.map(r=>r.word));
+          if(k==="draw" && ph==="recap" && view.g.word!==S.g.recap[0][1]) throw Error("回顧答案不符");
           for(const f of fields[k]||[]){
+            if(k==="draw" && ph==="recap" && f==="word") continue;
             if(view.g[f]!=null && (f!=="d" || Object.keys(view.g[f]).length)) throw Error(k+" 公開 "+f);
             if(["w","word","w2","bt","a","f"].includes(f) && !(k==="fib" && ph==="vote")) secret.push(...[S.g[f]].flat().filter(x=>typeof x==="string"&&x.length>=2));
           }
@@ -95,15 +106,27 @@ try {
             save(ph);
           }
           if(ph==="end") break;
+          if(k==="brawl" && ph==="ready"){
+            real.act("go");
+            if(S.g.ph!=="count") throw Error("亂鬥未進倒數");
+            continue;
+          }
           if(k==="deep"){ real.act("ask");save(ph);break; }
+          if(k==="brawl" && ph==="play" && !L.played.has(S.host))
+            L.msg(S.host,{k:"i",r:g.r,rd:L.w.rd,n:1,x:1,y:0});
+          if(k==="timer" && ph==="play" && !(S.host in g.v)) real.act("score",1);
           T.P(S.host).bot=1;
           if(L.kind && !L.pre){
             now+=33; L.loop();
+          } else if(k==="snake" && ph==="count"){
+            now=g.countEnd || g.due;
+            if(!T.pump() || S.g.ph!=="play") throw Error("酒蟲倒數未開打");
+            real.changed();
           } else {
-            const at=Math.min(T.dueAt(),real.paintBot());
+            const at=Math.min(T.dueAt(),real.paintBot?.() ?? Infinity);
             if(k==="draw" && ph==="draw" && real.ink?.length>shots.draw.ink.length)save(ph);
             if(isFinite(at)){
-              now=Math.min(now+3000,Math.max(at,now)); real.paintBot();
+              now=Math.min(now+3000,Math.max(at,now)); real.paintBot?.();
               if(T.pump()) real.changed();
             } else {
               now+=2200; const act={recap:"more",read:"serve",ask:"give",ready:"go",set:"light",talk:"tovote",out:"more",show:"more"}[ph];
@@ -131,6 +154,13 @@ try {
         for(const m of Object.values(x.pos)) s.emit("pos",m);
       };
       return x.secret;
+    };
+    window.freezeBrawl=()=>{
+      const {frame,now:end}=shots.end;
+      if(frame.k!=="brawl" || frame.l!==0) throw Error("缺少零秒終幀");
+      now=frame.at;
+      s.emit("w",frame);
+      return end-now;
     };
   });
   await page.setViewportSize({width:1280,height:720});
@@ -204,7 +234,7 @@ try {
                   if(size<23.99)small.push([node.textContent.slice(0,15),size,e.tagName,e.className,e.parentElement.className,e.parentElement.parentElement.className]);
                   if(b.left< -2||b.right>innerWidth+2||b.top< -2||b.bottom>innerHeight+2)outside.push(node.textContent.slice(0,15));
                 }
-                for(const el of root.querySelectorAll(".tvp,.tvp .pan,.tvp .books,.tvp .two2,.tva .arc")){
+                for(const el of root.querySelectorAll(".readTV,.readTV .readResult,.tvp,.tvp .pan,.tvp .books,.tvp .two2,.tva .arc")){
                   if(el.scrollHeight>el.clientHeight+4 || el.scrollWidth>el.clientWidth+4)clipped.push([el.className,el.scrollWidth-el.clientWidth,el.scrollHeight-el.clientHeight]);
                 }
                 return {text:root.innerText,small,outside,clipped};
@@ -235,7 +265,7 @@ try {
               }
               if(process.env.OUT && !process.env.SMALL)await page.screenshot({path:dir+"/"+file,quality:78});
             };
-            if(role==="tv" && ph==="end")assert.equal(await page.locator(".tvp[data-round=end]").count(),1,k+" 未顯示結算");
+            if(role==="tv" && ph==="end")assert.equal(await page.locator(k==="timer"?".readTV .readResult":".tvp[data-round=end]").count(),1,k+" 未顯示結算");
             if(role==="fan")assert.equal(await page.locator(".fanb").count(),1);
             if(local && k==="spy" && ph==="word")assert.equal(await page.locator(".handOver").count(),1);
             if(local && ph==="pal")await page.locator(".pan .rvl").waitFor({state:"detached",timeout:1500});
@@ -274,10 +304,18 @@ try {
     await page.setViewportSize({width:1280,height:720});
     await page.evaluate(()=>{simulate("brawl",false);present("tv","play");});
     await page.locator(".tva canvas").waitFor({timeout:2500});
-    await page.evaluate(()=>{framesIn();present("tv","end");});
-    await page.locator(".fin").waitFor({timeout:1000});
+    await page.evaluate(()=>framesIn());
+    await page.waitForTimeout(150);
+    // 亂鬥由伺服器留住終幀兩秒，再交給結算。
+    const hold=await page.evaluate(()=>freezeBrawl());
+    assert(hold>=1950 && hold<=2100,"伺服器終幀 "+hold);
+    const frame=()=>page.locator(".tva canvas").first().evaluate(el=>el.toDataURL());
+    await page.waitForTimeout(100);
+    const frozen=await frame();
     await page.waitForTimeout(1950);
-    assert.equal(await page.locator(".fin").count(),1,"結束太快");
+    assert(await frame()===frozen,"時間到畫面還在動");
+    assert.equal(await page.locator(".tvp[data-round=end]").count(),0,"結束太快");
+    await page.evaluate(()=>present("tv","end"));
     await page.locator(".tvp[data-round=end]").waitFor({timeout:1500});
   }
   console.log(log.length,"畫面",errors.length,"異常",JSON.stringify(errors.slice(0,3)));

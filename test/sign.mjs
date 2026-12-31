@@ -1,19 +1,159 @@
-// 掛招牌：發牌公平、不洩漏作者、作者不投自己、逾時補件、有人先走、3 到 12 人都打得完
-import { deal, judge, sketch, LEN, PIC, TXT, INK_MAX } from "../shared/sign.js"; import { Table, freshState } from "../shared/engine.js"; import { SHOPS, IDEAS, DOODLES } from "../shared/content.js";
-let clock = 1e12; Date.now = () => clock; let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log("✗", m); } }, eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + " " + JSON.stringify(a));
-for (const s of SHOPS) ok([...s].length <= LEN, "店名太長 " + s); ok(new Set(SHOPS).size === SHOPS.length && new Set(IDEAS).size === IDEAS.length, "重複"); DOODLES.forEach((d, i) => eq(sketch(d), d, "塗鴉 " + i + " 過不了檢查")); ok(sketch([[0, 5, 1]]) === null && sketch([]) === null && sketch("x") === null && sketch([[0, 5, ...Array(INK_MAX).fill(1)]]) === null, "壞的畫要擋"); eq(sketch([[99, 99, -5, 2000]]), [[12, 44, 0, 1000]], "超出範圍要收回來"); eq(sketch([[3, 0, 5, 6]]), [[3, 0, 5, 6]], "倒色"); eq(sketch([[3, 0, 5, 6, 7, 8]]), [[3, 1, 5, 6, 7, 8]], "倒色只能一個點");
-eq(judge({ a: 0, b: 1, c: 1 }, ["a", "b", "c"], 0), { n: [1, 2], w: 1, tie: 0, pct: [33, 67] }, "多數贏"); eq(judge({ a: 0, b: 1 }, ["b", "a"], 0).w, 1, "平手看誰先被投"); eq(judge({}, [], 1).w, 1, "沒人投台上的留下");
-const mk = (n, mode = "room", bot = false) => { const T = new Table(freshState(mode)); for (let i = 0; i < n; i++) T.addPlayer("p" + i, "玩家" + i, [0, 0], bot); T.S.host = "p0"; T.act("p0", "lob", "sign"); T.act("p0", "start"); return T; }, A = (T, p, a, x) => T.act(p, a, x, T.S.g.r), G = (T, p) => T.viewFor(p).g, I = n => [[0, 9, 100 + n, 100, 500, 500 + n]];
-for (let n = 3; n <= 12; n++) for (let z = 0; z < 30; z++) { const T = mk(n), ids = T.S.g.ids, D = ids.map(i => [i, 0]), o = deal(T, ids, D.length > PIC ? D : [...D, [null, 0]], PIC), use = {}; for (const i of ids) { ok(o[i].length === PIC || n === 3 && o[i].length === 3, n + " 人發的張數 " + o[i].length); ok(new Set(o[i]).size === o[i].length, "同一張發兩次"); ok(o[i].every(k => (D[k] || [])[0] !== i), "拿到自己畫的"); o[i].forEach(k => use[k] = (use[k] || 0) + 1); } ok(Math.max(...Object.values(use)) - Math.min(...ids.map((_, k) => use[k] || 0)) <= 3, n + " 人發得不平均 " + JSON.stringify(use)); }
-{ const T = mk(4), P = ["p0", "p1", "p2", "p3"]; ok(T.S.g.ph === "draw", "開局"); ok(G(T, "p0").idea.length === 4 && !JSON.stringify(G(T, "tv")).includes(T.S.g.idea.p0[0]), "點子只給自己");
-  A(T, "p0", "ink", "壞的"); ok(!("p0" in T.S.g.v), "壞的畫不收"); P.forEach((p, i) => A(T, p, "ink", I(i))); ok(T.S.g.ph === "write", "都畫完就下一步 " + T.S.g.ph);
-  A(T, "p0", "done"); ok(!("p0" in T.S.g.v), "一個都沒寫不能交"); for (const p of P) { A(T, p, "text", p + "甲"); A(T, p, "text", p + "甲"); ok(T.S.g.W[p].length === 1, "重複的不收"); } ok(!JSON.stringify(G(T, "p1")).includes("p0甲"), "看得到別人寫的"); A(T, "p0", "text", "長".repeat(40)); ok([...T.S.g.W.p0[1]].length === LEN, "太長要截"); A(T, "p0", "text", "p0丙"); ok(T.S.g.v.p0, "三個就滿"); A(T, "p0", "text", "p0丁"); ok(T.S.g.W.p0.length === 3, "最多三個"); for (const p of ["p1", "p2", "p3"]) A(T, p, "done"); ok(T.S.g.ph === "make", "寫完拼招牌");
-  for (const p of P) { const o = G(T, p).opt; ok(o.d.length === PIC && o.t.length === TXT, "選擇張數"); ok(!o.t.some(t => t.startsWith(p)), "拿到自己寫的"); } A(T, "p0", "hang", [9, 0, 0]); A(T, "p0", "hang", [0, 0, 77]); A(T, "p0", "hang", "x"); ok(!T.S.g.M.p0, "亂選不收"); P.forEach((p, i) => A(T, p, "hang", [i % 3, 0, i])); ok(T.S.g.ph === "vote" && G(T, "p0").all === 3, "四塊打三戰");
-  let k = 0, prev; while (T.S.g.ph !== "end" && k++ < 10) { const g = T.S.g, s = [...g.s], V = P.filter(i => !s.includes(i)); if (prev) ok(s[g.top] === prev, "贏的要留在原位"); const v = G(T, V[0]); ok(!v.s && !v.M && v.two.length === 2 && !v.two[0].by && !/"p\d"/.test(JSON.stringify(v.two)), "投票時洩漏作者"); eq(G(T, s[1]).own, 1, "知道自己在台上"); A(T, s[0], "vote", 0); ok(!(s[0] in g.v), "作者不能投"); A(T, V[0], "vote", 5); A(T, V[0], "vote", 1); { const z = G(T, V[1]); ok(!JSON.stringify([z.v, z.need]).includes(V[0]) && Object.values(z.v).join() === "9" && !JSON.stringify(G(T, "tv").need).includes('"p'), "看不到誰投了、投哪邊"); } A(T, V[1], "vote", 1); ok(T.S.g.ph === "show" && T.S.g.w === 1, "投完開票"); ok(G(T, V[0]).two[0].by.length === 3, "開票看得到作者"); prev = s[1]; clock += 20000; T.pump(); }
-  const g = T.S.g; ok(g.ph === "end" && k === 3 && g.champ === prev && g.L[0].id === prev && g.L[0].d && g.L.length === 4, "冠軍 " + k); ok(!g.lose.includes(g.champ) && g.lose.every(i => g.best[i] === 0), "喝的人"); ok(T.S.players.some(p => p.wins), "功臣算贏"); ok(!g.D && !g.K && !g.M, "結束要清掉大的資料"); ok(JSON.stringify(T.viewFor("p0")).length < 60000, "結束的資料太大"); }
-{ const T = mk(5); let n = 0; while (T.S.g.ph !== "end" && n++ < 40) { clock += 95000; T.pump(); ok(n > 1 || T.S.g.ph === "write", "沒人畫"); if (T.S.g.ph === "make") ok(G(T, "p0").opt.d.every(Array.isArray) && G(T, "p0").opt.t.every(Boolean), "老闆補件"); } ok(T.S.g.ph === "end" && !T.S.g.lose.length, "全部逾時也會結束，沒人投就沒人喝 " + T.S.g.lose); }
-{ const T = mk(4), P = ["p0", "p1", "p2", "p3"]; P.forEach((p, i) => A(T, p, "ink", I(i))); P.forEach(p => { A(T, p, "text", "都一樣"); A(T, p, "done"); }); ok(T.S.g.X.filter(x => x[1] === "都一樣").length === 1, "一樣的店名只留一個"); ok(P.every(p => { const o = G(T, p).opt; return o.d.length === PIC && o.t.length === TXT; }), "留一個以後還夠選"); }
-{ const T = mk(4); A(T, "p1", "hurry"); A(T, "p0", "hurry"); ok(T.S.g.endAt > clock + 60000, "沒人畫好不能催"); A(T, "p2", "ink", I(1)); A(T, "p1", "hurry"); ok(T.S.g.endAt > clock + 60000, "不是房主不能催"); A(T, "p0", "hurry"); ok(T.S.g.endAt === clock + 10000 && T.S.g.ph === "draw", "催了剩十秒"); clock += 11000; T.pump(); A(T, "p3", "ink", I(3)); ok(T.S.g.K.p3, "剛好到時間自動交的收得到"); }
-for (const [n, who] of [[3, 0], [4, 1], [6, 3]]) for (const at of ["draw", "write", "make", "vote", "show"]) { const T = mk(n, "room"); for (const p of T.S.players) p.bot = p.id !== "p" + who; let k = 0, went = 0; while (T.S.g && T.S.g.ph !== "end" && k++ < 6000) { clock += 250; if (!went && T.S.g.ph === at) { went = 1; T.setOn?.("p" + who, false); T.leave?.("p" + who); T.drop?.("p" + who); } T.pump(); } ok(!T.S.g || T.S.g.ph === "end", `${n} 人，${at} 時走一個就卡住 ${T.S.g?.ph}`); }
-let big = 0; for (let n = 3; n <= 12; n++) { const T = mk(n, "solo", true); T.S.players[0].bot = false; let k = 0; const t0 = clock; while (T.S.g.ph !== "end" && k++ < 6000) { clock += 250; T.pump(); big = Math.max(big, JSON.stringify(T.S).length); } ok(T.S.g.ph === "end", n + " 人電腦陪練 " + T.S.g.ph); if (n === 12) ok(clock - t0 < 11 * 60000, "十二人太久 " + (clock - t0) / 60000); }
-console.log(bad ? `掛招牌：${bad} 個問題` : `掛招牌 ok：店名 ${SHOPS.length}、點子 ${IDEAS.length}、塗鴉 ${DOODLES.length}，最大狀態 ${big / 1000 | 0} KB`); process.exit(bad ? 1 : 0);
+import assert from "node:assert/strict";
+import { Table, freshState } from "../shared/engine.js";
+
+let clock = 1e12;
+Date.now = () => clock;
+const act = (T, p, a, x) => T.act(p, a, x, T.S.g.r);
+const view = (T, p = "tv") => T.viewFor(p).g;
+function table(n, mode = "room") {
+  const T = new Table(freshState(mode));
+  for (let i = 0; i < n; i++) T.addPlayer("p"+i, "玩家"+i, [0,0]);
+  return T;
+}
+function mk(n, mode) {
+  const T = table(n, mode);
+  assert(T.act("p0", "lob", "sign"));
+  assert(T.act("p0", "start"));
+  return T;
+}
+function time(T) {
+  assert(T.S.g.due > clock, "缺少下一步倒數");
+  clock = T.S.g.due;
+  T.pump();
+}
+function next(T) {
+  const g = T.S.g;
+  assert.equal(g.ph, "end");
+  clock = g.since + 1999;
+  assert(!act(T,"p0","next"));
+  clock++;
+  for (const p of T.here) assert(T.act(p,"next",null,g.r));
+  assert.equal(T.S.g.ph, "make");
+}
+
+assert(!table(2).can("sign"));
+for(const n of [11,12]) assert(!table(n).can("sign"));
+assert(!table(5,"local").can("sign"));
+assert(!table(5,"solo").can("sign"));
+{
+  const T = mk(5);
+  for (let i=0; i<10 && T.S.g.ph!=="end"; i++) time(T);
+  assert.equal(T.S.g.void, "idle");
+  assert(!T.S.sip && T.S.players.every(p => !p.sips && !p.wins && !p.rounds));
+  next(T);
+}
+{
+  const T = mk(5);
+  act(T,"p0","touch");
+  T.drop("p1",false,true);
+  assert(T.roster.includes("p1") && !T.S.g.void);
+  for(let i=0;i<10 && T.S.g.ph!=="end";i++) time(T);
+  assert(T.S.g.void && !T.S.g.lose.length);
+  assert(!T.S.sip && T.S.players.every(p => !p.sips && !p.wins));
+}
+import { sketch, PIC, TXT, INK_MAX } from "../shared/sign.js"; import { SHOPS, IDEAS, DOODLES } from "../shared/content.js";
+let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log("✗", m); } }, eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + " " + JSON.stringify(a));
+for (const s of SHOPS) ok([...s].length <= 12, "店名太長 " + s); ok(new Set(SHOPS).size === SHOPS.length && new Set(IDEAS).size === IDEAS.length, "重複"); DOODLES.forEach((d, i) => eq(sketch(d), d, "塗鴉 " + i + " 過不了檢查")); ok(sketch([[0, 5, 1]]) === null && sketch([]) === null && sketch("x") === null && sketch([[0, 5, ...Array(INK_MAX).fill(1)]]) === null, "壞的畫要擋"); eq(sketch([[99, 99, -5, 2000]]), [[12, 44, 0, 1000]], "超出範圍要收回來"); eq(sketch([[3, 0, 5, 6]]), [[3, 0, 5, 6]], "倒色"); eq(sketch([[3, 0, 5, 6, 7, 8]]), [[3, 1, 5, 6, 7, 8]], "倒色只能一個點");
+assert.equal(bad,0);
+const name=p=>"招牌第"+p.slice(1)+"號";
+const vote=(T,p,x)=>act(T,p,"vote",view(T,p).cards.findIndex(c=>c.t===name(x)));
+for(let n=3;n<=10;n++){
+  let T=mk(n);
+  const ids=T.ids,old=T.S.g.r;
+  for(const x of [" ","！",null,9]) act(T,"p0","text",x);
+  assert.deepEqual(T.S.g.v,{});
+  for(const p of ids){
+    act(T,p,"text",name(p));
+    if(p==="p0") assert(!JSON.stringify(view(T)).includes(name(p)));
+  }
+  assert.equal(T.S.g.ph,"vote");
+  assert(!T.act("p0","vote",1,old));
+  for(const p of [...ids,"tv"]){
+    const v=view(T,p);
+    assert(!v.orders);
+    assert.deepEqual(v.cards.map(c=>c.t).sort(),ids.map(name).sort());
+    for(const c of v.cards) assert.deepEqual(c,{t:c.t,own:c.t===name(p)});
+  }
+  ids.forEach((p,i)=>{
+    vote(T,p,p);
+    assert(!(p in T.S.g.v));
+    vote(T,p,ids[(i+1)%n]);
+    if(i===1){
+      const before=view(T);
+      T=new Table(structuredClone(T.S));
+      assert.deepEqual(view(T).cards,before.cards);
+      assert(!view(T).orders);
+    }
+  });
+  assert.equal(T.S.g.ph,"name");
+  assert(!T.S.g.mutual);
+  assert.deepEqual(T.S.g.top,ids);
+  time(T);
+  assert.equal(T.S.g.ph,"end");
+  assert(T.S.g.tab.length===n && T.S.g.tab.every(x=>x.n===1));
+  assert(!T.S.sip);
+  next(T);
+}
+{
+  const T=mk(5);
+  for(const p of T.ids) act(T,p,"text",name(p));
+  for(const p of T.ids) vote(T,p,p==="p0"?"p1":"p0");
+  assert.deepEqual(T.S.g.tab.map(x=>x.n),[4,1,0,0,0]);
+  assert.equal(T.S.g.tab[0].id,"p0");
+  assert.deepEqual(T.S.g.top,["p0"]);
+  act(T,"p2","name","p3");act(T,"p0","name","p0");assert.deepEqual(T.S.g.v,{});
+  act(T,"p0","name","p1");
+  assert.equal(view(T).mutual,undefined);assert.equal(view(T,"p0").choice,name("p1"));assert(!view(T).picks);
+  assert.deepEqual(T.S.g.lose,["p1"]);
+  assert(T.ids.every(p=>T.P(p).sips===+(p==="p1")));
+}
+{
+  const T=mk(5),g=T.S.g;
+  act(T,"p0","text","長".repeat(30));
+  assert.equal(g.v.p0,"長".repeat(12));
+  act(T,"p1","text","同名");
+  act(T,"p2","text","同 名！");
+  time(T);
+  assert.equal(view(T).cards.length,2);
+  time(T);
+  assert.equal(g.ph,"end");
+  assert.deepEqual(g.tab.map(z=>z.n),[0,0,0,-1,-1]);assert.deepEqual(g.lose,["p3","p4"]);
+}
+{
+  const T=mk(6),g=T.S.g;
+  for(const p of T.ids) act(T,p,"text",name(p));
+  vote(T,"p0","p5");
+  vote(T,"p1","p2");
+  T.drop("p5",false,true);
+  assert(view(T).cards.some(c=>c.t===name("p5")));
+  assert.equal(view(T,"p0").cards[g.v.p0].t,name("p5"));
+  assert.equal(view(T,"p1").cards[g.v.p1].t,name("p2"));
+  time(T);
+  assert.deepEqual(g.top,["p2"]);time(T);
+  assert.equal(g.ph,"end");
+  assert(g.tab.some(x=>x.id==="p5")); assert(g.departed.includes("p5"));
+}
+{
+  const T=mk(6), seen=new Set();
+  for(let i=0;i<24;i++){
+    const g=T.S.g;
+    assert(!seen.has(g.q)); seen.add(g.q);
+    act(T,"p0","text","！！！");
+    assert(!("p0" in g.v));
+    act(T,"p1","text","好吃");act(T,"p2","text","真的好吃");
+    time(T);
+    assert.deepEqual(g.need||view(T).need,["p1","p2"]);
+    vote(T,"p0","p1");assert(!("p0" in g.v));
+    time(T);assert.deepEqual(g.lose,["p0","p3","p4","p5"]);
+    next(T);
+  }
+}
+for(const n of [3,4,10]){
+  const T=mk(n),ids=T.ids,g=T.S.g;
+  ids.forEach(i=>act(T,i,"text",name(i)));
+  ids.forEach((p,i)=>vote(T,p,ids[(i+1)%n]));
+  assert.deepEqual(g.top,ids);
+  ids.forEach((p,i)=>act(T,p,"name",ids[(i+1)%n]));
+  assert.equal(g.ph,"end");assert.deepEqual(g.lose,ids);
+  assert(ids.every(p=>T.P(p).sips===1));
+}

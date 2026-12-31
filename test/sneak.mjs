@@ -1,28 +1,127 @@
-// 誰偷喝：祕密不外洩、動手的順序、每種結局誰喝、對局公平
 import assert from "node:assert/strict";
 import { Table, freshState } from "../shared/engine.js";
-import { deckOf, resolve, judge, legal, ROLE } from "../shared/sneak.js";
-for (let n = 3; n <= 12; n++) for (const b of [true, false]) { const D = deckOf(n, b); assert.equal(D.length, n + 3, "牌數 " + n); assert(D.filter(k => k === "thief").length < n / 2 + 1); assert(D.every(k => ROLE[k])); assert(n < 6 || D.filter(k => k === "pair").length === 2); assert.equal(D.includes("goat"), b && n > 3); }
-// 看監視器的看到原本的牌；換牌的看到換完的；亂換的在後面，所以換牌的不知道自己又被換
-{ const g = { ids: [..."abcdef"], card0: { a: "cam", b: "swap", c: "mix", d: "thief", e: "drunk", f: "guest" }, mid0: ["thief", "goat", "guest"], v: { a: ["d"], b: "d", c: ["b", "f"], d: 1, e: 1, f: "a" } }, r = resolve(g);
-  assert.deepEqual(r.info.a.see, [["d", "thief"]]); assert.deepEqual(r.info.b, { with: "d", now: "thief" }); assert.equal(r.card.d, "swap"); assert.equal(r.card.f, "thief"); assert.equal(r.card.b, "guest"); assert.equal(r.card.e, "goat"); assert.equal(r.mid[1], "drunk"); assert.deepEqual(r.info.e, { took: 1 }); assert.deepEqual(r.info.d.see, [["m1", "goat"]]); assert(!legal(g, "d", 1.5) && legal(g, "d", 2) && !legal(g, "a", ["a"]) && !legal(g, "a", [0, 0]) && !legal(g, "c", ["b", "b"]) && !legal(g, "c", ["c", "b"]) && !legal(g, "b", "b") && !legal(g, "e", "x") && !legal(g, "b", "zz")); }
-{ const C = { a: "thief", b: "goat", c: "guest", d: "cam" }, I = [..."abcd"], j = v => judge(I, C, v);
-  assert.equal(j({ a: "b", c: "b", d: "a", b: "a" }).how, "goat"); let r = j({ b: "a", c: "a", d: "c", a: "c" }); assert.equal(r.how, "caught"); assert.deepEqual(r.lose, ["a"]); r = j({ a: "c", b: "c", c: "d", d: "a" }); assert.equal(r.how, "escape"); assert.deepEqual(r.lose, ["b", "c", "d"]); r = j({ a: "b", b: "c", c: "d", d: "a" }); assert.equal(r.how, "escape"); assert.deepEqual(r.hit, []);
-  const N = { a: "swap", b: "mix", c: "guest", d: "cam" }; r = judge(I, N, { a: "b", b: "c", c: "d", d: "a" }); assert.equal(r.how, "none"); r = judge(I, N, { a: "b", b: "c", c: "b", d: "a" }); assert.equal(r.how, "wrong"); assert.deepEqual(r.lose, ["a", "c"]); }
-// 任何人的手機都不能收到別人的牌
-const mk = n => { const T = new Table(freshState("room")); for (let i = 0; i < n; i++) T.addPlayer("p" + i, "人" + i, [0, 0]); T.act("p0", "lob", "sneak"); T.act("p0", "start"); return T; }, act = (T, p, a, x) => T.act(p, a, x, T.S.g.r);
-const how = {};
-for (let z = 0; z < 600; z++) {
-  const n = 3 + z % 10, T = mk(n), G = T.S.g, K = { ...G.card0 };
-  for (const id of [...G.ids, "tv", "zz"]) { const v = T.viewFor(id).g, s = JSON.stringify(v); assert(!("card0" in v) && !("mid0" in v) && !("card" in v) && !("log" in v), "漏牌"); if (K[id]) { assert.equal(v.me, K[id]); if (v.mates) for (const m of v.mates) assert.equal(K[m], K[id]); } else assert.equal(v.me, null); assert(s.length < 4000); }
-  assert.equal(act(T, "p1", "night", "p1") && "p1" in T.S.g.v && K.p1 !== "thief", false);
-  const bots = GB => { for (const id of G.ids) { const b = GB.bot(T, T.S.g, id); if (b) act(T, id, b[0], b[1]); } }; const { GAMES } = await import("../shared/games.js"); bots(GAMES.sneak);
-  assert.equal(T.S.g.ph, "talk", "晚上沒結束 " + n); for (const id of [...G.ids, "tv"]) { const v = T.viewFor(id).g; assert(!("card" in v) && !("mid" in v) && !("log" in v) && !("card0" in v)); assert(!v.info || !("p0" in v.info)); }
-  act(T, "p1", "claim", "cam"); assert.equal(T.viewFor("p2").g.claim.p1, "cam"); act(T, "p1", "claim", "xx"); act(T, "p1", "claim", "cam"); assert(!("p1" in T.S.g.claim)); act(T, "p1", "tovote"); assert.equal(T.S.g.ph, "talk"); act(T, "p0", "tovote"); assert.equal(T.S.g.ph, "vote"); act(T, "p1", "vote", "p1"); assert(!("p1" in T.S.g.v)); bots(GAMES.sneak); assert.equal(T.S.g.ph, "end"); how[T.S.g.how] = (how[T.S.g.how] || 0) + 1;
-  // 牌一張都沒少
-  assert.deepEqual([...Object.values(T.S.g.card), ...T.S.g.mid].sort(), [...G.deck].sort());
+import { FULL,GOAL } from "../shared/sneak.js";
+let clock=1e12; Date.now=()=>clock;
+for(const mode of ["local","room","solo"])for(const n of [2,3,4,6,10,12]){
+  const T=new Table(freshState(mode));
+  for(let i=0;i<n;i++) T.addPlayer("p"+i,"玩家"+i,[0,0]);
+  assert.equal(T.can("sneak"),mode==="room"&&n>=3);
 }
-console.log("亂投六百局的結局", how); for (const k of ["caught", "escape", "goat", "none", "wrong"]) assert(how[k], "沒出現過 " + k);
-// 沒人動手也會自己走完
-{ const T = mk(5); for (let i = 0; i < 9 && T.S.g.ph !== "end"; i++) { T.S.g.due = 1; T.pump(); } assert.equal(T.S.g.ph, "end"); }
-console.log("誰偷喝 PASS");
+for(const n of [3,4,5,6,8,10,12])for(const end of ["caught","escape","tie","idle","short","gone","silent"]){
+  const T=new Table(freshState("room"));
+  for(let i=0;i<n;i++)T.addPlayer("p"+i,"玩家"+i,[0,0]);
+  T.begin("sneak");
+  const g=T.S.g,t=g.ids.find(i=>g.card0[i]==="thief"),guests=g.ids.filter(i=>i!==t);
+  const act=(p,a,x)=>T.act(p,a,x,g.r),tick=()=>{clock=g.due;T.pump();};
+  assert.equal(g.due-clock,3000);assert.equal(GOAL,5);assert.equal(FULL,5);
+  assert(guests.every(i=>g.card0[i]==="guest"));
+  const secret=()=>{
+    for(const p of [...T.ids,"tv"]){
+      const v=T.viewFor(p).g;
+      for(const k of ["card0","card","log","mid0","taps","info","drops","held","release","mine"])assert(!(k in v));
+      assert.equal(v.me,g.peek?g.card0[p]||null:undefined);assert.equal(v.wine,g.wine);
+    }
+  };
+  secret();tick();secret();assert.equal(g.endAt-clock,15000);
+  if(end==="idle") act(guests[0],"hold");
+  if(end!=="idle"){
+    act(t,"lift");act(t,"hold");act(t,"hold");act(t,"cancel");act(t,"hold");assert(!g.drops.length);
+    for(let j=0;j<5;j++){
+      for(const i of guests){act(i,"hold");act(i,"lift");}
+      if(j===4&&end==="short")break;
+      const before=T.viewFor("tv").g;
+      act(t,"lift");assert.equal(g.wine,5-j);
+      assert.deepEqual(T.viewFor("tv").g,before);
+      clock+=j?2000:120;act(t,"hold");secret();
+      assert.equal(g.wine,4-j);
+      assert.equal(T.viewFor("tv").g.wine,4-j);
+      assert.equal(T.viewFor(t).g.progress,j+1);
+      assert(guests.every(p=>!("progress" in T.viewFor(p).g)));
+    }
+  }
+  if(!g.wine)assert.equal(g.due-clock,1000);
+  if(g.ph==="night")tick();
+  if(end==="idle"||end==="short"){
+    assert.equal(g.ph,"end");assert.equal(g.wine,end==="idle"?5:1);
+    assert.deepEqual(g.lose,[t]);assert.equal(T.P(t).sips,1);assert(g.short);continue;
+  }
+  assert.equal(g.ph,"vote");secret();assert.equal(g.due-clock,10000);
+  act(t,"vote",t);assert(!Object.keys(g.v).length);clock++;
+  if(end==="gone"){T.drop(t,false,true);assert.equal(g.how,"none");assert.deepEqual(g.lose,[]);continue;}
+  for(const p of g.ids){
+    if(end==="silent"&&p!==t)continue;
+    const to=end==="tie"?T.next(p):end==="caught"&&p!==t?t:p===guests[0]?t:guests[0];
+    act(p,"vote",to);
+    if(g.ph!=="end"){secret();act(p,"vote",T.next(to));assert.equal(g.v[p],to);}
+  }
+  if(g.ph==="vote")tick();
+  assert.equal(g.wine,0);
+  assert.equal(g.how,end==="silent"?"none":end==="caught"?"caught":"escape");
+  assert.deepEqual(g.lose,g.how==="none"?[]:g.how==="caught"?[t]:guests.filter(i=>g.votes[i]!==t));
+  if(end==="silent")assert.deepEqual([...g.nap].sort(),guests.sort());
+  for(const p of g.ids)assert.equal(T.P(p).sips,+(g.lose.includes(p)||!!g.nap?.includes(p)));
+}
+
+// 同一條連線依序送達，倒數跨界、轉向取消、重送都不可多扣。
+for(const ms of [120,180,250,400,600,800]) for(const lag of [0,50,150,300]){
+  const T=new Table(freshState("room"));
+  for(const id of ["a","b","c","d"])T.addPlayer(id,id);
+  T.begin("sneak");
+  const g=T.S.g,p=T.ids.find(i=>g.card0[i]==="thief"),r=g.r;
+  const send=(a,t)=>{clock=t;T.act(p,a,null,r);};
+  send("hold",g.due-900+lag);clock=g.due;T.pump();
+  for(let j=0;j<5;j++){
+    if(j===2){send("cancel",clock+50);send("hold",clock+100);assert.equal(g.wine,3);}
+    const up=clock+(j?2000:70);
+    send("lift",up+lag);send("lift",clock);
+    send("hold",Math.max(clock,up+ms));send("hold",clock);
+    assert.equal(T.viewFor("tv").g.wine,4-j);
+    assert(clock-up-ms<=300);
+  }
+  assert.equal(g.ph,"night");clock=g.due;T.pump();assert.equal(g.ph,"vote");
+}
+
+// 最後一人保留原倒數，漏投不會重複記帳。
+for(const count of [0,3,4]){
+  const T=new Table(freshState("room"));
+  for(const p of ["a","b","c","d"]) T.addPlayer(p,p);
+  T.begin("sneak");
+  const g=T.S.g, thief=T.ids.find(p=>g.card0[p]==="thief");
+  const tap=(p,a,x)=>T.act(p,a,x,g.r);
+  tap(thief,"hold");clock=g.due;T.pump();
+  const start=clock;
+  for(let i=0;i<5;i++){
+    tap(thief,"lift");tap(thief,"hold");assert.equal(g.wine,4-i);
+    if(i<4)clock+=2000;
+  }
+  assert.equal(clock-start,8000);
+  clock=g.due-1;T.pump();assert.equal(g.ph,"night");
+  clock++;T.pump();clock+=500;
+  for(const p of T.ids.slice(0,count)) tap(p,"vote",T.next(p));
+  if(count===3) assert.equal(g.due-clock,9500);
+  if(count===4) assert.equal(g.ph,"end");
+  else {clock=g.due;T.pump();}
+  assert.equal(g.ph,"end");
+  for(const p of T.ids.slice(count)) assert.equal(T.P(p).sips,1);
+  for(const p of T.ids) assert(T.P(p).sips<=1);
+  for(const p of T.ids) assert(tap(p,"next","ready"));
+  assert.equal(T.dueAt(),g.since+2000);
+  clock+=1999;T.pump();assert.equal(T.S.g.ph,"end");
+  clock++;T.pump();assert.equal(T.S.g.ph,"night");
+}
+
+// 一直亂點，只能扣第一格。
+{
+  const T=new Table(freshState("room"));
+  for(const id of ["a","b","c"]) T.addPlayer(id,id);
+  T.begin("sneak");
+  const g=T.S.g,thief=T.ids.find(i=>g.card0[i]==="thief");
+  const tap=a=>T.act(thief,a,null,g.r);
+  tap("hold");clock=g.due;T.pump();
+  for(let i=0;i<6;i++){
+    tap("lift");tap("hold");assert.equal(g.wine,4);
+    clock+=1999;
+  }
+  clock++;tap("lift");tap("hold");assert.equal(g.wine,3);
+  clock=g.due;T.pump();assert.deepEqual(g.lose,[thief]);
+}

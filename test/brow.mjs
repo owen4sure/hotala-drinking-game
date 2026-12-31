@@ -1,41 +1,386 @@
-// 貼額頭：配對公平、點頭偵測、詞不外洩、兩支手機同時按、犯規、離席、分隊、一支手機
-import { pairs, rounds, nod, sky, FOUL } from "../shared/brow.js"; import { Table, freshState } from "../shared/engine.js"; import { BROW } from "../shared/content.js";
-let clock = 1e12; Date.now = () => clock; let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log("✗", m); } }, eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + " " + JSON.stringify(a));
-for (let n = 2; n <= 12; n++) { const L = pairs(Array.from({ length: n }, (_, i) => i)), s = new Set(L.flatMap(x => [x.t, ...x.by])); ok(s.size === n && L.every(x => !x.by.includes(x.t)), n + " 人配對"); ok(L.length <= 6, n + " 人太多輪"); if (n <= 5) ok(new Set(L.map(x => x.t)).size === n, "每人猜一次"); }
-{ const R = rounds(["a", "b", "c"], ["x", "y"]); ok(R.filter(r => "abc".includes(r.t)).length === R.length / 2, "兩隊猜一樣多次"); ok(R.every(r => !r.by.includes(r.t) && r.by.length), "隊友演"); }
-// 手機的姿勢：橫拿貼額頭（左橫、右橫）、直拿，低頭和仰頭都要認得；拿起來的過程不能誤判
-const near = (a, b) => Math.abs(a - b) < .02;
-ok(near(sky(0, -90)[0], 1) && near(sky(0, 90)[0], -1) && near(sky(90, 0)[1], 1) && near(sky(0, 0)[2], 1), "天空方向");
-const run = L => { const D = nod(), out = []; let t = 0; for (const [z, ms] of L) for (const e = t + ms; t < e; t += 16) { const v = D(z, t); if (v) out.push(v); } return out; };
-eq(run([[1, 500], [.1, 600], [-.8, 300], [0, 500], [-.7, 300], [0, 500], [.8, 300], [.1, 500]]), [1, 1, -1], "點頭點頭仰頭"); eq(run([[1, 800], [.7, 400]]), [], "還平放在桌上不算"); eq(run([[0, 500], [-.8, 3000]]), [1], "一直低著頭只算一次"); eq(run([[0, 500], [-.8, 40], [0, 400]]), [], "晃一下不算"); for (const m of [-.2, 0, .15, .35]) eq(run([[m, 1500], [m - .62, 250], [m, 500], [m - .62, 250], [m, 500], [m + .62, 250], [m, 400]]), [1, 1, -1], "貼的角度偏 " + m);
-eq(run([[.2, 500], [-.15, 400], [.5, 400], [.2, 400]]), [], "講話時頭小幅晃動不算");
-{ const D = nod(); let t = 0, n = 0; for (let i = 0; i < 4000; i++) { t += 16; const g = -80 + Math.sin(i / 7) * 9, b = 5 + Math.sin(i / 11) * 8; if (D(sky(b, g)[2], t)) n++; } eq(n, 0, "自然晃動一分鐘不誤判"); }
-{ const D = nod(), L = []; let t = 0; const go = (b, g, ms) => { for (const e = t + ms; t < e; t += 16) { const v = D(sky(b, g)[2], t); if (v) L.push(v); } }; go(0, -88, 500); go(180, 50, 300); go(0, -88, 500); go(0, -45, 300); eq(L, [1, -1], "橫拿超過九十度，角度翻面也認得"); }
-const mk = (n, mode = "room", o = 0) => { const T = new Table(freshState(mode)); for (let i = 0; i < n; i++) T.addPlayer("p" + i, "玩家" + i, [0, 0]); T.S.host = "p0"; T.act("p0", "lob", "brow"); T.act("p0", "opt", o); T.act("p0", "start"); return T; }, A = (T, p, a, x) => T.act(p, a, x, T.S.g.r), go = (T, ms) => { clock += ms; T.pump(); }, G = (T, p) => T.viewFor(p).g;
-{ const T = mk(4), g = () => T.S.g, t = g().t, by = g().by[0], w = T.ids.filter(i => i !== t && i !== by); ok(g().ph === "ready" && g().ops.length === 4, "開局"); A(T, by, "cat", g().ops[0]); ok(g().ph === "ready", "只有猜的人能選"); A(T, t, "cat", 99); ok(g().ph === "ready", "亂選"); A(T, t, "cat", g().ops[1]); ok(g().ph === "count", "倒數"); go(T, 5001); ok(g().ph === "play" && g().q.length === 3, "開始");
-  ok(!G(T, "tv").q.length && !JSON.stringify(G(T, "tv")).includes(g().q[0]), "大螢幕看不到詞"); eq(G(T, by).q, g().q.slice(0, 1), "搭檔只看得到現在的詞"); eq(G(T, t).q.length, 3, "猜的人先拿到後面的詞，換詞不用等網路"); ok(!T.viewFor(w[0]).lq.length, "抽題紀錄不外洩");
-  A(T, w[0], "mark", [0, 1]); ok(!g().hit.length, "旁邊的人不能按"); A(T, t, "mark", [0, 1]); A(T, by, "mark", [0, 1]); eq(g().hit, [1], "兩支手機同時按只算一次"); clock += 300; A(T, by, "mark", [1, 1]); eq(g().hit, [1], "換人按要隔久一點"); clock += 700; A(T, by, "mark", [1, 0]); eq(g().hit, [1, 0], "搭檔也能按"); clock += 1000;
-  A(T, w[0], "foul", 2); A(T, w[0], "foul", 2); eq(g().hit, [1, 0, 2], "犯規只算一次"); A(T, by, "foul", 3); eq(g().hit.length, 3, "演的人不能吹自己"); for (let i = 3; i < 8; i++) A(T, w[0], "foul", i); eq(g().hit.length, 2 + FOUL, "犯規次數有限"); for (const x of [null, [], ["0", 1], { 0: 4 }, 5]) A(T, t, "mark", x); eq(g().hit.length, 2 + FOUL, "亂傳");
-  go(T, 45400); ok(g().ph === "recap" && g().n === 1, "時間到"); A(T, w[0], "fix", 1); eq(g().hit[1], 0, "旁邊的人不能改"); A(T, t, "fix", 1); A(T, t, "fix", 99); A(T, by, "fix", 0); A(T, by, "fix", 0); ok(g().n === 2 && G(T, "tv").fx[1] === t, "誤判可以改，全桌看得到"); { const q = G(T, "tv").q.length; A(T, by, "more"); eq([g().got[t], g().got[by], g().got[w[0]][1]], [[2, 1], [2, 1], 0], "猜的演的一起拿分"); ok(q === 2 + FOUL + 1, "結束就公布"); } let n = 0; while (g().ph !== "end" && n++ < 40) go(T, 60000); ok(g().ph === "end" && g().log.length === 4 && g().tab.length === 4, "沒人按也會結束"); ok(g().lose.length && g().lose.every(i => i !== t), "最低的喝"); }
-{ const T = mk(6, "room", 1), g = () => T.S.g; ok(g().A && g().L.length === 6 && g().len === 60, "分隊"); const s = g().A.includes(g().t) ? 0 : 1; ok(g().by.length === 2, "隊友一起演"); A(T, g().t, "cat", g().ops[0]); go(T, 5001); A(T, g().t, "mark", [0, 1]); let n = 0; while (g().ph !== "end" && n++ < 60) go(T, 61000); eq(g().winner, s, "多的那隊贏"); eq([...g().lose].sort(), [...(s ? g().A : g().B)].sort(), "輸的整隊喝"); }
-for (const n of [2, 3, 5, 7]) for (const who of ["t", "by"]) { const T = mk(n), g = () => T.S.g; A(T, g().t, "cat", g().ops[0]); go(T, 5001); const z = who === "t" ? g().t : g().by[0]; T.drop(z, false, true); let k = 0; while (T.S.g && g().ph !== "end" && k++ < 60) { ok(T.on(g().t) || g().ph === "recap" || g().ph === "play", "輪到不在的人"); ok(!g().by.includes(g().t), "自己演給自己猜"); go(T, 61000); } ok(!T.S.g || g().ph === "end", n + " 人走一個就卡住"); }
-{ const T = mk(3, "local"), g = () => T.S.g; let n = 0; ok(!g().due, "一支手機等人按才開始"); while (g().ph !== "end" && n++ < 20) { if (g().ph === "ready") A(T, "p0", "cat", g().ops[0]); else if (g().ph === "play") { A(T, "p0", "mark", [0, 1]); go(T, 61000); } else if (g().ph === "recap") A(T, "p0", "more"); else go(T, 5001); } ok(g().ph === "end" && !g().lose.length, "一支手機玩完，一樣多就沒人喝"); }
-{ const T = mk(2), g = () => T.S.g, a = g().t; A(T, a, "cat", g().ops[0]); go(T, 5001); A(T, a, "mark", [0, 1]); let n = 0; while (g().ph !== "end" && n++ < 20) go(T, 61000); ok(g().lose.length === 1 && g().lose[0] !== a, "兩個人只算自己猜的"); }
-// 每輪都等到自動選題和回顧結束，不靠玩家跳過壓低秒數。
-for (const mode of [0, 1]) {
-  const T = mk(10, "room", mode), start = clock, seen = [];
-  for (let step = 0; step < 60 && T.S.g.ph !== "end"; step++) {
-    const g = T.S.g;
-    if (g.ph === "play") {
-      seen.push(g.t);
-      ok(!g.by.includes(g.t) && g.by.length > 0, "大桌每輪都有搭檔");
-      ok(!G(T, "tv").q.length && G(T, g.by[0]).q.length === 1, "大桌大螢幕不出題，搭檔只見當題");
-      A(T, g.by[0], "mark", [0, 1]);
-    }
-    go(T, T.dueAt() - clock);
-  }
-  eq(seen.sort(), [...T.ids].sort(), "十人各猜一次");
-  ok(T.S.g.ph === "end" && clock - start < 265000, "十人自動換手四分半內結束");
-  ok(T.ids.every(i => !T.P(i).sips), "全桌同分不喝");
+import assert from "node:assert/strict";
+import { Table, freshState } from "../shared/engine.js";
+
+let clock = 1e12;
+Date.now = () => clock;
+const act = (T, p, a, x) => T.act(p, a, x, T.S.g.r);
+const view = (T, p = "tv") => T.viewFor(p).g;
+function table(n, mode = "room") {
+  const T = new Table(freshState(mode));
+  for (let i = 0; i < n; i++) T.addPlayer("p"+i, "玩家"+i, [0,0]);
+  return T;
 }
-console.log(bad ? `貼額頭：${bad} 個問題` : `貼額頭 ok：${BROW.length} 類 ${BROW.flatMap(b => b[1]).length} 個詞`); process.exit(bad ? 1 : 0);
+function mk(n, mode) {
+  const T = table(n, mode);
+  assert(T.act("p0", "lob", "brow"));
+  assert(T.act("p0", "start"));
+  return T;
+}
+function time(T) {
+  assert(T.S.g.due > clock, "缺少下一步倒數");
+  clock = T.S.g.due;
+  T.pump();
+}
+function next(T) {
+  const g = T.S.g;
+  assert.equal(g.ph, "end");
+  clock = g.since + 1999;
+  assert(!act(T,"p0","next"));
+  clock++;
+  for (const p of T.here) assert(T.act(p,"next",null,g.r));
+  assert.equal(T.S.g.ph, "ready");
+}
+
+assert(!table(2-1).can("brow"));
+assert(!table(5,"local").can("brow"));
+assert(!table(2,"solo").can("brow"));
+{
+  const T = mk(2);
+  for (let i=0; i<10 && T.S.g.ph!=="end"; i++) time(T);
+  assert.equal(T.S.g.void, "idle");
+  assert(!T.S.idleUntil);
+  assert(!T.S.sip && T.S.players.every(p => !p.sips && !p.wins && !p.rounds));
+  next(T);
+}
+{
+  const T = mk(2);
+  assert(!act(T,"p0","touch"));
+  start(T);
+  T.drop("p1",false,true);
+  assert.deepEqual(T.S.g.lose,["p1"]);
+  assert.equal(T.P("p0").wins,1);
+}
+
+function start(T) {
+  const g=T.S.g;
+  assert.equal(g.ph,"ready");
+  act(T,g.by[0],"start");
+  assert.equal(g.ph,"ready");
+  act(T,g.t,"start");
+  assert.equal(g.ph,"lift");
+  assert.equal(g.due-clock,3000);
+  clock+=2999;
+  act(T,g.refs[0],"hit");
+  assert(!view(T,g.t).word && !g.n);
+  time(T);
+  assert.equal(g.ph,"play");
+  assert(g.word);
+}
+function solve(T,ref) {
+  const g=T.S.g, points=g.pt[g.side], end=g.due, word=g.word;
+  act(T,ref,"hit");
+  assert.equal(g.pt[g.side],points+1);
+  assert.equal(g.ph,"lift");
+  assert.equal(g.options,null);
+  assert.equal(g.last.word,word);
+  for(const id of [...T.ids,"tv"]) assert(!view(T,id).word&&!view(T,id).options);
+  act(T,g.t,"pick",0);act(T,ref,"hit");if(!T.local) act(T,ref,"foul");
+  assert.equal(g.pt[g.side],points+1);
+  time(T);
+  assert.equal(g.due,end+1200);
+  assert.notEqual(g.word,word);
+}
+for(const ms of [500,1000]){
+  const T=mk(4),g=T.S.g;
+  start(T);
+  clock=g.due-ms;
+  act(T,g.by[0],"hit");time(T);
+  assert.equal(g.log[0].n,1);
+  assert.equal(g.ph,"ready");
+  assert.equal(g.word,null);
+}
+for (let n=2;n<=12;n++) {
+  const T=mk(n),g=T.S.g,seen=new Set(),ms=[0,0];
+  assert.equal(g.coop,n<4);
+  assert.deepEqual([...g.A,...g.B].sort(),T.ids.sort());
+  for (let i=0;i<n;i++) {
+    const t=g.t, side=+g.B.includes(t), team=side?g.B:g.A;
+    assert(!seen.has(t));
+    seen.add(t);
+    assert.deepEqual(g.by,team.filter(p=>p!==t));
+    const refs=g.by;
+    assert.deepEqual(g.refs,refs);
+    start(T);
+    const due=g.due, ref=refs[0];
+    ms[side]+=due-clock;
+    for(const id of [...T.ids,"tv"]) {
+      assert.equal(view(T,id).word,id===t?g.word:undefined);
+      assert(!T.viewFor(id).lq?.length);
+    }
+    clock+=249;
+    act(T,ref,"hit");
+    assert.equal(g.ph,"play");
+    assert.equal(g.n,0);
+    clock++;
+    for(const id of T.ids.filter(p=>!refs.includes(p))) {
+      act(T,id,"hit");
+      act(T,id,"skip");
+    }
+    assert.equal(g.ph,"play");
+    assert.equal(g.n,0);
+    const old=g.r;
+    solve(T,ref);
+    assert.equal(g.n,1);
+    clock+=900;
+    assert(!T.act(ref,"hit",null,old));
+    act(T,ref,"skip");
+    assert.equal(g.ph,"lift");
+    time(T);
+    assert.equal(g.due,due+2400);
+    const afterSkip=g.r, points=g.pt[side];
+    for(let j=0;j<5;j++) act(T,ref,"skip");
+    assert.equal(g.r,afterSkip);
+    assert.equal(g.pt[side],points);
+    assert.equal(g.n,1);
+    if(n<4 && i===0) for(let j=0;j<6-n;j++){
+      clock+=900;
+      solve(T,ref);
+    }
+    clock=g.due;
+    act(T,ref,"hit");
+    assert.equal(g.log[i].n,n<4&&i===0?7-n:1);
+  }
+  assert.equal(g.ph,"end");
+  assert.deepEqual(ms,[60000,n<4?0:60000]);
+  assert.equal(g.log.length,n);
+  assert.deepEqual(g.lose,n>=4&&n%2?g.B:[]);
+  assert(T.ids.every(i=>T.P(i).sips===Number(g.lose.includes(i))));
+  next(T);
+}
+for (const n of [2,3,5,6,10]) {
+  const T=mk(n),g=T.S.g;
+  for(let i=0;i<n;i++){
+    start(T);
+    if(!i) for(let j=0;j<(n<4?5:1);j++){
+      clock+=900;
+      solve(T,g.refs[0]);
+    }
+    time(T);
+  }
+  assert.equal(g.ph,"end");
+  assert.deepEqual(g.lose,n<4?T.ids:g.B);
+  assert(T.ids.every(i=>T.P(i).sips===+g.lose.includes(i)));
+  if(n>=4) assert.equal(g.winner,0);
+}
+for(const n of [3,5]){
+  const T=mk(n),g=T.S.g,miss=g.t;
+  clock=g.due;
+  act(T,miss,"start");
+  assert(g.auto&&g.ph==="lift");
+  time(T);assert.equal(g.ph,"play");assert.equal(g.due-clock,g.ms);
+  time(T);
+  for(let i=1;i<n;i++){
+    start(T);
+    time(T);
+  }
+  assert(g.log[0].auto&&!g.log[0].miss);
+  assert.deepEqual(g.lose,n===3?T.ids:[]);
+  assert(T.ids.every(i=>T.P(i).sips===+(n===3)));
+}
+for (const n of [2,3,5,7]) for (const actor of [true,false]) {
+  const T=mk(n),g=T.S.g;
+  start(T);
+  const id=actor?g.by[0]:g.t;
+  T.drop(id,false,true);
+  if(n===2) assert.deepEqual(g.lose,[id]);
+  else assert(g.ph===(actor?"play":"ready") && !T.S.sip);
+  assert(!view(T).word);
+}
+{
+  const T=mk(5),g=T.S.g;
+  start(T);
+  const {t}=g;
+  T.addPlayer("late","晚到");
+  assert(!view(T,"late").word);
+  clock+=1000;
+  assert(!act(T,"late","hit"));
+  assert.equal(g.n,0);
+  T.lost(t);
+  T.addPlayer(t);
+  assert.equal(g.ph,"ready");
+  assert.notEqual(g.t,t);
+  assert(!view(T,t).word);
+  assert(!view(T).word && !T.S.sip);
+  while(g.ph!=="end") time(T);
+  next(T);
+  assert(T.S.g.ids.includes(t) && T.S.g.ids.includes("late"));
+}
+for(const n of [3,4]){
+  const T=mk(n,"local"),g=T.S.g;
+  for(let i=0;i<n;i++){
+    assert(!g.due && !view(T,g.t).word);
+    start(T);
+    assert(view(T,g.t).word);
+    clock+=1000;
+    solve(T,g.t);
+    assert.equal(g.n,1);
+    time(T);
+  }
+  assert.equal(g.ph,"end");
+  assert.deepEqual(g.lose,n===3?T.ids:[]);
+}
+import { BROW } from "../shared/content.js";
+for(let i=0;i<BROW.length;i++){
+  const T=table(4);
+  T.rnd=n=>n===BROW.length?i:0;
+  T.begin("brow");
+  const g=T.S.g;
+  assert.equal(g.cat,i);
+  assert(Array.isArray(g.by));
+  T.addPlayer("late","晚到");
+  assert.deepEqual(view(T,"late").by,g.L[0].by);
+  start(T);
+  const word=g.word;
+  assert(BROW[i][1].includes(word));
+  const points=g.pt[g.side];
+  clock+=900;
+  solve(T,g.refs[0]);
+  assert.equal(g.pt[g.side],points+1);
+  for(const p of [...T.ids,"late","tv"]){
+    const v=view(T,p);
+    assert.equal(v.pt[g.side],points+1);
+    assert.deepEqual(v.last,{word,hit:true,wrong:false});
+    if(p!==g.t) assert(!("word" in v));
+  }
+}
+
+// 猜題人離席立即換人，剩餘時間留給同隊。
+for(const who of ["ref","player"]) for(const leave of ["lost","drop"]) {
+  const T=mk(6), g=T.S.g;
+  start(T);
+  const id=who==="ref"?g.refs[0]:g.t, due=g.due;
+  if(leave==="lost") T.lost(id);
+  else T.drop(id,true,true);
+  clock+=1000;
+  if(who==="ref") {
+    assert(!act(T,id,"hit"));
+    solve(T,g.refs[1]);
+    assert.equal(g.n,1);
+  }
+  if(who==="ref") assert.equal(g.due,due+1200);
+  else {
+    assert.notEqual(g.t,id);
+    assert.equal(g.ph,"ready");
+    assert.equal(g.L.find((r,i)=>i>0&&r.side===0).ms,40000);
+  }
+  let steps=0;
+  while(g.ph!=="end" && steps++<30) {
+    if(g.ph==="ready" && T.active(g.t)) assert(act(T,g.t,"start"));
+    else {
+      const at=T.dueAt();
+      assert(Number.isFinite(at) && at>=clock);
+      clock=at;
+      assert(T.pump());
+    }
+  }
+  assert.equal(g.ph,"end",who+leave);
+  assert.equal(g.log.length,6);
+  console.log("貼額頭",who,leave,steps,"步結束");
+}
+
+{
+  const T=mk(2), g=T.S.g;
+  start(T);
+  clock+=1000;
+  act(T,g.by[0],"skip");time(T);
+  assert.equal(g.n,0);
+  clock+=1000;
+  for(let i=0;i<10;i++) act(T,g.by[0],"hit");
+  assert.equal(g.ph,"lift");
+  assert.equal(g.n,1);
+  assert.equal(g.pt[0],1);
+}
+{
+  const T=mk(4),g=T.S.g;
+  start(T);
+  clock+=1000;
+  for(const p of [g.t,...g.by,"tv"]) act(T,p,"foul");
+  assert.equal(g.ph,"play");
+  act(T,g.B[0],"foul");assert.equal(g.errors[0],1);assert.equal(g.n,0);
+  time(T);
+  clock+=1000;act(T,g.by[0],"hit");assert.equal(g.n,1);
+  act(T,g.B[0],"foul");act(T,g.B[1],"foul");
+  assert.equal(g.n,0);assert.equal(g.pt[0],0);assert.equal(g.errors[0],2);
+  time(T);
+  clock=g.due-1;act(T,g.by[0],"hit");
+  assert.equal(g.n,1);time(T);assert.equal(g.log[0].n,1);
+  assert.equal(g.ph,"ready");assert.equal(g.side,1);
+}
+{
+  const T=mk(5), g=T.S.g;
+  for(let i=0;i<5;i++){
+    start(T);
+    for(let j=0;j<[3,2,1,2,1][i];j++){clock+=1000;solve(T,g.by[0]);}
+    time(T);
+  }
+  assert.deepEqual(g.pt,[5,4]);
+  assert.equal(g.winner,0);
+  assert.deepEqual(g.lose,g.B);
+}
+{
+  const T=mk(4),g=T.S.g, id=g.t;
+  start(T);
+  T.drop(id,false,true);
+  assert.equal(g.ph,"end");
+  assert.deepEqual(g.lose,[id]);
+  assert(!T.P(g.by[0]).sips);
+}
+{
+  const T=mk(3),g=T.S.g;
+  act(T,"p0","touch");
+  for(let i=0;i<9&&g.ph!=="end";i++)time(T);
+  assert.equal(g.void,"idle");
+  assert(!T.S.idleUntil);
+  assert(!T.S.sip);
+}
+{
+  const T=mk(4),g=T.S.g;
+  for(let i=0;i<4;i++){
+    start(T);
+    clock+=1000;
+    solve(T,g.by[0]);
+    if(!i){clock+=1000;act(T,g.by[0],"skip");time(T);}
+    time(T);
+  }
+  assert.deepEqual(g.pt,[2,2]);
+  assert.deepEqual(g.errors,[1,0]);
+  assert.equal(g.winner,1);
+  assert.deepEqual(g.lose,g.A);
+}
+
+// 逐一核對每支手機的結算、回顧標題、喝酒名單和記帳。
+Object.assign(globalThis,{window:{},getComputedStyle:()=>({getPropertyValue:()=>""}),document:{addEventListener(){},documentElement:{},createElement:()=>({style:{},getContext:()=>null})},location:{search:"",hostname:"localhost"},addEventListener(){}});
+const {RoundSummary,Drinkers,Res}=await import("../js/play.js");
+const text=v=>Array.isArray(v)?v.map(text).join(""):v?.props?text(v.props.children):typeof v==="string"?v:"";
+function verify(T,who,title){
+  const S=T.S,g=S.g;
+  assert.deepEqual(g.lose,who);
+  assert.deepEqual(S.sip.who,who);
+  for(const me of T.ids){
+    const c={S,g:T.viewFor(me).g,me,ids:T.ids,P:i=>T.P(i),raw:i=>i,nm:i=>i,names:L=>L.join("、"),pic:()=>""};
+    const bill=RoundSummary({c}),top=text(Drinkers({c}));
+    assert(text(bill).includes(title),text(bill));
+    assert(text(Res({c})).includes(title),text(Res({c})));
+    for(const id of T.ids) assert.equal(top.includes(id),who.includes(id));
+    const rows=bill.props.children.find(v=>v?.props?.due);
+    assert.deepEqual([...rows.props.due],who);
+  }
+}
+for(const side of [0,1]){
+  const T=mk(4),g=T.S.g;
+  time(T);assert(g.auto);time(T);
+  while(g.ph!=="end"){
+    if(g.ph==="ready") start(T);
+    if(g.side===side){clock+=1000;solve(T,g.refs[0]);}
+    time(T);
+  }
+  verify(T,side?g.A:g.B,side?"藍隊":"紅隊");
+  assert.deepEqual(g.pt,side?[0,2]:[2,0]);
+}
+{
+  const T=mk(4),g=T.S.g;
+  start(T);
+  T.judge({},"未開始或離席",{winner:null,word:null},{hitLosers:[g.t]});
+  verify(T,[g.t],g.t);
+  assert.equal(T.P(g.by[0]).sips,0);
+}

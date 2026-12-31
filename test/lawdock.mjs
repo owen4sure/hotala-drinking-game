@@ -21,7 +21,7 @@ const server = createServer(async (q,r)=>{
     const body=await readFile(f);
     r.writeHead(200,{"content-type":mime});
     r.write(body);
-    if (f===resolve("js/app.js")) r.write("\nexport {ctx, Play, Tv, Sip, hanging};");
+    if (f===resolve("js/app.js")) r.write("\nexport {Root};");
     r.end();
   } catch { r.writeHead(404).end(); }
 });
@@ -40,36 +40,21 @@ try {
   await p.getByText("一支手機輪流玩",{exact:true}).click();
   await p.waitForFunction(()=>window.App);
   await p.evaluate(async()=>{
-    const {ctx,Play,Tv,Sip,hanging}=await import("/js/app.js"), {render,html}=await import("/vendor/preact.js");
+    const {Root}=await import("/js/app.js"), {render,html}=await import("/vendor/preact.js");
     await (await import("/js/play.js")).views();
     const root=document.getElementById("app");
     render(null,root);
     root.classList.remove("frontPage");
     document.documentElement.classList.add("no3d");
-    window.showSip=()=>{
-      const c=ctx(App.sess), s=c.S.sip;
-      const big=c.local || c.sess.screen;
-      if (!big && !s.who.includes(c.me)) return;
-      render(null,root);
-      App.sip={...s,big,k:s.id};
-      render(html`<${Sip} c=${c}/>`,root);
-      const label=root.querySelector(".sip").getAttribute("aria-label");
-      const n=root.querySelector(".sip .n").innerText;
-      render(null,root);
-      App.sip=null;
-      return {label,n,big};
-    };
     window.showEnd=({v,id,now})=>{
       render(null,root);
-      root.dataset.dish=v.game;
-      root.style.setProperty("--hanging",hanging(v.game));
-      const s=App.sess={S:v,mode:v.mode,me:id,screen:id==="tv",now:()=>now+30000,on:()=>()=>{}};
-      const c=ctx(s);
-      render(html`<${s.screen?Tv:Play} c=${c}/>`,root);
+      App.page="table"; App.sheet=App.sip=App.roundSip=null;
+      App.sess={S:v,mode:v.mode,me:id,up:true,screen:id==="tv",now:()=>now+30000,on:()=>()=>{},send:()=>false};
+      render(html`<${Root}/>`,root);
     };
   });
   await p.clock.install();
-  // 每款挑人最多的一種結局，輪到自己定規矩時，不必捲動就要按得到
+  // 每款挑人最多的一種結局，輪到自己定規矩時，收在結算最下面，捲到就要按得到，也不能蓋住再一局
   const best={};
   for (const x of cases) if (x.v.mode==="room" && x.id!=="tv" && !x.v.cup && x.v.players.some(p=>p.id===x.id&&p.on)) {
     const old=best[x.v.game]; if (!old || x.v.players.length>old.v.players.length) best[x.v.game]=x;
@@ -83,25 +68,10 @@ try {
       v.law={id:"L",ph:"pick",by:x.id,c:["甲","乙","丙"]};
       if (v.g.rdy) v.g.rdy={};
       current=`${k} ${width}x${height}`;
-      if (k === "timer") {
-        const clash = await p.evaluate(a => {
-          const sip = { who:[a.id], n:1, id:"test" };
-          App.sip = sip;
-          window.showEnd(a);
-          const open = () => !document.querySelector(".lawb") || !!document.querySelector(".lawb:not(:disabled)"), mine = open(); // 留在原位、先不能按
-          App.sip = null;
-          App.cheers = { ...sip, who:[a.v.players.find(p => p.id !== a.id).id] };
-          window.showEnd(a);
-          const other = open();
-          App.cheers = null;
-          return mine || other;
-        }, {...x,v});
-        if (clash) fail("喝酒或點名還沒收，規矩鍵要留在原位但不能按");
-      }
       await p.evaluate(a=>window.showEnd(a),{...x,v}); await p.clock.runFor(120);
-      let r; for(let t=0;t<10;t++) { r=await p.evaluate(()=>{const b=document.querySelector(".lawb.go"); if(!b) return "沒有選規矩的按鈕";
+      let r; for(let t=0;t<10;t++) { r=await p.evaluate(()=>{const b=document.querySelector(".ruleLink"); if(!b) return "沒有選規矩的按鈕"; b.scrollIntoView({block:"center"});
         const hit=(e,t)=>{const q=e.getBoundingClientRect(),h=document.elementFromPoint(q.left+q.width/2,q.top+q.height/2); if(!(h&&(h===e||e.contains(h)))) return t+"被蓋住 "+((h?h.tagName+"."+h.className+" "+h.id:"空")+JSON.stringify(q)); if(q.height<44) return t+"太矮 "+q.height; if(q.left<0||q.right>innerWidth+1) return t+"超出畫面"; if(e.scrollWidth>e.clientWidth+2) return t+"文字超出";};
-        const m=document.querySelector(".readyDock>.b:not(.pap)"); return hit(b,"選規矩")||(m?hit(m,"準備"):"沒有準備鍵")||"";}); if(!r) break; await new Promise(ok=>setTimeout(ok,100)); await p.clock.runFor(100); } // 畫布量完尺寸才定位，給一秒
+        const m=document.querySelector(".resultDock>.b:not(.pap)")||document.querySelector(".resultDock .dots,.resultDock span"); return hit(b,"選規矩")||(m?hit(m,"準備"):"沒有準備鍵")||"";}); if(!r) break; await new Promise(ok=>setTimeout(ok,100)); await p.clock.runFor(100); } // 畫布量完尺寸才定位，給一秒
       if (r) fail(r); n++;
       if (process.env.SHOT&&["stroke","cipher","draw"].includes(k)) await p.screenshot({path:`${process.env.SHOT}/law-${k}-${width}.png`});
     }

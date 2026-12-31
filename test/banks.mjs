@@ -113,32 +113,36 @@ assert(C.PAINTS.length>=25*12);
 assert.equal(C.LAW.length%3,0);
 console.log("檢查",count,"筆，跨玩法共用名詞",[...nouns.values()].filter(g=>g.size>1).length,"個");
 
-// 題號固定，從規則重算數字。
-function choose(n,r) {
-  let v=1;
-  for(let i=1;i<=r;i++) v=v*(n-i+1)/i;
-  return v;
+// 題號與答案固定，題庫另附猜測範圍。
+const {guesses} = await import("../shared/bank-num.js");
+const answers = [
+  8,10,78,3,38,3,361,48,144,108,88,36,37,75,42195,
+  305,12,274,1340,2377,732,244,17,6,300,50,243,224,147,206,
+  27,26,24,46,20,3,2,5,42,30,7,180,110,2,297,
+  600,12,13,14,12,508,828,9,634,333,93,135,8,12,47,
+  5,3,13,60,12,4,89,660,24,10,2450,24,212,2,78,
+  13,11,104,23,60,2,2,20,12,86,56,3,200,19,6,
+  4,768,21,8,2,21,4,4,4,7,7,7,5,2,32,
+  300,12,10,5,70,17,12,15,4,32,8,25,4,5,3,
+  7,2007,1996,1995,14,17,1978,1984,2002,2019,1962,1951,4,7,4,
+  10,2,10,7,2,7,1412,5,7,113,3,4,1,2,10,
+  4,3,4,9,1974,81,60,750,25,16,10,600,454,2934,3785,
+  568,1609,1852,200,72,120,13500,12,108000,82,2,8,4,440,24,
+  151,13,112,40,28,121,6,1500,3,5,9,4,4,15,9,
+  4,33,60,2,4,6,72,100,180,2,10,400,76,50,91,
+  16,40,300,13,32,4,108,54,10,
+];
+assert.equal(C.NUMS.length,219);
+assert.equal(C.QUIZ.length,353);
+assert.equal(guesses.size,219);
+assert(C.NUMS.filter(row=>row[0].includes("西元幾年")).length<=32);
+for (const term of ["首都","名產","夜市","乾杯"]) assert(C.QUIZ.filter(row=>row[0].includes(term)).length<=5);
+for (const [i,[q,a]] of C.NUMS.entries()) {
+  assert.equal(a,answers[i],"差很多 #"+(i+1));
+  const [l,h]=guesses.get(q);
+  assert(Number.isInteger(l)&&Number.isInteger(h)&&l<h&&l<=a&&a<=h);
 }
-let distinct=1, people=0;
-while(distinct>=0.5) distinct*=1-people++/365;
-const answers={
-  1:24*3600,2:365*24,3:7*1440,4:100*101/2,5:4*13*14/2,6:6*7/2,7:19*19,8:Math.ceil(361/2),
-  9:34*4+8,10:6*9,14:9*9,17:Math.round(94*30.48),23:Math.round(60.5*30.48),24:9*6,
-  25:10*30,26:3*3*20,29:15*8+27,36:14*24,37:Math.ceil(50/8),38:(24-16)*7,42:24/3,43:choose(10,2),44:100*2,
-  46:Math.round(12*2.54),47:100000/50,48:90*0.8,49:500/10,53:6*180,58:1000-85*3,
-  59:3600*1000,61:4*3*2,62:14*60,67:Math.round(149597870.7/299792.458),73:100*9/5+32,
-  78:3.5*60,80:3*5*60,100:7*12,125:100+1,126:12*11,156:907-618,158:2000/250,159:3300/6,
-  170:7*4,173:5*8,176:6*6,177:64/2,178:3*(6+4),180:24*7200,182:54*3,183:4*7*4,
-  184:11*4-4,185:choose(7,2)+7,186:61+6*10,187:choose(49,6),188:3**3,189:5*4*2,
-  190:choose(52,5),191:2**10,192:people,193:12/2,194:20-1,195:80*365+20,196:70*1440,
-  197:Math.round(1e9/86400/365.25),198:2*(12-1),199:12*13,
-  200:Array.from({length:100},(_,i)=>i+1).join("").split("9").length-1,
-  203:23*3,204:6*4/2,205:8*2+2*2,206:10*8,207:Math.ceil(42195/800),208:200/8,
-  209:50*15*2,210:29*3,211:(200+100)*2,212:16-1,213:300000/60,214:3*3600/60,
-  215:12+20,216:Math.sqrt(2*10+0.25)-0.5,217:18*2,218:18*3,219:2**10
-};
-for(const [n,a] of Object.entries(answers)) assert.equal(C.NUMS[n-1][1],a,"差很多 #"+n);
-console.log("重算",Object.keys(answers).length,"題");
+console.log("核對",Object.keys(answers).length,"題");
 
 // 還沒揭曉就不能把題號送到手機，題號等於答案
 {
@@ -158,5 +162,5 @@ console.log("重算",Object.keys(answers).length,"題");
   const { NUM } = await import("../shared/bank-num.js").then(m => ({ NUM: Object.values(m).find(v => v?.length > 50) }));
   const L = (Array.isArray(NUM) ? NUM : String(NUM).split("\n")).map(r => Array.isArray(r) ? r : String(r).split("|"));
   let n = 0; for (const [q, a, u] of L) if (u === "年" && +a > 1000) { n++; if (!q.includes("西元幾年")) throw Error("年份題要寫西元幾年：" + q); }
-  if (n < 40) throw Error("沒有讀到年份題 " + n); console.log("年份題寫法 ok", n);
+  assert.equal(n,10); console.log("年份題寫法 ok", n);
 }

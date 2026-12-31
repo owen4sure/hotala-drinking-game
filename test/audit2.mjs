@@ -1,4 +1,4 @@
-import { Table, freshState } from "../shared/engine.js";
+import { Table, freshState, oldRound } from "../shared/engine.js";
 import vm from "node:vm";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -86,17 +86,24 @@ test("交接確認前對方斷線，保留原房主", () => {
   T.addPlayer("p1");
   assert.ok(T.act("p0","host","p1"));
 });
-test("最後國王滿八口，酒伴未滿，結算與入帳相同", () => {
+test("國王選題叫兩人，只有對決落敗者喝", () => {
   const T = ten();
   T.begin("king");
-  const g = T.S.g, mate = T.next(g.t);
-  g.kn = 3; g.deck = [12]; g.mate = [g.t,mate];
-  T.P(g.t).sips = 8;
-  T.act(g.t,"draw",null,g.r);
+  const g = T.S.g, id = g.deck[0];
+  T.P(id).sips = 8;
+  let now=T.now();
+  T.now=()=>now;
+  T.act(g.t,"task",0,g.r);
+  T.act(g.t,"give",1,g.r);
+  T.act(g.t,"give",2,g.r);
+  assert.equal(g.ph,"do");
+  assert(g.acting); T.act(g.t,"perform",null,g.r); assert(g.acting && !g.actor); T.act(g.pair[0],"perform",null,g.r); now+=3000; T.act(g.pair[1],"perform",null,g.r); assert(!g.acting);
+  now+=1000;
+  for (const p of T.ids) if (!g.pair.includes(p)) T.act(p,"vote",g.deck[1],g.r);
   assert.equal(g.ph,"end");
-  assert.deepEqual(g.ns,T.S.sip.ns);
-  assert.equal(g.ns[g.by],1);
-  assert.equal(g.ns[mate],2);
+  assert.deepEqual(g.lose,[id]);
+  assert.equal(T.P(id).sips,9);
+  assert.equal(T.P(g.t).sips,0);
 });
 test("合菜深聊時原房主回座可收尾，旁觀者不能代按",()=>{
   const T = ten();
@@ -163,5 +170,28 @@ test("第一格時間比起點早，畫面經過時間不會變負",()=>{
     const time=new Function(at,"last","return "+m[1]);
     assert.equal(time(990,1000),0,file);
     assert.ok(Math.abs(time(1016,1000)-.016)<1e-9,file);
+  }
+});
+
+test("新頁面遇到舊桌況會提示更新，重連同版後解除",()=>{
+  const { Room }=client(), room=new Room("AAAA");
+  try {
+    const w=room.w;
+    w.onopen();
+    const wire=w.last.wire;
+    assert(wire>0);
+    for(const version of [undefined,wire]){
+      w.onmessage({data:JSON.stringify({t:"s",wire:version,now:Date.now(),S:{players:[]}})});
+      assert.equal(room.olderServer,version===undefined);
+      assert(room.up);
+    }
+  } finally {room.close();}
+});
+
+test("同名舊規則要提示更新，現行桌況不能被攔",()=>{
+  for(const [game,g] of [["gate",{pt:{}}],["king",{party:1}],["quip",{talkVersion:1}]]) {
+    assert(oldRound({game,g:{ph:"bet"}}));
+    assert(!oldRound({game,g}));
+    assert(!oldRound({game}));
   }
 });

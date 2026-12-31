@@ -33,16 +33,38 @@ for (const k of ["bomb", "bottle"]) {
   let now = Date.now(); T.now = () => now;
   for (let i = 0; i < 10; i++) T.addPlayer("p" + i, "人" + i, [0, 0]);
   const act = (p, a, x) => T.act(p, a, x, S.g?.r);
+  if(k==="bomb"){
+    assert(!T.can(k)); assert(!act(S.host,"lob",k)); assert(!act(S.host,"start"));
+    for(const id of T.ids.slice(6)) T.drop(id);
+    assert.equal(T.ids.length,6);
+  }
   act(S.host, "lob", k); act(S.host, "start");
   for (const last of [false, true]) {
     if (k === "bomb") act(S.host, "light");
-    else act(S.g.from, "spin");
+    else {
+      act(S.g.from, "spin");
+      assert.equal(S.g.total,10);
+      const targets=new Set();
+      for(let j=1;j<10;j++){
+        now=S.g.due; T.pump(); assert.equal(S.g.count,j);
+        const p=S.g.t;assert(!targets.has(p));targets.add(p);act(p,"kind","ask"); act(p,"done");
+        assert.equal(S.g.from,p); assert.equal(S.g.ph,"ready"); assert.equal(S.g.due-now,3000);
+        act(T.next(p),"spin");assert.equal(S.g.ph,"ready");act(p,"spin");assert.equal(S.g.due-now,2400); assert.equal(S.g.ph,"spin"); assert.equal(T.P(p).wins,0);
+      }
+      assert(!targets.has(S.g.t));
+    }
     now = S.g.due + 1; T.pump();
-    if (k === "bottle") { act(S.g.t, "kind", "ask"); act(S.g.t, "drink"); }
+    if (k === "bottle") { act(S.g.t, "kind", "ask"); act(S.g.t, "drink");assert.equal(S.g.log.length,10);assert(!T.P(S.g.t).du.length); }
     assert.equal(S.g.ph, "end");
     const r = S.g.r, ids = T.ids.filter(i => i !== S.host);
-    assert.equal(ids.length, 9);
+    assert.equal(ids.length, k==="bomb"?5:9);
     assert.ok(T.can(k));
+    {
+      now += 1999;
+      assert.equal(act(S.host, "next"), false);
+      assert.ok(!S.g.rdy?.[S.host]);
+      now++;
+    }
     if (!last) { act(S.host, "next"); act(S.host, "next"); }
     for (const i of ids) act(i, "next");
     if (last) { assert.equal(S.g.ph, "end"); act(S.host, "next"); }
@@ -53,7 +75,7 @@ for (const k of ["bomb", "bottle"]) {
   act(S.host, "menu");
   assert.equal(S.game, null);
 }
-console.log("十人炸彈、酒瓶續局 PASS");
+console.log("十人擋炸彈、六人炸彈與十人酒瓶續局 PASS");
 
 const doc = globalThis.document;
 try {
@@ -80,7 +102,7 @@ try {
 } finally { if (doc) globalThis.document = doc; else delete globalThis.document; }
 console.log("同款重用、換款釋放圖像 PASS");
 
-// 靜止的酒箱不用催舞台重畫，偷聽、浮起和回桌仍要動。
+// 酒箱只開指定瓶蓋，不需要待機重畫。
 const saved = { document: doc, addEventListener: globalThis.addEventListener, matchMedia: globalThis.matchMedia };
 try {
   const noop = () => {}, ctx = () => new Proxy({
@@ -108,18 +130,14 @@ try {
   assert.deepEqual(home.frame,tall);
   const stage = Object.assign(Object.create(Stage.prototype), { P: {}, t: 1, camTo: noop });
   stage._crate(o => o);
-  const tick = () => stage.tickProp(1/60), bottle = stage.pickers[11], y = bottle.position.y;
   assert.equal(stage.pickers.length, 12);
-  assert.equal(tick(), false);
-  stage.listen(11);
-  assert.ok(tick() && bottle.position.y > y);
-  stage.lift(11);
-  for (let i = 0; i < 120; i++) assert.ok(tick());
-  assert.ok(bottle.position.y > y + .8);
-  stage.lift(null);
-  for (let i = 0; i < 120; i++) tick();
-  assert.ok(Math.abs(bottle.position.y-y) <= .002);
-  assert.equal(tick(), false);
+  assert.ok(!stage.tickProp);
+  stage.openCap(11, false, true);
+  assert.ok(!stage.pickers[11].userData.cap.visible);
+  assert.ok(stage.pickers.slice(0,11).every(b => b.userData.cap.visible));
+  stage.calm = true;
+  stage.openCap(3, true, false);
+  assert.ok(!stage.pickers[3].userData.cap.visible);
   disposeProp(stage.P.c);
 
   // 同一張起跑畫面，十輛車都還在，重畫不另建畫布。

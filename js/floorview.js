@@ -1,7 +1,7 @@
-// 三層蒸蛋糕。模擬手機也走 FloorSync，畫面不自行判出局。
+// 踩空。腳圈、裂磚和回場共用伺服器時間。
 import { Playout, between, Walker, Crowd } from "./sync.js";
-import { tagLayout, teamMark, TAU, clamp, lerp, rng, sprite, put, rr, ell, lg, rg, label, BODY } from "./fx.js";
-import { poseS } from "./arcade.js";
+import { TAU, clamp, lerp, rng, sprite, put, rr, ell, lg, rg, label, BODY } from "./fx.js";
+import { actionLabels, thumb, walkKeys, impact, brake } from "./arcade.js";
 import { sfx, buzz } from "./audio.js";
 import * as F from "../shared/floor.js";
 
@@ -11,79 +11,95 @@ export class FloorSync {
   }
   reset(m) {
     this.rejoin = this.measured = false; this.buf = []; this.queue = []; this.play = new Playout(); this.crowd = new Crowd();
-    this.hands = new Map(); this.pushAt = -10;
-    this.g = F.board(m.map, m.b.length, m.seed);
-    for (const i of m.spawn) Object.assign(this.g.tiles[i], { type: 0, hp: 1 });
-    this.clock = m.clock; this.age = m.age; this.P = null; this.players = Object.create(null); this.list = []; this.jumpAt = -10; this.jumpBase = 0;
+    this.g = F.board(m.map, m.size ?? m.b.length);
+    this.clock = m.clock; this.age = m.age; this.P = null; this.players = Object.create(null); this.list = []; this.jumpAt = -10; this.jumpBase = this.second = this.rest = 0; this.queued=null; this.repel=null;
     for (const q of m.b) {
       const [id, x, y, a, z] = q;
       const p = this.players[id] = { id, x, y, a, z, f: q[9], tm: q[10], away: q[6], ph: 0, row: q, hit: -1, landed: -1, drop: 0 };
       this.list.push(p);
-      if (id === this.me) { this.P = new Walker(q, F.move); this.P.n = q[11]; this.P.b.bound = (this.g.radius + 1) * F.D; }
+      if (id === this.me) { this.P = new Walker(q, F.move); this.P.speed = F.SPEED; this.P.n = q[11]; }
     }
-    this.frame = null; this.score = m.sc; this.finish = null;
+    this.frame = null; this.hole = this.lead = 0;
   }
   push(m, now) {
     const prev = this.latest;
     if (prev && (m.at <= prev.at || m.rd < prev.rd && m.r === prev.r)) return;
-    const fresh = !prev || m.r !== prev.r || m.rd !== prev.rd || this.rejoin || now - this.play.last > 750 || m.at - prev.at > 500;
+    const fresh = !prev || m.r !== prev.r && !prev.pre || prev.b.length !== m.b.length || prev.b.some((q,i)=>q[0]!==m.b[i][0]) || m.rd !== prev.rd || this.rejoin || now - this.play.last > 750 || m.at - prev.at > 500;
     if (fresh) this.reset(m);
     this.latest = m; this.play.push(m.at, now); this.buf.push(m); if (this.buf.length > 36) this.buf.shift();
     if (!fresh) for (const v of m.e) {
-      if (v[0] === "hit") this.players[v[4]].pending = v;
-      else if (v[0] === "fall") this.players[v[1]].anchor = v;
+      if (v[0] === "fall") this.players[v[1]].anchor = v;
       this.queue.push(v);
     }
     if (this.P) {
       const q = this.my = m.b.find(q => q[0] === this.me), p = this.players[this.me];
-      if (q[6] || p.away) this.P.warp(q[1], q[2]);
-      else if (!p.pending) {
+      if (q[6] || p.away || q[14] || p.drop) {
+        this.P.warp(q[1], q[2]); this.repel=null;
+      } else if (!q[16] && !this.repel) {
         const rtt = this.P.ack(q, now);
         if (rtt > 0 && rtt < 2000 && !this.measured) { this.play.rtt = rtt; this.measured = true; }
         this.play.echo(rtt);
       }
     }
   }
-  target() {
-    const b = this.players[this.me];
-    if (!b || b.z === 3 || b.drop || b.air || this.clock < this.my[13] || this.clock < this.pushAt + .11 || this.my[16] > this.clock) return;
-    return this.list.find(o => !o.away && o.tm !== b.tm && o.z === b.z && !o.drop && !o.air && o.row[16] <= this.clock && Math.hypot(o.x - b.x, o.y - b.y) <= F.REACH);
-  }
-  // 按鍵和磚倒數用伺服器現在的時間，對手仍照緩衝播放。
+  // 自己的腳步提前畫到伺服器收到的那一刻，按鍵和磚倒數也用同一刻，看到還在的磚才踩得到。
   current(now) {
     const m = this.latest;
-    // 第一包回音前先取補償範圍的中點。
-    const oneWay = this.measured ? this.play.rtt / 2 : 100;
-    return m.clock + clamp(now - this.play.base - m.at + oneWay, 0, 300) / 1000;
+    // 第一包回音前先取補償範圍。
+    const trip = this.measured ? Math.min(500, this.play.rtt) : 200;
+    this.lead = trip / 2000;
+    return m.clock + (clamp(now - this.play.base - m.at, 0, 300) + trip) / 1000;
   }
-  press(k, now) {
-    if (!this.P || this.latest.ph !== "play" || this.my[4] === 3 || this.my[6] || this.my[14] || this.my[16] > this.clock) return false;
-    const t = this.current(now), target = this.target();
-    if (this.my[18] && t > this.my[18] || this.clock < this.pushAt + .11) return false;
-    if (k === "auto") k = target ? "push" : "jump";
-    if (k === "jump") {
-      if (!this.my[5] && this.clock < this.jumpAt + F.JUMP) return false;
-      if ((this.my[7] > t ? !this.my[5] || this.my[7] - t > this.my[8] - .13 : this.my[17] > t) || this.clock < this.jumpAt + .13) return false;
-      if (this.send({ k, s: Math.round(t * 1000) }) === false) return false;
-      this.jumpAt = this.clock; this.jumpBase = this.my[7];
-    } else {
-      if (k !== "push" || !target || this.send({ k, l: Math.round(this.play.ahead(now) - this.tm) }) === false) return false;
-      this.pushAt = this.clock;
+  // 跟裁判同一套：腳心離磚 80 毫秒就停在洞口，不能在畫面上走過洞再被拉回來。
+  walk(b, d, move, safe) {
+    for (let r = d; r > 1e-7;) {
+      const h = Math.min(r, 1/240), x = b.x, y = b.y; r -= h;
+      if (safe) {
+        move(b, h);
+        if (!F.cell(this.g, b.x, b.y)) { b.x = x; b.y = y; }
+        continue;
+      }
+      if (this.hole < EDGE) move(b, h);
+      else if (this.repel) this.repel.left -= h;
+      const t = F.tile(this.g, 0, b.x, b.y);
+      this.hole = t && t.at > this.age ? 0 : this.hole + h;
     }
+  }
+  press(k, now, dir) {
+    if (k !== "jump" || !this.P || this.latest.pre || this.latest.ph !== "play" || this.my[6] || this.my[14]) return false;
+    const t = this.current(now);
+    if (this.my[16] > t) return false;
+    // 剛落在洞上，等得到下一次起跳前就已經踩空。
+    if (this.hole && this.hole + Math.max(0, this.my[17] - t, this.rest - t) >= EDGE) return false;
+    if (this.my[18] && t > this.my[18] || this.my[17] > t+.17 || t < (this.second || 0)) return false;
+    const b=this.P.b;
+    const [x,y]=dir || [b.mx,b.my];
+    // 裁判三十分之一秒算一步，畫面上來得及的壓線跳要留這一步的誤差。
+    if (this.send({ k, x, y, s: Math.round((this.hole ? t - .04 : t) * 1000) }) === false) return false;
+    this.launchDir=[x,y];
+    const delay = Math.max(0,this.my[17]-t);
+    if (delay) this.queued = this.clock + delay;
+    else this.launch(this.clock);
+    this.second = t + delay + F.JUMP - .07; this.rest = t + delay + F.JUMP + .1;
     return true;
+  }
+  launch(at) {
+    this.jumpAt = at; this.jumpBase = this.my[7];
+    const b = this.P.b, [x,y]=this.launchDir, norm=Math.max(1,Math.hypot(x,y));
+    b.jx=x/norm; b.jy=y/norm; this.hole=0;
+    this.queued = null;
   }
   tiles(m) {
     if (this.frame === m) return;
     this.frame = m;
     const hot = m.hot, g = this.g;
-    for (let i = 0; i < hot.length; i += 4) {
-      const t = g.tiles[hot[i]]; t.at = hot[i+1]; t.hp = hot[i+2]; t.warn = hot[i+3];
-    }
+    for (const t of g.tiles) if (!(m.holes[t.i/30|0] & (1 << (t.i%30)))) t.at=t.end;
+    for (let i = 0; i < hot.length; i += 4) if (g.tiles[hot[i]]) g.tiles[hot[i]].at = hot[i+1];
     for (let i = 0; i < m.holes.length; i++) {
       let bits = m.holes[i];
       while (bits) {
         const j = 31 - Math.clz32(bits & -bits), t = g.tiles[i * 30 + j];
-        if (t.at > m.age) t.at = this.buf.length === 1 ? -1 : m.age; bits &= bits - 1;
+        if (t && t.at > m.age) t.at = this.buf.length === 1 ? -1 : m.age; bits &= bits - 1;
       }
     }
   }
@@ -94,68 +110,93 @@ export class FloorSync {
       this.latest = null; this.push(m, now);
     }
     this.stepped = now;
-    const tm = this.tm = this.play.time(now, dt), { a, b, k } = between(this.buf, tm), m = k >= 1 ? b : a;
+    const tm = this.play.time(now, dt), { a, b, k } = between(this.buf, tm), m = k >= 1 ? b : a;
     this.clock = Math.max(this.clock, lerp(a.clock, b.clock, Math.min(1, k)));
-    const live = this.P && this.latest.ph === "play" && this.my[4] < 3;
+    const live = this.P && !this.latest.pre && this.latest.ph === "play";
     this.age = Math.max(this.age, live ? Math.min(F.LIMIT, this.latest.age + (this.current(now) - this.latest.clock)) : lerp(a.age, b.age, Math.min(1, k)));
     this.tiles(live ? this.latest : m);
     const ev = [], t = this.clock;
     while (this.queue.length && this.queue[0][2] <= t + .001) {
-      const v = this.queue.shift(), [kind, id, at, i, to] = v;
-      if (kind === "hand") {
-        this.hands.set(i, { o: id, at, end: v[5], a: v[6], d: v[7] });
-      } else if (kind === "hit") {
-        const p = this.players[id], o = this.players[to], dx = o.x - p.x, dy = o.y - p.y;
-        const f = Math.min(1, F.REACH / (Math.hypot(dx, dy) || 1));
-        this.hands.delete(i); o.hit = t;
-        ev.push(["hit", to, t, { o: id, x: p.x + dx * f, y: p.y + dy * f, rad: 15 }]);
-      } else if (kind === "miss") this.hands.delete(i);
-      else if (kind === "win") this.finish = v;
-      else if (kind !== "fall" && kind !== "out" && kind !== "land") ev.push(v);
+      const v = this.queue.shift(), kind = v[0];
+      if (kind === "jump" || kind === "crack" || kind === "hit" || kind === "win") ev.push(v);
     }
-    if (this.P && this.latest.ph === "play" && !this.my[6] && this.my[4] < 3) {
-      const o = this.P.step(mx, my, now, dt, this.my[16] > t ? still : F.move);
+    if (this.P && this.latest.pre) {
+      const o=this.P.step(mx,my,now,0);
+      if (o) this.send(o);
+    }
+    if (live && !this.my[6]) {
+      if (this.my[14]) this.queued = null;
+      if (this.queued !== null && t>=this.queued) this.launch(this.queued);
+      let move = F.move;
+      // 畫面看到自己回場才開始走，不然裁判會先帶著人走掉。
+      if (this.my[14] || this.players[this.me].drop) mx = my = 0;
+      if (this.my[14]) { move = still; this.hole = 0; }
+      else if (this.repel) {
+        const kick=this.repel;
+        move=(b,d)=>{
+          const span=Math.min(d,kick.left);
+          b.x+=kick.x*span; b.y+=kick.y*span; kick.left-=span;
+          if (d>span) F.move(b,d-span);
+        };
+      }
+      else if (t>=this.jumpAt && t<this.jumpAt+F.JUMP) move = airborne;
+      const go=move, safe=this.my[20] && this.current(now)<this.my[21];
+      if (move !== still && move !== airborne || safe) move=(b,d)=>this.walk(b,d,go,safe);
+      const o = this.P.step(mx, my, now, dt, move);
+      if (this.repel && this.repel.left<=0) this.repel=null;
       if (o) this.send(o);
     }
     for (let j = 0; j < this.list.length; j++) {
       const p = this.list[j], id = p.id, q = m.b[j], mine = id === this.me;
-      p.away = q[6]; p.row = q;
+      p.away = q[6]; p.row = q; p.ghost = m.ghosts?.includes(id);
       const pos = mine ? this.P : this.crowd.at(id, a.b[j], b.b[j], k, dt);
-      if (p.pending && t + .001 >= p.pending[2]) { p.pending = null; continue; }
-      if (p.away || p.pending && b.clock >= p.pending[2]) continue;
-      let X = mine ? pos.x : pos[0], Y = mine ? pos.y : pos[1];
-      // 自己可能已先走到旁邊的實心磚。先對回洞口，再播下降。層數只前進。
-      if (q[4] > p.z && !p.drop) {
-        const h = p.anchor, tile = F.tile(this.g, p.z, p.x, p.y);
-        if (tile && tile.at > this.age && h && h[3] === p.z) { X = h[4]; Y = h[5]; }
-        else {
-          X = p.x; Y = p.y; p.z = q[4]; p.drop = t + F.DROP; p.anchor = null;
-          ev.push([p.z === 3 ? "out" : "fall", id, t]);
-        }
+      if (p.away) continue;
+      if (p.ghost) {
+        p.x=q[1]; p.y=q[2]; p.m=p.drop=p.height=p.air=0;
+        continue;
       }
-      if (p.drop && t >= p.drop) { p.drop = 0; if (p.z < 3) ev.push(["land", id, t]); }
-      const dx = X - p.x, dy = Y - p.y, d = Math.hypot(dx, dy), f = Math.min(1, dt * 575 / (d || 1));
-      p.x += dx * f; p.y += dy * f;
+      let X = mine ? pos.x : pos[0], Y = mine ? pos.y : pos[1];
+      if (q[14]) {
+        if (!p.drop) {
+          p.drop=q[14];
+          const h=p.anchor;
+          if (h) { X=h[4]; Y=h[5]; }
+          p.anchor=null;
+          if (this.buf.length>1) ev.push(["fall",id,t]);
+        } else { X=p.x; Y=p.y; }
+      } else if (p.drop) {
+        p.drop=0; p.x=q[1]; p.y=q[2]; X=p.x; Y=p.y;
+        ev.push(["land",id,t]);
+      }
+      const dx=X-p.x, dy=Y-p.y, d=Math.hypot(dx,dy), f=p.drop?1:Math.min(1,dt*575/(d||1));
+      p.x+=dx*f; p.y+=dy*f;
       p.m = d > 22 * dt; p.a = mine && (mx || my) ? Math.atan2(my, mx) : q[3]; p.ph += dt * (p.m ? 14 : 3);
       // 本機按下去就跳。確認包晚到時，同一次跳躍只畫一條弧線。
-      const local = mine && !p.drop && (t - this.jumpAt < F.JUMP || q[7] > t && q[7] > this.jumpBase && q[7] - this.jumpAt < F.JUMP + .45 && q[8] === F.JUMP);
+      const local = mine && !p.drop && (t >= this.jumpAt && t - this.jumpAt < F.JUMP || q[7] > t && q[7] > this.jumpBase && q[7] - this.jumpAt < F.JUMP + .45 && q[8] === F.JUMP);
       p.air = Math.max(0, (local ? this.jumpAt + F.JUMP : q[7]) - t);
-      p.height = p.air ? Math.sin(Math.PI * p.air / (local ? F.JUMP : q[8])) * (local || q[8] < 1 ? .64 : 1) : 0;
+      p.height = p.air ? Math.sin(Math.PI * p.air / (local ? F.JUMP : q[8])) * .64 : 0;
     }
-    for (const [i, s] of this.hands) {
-      if (t >= s.end) { this.hands.delete(i); continue; }
-      const p = this.players[s.o], d = s.d * Math.max(0, t - s.at) / (s.end - s.at);
-      s.x = p.x + Math.cos(s.a) * d; s.y = p.y + Math.sin(s.a) * d;
-    }
-    this.settled = !this.list.some(p => !p.away && (p.pending || p.drop || p.z < p.row[4]));
-    if (this.settled) {
-      this.score = m.sc;
-      if (this.finish) { ev.push(this.finish); this.finish = null; }
+    // 播撞擊的那幀先對齊兩雙腳，下一幀再往兩邊彈。
+    for (const v of ev) if (v[0] === "hit" && v.length >= 9) {
+      const a = this.players[v[1]], b = this.players[v[4]];
+      a.x = v[5]; a.y = v[6]; b.x = v[7]; b.y = v[8];
+      a.hit = b.hit = t;
+      // 播到接點才開始擊退，避免等事件時停走及接點後再被拉回。
+      if (this.P && (a.id===this.me || b.id===this.me) && !this.my[14]) {
+        const self=a.id===this.me?a:b, other=self===a?b:a;
+        const dx=self.x-other.x, dy=self.y-other.y, d=Math.hypot(dx,dy);
+        this.P.warp(self.x,self.y);
+        const speed=v[9]==null?260:v[9]===this.me?65:455;
+        this.repel={x:d?speed*dx/d:self===a?-speed:speed,y:d?speed*dy/d:0,left:.18};
+      }
+      a.air = b.air = a.height = b.height = 0;
     }
     return ev;
   }
 }
+function airborne(b, dt) { F.move(b, dt, true); }
 function still() {}
+const EDGE = .08;
 
 const INK = "#2a1610", PAPER = "#fff3dc", GOLD = "#ffcf33", RED = "#db321c", BLUE = "#2178bb", PITCH = .76;
 const line = (x, w, c = INK) => { x.strokeStyle = c; x.lineWidth = w; x.lineJoin = x.lineCap = "round"; x.stroke(); };
@@ -236,7 +277,7 @@ function plate() {
     x.fillStyle=rg(x,0,0,165,360,"#2a0f0ad9","#1f0b06a1"); x.fillRect(-360,-270,720,540); x.restore();
   }, 1.5);
 }
-const ICING = [["#fff1a7","#f0a039","#aa4a18"],["#dcf798","#73bf67","#33724b"],["#ffc4cd","#d74753","#8e2335"]];
+const ICING = [["#fff1a7","#f0a039","#aa4a18"],["#dcf798","#73bf67","#33724b"],["#a7e4ff","#438dcc","#234974"]];
 function hex(x, y, f) {
   x.beginPath();
   for (let i=0;i<6;i++) { const a = i * TAU / 6;
@@ -244,10 +285,10 @@ function hex(x, y, f) {
   }
   x.closePath();
 }
-function cake(pieces, z, kind, lit, dots = 0, dark = false) {
-  const i = (((z * 4 + kind) * 3 + lit) * 4 + dots) * 2 + Number(dark);
+function cake(pieces, z, lit, dark) {
+  const i = (z * 3 + lit) * 2 + Number(dark);
   return pieces[i] ??= sprite("fl:c"+i, 84, 98, x => {
-    const [top, edge, bottom] = lit ? ["#ffac4b", "#ef3319", "#87170e"] : kind === 3 ? ["#f9ebce","#c28c63","#754227"] : ICING[z];
+    const [top, edge, bottom] = lit ? ["#ffac4b", "#ef3319", "#87170e"] : ICING[z];
     hex(x,15,.986); fill(x,"#21080488");
     hex(x,11,.986); fill(x,bottom,3); hex(x,7,.98); fill(x,edge,2,bottom);
     hex(x,4,.98); fill(x,top,1,bottom);
@@ -262,286 +303,173 @@ function cake(pieces, z, kind, lit, dots = 0, dark = false) {
       path(x,[-24,-14,-6,-6,-12,5,8,3,17,19]); line(x,6,"#851607");
       path(x,[-10,3,5,-9,18,-9]); line(x,4,"#851607");
       if(lit===2){box(x,0,-6,8,21,3,PAPER,3);oval(x,0,13,4.5,4.5,PAPER,3);}
-    } else if(kind===1){
-      oval(x,0,2,23,20,"#cf6912",3);oval(x,0,-2,23,20,"#ffcf13",3,"#923a09"); oval(x,0,-3,18,15,"#ffac09",3,"#fff7a1");
-      x.beginPath(); for(let i=0;i<10;i++){const a=TAU*i/10,d=i%2?7:14;x.lineTo(Math.sin(a)*d,-2-Math.cos(a)*d);} x.closePath();fill(x,"#ffffc2",2,"#b25b07");
-    } else if(kind===2){
-      oval(x,0,9,25,11,"#218790",3);
-      for(const y of [5,-2,-9]) {path(x,[-16,y+3,0,y-6,16,y+3]);line(x,10);line(x,5,"#8af4f1");}
-    } else if(kind===3){
-      for(let i=0;i<dots;i++) oval(x,13*(i-(dots-1)/2),0,5,6,"#6f321f",2);
     }
     if(dark){hex(x,0,.99); fill(x,"#2a100970");}
   }, 2.5);
 }
-function palm() {
-  return sprite("fl:palm", 46, 46, x => {
-    box(x,-8,0,19,24,4,RED,3); box(x,4,1,21,27,7,PAPER,3);
-    for(let j=0;j<4;j++) box(x,11,j*7-10,13,8,4,PAPER,2);
-    box(x,0,-9,16,10,5,PAPER,3);
-  });
-}
-
-function control(jump) {
-  return sprite("fl:button"+jump, 132, 138, x => {
-    oval(x,0,9,62,60,"#19070386");
-    oval(x,0,6,59,59,"#8d3515",4);
-    oval(x,0,0,59,59,GOLD,4); oval(x,0,0,52,52,INK,2,"#fff1a2");
-    oval(x,0,-1,48,48,rg(x,-10,-22,1,70,...(jump ? ["#fa6637","#d52414","#880f09"] : ["#76331f","#4a1f14","#33120d"])),2,"#b95422");
-    x.beginPath(); x.arc(0,0,44,3.65,5); line(x,3,"#fff2a38a");
-    if(!jump) for(let i=0;i<4;i++){x.rotate(Math.PI/2);path(x,[-7,-36,0,-43,7,-36]);line(x,3,"#ffdc83");}
-  }, 2);
-}
-const LEVEL = ["頂層","中層","底層"], FLAVOR = ["蜂蜜","抹茶","草莓"];
 export function floor(e) {
-  const placeTag = tagLayout();
+  const labels=actionLabels(e);
   const me=e.me, fx=e.fx, net=new FloorSync(me, m=>e.sess.live(m)), keys={};
   for(const id of [...(e.g.order || []), ...Object.keys(e.g.cpu || {})]) e.who?.(id,"kid");
   if(e.g.ph==="count") {
     const m=F.snap(F.fromGame(e.g));
     net.push({...m,ph:"count",at:0,r:e.g.r},performance.now());
   }
-  let joy, T=0, press=0, view=0, z=0, cx, cy, unit, cam=0, rd=0, hitPalm, lastFx=-2;
-  const pc=matchMedia("(hover:hover) and (pointer:fine)").matches;
-  // 換款會釋放畫布，索引只留到這次離場
-  const pieces=[];
-  const drawList=[], tags=[], bg=wood(), napkin=cloth(), rest=sticks(), dish=saucer(), tray=plate(), fist=palm();
-  let follow;
-  const act = k => { if(!e.live() || e.see) return; if(net.press(k,performance.now())) press=1; };
-  const key = v => {
-    if(e.see || !["KeyW","KeyA","KeyS","KeyD","KeyE","Space"].includes(v.code)) return;
-    v.preventDefault(); keys[v.code]=v.type==="keydown";
-    if(keys[v.code] && !v.repeat && (v.code==="Space" || v.code==="KeyE")) act(v.code==="Space"?"jump":"push");
+  let T=0, view=0, stretch=1, cx, cy, unit, note="", noteEnd=0;
+  const pieces=[], drawList=[], tags=[], bg=wood(), napkin=cloth(), rest=sticks(), dish=saucer(), tray=plate();
+  const jump=(x,y)=>{
+    if(!e.live() || e.see) return;
+    net.press("jump",performance.now(),x || y ? [x,y] : undefined);
   };
-  const clear=()=>{ joy=null; for(const k in keys) keys[k]=false; };
+  const stick=thumb(e,jump,()=>brake(net.P,net.send));
+  const key = v => {
+    if(e.see || !["KeyW","KeyA","KeyS","KeyD","Space"].includes(v.code)) return;
+    v.preventDefault(); keys[v.code]=v.type==="keydown";
+    if(keys[v.code] && !v.repeat && v.code==="Space") jump();
+  };
+  const clear=()=>{ stick.clear(); for(const k in keys) keys[k]=false; };
   addEventListener("keydown",key); addEventListener("keyup",key); addEventListener("blur",clear);
-  const pt=v=>{const r=e.el.getBoundingClientRect(); return [v.clientX-r.left,v.clientY-r.top];};
-  e.on("pointerdown",v=>{
-    v.preventDefault(); const [x,y]=pt(v);
-    if(x<60 && y<60) return;
-    if(net.my?.[4]===3) {
-      if(net.latest.ph==="play" && net.clock>=net.my[15]){
-        const t=F.tile(net.g,z,(x-cx)/unit,(y-cy)/(unit*PITCH));
-        if(t && t.at>net.age+1) net.send({k:"trap",tile:t.i});
-      }
-      return;
-    }
-    try { e.el.setPointerCapture(v.pointerId); } catch {}
-    if(x<e.W*.5) joy??={id:v.pointerId,x,y,dx:0,dy:0}; else act("auto");
-  });
-  e.on("pointermove",v=>{
-    if(joy?.id!==v.pointerId) return;
-    const [x,y]=pt(v),dx=x-joy.x,dy=y-joy.y,d=Math.hypot(dx,dy);
-    if(d<=4.76){joy.dx=joy.dy=0;return;}
-    joy.dx=dx/d; joy.dy=dy/d; joy.x=x-4.76*joy.dx; joy.y=y-4.76*joy.dy;
-  });
-  const up=v=>{if(joy?.id===v.pointerId) joy=null;};
-  for(const k of ["pointerup","pointercancel","lostpointercapture"]) e.on(k,up);
   function stage(x,W,H) {
-    const s=Math.max(W,H)/960;
+    const s=Math.max(W/960,H/960);
     put(x,bg,W/2,H/2,s*1.03);
     put(x,napkin,W*.06,H*.87,s*1.29,-.35);
     put(x,napkin,W*.94,H*.06,s*1.13,-.31);
     put(x,rest,W*.93,H*.46,s*1.22,.22);
     put(x,dish,W*.045,H*.36,s*.87);
-    put(x,tray,cx,cy+view*.045,view/800);
+    x.save(); x.translate(cx,0); x.scale(stretch,1);
+    put(x,tray,0,cy+view*.045,view/800); x.restore();
   }
-  function layer(x,l) {
-    const g=net.g, delta=l-cam, sc=1-.07*delta, s=unit*sc, offset=delta*view*.069;
-    const opacity=delta < 0 ? clamp(1+delta*1.9,0,1) : 1;
-    if(!opacity) return;
-    const tiles=g.tiles, age=net.age, start=g.len*l;
-    x.save(); x.translate(cx,cy+offset); x.scale(s,s);
-    for(let j=start;j<start+g.len;j++){
+  function layer(x) {
+    const {tiles}=net.g, age=net.age;
+    x.save(); x.translate(cx,cy); x.scale(unit*stretch,unit);
+    for(let j=0;j<tiles.length;j++){
       const t=tiles[j], d=t.at-age; if(d<-.08) continue;
-      const warn=d<=(t.warn?1.001:t.at===t.end ? .9 : F.HOLD + .001), drop=clamp(-d*12.5,0,1);
+      const X=cx+unit*stretch*t.c.x, Y=cy+unit*PITCH*t.c.y;
+      if(X < -80 || X>e.W+80 || Y < -100 || Y>e.H+80) continue;
+      const warn=d<=(t.at===t.end ? .9 : F.HOLD + .001), drop=clamp(-d*12.5,0,1);
       const wiggle=warn && !fx.calm ? Math.sin(T*57+j)*(.55+Math.max(0,.4-d)*4) : 0;
-      const highlight=warn ? (t.warn || d<.21) && Math.sin(T*32)>0?2:1 : 0;
-      const art=cake(pieces,l,t.type,highlight,t.type===3?t.hp:0,delta>.45);
-      put(x,art,t.c.x+wiggle,t.c.y*PITCH+drop*42,1-drop*.53,wiggle*.025,opacity*(1-drop));
+      const highlight=warn ? d<.21 && (fx.calm || Math.sin(T*18)>0)?2:1 : 0;
+      const art=cake(pieces,0,highlight,false);
+      put(x,art,t.c.x+wiggle,t.c.y*PITCH+drop*42,1-drop*.53,wiggle*.025,1-drop);
     }
     x.restore();
   }
   function player(x,p) {
-    const mine=p.id===me, ghost=p.z!==z && !p.drop;
-    const fall=p.drop?clamp(1-(p.drop-net.clock)/F.DROP,0,1):0;
-    const scale=ghost ? .95 : clamp(1-(p.z-cam)*.07,.85,1.08);
-    const X=cx+p.x*unit*scale, Y=cy+p.y*PITCH*unit*scale+(ghost?Math.sign(p.z-z)*.035:(p.z-cam-(p.drop?1-fall*fall:0))*.069)*view;
-    const r=F.R*unit*scale, color=mine?GOLD:e.g.A?(p.tm?RED:BLUE):RED;
-    const height=clamp(unit*114,32,92)*scale*(p.z===3?1-fall:1);
-    const h=p.height*unit*F.D, hurt=clamp(1-(net.clock-p.hit)*4,0,1), squash=Math.max(0,1-(T-p.landed)*5);
-    x.save(); if(ghost) x.globalAlpha=.49;
+    // 自己的護身圈照腳步那一刻倒數，圈轉完才會踩空。
+    const mine=p.id===me, at=mine && net.latest.ph==="play" && !p.drop ? net.current(performance.now()) : net.clock, shield=p.row[20] && !(mine && p.row[21]<=at), fall=p.drop?clamp(1-(p.drop-net.clock)/(F.DROP-F.FREEZE),0,1):0;
+    const X=cx+p.x*unit*stretch,Y=Math.min(e.H-17,cy+p.y*PITCH*unit);
+    const r=F.R*unit,color=mine?GOLD:e.g.A?(p.tm?RED:BLUE):RED;
+    const height=Math.min(90,(e.H+32)*.19)*(1-fall*(mine?.4:.9)); // 自己掉下去也要一直看得到
+    const h=Math.min(23,p.height*unit*F.D), hurt=clamp(1-(net.clock-p.hit)*4,0,1);
+    x.save();
+    if(p.drop) {
+      const tile=net.g.tiles[p.row[22]];
+      if(tile) {
+        x.save(); x.translate(cx+tile.c.x*unit*stretch,cy+tile.c.y*unit*PITCH);
+        x.scale(unit*stretch,unit); hex(x,0,1); fill(x,"#ce31164d",5,mine?GOLD:PAPER); x.restore();
+      }
+      x.globalAlpha=1-fall**2*(mine?.4:1);
+    } else if(p.ghost) x.globalAlpha=.43;
+    else if(shield){
+      const left=Math.max(0,(p.row[21]||0)-at);
+      x.globalAlpha=!fx.calm && left<.6 && Math.floor(left*10)%2 ? .9 : .5;
+    }
     oval(x,X,Y+3,r*1.16,r*.72,"#37130675");
-    oval(x,X,Y,r,r*PITCH,color+"60",mine?6:3);
-    ell(x,X,Y,r,r*PITCH); line(x,mine?3.5:2,color);
+    oval(x,X,Y,r*stretch,r*PITCH,color+"60",mine?6:3);
+    ell(x,X,Y,r*stretch,r*PITCH); line(x,mine?3.5:2,color);
     if(mine && p.m && !p.drop) {
       x.save(); x.translate(X,Y); x.scale(1,PITCH); x.rotate(p.a);
       path(x,[r+4,-5,r+13,0,r+4,5]); x.closePath(); fill(x,GOLD,1.7); x.restore();
     }
-    x.save(); x.translate(X,Y-h-Math.abs(Math.sin(p.ph))*(p.m?1.8:.5));
-    x.rotate(p.drop?fall*TAU:.15*Math.sin(hurt*Math.PI)); x.scale(1+squash*.24,1-squash*.2);
+    if(shield){
+      const left=clamp(p.row[21]-at,0,1);
+      if(left>0){
+        x.save(); x.globalAlpha=1; x.beginPath();
+        x.ellipse(X,Y,r*stretch+3,r*PITCH+3,0,-Math.PI/2,TAU*left-Math.PI/2);
+        line(x,3,PAPER); x.restore();
+      }
+    }
+    x.save(); x.translate(X,Y-h+fall*fall*Math.min(23,e.H-Y-2)-(fx.calm?0:Math.abs(Math.sin(p.ph))*(p.m?1.8:.5)));
+    if(!fx.calm) x.rotate(.15*Math.sin(hurt*Math.PI));
     const A=e.who?.(p.id,"kid");
-    if(A) A.draw(x,0,height*.06,height*1.55,{a:p.a,ph:p.ph,m:p.m&&!p.air});
-    else {x.translate(0,-height*.3);x.rotate(p.a); put(x,poseS(p.f,+!!p.m,Math.floor(p.ph*8/TAU)&7),0,0,height/99);}
+    if(A) A.draw(x,0,0,height,{a:p.a,ph:fx.calm?0:p.ph,m:p.m&&!p.air&&!p.drop&&!fx.calm});
+    else {
+      const face=e.face?.(p.id), size=height*.78;
+      if(face) x.drawImage(face,-size/2,-size,size,size);
+    }
     x.restore();
     if(mine) {
-      x.beginPath(); x.ellipse(X,Y,r,r*PITCH,0,.05,Math.PI-.05);
+      x.beginPath(); x.ellipse(X,Y,r*stretch,r*PITCH,0,.05,Math.PI-.05);
       line(x,6); line(x,3.5,GOLD);
       if(!p.drop) oval(x,X,Y,3,2.5,GOLD,1.5);
     }
-    p.X=X; p.Y=Y; p.tagY=Y-h-height*(A ? 1.2 : .76)-10;
-    if(ghost) {
-      const dir=p.z<z?-1:1; p.tagY=Math.max(50,p.tagY);
-      path(x,[X-5,p.tagY,X,p.tagY+dir*6,X+5,p.tagY]); line(x,6);line(x,3,PAPER);
-    }
+    p.X=X; p.Y=Y; p.tagY=Y-h-height*.78-8;
     x.restore();
   }
-  function name(x,p,W,H,locked=false) {
-    if(p.z!==z && !p.drop) return;
-    const mine=p.id===me, focus=mine||p===follow, t=mine?"你":(p.name??=[...e.c.raw(p.id)].slice(0,drawList.length>=8?2:4).join(""));
-    const sz=e.tv?24:focus?16:clamp(unit*31,11,15), w=mine?32:Math.max(30,sz*[...t].length+10);
-    const gap=p.tagY-p.Y-4, spot=placeTag(p.id,tags,W,H,p.X,p.Y,w/2+3,focus?18:sz/2+5,[gap-10,30,gap-34,54],focus||locked);
-    if (e.g.A || !spot) teamMark(x,p.X,p.Y,e.g.A?p.tm:-1);
-    if(mine)e.locate?.(p.X,p.Y-8,29);
-    if(!spot && !focus)return;
-    const X=spot?.x??clamp(p.X,w/2+3,W-w/2-3),Y=spot?.y??clamp(p.tagY,tags[0].h+14,H-tags[1].h-14);
-    if(!spot)tags.push({x:X,y:Y,w:w/2+3,h:14});
-    const c=e.g.A?(p.tm?RED:BLUE):INK;
-    box(x,X,Y,w,sz+6,6,focus?GOLD:c,2,focus?INK:PAPER);
-    word(x,t,X,Y+1,sz,focus?INK:PAPER,"");
-    if(focus){const d=Y<p.Y?1:-1;path(x,[X-4,Y+10*d,X,Y+16*d,X+4,Y+10*d]);fill(x,GOLD);}
-  }
-  function hand(x,s) {
-    const p=net.players[s.o], X=cx+s.x*unit,Y=cy+s.y*unit*PITCH;
-    if(!p || p.z!==z) return;
-    path(x,[p.X,p.Y,X,Y]);line(x,8);line(x,5,RED);
-    put(x,fist,X,Y,unit*.82,Math.atan2(Y-p.Y,X-p.X));
-  }
-  function effect([k,id,at,i]) {
+  function effect([k,id,at,i,to,,,,,by]) {
     const p=net.players[id], mine=id===me;
-    if(k==="win"){sfx("cheer");fx.shake(7);fx.burst(cx,cy,40,{k:"bit",c:[GOLD,PAPER,RED],g:280,up:120,v:240,l:1});return;}
+    if(k==="win"){if(id>=0)sfx("cheer");return;}
     if(!p) return;
-    const X=cx+p.x*unit,Y=cy+p.y*unit*PITCH;
+    const X=cx+p.x*unit*stretch,Y=cy+p.y*unit*PITCH;
     if(k==="hit"){
-      hitPalm=i; lastFx=T;
-      fx.burst(X,Y,15,{c:[GOLD,PAPER,RED],v:165,l:.24,k:"tri"}); fx.ring(X,Y,32,GOLD,.19,5);
-      sfx("hit"); fx.shake(mine?10:4); if(mine || i.o===me) { buzz(mine?32:12); fx.stop=.044; }
+      const other=net.players[to];
+      if(mine || to===me){
+        const name=e.c.raw(mine?to:id);
+        note=by==null?"和"+name+"互撞":by===me?name+" 被你撞開":"你被"+name+"撞開";
+        noteEnd=T+1;
+      }
+      const xx=cx+(p.x+other.x)*unit*stretch/2, yy=cy+(p.y+other.y)*unit*PITCH/2;
+      fx.burst(xx,yy,15,{c:[GOLD,PAPER,RED],v:165,l:.24,k:"tri"}); fx.ring(xx,yy,26,GOLD,.19,4);
+      if(mine || to===me) impact(e,by!==me); else sfx("hit");
     }
     if(k==="land" && F.tile(net.g,p.z,p.x,p.y)?.at>net.age){p.landed=T;fx.burst(X,Y,12,{k:"smoke",c:PAPER,v:94,l:.38,s:10}); if(mine){sfx("land");fx.shake(7);buzz(18);}}
-    if(k==="out" || k==="fall"){
+    if(k==="fall"){
       fx.burst(X,Y,10,{c:[PAPER,"#cf7328",GOLD],v:80,g:180,k:"bit",l:.36});
-      if(mine){sfx("whoosh");buzz(k==="out"?[48,25,75]:30);if(k==="out")sfx("ko");}
+      if(mine){sfx("whoosh");buzz(42);}
     }
-    if(k==="trap" && net.g.tiles[i].z===z) { sfx("tick"); const c=net.g.tiles[i].c; fx.ring(cx+c.x*unit,cy+c.y*unit*PITCH,28,RED); }
     if(!mine) return;
     if(k==="jump"){sfx("jump");buzz(9);}
-    if(k==="gold" || k==="spring"){ fx.pop(k==="gold"?"多跳一次":"彈！",clamp(X,58,e.W-58),Y-32,GOLD,18);sfx(k==="gold"?"coin":"hop2");buzz(13); }
     if(k==="crack")sfx("step");
   }
-  function hud(x,W,H,wide,self,watch,alive) {
-    const m=net.frame, s=wide?clamp(H/400,.89,1.48):Math.min(1,(W-66)/286), low=!wide&&H<640, edge=wide?(W-view)/4:0;
-    const X=wide?W/2:W/2+27, Y=wide?23*s:42;
-    const sec=Math.ceil(F.LIMIT-net.age), score=net.score;
-    x.save(); x.translate(X,Y); x.scale(s,s);
-    box(x,0,3,282,36,14,"#53140c",3); box(x,0,0,282,36,14,INK,2,"#edac41");
-    box(x,-94,0,86,29,10,RED);
-    word(x,"第 "+m.rd+" 局",-94,0,16); word(x,sec+" 秒",0,0,19,sec<=10?"#ff7953":GOLD);
-    word(x,"剩 "+alive+" 人",92,0,16); x.restore();
-    e.feel?.clock(m.ph==="play" ? F.LIMIT-net.age : 0);
-    const status=follow?(self?"出局，看":"看 ")+follow.name:!self?"觀戰中":watch?"你出局了":self.row[5]?"可以再跳一次":net.age<5?"往亮磚走":z===2?"踩空就出局":"撐到最後";
-    const sc=e.g.A?"藍 "+score[0]+" 比 "+score[1]+" 紅":self?"你拿 "+score[self.tm]+" 分":"先拿兩分";
-    if(wide) {
-      const left=Math.max(63,edge),right=W-left;
-      box(x,left,109*s,112*s,68*s,12,INK,2,"#edac41");
-      box(x,right,109*s,124*s,68*s,12,INK,2,"#edac41");
-      word(x,F.MAPS[m.map],left,94*s,18*s,GOLD);
-      word(x,LEVEL[z]+" "+FLAVOR[z],left,124*s,16*s);
-      word(x,sc,right,92*s,17*s,GOLD);
-      word(x,status,right,122*s,14*s);
-    } else {
-      word(x,sc,W/2,low?84:98,21,GOLD);
-      word(x,F.MAPS[m.map]+"　"+status,W/2,low?112:133,17);
-      for(let i=0;i<3;i++){
-        const X=W/2+(i-1)*94,Y=Math.min(H*.705,H-190);
-        box(x,X,Y,86,34,12,INK,2,i===z?GOLD:"#994526");
-        put(x,cake(pieces,i,0,0),X-22,Y-1,.29);
-        word(x,LEVEL[i],X+12,Y,16,i===z?GOLD:"#dbb58f");
-      }
+  function hud(x,W,H,self,off) {
+    const m=net.frame;
+    const names=drawList.map(p=>({id:p.id,tm:p.tm,x:p.X+off[0],y:p.Y+off[1],up:p.Y-p.tagY-6,
+      r:F.R*unit*stretch,score:-(p.row[19]||0)}));
+    if(self && !e.see && m.ph!=="end"){
+      const at=net.current(performance.now()), wait=Math.max(0,self.row[14]-net.clock,net.my[16]-at,net.my[17]-at,net.second-at);
+      walkKeys(x,W,H,stick,"跳",wait,tags,!!self.drop);
     }
-    if (m.ph==="play" && alive===2 && net.list.length>2 && !watch && z===2) {
-      word(x,"最後兩人",W/2,wide?H-18:H*.765,17*s,GOLD);
-    }
-    if(self && !watch && !e.see){
-      const bx=wide?Math.max(69,edge):88, by=H-(wide?82*s:108), f=wide?Math.min(s*.85,edge/72):.93;
-      const push=net.target(), k=push?"推":self.air&&self.row[5]?"再跳":"跳";
-      const jx=joy?clamp(joy.x,54,W*.5):bx,jy=joy?clamp(joy.y,108,H-58):by;
-      put(x,control(false),jx,jy,f,0,joy ? .8 : 1);
-      const ux=jx+(joy?.dx||0)*30*f,uy=jy+(joy?.dy||0)*30*f;
-      oval(x,ux,uy+3,28*f,28*f,"#913413",3); oval(x,ux,uy,28*f,28*f,"#f9ad34",3);
-      word(x,"走",ux,uy,23*f,INK,"");
-      put(x,control(true),W-bx,by+press*4,f*(1-press*.08));
-      word(x,k,W-bx,by+press*4,(k.length>1?25:36)*f,push?GOLD:PAPER);
-      const cd=self.row[13]-net.clock;
-      if(cd>0){x.beginPath(); x.arc(W-bx,by,52*f,-TAU/4,TAU*cd/1.5-TAU/4);line(x,4,"#fff9c0");}
-
-      x.globalAlpha=e.feel?.hintAlpha ?? 1;
-      word(x,pc?"WASD":"拖著走",bx,by+77*f,15*f);
-      word(x,pc?"空白鍵跳，E 推":push?"推開對手":"靠近就推",W-bx,by+77*f,15*f);
-      x.globalAlpha=1;
-    } else if(self && watch) {
-      const t=Math.ceil(self.row[15]-net.clock), msg=t>0?t+" 秒後可拆磚":"點一塊磚，讓它掉下去";
-      box(x,W/2,H-34,233,40,13,INK,2,GOLD); word(x,msg,W/2,H-34,17,GOLD);
-    }
-    if((m.ph==="pause" || m.ph==="end") && net.settled){
-      const who=net.list.find(p=>p.tm===m.last), n=m.last<0?"平手":e.g.A?(m.last?"紅隊":"藍隊"):who?.id===me?"你":[...e.c.raw(who?.id)].slice(0,5).join("");
-      const msg=n+(m.last<0?"":m.ph==="end"?"贏了！":"拿一分");
-      box(x,cx,cy,Math.min(326,W-16),76,18,RED,4); word(x,msg,cx,cy,27,GOLD);
-    }
+    const falls=self?.row?.[19];
+    const title=noteEnd>T ? note : e.g.A ? "" : falls==null ? "" : "踩空 "+falls+" 次";
+    labels(x,W,H,names,m.ph==="end" ? 0 : F.LIMIT-net.age+net.lead,title,tags,false,[],m.sc);
   }
   return {
     off:[e.sess.on("back",()=>{net.rejoin=true;clear();}),e.sess.on("w",m=>{if(m.k==="floor" && m.r===e.g.r)net.push(m,performance.now());})],
     end(){removeEventListener("keydown",key);removeEventListener("keyup",key);removeEventListener("blur",clear);},
     step(x,dt,W,H){
-      const rt=e.raw||dt, wide=W>H, now=performance.now();
-      T+=dt; press=Math.max(0,press-dt*6);
-      let dx=joy?.dx||+!!keys.KeyD-+!!keys.KeyA,dy=joy?.dy||+!!keys.KeyS-+!!keys.KeyW;
+      const rt=e.raw||dt, now=performance.now();
+      T+=dt;
+      const [mx,my]=stick.step();
+      let dx=mx||+!!keys.KeyD-+!!keys.KeyA,dy=my||+!!keys.KeyS-+!!keys.KeyW;
       const len=Math.hypot(dx,dy);
       if(len){dx/=len;dy/=len;}else dx=dy=0;
       const ev=net.step(now,rt,dx,dy);
-      cx=W/2; cy=H*(wide ? .494 : .425); view=wide?Math.min(H*1.03,W-246):Math.min(W*.984,H*.6);
-      x.save(); const off=fx.off(); x.translate(off[0],off[1]);
+      const off=fx.off(); x.save(); x.translate(off[0],off[1]);
+      if(!net.g){word(x,"踩空",W/2,H/2,31,GOLD);x.restore();return;}
+      const self=net.players[me];
+      drawList.length=tags.length=0;
+      for(const p of net.list) if(!p.away) drawList.push(p);
+      const span=(net.g.radius+.65)*2*F.D;
+      cx=W/2; cy=H/2+43;
+      unit=Math.min((H-147)/(span*PITCH),(W-130)/span);
+      stretch=clamp((W-134)/(unit*span),1,2.05);
+      view=unit*span/.86;
       stage(x,W,H);
-      if(!net.g){word(x,"踩空",cx,cy-63,31,GOLD);word(x,"往亮磚走，別停",cx,cy+76,19);x.restore();return;}
-      const self=net.players[me], watch=!self || self.z===3 && !self.drop;
-      let focus=3,alive=0; drawList.length=0;
-      for(const p of net.list)if(!p.away && (p.z<3 || p.drop)){
-        drawList.push(p); if(p.z<3){focus=Math.min(focus,p.z);alive++;}
-      }
-      z=watch?Math.min(2,focus):Math.min(2,self.z);
-      follow=watch?drawList.find(p=>p.z===z):null;
-      if(rd!==net.latest.rd){rd=net.latest.rd;cam=z;fx.p.length=fx.t.length=0;hitPalm=null;}
-      const dest=self?.drop&&self.z<3?z-clamp((self.drop-net.clock)/F.DROP,0,1):z;
-      cam=lerp(cam,dest,1-Math.exp(-dt*19));
-      unit=view*.86/((net.g.radius+.65)*2*F.D);
-      for(let i=2;i>=0;i--)layer(x,i);
+      layer(x);
       for(const v of ev)effect(v);
-      drawList.sort((a,b)=>(a.z===z)-(b.z===z)||a.y-b.y);
-      tags.length=0;
-      const head=wide?45*Math.min(1.48,H/400):H<640?123:144;
-      const foot=wide?H-(watch&&self?55:0):Math.min(H*.705,H-190)-19;
-      tags.push({x:cx,y:0,w:cx,h:head},{x:cx,y:H,w:cx,h:H-foot});
-      for(const p of drawList){
-        player(x,p);
-        if(p.z===z)tags.push({x:p.X,y:(p.Y+p.tagY)/2+8,w:15,h:(p.Y-p.tagY)/2-2});
-      }
-      const primary=watch?follow:self;
-      if(primary)name(x,primary,W,H);
-      const target=watch?null:net.target();
-      if(target && drawList.includes(target))name(x,target,W,H,true);
-      for(const p of drawList)if(p!==primary && p!==target)name(x,p,W,H);
-      for(const s of net.hands.values()) hand(x,s);
-      if(hitPalm && T-lastFx<.07)hand(x,hitPalm);
-      fx.draw(x);x.restore();hud(x,W,H,wide,self,watch,alive);
+      drawList.sort((a,b)=>(a.id===me)-(b.id===me) || a.y-b.y);
+      for(const p of drawList) player(x,p);
+      fx.draw(x);x.restore();hud(x,W,H,self,off);
     }
   };
 }

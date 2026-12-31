@@ -8,7 +8,7 @@ import { freePort } from "./lib/port.mjs";
 const PORT = await freePort();
 
 async function main() {
-  const label = process.argv[2] || "after", dir = "/private/tmp/ht25-X/";
+  const label = process.argv[2] || "after", dir = (process.env.OUT || "/private/tmp/ht25-X") + "/";
   mkdirSync(dir, { recursive: true });
   const server = createServer((req, res) => {
     const path = new URL(req.url, "http://localhost").pathname;
