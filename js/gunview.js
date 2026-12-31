@@ -2,7 +2,7 @@
 import { clamp, lerp, put, shade, rr, ell, label, nameWidth, BODY } from "./fx.js";
 import { nextShot, Playout, Walker, Shots, Crowd, between } from "./sync.js";
 import { sfx, buzz } from "./audio.js";
-import { runner, brake, actionLabels, padAlpha, impact } from "./arcade.js";
+import { runner, brake, actionLabels, padAlpha } from "./arcade.js";
 import { gunGap, gunTitle } from "./seen.js";
 import * as A from "../shared/arena.js";
 import * as G from "../shared/gun.js";
@@ -13,22 +13,55 @@ const out = (x, w = 3, c = INK) => { x.strokeStyle = c; x.lineWidth = w; x.lineJ
 const lerpA = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 const BUL = { cap: Q.capB, soda: Q.sodaB, stick: Q.stickB, rocket: Q.rocketB, foam: Q.foamB };
 const SND = [["shoot", .7], ["cap"], ["snipe"], ["rocket"], ["foam"]];
+// 打擊回饋分三級。小（出手、撿槍、擦到）不停格不震；中（命中）和大（擊倒）只在我是當事人時停格、震動。時間都是毫秒
+export const MID = { stop:45, shake:6, last:200 }, BIG = { stop:115, shake:14, last:380 };
+const WHITE = 66, PUSH = 180;
 export function gun(e) {
   const labels=actionLabels(e), lastKO=[];
   let source, PITCH=.65, won="", focus, lockUntil=0, ghosts=[], message="", until=0, final="", lastScore="", gap="";
-  const fx = e.fx, me = e.me, map = e.g.map || 0, nt = e.g.nt || 0, floor = Q.gunFloor(map), buf = [], play = new Playout(), crowd = new Crowd(), shots = new Shots(me, G.fly, A.R), key = {}, move = {}, hurtT = {}, late = [], rec = {}; A.use(G.GMAP + map);
+  const fx = e.fx, me = e.me, map = e.g.map || 0, nt = e.g.nt || 0, floor = Q.gunFloor(map), buf = [], play = new Playout(), crowd = new Crowd(), shots = new Shots(me, G.fly, A.R), key = {}, move = {}, hitAt = {}, white = {}, shine = [], late = [], rec = {}; A.use(G.GMAP + map);
   const WL = A.MAP.w, wallS = WL.map((w, i) => Q.gunWall(w, i)), raw = id => id===me && !e.see ? "你" : e.c.raw(id);
   let P = null, my = null, joy = null, aim = null, tap = null, mouse = null, T = 0, face = 0, left = G.LIMIT, items = [], tag = 0, pend = [], down = 0, wasUp = false, lag = 0, next = 0, over = 0, prey = null, pan = 0; const hush = new Set();
   const rows = () => buf[buf.length - 1]?.b || [], body = id => rows().find(q => q[0] === id), tm = id => body(id)?.[10], my0 = () => my ? my[10] : -1, live = m => e.sess.live({ ...m, r:e.g.r }), gi = () => my ? my[14] : 0;
   const ammo = () => my ? my[5] - (gi() ? pend.length : 0) : 0, at = id => id === me && P && !down ? [P.x, P.y] : move[id] ? [move[id].x, move[id].y] : (q => q ? [q[1], q[2]] : [0, 0])(body(id));
-  const col = (b, lit) => nt ? (lit ? LIT : COL)[b[10]] : b[0] === me ? "#ffcf33" : lit ? "#ff8a70" : "#e0321f", say = t => { message=t; until=T+1.4; };
+  const col = (b, lit) => nt ? (lit ? LIT : COL)[b[10]] : b[0] === me ? "#ffcf33" : lit ? "#ff8a70" : "#e0321f", say = (t, own) => { if(own || !urgent || T>=until) { message=t; until=T+1.4; urgent=own; } };
+  let urgent=false, frozen=0, began=-1e9, bigAt=-1e9, fresh=true, drawn, quake=null;
+  // 停格只是不重畫，走位、送出和子彈照跑。停格中再命中不加長，只有擊倒能把這次補到大級的長度。
+  const strike = (t, hurt) => {
+    const now=performance.now(), big=t===BIG;
+    e.feel?.impact(hurt); buzz(big ? [60,30,120] : 28);
+    if(fx.calm) return;
+    if(!quake || quake.shake*(1-(now-quake.at)/quake.last)<=t.shake) quake={...t,at:now};
+    const end=now<frozen ? Math.max(frozen,began+t.stop) : now-(big?bigAt:began)>=(big?500:300) ? now+t.stop : frozen;
+    if(end<=frozen) return;
+    if(now>=frozen) began=now;
+    if(big) bigAt=now;
+    frozen=end; fresh=true; e.freeze=frozen-now;
+  };
+  const jolt = now => {
+    const k=quake ? 1-(now-quake.at)/quake.last : 0;
+    if(k<=0) { quake=null; return [0,0]; }
+    return [(Math.random()-.5)*quake.shake*k,(Math.random()-.5)*quake.shake*k];
+  };
+  // 大面積的亮圈一秒最多三次，同一下爆炸算一次。
+  const glare = () => {
+    const now=performance.now();
+    while(shine.length && now-shine[0]>1000) shine.shift();
+    if(shine.length && now-shine[shine.length-1]<50) return true;
+    return shine.length<3 && !!shine.push(now);
+  };
+  // 先散開一點，停住的那一格才看得出往哪噴。
+  const spray = (X, Y, n, o) => {
+    const old=fx.p[fx.p.length-1]; fx.burst(X,Y,n,o);
+    for(let i=fx.p.length-1;i>=0 && fx.p[i]!==old;i--) { const p=fx.p[i]; p.x+=p.vx*.05; p.y+=p.vy*.05; }
+  };
   const apply = m => {
     if (m.k !== "gun" || m.at<buf[buf.length-1]?.at) return; const now = performance.now(); play.push(m.at, now); buf.push(m); if (buf.length > 40) buf.shift(); if (m.i) items = m.i; left = m.l;
     for(const v of m.e) {
       if(v[0]==="ko" && v[2]) {
         const text=raw(v[2])+" 放倒 "+raw(v[1]);
         lastKO[tm(v[2])]=text;
-        say(text);
+        say(text,!e.see && (v[1]===me || v[2]===me));
       }
       if(v[0]==="win") { final=lastKO[tm(v[1])] || ""; won="終場"; }
       if(v[0]==="time") won="時間到";
@@ -47,15 +80,37 @@ export function gun(e) {
       else if (v[0] === "x") shots.end(v[1], v[2], v[3]); else if (v[0] === "hit") last = shots.confirm(v, m); else if (v[0] === "ko" && last?.id === v[1]) last.ko = v; else if (v[0] === "boom") { if (!shots.find(s => s.i === v[3])) late.push([m.at, ["blow", v[1], v[2], v[4]]]); } else if (v[1] === me || v[0] === "win" || v[0] === "time") event(v); else late.push([m.at, v]);
     }
   };
-  const boomFx = (X, Y, r = 110) => { fx.ring(X, Y, r * 1.08, "#fff6dc", .34, 15); fx.ring(X, Y, r * .7, "#ff9a3c", .28, 20); fx.burst(X, Y, 20, { c: ["#fff6dc", "#f5b83a", "#ff7a4a"], v: r * 3, l: .45, s: 11 }); fx.burst(X, Y, 8, { k: "smoke", c: "#e9d9c0", v: 120, s: 26, l: .7 }); fx.burst(X, Y, 10, { k: "tri", c: ["#d5261c", "#ffcf33"], v: r * 3.2, l: .55, s: 9 }); const d = P ? Math.hypot(P.x - X, P.y - Y) : 600; if (d < 900) sfx("smash"); if (d < 420) fx.shake(d < 160 ? 12 : 6); };
-  const flash = (X, Y, a, g) => { const s = [1, 1.5, 1.7, 1.9, .5][g] || 1; if (g !== 4) fx.burst(X + Math.cos(a) * 58, Y + Math.sin(a) * 58 - 6, 5, { c: ["#fff6dc", "#ffcf33"], v: 190 * s, l: .14, s: 6 * s, a, w: .8 }); };
-  const event = v => {
+  const boomFx = (X, Y, r = 110) => { const lit=glare(); fx.ring(X, Y, r * 1.08, "#fff6dc", .34, lit?15:4); if(lit) fx.ring(X, Y, r * .7, "#ff9a3c", .28, 20); spray(X, Y, 2, { k: "tri", c: ["#d5261c", "#ffcf33"], v: r * 3.2, l: .55, s: 13 }); const d = P ? Math.hypot(P.x - X, P.y - Y) : 600; if (d < 900) sfx("smash"); };
+  const flash = (X, Y, a, g) => { const s = [1, 1.5, 1.7, 1.9, .5][g] || 1; if (g !== 4) fx.burst(X + Math.cos(a) * 58, Y + Math.sin(a) * 58 - 6, 3, { c: ["#fff6dc", "#ffcf33"], v: 190 * s, l: .14, s: 6 * s, a, w: .8 }); };
+  const event = (v, fatal) => {
     const [k, i] = v;
     if (k === "snd") { const [X, Y] = at(i), d = P ? Math.hypot(P.x - X, P.y - Y) : 300; rec[i] = 1; flash(X, Y, v[3], v[2]); if (d < 850) sfx(...(SND[v[2]] || SND[0])); }
     if (k === "blow") boomFx(v[1], v[2], v[3]);
-    if (k === "hit") { const [X, Y] = at(i), big = v[2] >= 28, mineD = v[4] === me; hurtT[i] = .14; fx.burst(X, Y, big ? 13 : 6, { c: ["#fff", "#ffd23f", "#ff7a4a"], v: 320, l: .28, s: 6, a: v[3], w: 1.5 }); if (big) fx.ring(X, Y, 60, "#fff", .16, 8); if (i === me) { source={a:v[3]+Math.PI,end:T+.7}; impact(e,true); } else if (mineD) { impact(e,false); } }
-    if (k === "ko") { const [X, Y] = at(i), by = v[2]; fx.burst(X, Y, 30, { c: ["#fff", "#ffd23f", "#ff7a4a", "#d5261c"], v: 440, l: .65, s: 10 }); fx.burst(X, Y, 10, { k: "smoke", c: "#fff3dc", v: 150, s: 26, l: .7 }); fx.ring(X, Y, 125, "#fff", .4, 12); sfx("ko"); if (i === me) { fx.shake(12); buzz([60, 30, 90]); } if (by === me) { fx.shake(11); buzz([40, 20, 60]); } }
-    if (k === "item" && v[2]) { const [, , c, X, Y] = v; items = items.filter(q => q[2] !== X || q[3] !== Y); fx.ring(X, Y, 70, "#ffcf33", .35, 9); fx.burst(X, Y, 10, { c: ["#ffcf33", "#fff"], v: 250, l: .4, s: 7 }); if (i === me) { sfx("perfect", 5); buzz([15, 25, 35]); next = 0; pend = [];  } }
+    if (k === "hit") {
+      const now=performance.now(), [X,Y]=at(i), heavy=v[2]>=28;
+      if(i===me) source={a:v[3]+Math.PI,end:T+.7};
+      // 散彈同時到的幾顆只演一次；倒地那一下直接走大級。
+      const first=now-(hitAt[i] ?? -1e9)>=60;
+      if(first || fatal) hitAt[i]=now;
+      if(fatal) return;
+      if(first) {
+        white[i]=now;
+        spray(X,Y,heavy?10:8,{ c: ["#fff", "#ffd23f", "#ff7a4a"], v: 320, l: .28, s: 6, a: v[3], w: 1.5 });
+        if(heavy) fx.ring(X,Y,60,"#fff",.16,8);
+      }
+      if(!e.see && (i===me || v[4]===me)) { strike(MID,i===me); sfx(i===me?"hit":"clink"); }
+    }
+    if (k === "ko") {
+      const [X,Y]=at(i), by=v[2];
+      spray(X,Y,22,{ c: ["#fff", "#ffd23f", "#ff7a4a", "#d5261c"], v: 440, l: .65, s: 10 });
+      spray(X,Y,6,{ k: "smoke", c: "#fff3dc", v: 150, s: 26, l: .7 });
+      fx.ring(X,Y,125,"#fff",.4,glare()?12:3); sfx("ko");
+      if(!e.see && (i===me || by===me)) {
+        strike(BIG,i===me);
+        if(by) e.feel?.note(raw(by)+" 放倒 "+raw(i),"#ffcf33",.9);
+      }
+    }
+    if (k === "item" && v[2]) { const [, , c, X, Y] = v; items = items.filter(q => q[2] !== X || q[3] !== Y); fx.ring(X, Y, 70, "#ffcf33", .35, 9); fx.burst(X, Y, 3, { c: ["#ffcf33", "#fff"], v: 250, l: .4, s: 7 }); if (i === me) { sfx("perfect", 5); buzz(8); next = 0; pend = [];  } }
     if (k === "out" && i === me) { next = performance.now() + G.GUNS[0].cd * 1000; pend = []; sfx("tick"); }
     if (k === "up") { const [X, Y] = at(i); fx.ring(X, Y, 90, nt ? LIT[tm(i)] : "#ffcf33", .5, 8); if (i === me) sfx("join"); }
 
@@ -67,7 +122,7 @@ export function gun(e) {
     // 特殊槍最後一發還在路上時，下一發就是瓶蓋。
     const g = ammo() < 1 ? 0 : gi(), W = G.GUNS[g]; next = nextShot(now, next, W.cd);
     a = Math.round(a * 1000) / 1000; tag = tag % 9e5 + 1; live({ k: "f", a, s: tag, l: Math.round(lag) }); pend.push(tag); face = a; P.b.cd = G.CD; rec[me] = 1;
-    G.volley(g, P.x, P.y, a).forEach((s, n) => shots.mine(s, tag, n)); flash(P.x, P.y, a, g); sfx(...SND[g]); if (g && g !== 4) { fx.shake([0, 4, 5, 6][g]); buzz(14); } if (g === 0) fx.add({ x: P.x, y: P.y - 6, vx: Math.cos(a + 1.8) * 120, vy: Math.sin(a + 1.8) * 120 - 60, g: 500, s: 4, c: "#ffcf33", l: .4 });
+    G.volley(g, P.x, P.y, a).forEach((s, n) => shots.mine(s, tag, n)); flash(P.x, P.y, a, g); sfx(...SND[g]); if (g === 0) fx.add({ x: P.x, y: P.y - 6, vx: Math.cos(a + 1.8) * 120, vy: Math.sin(a + 1.8) * 120 - 60, g: 500, s: 4, c: "#ffcf33", l: .4 });
     return true;
   };
   const pt = v => { const b = e.el.getBoundingClientRect(); return [v.clientX - b.left, v.clientY - b.top]; };
@@ -108,7 +163,7 @@ export function gun(e) {
           if(point && q) { point.px=q.x; point.py=q.y; }
           if(s.mine || h===me) fx.glance(X,Y,s.mine);
         }
-        if (k === "gone") { if (s.blast) boomFx(X, Y, s.blast); else fx.burst(X, Y, s.g === 4 ? 4 : 5, { c: s.g === 4 ? ["#fff", "#fff3c4"] : ["#ffe9a0", "#fff"], v: 130, l: .22, s: 5 }); } if (k === "land") {
+        if (k === "gone") { if (s.blast) boomFx(X, Y, s.blast); else if (!s.seen.length) fx.burst(X, Y, 4, { c: s.g === 4 ? ["#fff", "#fff3c4"] : ["#ffe9a0", "#fff"], v: 130, l: .22, s: 5 }); } if (k === "land") {
           // 這一格先算了未命中的血量，接觸確定才更新。
           const target = move[h.id];
           if(target) {
@@ -122,9 +177,9 @@ export function gun(e) {
             if(point.px!==undefined && Math.hypot(target.x-point.x,target.y-point.y)>point.r+A.R) {
               target.x=point.px; target.y=point.py;
             }
-            fx.contact(point.x,point.y,point.r);
+            if(point.r<=60 || glare()) fx.contact(point.x,point.y,point.r);
           } else if(s && !s.blast) fx.contact(s.x,s.y,s.rad);
-          if (window.HL && s) { const [a, b] = at(h.id); HL.push([Math.hypot(a - s.x, b - s.y) - A.R - (s.blast || s.rad), s.g, s.k, !!s.mine, !!s.dead, h.id === me ? "me" : "o", Math.round(s.d || 0)]); } event(h.data); if (h.ko) event(h.ko); }
+          if (window.HL && s) { const [a, b] = at(h.id); HL.push([Math.hypot(a - s.x, b - s.y) - A.R - (s.blast || s.rad), s.g, s.k, !!s.mine, !!s.dead, h.id === me ? "me" : "o", Math.round(s.d || 0)]); } event(h.data, !!h.ko); if (h.ko) event(h.ko); }
       }
       const fell = down > 0 && !shots.dying(me);
       // 開火：按著就連發。沒拖就自動瞄，拖了就照手指的方向
@@ -167,8 +222,14 @@ export function gun(e) {
       const {cx,cy,z,sy}=cam;
       if (move[me]) move[me].a=face;
       PITCH=sy/z;
-      const vw=W/z/2, vh=H/sy/2, o=fx.off(), ox=W/2+o[0], oy=H/2+28+o[1];
+      const vw=W/z/2, vh=H/sy/2, o=jolt(now), ox=W/2+o[0], oy=H/2+28+o[1];
       view=[cx,cy,z];
+      // 停格：畫布留著命中那一格。畫布換過大小就得重畫，倒數聲照響。
+      if(now<frozen && !fresh && drawn===e.el.width) {
+        if(e.g.ph!=="count" && !over) e.feel?.clock(left);
+        return;
+      }
+      fresh=false; drawn=e.el.width;
       x.fillStyle="#381b11"; x.fillRect(0,0,W,H); x.save(); x.translate(ox,oy);
       x.scale(z,sy); x.translate(-cx,-cy); x.drawImage(floor,-60,-60,A.W+120,A.H+120);
       const frame=buf[buf.length-1];
@@ -201,7 +262,7 @@ export function gun(e) {
       }
       for (const b0 of S.b.b) {
         if (!body(b0[0])) continue;
-        const mine1 = b0[0] === me && P, b = mine1 ? my : b0, q = move[b[0]], X = q.x, Y = q.y, dn = mine1 ? fell : b[6] > 0 && !shots.dying(b[0]); hurtT[b[0]] = Math.max(0, (hurtT[b[0]] || 0) - rt); q.down=dn && q.land!==now;
+        const mine1 = b0[0] === me && P, b = mine1 ? my : b0, q = move[b[0]], X = q.x, Y = q.y, dn = mine1 ? fell : b[6] > 0 && !shots.dying(b[0]); q.down=dn && q.land!==now;
         if (!inV(X,Y)) continue; const c = col(b);
         ents.push({ y: mine1?Infinity:Y, d: () => {
           ell(x, X, Y + 12, 33, 22); x.fillStyle = "rgba(20,5,0,.4)"; x.fill(); ell(x, X, Y, A.R, A.R); x.strokeStyle = c; x.lineWidth = 6; x.stroke(); if (mine1) { ell(x, X, Y, A.R + 6, A.R + 6); x.strokeStyle = "#ffcf33"; x.lineWidth = 3; x.stroke(); }
@@ -210,7 +271,7 @@ export function gun(e) {
             x.beginPath(); x.moveTo(82,0); x.lineTo(52,-14); x.lineTo(52,14); x.closePath();
             x.fillStyle="#d5261c"; x.fill(); out(x,3,"#fff3dc"); x.restore();
           }
-          const hk=hurtT[b[0]]>0, an=q.a, walk=q.m>.12 && !fx.calm;
+          const kick=Math.min(1,1-(now-(hitAt[b[0]] ?? -1e9))/PUSH), an=q.a, walk=q.m>.12 && !fx.calm;
           const fl=Math.cos(an)<0?-1:1, rc=fx.calm?0:rec[b[0]]||0;
           x.save();
           if(dn && q.land!==now) { x.globalAlpha=.56; x.translate(X,Y); x.rotate(1.35); x.translate(-X,-Y); }
@@ -224,8 +285,8 @@ export function gun(e) {
             x.restore(); x.globalAlpha=.82;
           }
           x.translate(X-Math.cos(an)*rc*5,Y-Math.sin(an)*rc*5-(walk?Math.abs(Math.sin(q.ph))*q.m*5:0)-3);
-          if(hk && !fx.calm) {
-            const push=9*Math.sin(Math.PI*hurtT[b[0]]/.14);
+          if(kick>0 && !fx.calm) {
+            const push=11*kick*kick;
             x.translate(push*Math.cos(q.push),push*Math.sin(q.push));
           }
           // 槍管與彈道同角度，只有人物站直。
@@ -240,7 +301,7 @@ export function gun(e) {
           const actor=q.actor;
           if(up && !dn) gun();
           x.save(); x.scale(.86,.86/PITCH);
-          if(hk && !fx.calm) x.scale(1.1,.94);
+          if(kick>0 && !fx.calm) x.scale(1+.12*kick,1-.08*kick);
           if(actor) actor.draw(x,0,22,105,{a:an,ph:fx.calm?0:q.ph,m:walk});
           else if (e.face) {
             const img=e.face(b[0]);
@@ -249,7 +310,7 @@ export function gun(e) {
           } else runner(x,b[9],an,walk,q.ph);
           x.restore();
           if(!up && !dn) gun();
-          if(hk) { x.globalAlpha=.5; ell(x,0,-14,25,32); x.fillStyle="#fff"; x.fill(); }
+          if(now-(white[b[0]] ?? -1e9)<WHITE && frozen-now<=60) { x.globalAlpha=.75; ell(x,0,-14,25,32); x.fillStyle="#fff"; x.fill(); }
           x.restore();
           if(mine1) {
             x.beginPath(); x.ellipse(X,Y,A.R,A.R,0,0,Math.PI);

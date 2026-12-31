@@ -357,6 +357,21 @@ function cook(c) {
     oval(x,6,-26,3,3,GOLD);
   });
 }
+// 被打中的白影。外形和人一樣，不分顏色。
+function flashS(c) {
+  return sprite("dodge:flash",80,98,x=>{
+    x.drawImage(cook(c),-40,-49,80,98);
+    x.globalCompositeOperation="source-in"; x.fillStyle="#fff"; x.fillRect(-40,-49,80,98);
+  });
+}
+// 回饋三級。小：出手、撿球、擦到。中：場上別人打中人。大：我打倒人或被打倒。
+// 這款一中就倒，所以自己的命中都算大。stop、shake 是毫秒，shake 從命中當下算起。
+export const LEVEL={
+  small:{stop:0,shake:0,bits:4,buzz:10},
+  mid:{stop:0,shake:0,bits:8,buzz:0},
+  big:{stop:110,shake:380,bits:24,buzz:60}
+};
+const FLASH=66, REST=350, BACK=140, GRAZE=80;
 function layout(W,H) {
   const portrait=W<H, z=W/(portrait ? D.H : D.W), size=clamp(Math.min(W/810,H/390),.8,1.3);
   return {W,H,portrait,z,squash:(H-36)/(portrait ? D.W : D.H)/z,cx:W/2,cy:H/2+18,
@@ -366,8 +381,8 @@ function matchView(e) {
   const { me, fx, see } = e, team = !!e.g.A || e.g.nt===3, map = e.g.map, net = new DodgeSync(me, team, map, m => e.sess.live(m));
   const keys = {}, order = [], pending = [], stick = 30, tn = i => teamName(e.c.S, i), who = i => e.c.raw(i);
   const palette=["#d62718","#0c739e","#18724b","#b7420e","#283ea7","#8e1d3b","#008784","#503720","#30552b","#a41f0f","#24577b","#725018"];
-  let holdUntil=0, second=11, stickX=0, stickY=0, finishAt, skipped=false, impact;
-  const news=[], points=[];
+  let holdUntil=0, nextStop=0, quake, second=11, stickX=0, stickY=0, finishAt, skipped=false, impact;
+  const news=[], points=[], still=[];
   const uniforms=[BLUE,RED,"#087652"];
   const color=p=>team ? uniforms[p.tm] : palette[p.tm%palette.length];
   let v = layout(e.W, e.H), joy, aim, mx = 0, my = 0;
@@ -419,7 +434,11 @@ function matchView(e) {
     if (aim && ev.pointerId === aim.id) {
       if (ev.type === "pointerup") { [aim.x, aim.y] = point(ev); }
       const a = manual(), cancel = aim.dragged && a === null;
-      if (net.release(a, performance.now(), cancel || ev.type !== "pointerup")) { sfx("throw"); buzz(18); }
+      if (net.release(a, performance.now(), cancel || ev.type !== "pointerup")) {
+        const p=net.players[me], t=dir(p.a);
+        sfx("throw"); buzz(LEVEL.small.buzz);
+        fx.burst?.(X(p)+36*Math.cos(t),Y(p)+36*Math.sin(t),LEVEL.small.bits,{a:t,w:1.1,c:[PAPER,GOLD],l:.2,s:5,v:210});
+      }
       else if (cancel) picked={text:"收手",until:performance.now()+500};
       aim = null;
     }
@@ -455,13 +474,26 @@ function matchView(e) {
           if (self && p!==self && D.touch(self,a[4],a[5])<145**2)
             picked={text:who(p.id)+"搶到飯糰",until:p.picked+780};
         }
-        if (a[1]===me) { sfx("eat"); buzz(12); }
+        if (a[1]===me) {
+          sfx("eat"); buzz(LEVEL.small.buzz);
+          fx.burst?.(X({x:a[4],y:a[5]}),Y({x:a[4],y:a[5]}),LEVEL.small.bits,{c:[PAPER,"#fff"],l:.24,s:5,v:130,up:50,g:300});
+        }
       }
     }
   }
   function react(id,other,shot) {
     const p=net.players[other], hot=id===me || other===me, now=performance.now();
-    const name=i=>i===me ? "你" : who(i);
+    const name=i=>i===me ? "你" : who(i), level=hot ? LEVEL.big : LEVEL.mid, thrower=net.players[id];
+    const a=shot && (shot.vx || shot.vy) ? dir(Math.atan2(shot.vy,shot.vx)) : Math.atan2(Y(p)-Y(thrower),X(p)-X(thrower));
+    // 停格中又中的，白影等畫面動了才開始算。
+    p.hurt=Math.max(now,holdUntil);
+    // 剛停過就不再停，連中或亂戰時畫面才不會一直卡。收局慢動作時也不停。
+    if (hot && !fx.calm && finishAt==null && now>=nextStop) {
+      holdUntil=now+level.stop; nextStop=now+REST; fx.stop=level.stop/1000;
+      quake={a,from:holdUntil,until:now+level.shake};
+    }
+    p.back={x:Math.cos(a)*14,y:Math.sin(a)*14,at:Math.max(now,holdUntil)};
+    if (!fx.calm) fx.burst(X(p),Y(p),level.bits,{c:[PAPER,color(p),GOLD],l:hot ? .42 : .3,k:"tri",s:hot ? 9 : 7,v:hot ? 360 : 230,g:390});
     if (!hot && !see) return;
     if (see && news.length>=2) news.shift();
     if (order.length<=4 && other!==me) { p.by=name(id); p.until=now+320; }
@@ -471,13 +503,45 @@ function matchView(e) {
       const from=net.players[id];
       impact={a:shot && (shot.vx || shot.vy) ? dir(Math.atan2(-shot.vy,-shot.vx)) : Math.atan2(Y(from)-Y(p),X(from)-X(p)),until:now+1000};
     } else points.push({id,at:now});
-    if (!fx.calm) {
-      fx.ring(X(p),Y(p),88,PAPER,.32,6);
-      fx.burst(X(p),Y(p),12,{c:[PAPER,color(p),GOLD],l:.32,k:"tri",s:8,v:260,g:390});
-
-    }
-    if (hot) { if (!fx.calm) { holdUntil=now+60; fx.stop=.06; fx.shake(10); } buzz(36); pauseBand(200); }
+    // 減少動態時改用不會動的圈，馬上淡掉。
+    if (fx.calm) fx.contact(X(p),Y(p),60);
+    else fx.ring(X(p),Y(p),88,PAPER,.32,6);
+    if (hot) { buzz(level.buzz); pauseBand(200); }
     sfx("knockout",hot);
+  }
+  // 擦到：球從身邊飛過沒中，或碰到保護泡泡。只有我的才響。
+  function graze(ev) {
+    const self=net.players[me];
+    if (!self) return;
+    for (const [k,s,id] of ev) if (k==="touch" && (s.o===me || id===me) && net.players[id].latest[21]) fx.glance?.(X(s),Y(s),true);
+    if (!self.hp || self.away || self.latest[21]) return;
+    for (const s of net.shots.L) {
+      if (s.passed || s.mine || s.lag===undefined || s.contact || s.go || !net.foe(s.o,me)) continue;
+      const dx=s.x-self.x, dy=s.y-self.y;
+      if (dx*s.vx+dy*s.vy<=0) continue;
+      s.passed=true;
+      if (dx*dx+dy*dy<GRAZE*GRAZE) fx.glance?.(X(s),Y(s),true);
+    }
+  }
+  // 停格結束才開始晃，沿受力方向來回，時間到就是零。只移畫布，不改座標。
+  function shake(now) {
+    if (!quake || finishAt!=null || now<quake.from || now>=quake.until) return [0,0];
+    const k=(1-(now-quake.from)/(quake.until-quake.from))**2, u=7*k*Math.cos((now-quake.from)*.09), w=3*k*Math.sin((now-quake.from)*.13);
+    return [Math.cos(quake.a)*u-Math.sin(quake.a)*w,Math.sin(quake.a)*u+Math.cos(quake.a)*w];
+  }
+  // 黃圈前緣露在護盾外，混戰時仍看得到腳。
+  function selfRing(x,a,foot) {
+    x.beginPath(); x.ellipse(a,foot,39,24*v.squash,0,-.46,Math.PI+.46);
+    line(x,10,"#9b4816"); line(x,6,GOLD);
+  }
+  // 停格比白影久。白影時間到就在原處蓋回原色，其他東西照樣停著。
+  function unflash(x) {
+    x.save(); x.translate(v.cx,v.cy); x.scale(v.z,v.z);
+    for (const q of still) {
+      x.save(); x.setTransform(q.m); put(x,cook(q.col),0,q.y); x.restore();
+      if (q.mine) selfRing(x,q.a,q.foot);
+    }
+    fx.draw(x); x.restore(); still.length=0;
   }
   let picked, nextAim=0, lastBoard;
   const labels=[], tags=[], hands=[], bonuses=[];
@@ -489,10 +553,13 @@ function matchView(e) {
     const pull=ball ? 1-swing*.65 : 0;
     const hop=fx.calm ? 0 : Math.max(0,1-(now-(p.picked ?? -500))/300);
     const stride=walk ? Math.sin(p.ph)*8 : 0;
+    const white=finishAt==null && now>=p.hurt && now-p.hurt<FLASH;
+    const back=finishAt==null && !fx.calm && p.back ? clamp(1-(now-p.back.at)/BACK,0,1)**2 : 0;
     x.save(); x.translate(a,foot); x.scale(1,v.squash);
     oval(x,0,0,32,16,col+"88",4,col);
     x.restore();
     x.save(); x.translate(a,b);
+    if (back) { x.translate(p.back.x*back,p.back.y*back); x.scale(1+.14*back,1-.12*back); }
     const shield=p.hp && p.latest[21] && !(mine && net.pending);
     if (shield) {
       oval(x,0,-6,44,52,"#95edfbbf",5,"#14657a");
@@ -506,7 +573,8 @@ function matchView(e) {
     if (Math.cos(an)<0) x.scale(-1,1);
     if (pull && !fx.calm) x.rotate(-.22*pull);
     for (const d of [-1,1]) oval(x,d*(12+stride),27+d*stride*.4,10,7,INK);
-    put(x,cook(col),0,-Math.abs(stride)*.3);
+    put(x,white ? flashS(col) : cook(col),0,-Math.abs(stride)*.3);
+    if (white && now<holdUntil) still.push({m:x.getTransform(),col,y:-Math.abs(stride)*.3,mine,a,foot,at:p.hurt});
     x.restore();
     if (shield) {
       x.save(); x.translate(a-28,b+14);
@@ -515,11 +583,7 @@ function matchView(e) {
       x.beginPath(); x.moveTo(0,-8); x.lineTo(0,8); line(x,4,PAPER);
       x.restore();
     }
-    // 黃圈前緣露在護盾外，混戰時仍看得到腳。
-    if (mine) {
-      x.beginPath(); x.ellipse(a,foot,39,24*v.squash,0,-.46,Math.PI+.46);
-      line(x,10,"#9b4816"); line(x,6,GOLD);
-    }
+    if (mine) selfRing(x,a,foot);
     if (p.hp && p.kick>now && !fx.calm) {
       const reach=32+32*((p.kick-now)/135)**2;
       x.beginPath(); x.moveTo(a,b); x.lineTo(a+reach*Math.cos(an),b+reach*Math.sin(an));
@@ -633,7 +697,6 @@ function matchView(e) {
     const {cx,W,H,bx,by,size}=v, m=net.latest, r=46*size, j=W-bx;
     if (m) {
       const sec=Math.ceil(m.l), urgent=sec<=10;
-      if (urgent && sec>0 && second!==sec) { second=sec; sfx("count"); buzz(12); }
       const scores=team ? net.sc.map((n,i)=>tn(i)+" "+n).join(" 比 ") : "";
       if (e.risk && !m.count && !m.pre && (lastBoard!==m || net.shots.hits.length)) {
         lastBoard=net.shots.hits.length ? null : m;
@@ -648,9 +711,10 @@ function matchView(e) {
       if (!news.length && picked?.until>now)
         label(x,picked.text,(W+w+left)/2,19,16,PAPER,{f:BODY,w:900});
       const room=(W-w-left-12)/Math.min(2,news.length || 1);
-      news.forEach(({text,plus},i)=>{
+      news.forEach(({text,plus,until},i)=>{
         if (i>1) return;
-        const center=left+w+room*(i+.5), width=nameWidth(text,21), k=Math.min(1,(room-10)/(width+(plus?36:0)));
+        const pop=fx.calm ? 1 : 1+.25*clamp(1-(now-until+1000)/160,0,1);
+        const center=left+w+room*(i+.5), width=nameWidth(text,21), k=pop*Math.min(1,(room-10)/(width+(plus?36:0)));
         label(x,text,center-(plus?18*k:0),19,21,PAPER,{f:BODY,w:900},k);
         if (plus) label(x,"+1",center+(width/2+5)*k,19,21,GOLD,{f:BODY,w:900},k);
       });
@@ -734,10 +798,23 @@ function matchView(e) {
           if (now>=nextAim) { net.send({k:"aim",a:angle}); nextAim=now+100; }
         }
       }
-      if (!x || now<holdUntil && !resized && !pending.length) return;
-      for (const [kind,shot,h] of pending) if (kind==="land" && h.data[1]===h.data[2]) react(h.data[4],h.id,shot);
+      if (!x) return;
+      // 秒數提示和命中聲在停格中照響，只有畫面停著。
+      const sec=Math.ceil(net.latest?.l ?? 0);
+      if (sec>0 && sec<=10 && second!==sec) { second=sec; sfx("count"); buzz(12); }
+      const held=now<holdUntil && !resized && finishAt==null;
+      if (ev) {
+        graze(ev);
+        for (const [kind,shot,h] of ev) if (kind==="land" && h.data[1]===h.data[2]) react(h.data[4],h.id,shot);
+      }
+      // 放在停格前面，停格中按下的才不會被上一次瞄準擋掉。
       if (aim?.opening && net.ready) { aim.opening=false; aim.at=now; net.press(now); }
       if (!net.aiming && !aim?.opening) aim=null;
+      if (held) {
+        if (still.length && now-still[0].at>=FLASH) unflash(x);
+        return;
+      }
+      still.length=0;
       for (const p of order) {
         if (p.id===me && net.ball) p.a=manual() ?? net.aim() ?? p.a;
         else if (p.row[5]) p.a=p.row[3];
@@ -745,9 +822,11 @@ function matchView(e) {
       }
       labels.length=tags.length=hands.length=bonuses.length=0;
       labels.push({x:28,y:28,w:28,h:28});
+      const [sx,sy]=shake(now);
       x.save();
-      field(x,now);
+      x.translate(sx,sy); field(x,now); x.translate(-sx,-sy);
       hud(x,now);
+      x.translate(sx,sy);
       const self=net.players[me];
       while (points.length && now-points[0].at>=700) points.shift();
       for (const pt of points) {

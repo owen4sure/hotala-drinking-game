@@ -19,7 +19,7 @@ const drum = () => sprite("tugdrum", 240, 240, x => { ell(x, 0, 12, 106, 104); f
 export function tug(e) {
   const nameTag = tagLayout(), BEATS=beats(e.g.seed);
   const seat=[...e.g.A,...e.g.B].indexOf(e.me);
-  let avg=[0,0], total=0, counted=null, checked=0;
+  let avg=[0,0], edge=null, early, total=0, counted=null, checked=0;
   const fx = e.fx, g = e.g, mine = g.A.includes(e.me) ? -1 : g.B.includes(e.me) ? 1 : 0, side = [g.A, g.B], got = {}, yank = {}, fall = {}, press = [];
   let pos = 0, show = 0, T = 0, pend = 0, last = 0, mashN = 0, combo = 0, seen = -1, win = null, wt = 0, said = "", saidT = 0, Z = 1, tick = 9, mode = 0;
   // 拍子用伺服器時間，每支手機都一樣。等人連回來時裁判停錶，鼓也停在同一拍
@@ -45,7 +45,7 @@ export function tug(e) {
     if (v[0] === "h" && v[1] !== e.me) yank[v[1]] = v[2] ? 1 : -.5; if (v[0] === "m" && v[1] !== e.me) yank[v[1]] = 1;
     if (v[0] === "win") { win = v[1]; if (win) { sfx("slam"); fx.shake(16); buzz([60, 40, 120]); } }
   };
-  return { off: [e.sess.on("w", m => { if (m.k !== "tug") return; pos = m.pos; avg=m.avg||avg; total=m.n?.[e.me]??total;
+  return { off: [e.sess.on("w", m => { if (m.k !== "tug") return; pos = m.pos; avg=m.avg||avg; edge=m.edge||null; early=m.last; total=m.n?.[e.me]??total;
     if (m.counts && seat>=0) counted=m.counts[seat];
     if (win === null && m.w !== null) win = m.w; m.e.forEach(ev); })], end() { removeEventListener("keydown", kd); }, step(x, dt, W, H) {
     T += dt; saidT -= dt; show = lerp(show, pos, 1 - .0006 ** dt); for (const i in yank) yank[i] = Math.abs(yank[i]) < .02 ? 0 : yank[i] * .012 ** dt; if (win !== null) { wt = fx.calm ? 1.8 : wt+Math.max(dt,e.raw||0); show=pos; }
@@ -148,7 +148,7 @@ export function tug(e) {
     });
     fx.draw(x); x.restore();
     // 底欄與兩隊平均同幀更新，反超時才不會顯示相反的勝負。
-    if (go && !g.rows) e.risk?.(avg);
+    if (go && !g.rows) e.risk?.(edge ? Object.assign([...avg],{edge}) : avg);
     const hy=low?27:34, bw=Math.min(W-126,tv?740:520), bx=cx-bw/2;
     rr(x,bx-6,hy-20,bw+12,40,9); fil(x,"#41190f");
     for (const s of [0,1]) {
@@ -188,8 +188,11 @@ export function tug(e) {
       }
       txt(x,!go ? "黃圈貼鼓就點" : t>=END ? "算力氣" : mash ? `最後 ${Math.ceil(END-t)} 秒` : target>7 ? "接著連點" : `第 ${beat+1} 拍，共 8 拍`, tx, ty, sm, CREAM, { w: 900, f: BODY, o: INK, lw: 5, a: al });
     } else if (g.rows && !e.c.over) {
-      const n=avg[0], past=g.rows.map(row=>row[1]), min=Math.min(n,...past), max=Math.max(n,...past);
-      const verdict=!past.length?"這棒結束":min===max?"同分":n===min?"目前最低":n===max?"目前最高":"比最低多 "+(n-min);
+      const n=avg[0], past=g.rows.map(row=>row[1]), min=Math.min(n,...past);
+      // 和結算同一個比法：分力、連點下數、最後一拍早晚。
+      const rank=(n,m,last)=>n*1e5+(m||0)*100-(last ?? 9), own=rank(n,counted,early), rest=g.rows.map(row=>rank(row[1],row[2],row[3]));
+      const low=Math.min(own,...rest), high=Math.max(own,...rest), even=past.includes(n)?"同分比連點，":"";
+      const verdict=!past.length?"這棒結束":low===high?"同分":own===low?even+"目前最低":own===high?even+"目前最高":n===min?even+"不是最低":"比最低多 "+(n-min);
       label(x,verdict,cx,dy-15,35,GOLD,{o:INK,lw:5});
       const gain=counted==null?0:mashPoints(counted);
       const split=counted==null?"":"　八拍 "+(n-gain)+"　連點 "+counted+" 下 +"+gain;

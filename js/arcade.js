@@ -1,11 +1,11 @@
 // 比手腳的 2D 動作遊戲。每款遊戲是一個函式，回傳 step(每一格) 和收尾。
-import { Risk, Finish, portraits, ownMoment, remember, watchHits } from "./seen.js";
+import { Risk, Finish, portraits, ownMoment, remember, watchHits, tieWord } from "./seen.js";
 import { html, useEffect, useRef, useState } from "../vendor/preact.js";
 import { headName, dimName, TEAM_TEXT, stickOffset, fitName, drawName, nameWidth, canvasLoop, clearSprites, arrows, edgeMarks, tagLayout, Feedback, FX, TAU, clamp, lerp, rng, HUES, sprite, put, shade, rr, ell, lg, rg, txt, bottleS, capS, label, SIGN, BODY } from "./fx.js";
 import { clearGlyphs, watch, stale } from "./type.js";
 import { clearBackdrops, sky, kitchen, kitchenTop, shopWall, shopBar } from "./backdrop.js";
-import { pepper, podWidth, podRadius, rimRadius, onPlate, seatSeed, bugs, food, plateWidth, tower, basket, dropBasket } from "../shared/mini.js";
-import { runnerState, advanceRun, tapRun, runPos, GAMES, sideOf, countSeconds } from "../shared/games.js";
+import { pepper, podWidth, podRadius, rimRadius, onPlate, seatSeed, bugs, food, plateWidth, tower, basket, dropBasket, lean } from "../shared/mini.js";
+import { runnerState, advanceRun, tapRun, runPos, runTie, runMarks, tieBy, GAMES, sideOf, countSeconds } from "../shared/games.js";
 import * as A from "../shared/arena.js";
 import * as N from "../shared/snake.js";
 import * as U from "../shared/sumo.js";
@@ -103,16 +103,19 @@ function FieldResult({c}) {
     const title=g.winner==null?"同分":teamName(c.S,g.winner)+"勝";
     const diff=Math.max(...scores)-Math.min(...scores);
     return html`<div class="fieldResult" role="status"><strong>${title}</strong>
+      ${g.edge && html`<b>${tieWord(g.edge.by)}</b>`}
       ${!tug && html`<span>${scores.map((n,i)=>teamName(c.S,i)+" "+n).join("　")}</span>`}
       ${diff>0 && html`<b>${tug?"平均差 ":"差 "}${+diff.toFixed(2)} ${tug?"分力":"公尺"}</b>`}</div>`;
   }
   if (!g.top?.length) return html`<${Finish} c=${c}/>`;
   const [first,n]=g.top[0], falls=g.falls||{};
-  const tie=g.top.filter(([id,v])=>v===n && falls[id]===falls[first]).length>1;
+  const tie=g.top.filter(([id,v])=>v===n && !tieBy("run",g,id,first)).length>1;
+  const [end,before]=g.top.slice(-2).reverse(), by=!g.scoreTie && before && before[1]===end[1] && tieBy("run",g,end[0],before[0]);
   const row=(name,id,v)=>html`<span><b>${name}</b> ${c.raw(id)}　${v} 公尺 · 摔 ${falls[id]||0} 次</span>`;
   return html`<div class="fieldResult distanceResult" role="status">
     ${g.scoreTie?"全桌同分":row(tie?"並列第一":"第一",first,n)}
     ${last.length>0 && row(last.length>1?"並列最低":"最低",last[0],g.top.find(a=>a[0]===last[0])?.[1])}
+    ${by && html`<b>${tieWord(by)}</b>`}
   </div>`;
 }
 function Board({ c, kind }) {
@@ -460,7 +463,22 @@ function brawl(e) {
   const colors=new Map([[e.me,palette[0]]]), tint=id=>e.g.team ? (body(id)?.[10]===0 ? "#359dff" : "#ff493f") : colors.get(id)||"#fff3dc", damage=tagLayout();
   let board, source, ultimate, castTag, firedAt = -1, nextWarn = 0, target, covered = 0, refill = 0;
   const fx = e.fx, me = e.me, buf = [], play = new Playout(), key = {}, move = {}, hurtT = {}, late = [], shots = new Shots(me, A.flyShot, A.R, true), crowd = new Crowd(), born = {}, fly = [], feed = [], map = e.g.map || 0, floor = (A.use(map), floorTex(map)), wallS = A.MAP.w.map((w, i) => crateTex(w, i)), WL = A.MAP.w;
-  let lag = 0, P = null, my = null, joy = null, aim = null, cam = { x: A.W / 2, y: A.H / 2 }, T = 0, rec = 0, face = 0, trails = [], left = A.MATCH, capPop = 0, caps = [], items = [], tag = 0, pend = [], down = 0, wasUp = false, supPop = -Infinity, banner = null, kick = [0, 0], lastTick = 99, supAt = [0, 0], queued = null;
+  let lag = 0, P = null, my = null, joy = null, aim = null, cam = { x: A.W / 2, y: A.H / 2 }, T = 0, rec = 0, face = 0, trails = [], left = A.MATCH, capPop = 0, caps = [], items = [], tag = 0, pend = [], down = 0, wasUp = false, supPop = -Infinity, banner = null, lastTick = 99, supAt = [0, 0], queued = null;
+  // 打擊回饋分三級。小：只有動作和聲音。中、大：我是當事人才停格和晃畫面。
+  // 停格只是不重畫，預測、送出和倒數照跑。中級畫完命中那格就停，大級多畫一格讓閃白收掉再停。
+  const STOP=[.045,.115], REST=260, SHAKE=[[3,.16],[8,.25]], HURT=.16;
+  const hold={lead:0,to:0,len:0,big:false,end:-1e9,bigEnd:-1e9,size:""}, white={}, hurtA={};
+  let jolt={v:0,l:0,L:1,a:0}, cut=-1e9;
+  function punch(big,a) {
+    if (fx.calm || e.see) return;
+    const now=performance.now(), n=+big, [v,L]=SHAKE[n];
+    if (v>=jolt.v*(jolt.l/jolt.L)**2) jolt={v,L,l:L,a};
+    const active=hold.lead>0 || now<hold.to;
+    // 停格中再中一下不加長。中途升成大的，扣掉已經停的時間。
+    if (active ? !big || hold.big : now<(big ? hold.bigEnd : hold.end)+REST) return;
+    const spent=active && !hold.lead ? (now-hold.to)/1000+hold.len : 0;
+    hold.len=STOP[n]-spent; hold.big=big; hold.lead=1+n; hold.to=0; fx.stop=0;
+  }
   const send = m => e.sess.live(m), foe = b => b[10] !== my?.[10] && !buf[buf.length-1]?.ghosts?.includes(b[0]), raw = id => id===me ? "你" : e.c.raw(id), body = id => buf[buf.length - 1]?.b.find(q => q[0] === id);
   const ammo = () => my ? Math.min(A.AMMO, my[5]) - pend.length : 0;
   const notify = (text, color = "#ffcf33") => e.feel.note(text, color, .7);
@@ -558,9 +576,9 @@ function brawl(e) {
       else if (v[0] === "boom") { const shot=shots.find(q=>q.i===v[3]); if (shot) shot.boom=true; } else if (v[1] === me) event(v, m); else late.push([m.at, v, m]); }
   };
   const addShot = (v, t) => { const [, i, o, k, a, b, c, d, L, , n] = v, F = A.FIGHTERS[body(o)?.[9] || "shrimp"], w = k === "w"; shots.add(k === "l" ? { i, o, k, x0: a, y0: b, x: c, y: d, T: L, rad: F.rad || 86 } : { i, o, k, x: a, y: b, vx: Math.cos(c) * (w ? 430 : F.spd), vy: Math.sin(c) * (w ? 430 : F.spd), d: 0, rad: w ? 62 : F.rad, range: v[11] || (w ? 720 : k === "c" ? 540 : F.range), thru: w }, t); if (n === 0) late.push([t, ["snd", k], null]); };
-  const splash = (s, X, Y) => fx.burst(X, Y, s.k === "w" ? 16 : 6, { c: s.k === "c" ? ["#f2cf95", "#c4201a"] : ["#dff4ff", "#8fd8ff"], v: s.k === "w" ? 240 : 120, l: .28, s: 6 });
-  const boomFx = (X, Y) => { fx.ring(X, Y, 86, "#ffbc53", .25, 5); fx.burst(X, Y, 5, { c: ["#fff6dc", "#f5b83a"], v: 300, l: .5, s: 11 }); fx.burst(X, Y, 10, { k: "tri", c: ["#2f9e5b", "#7fdca4"], v: 330, l: .5, s: 9 }); const d = P ? Math.hypot(P.x - X, P.y - Y) : 999; if (d < 700) sfx("smash"); if (d < 260) fx.shake(6); };
-  const event = (v, m) => {
+  const splash = (s, X, Y) => fx.burst(X, Y, s.k === "c" ? 1 : 3, { c: s.k === "c" ? ["#f2cf95", "#c4201a"] : ["#dff4ff", "#8fd8ff"], v: s.k === "w" ? 240 : 120, l: .28, s: 6 });
+  const boomFx = (X, Y) => { fx.ring(X, Y, 86, "#ffbc53", .25, 5); fx.burst(X, Y, 2, { k: "tri", c: ["#2f9e5b", "#7fdca4"], v: 330, l: .5, s: 13 }); const d = P ? Math.hypot(P.x - X, P.y - Y) : 999; if (d < 700) sfx("smash"); };
+  const event = (v, m, ko) => {
     if (v[0] === "snd") sfx(v[1] === "l" ? "throw" : "shoot", .5);
     if (v[0]==="miss" && v[1]===me) ultimate={text:"大招落空",end:T+1.25};
     if (v[0] === "hit") {
@@ -568,10 +586,8 @@ function brawl(e) {
         const [X,Y]=at(v[1]);
         fx.ring(X,Y,118,"#ffcf33",.42,18);
         fx.ring(X,Y,85,"#fff3dc",.34,11);
-        if(v[4]===me) {
-          ultimate={text:"大招命中 "+raw(v[1]),end:T+1.25};
-          if(!fx.calm) e.freeze=100;
-        }
+        if (!ko) fx.burst(X,Y,14,{c:["#fff","#ffd23f","#ff7a4a"],v:420,l:.5,s:8});
+        if(v[4]===me) ultimate={text:"大招命中 "+raw(v[1]),end:T+1.25};
       }
       if (v[4] === me) firedAt = -1;
       if (v[1] === me) {
@@ -587,15 +603,24 @@ function brawl(e) {
           contacts.push({x,y,a:v[3],end:T+.09});
         }
       }
-      const [X, Y] = at(v[1]), big = v[2] >= 28; hurtT[v[1]] = .15; fx.burst(X, Y, big ? 14 : 8, { c: ["#fff", "#ffd23f", "#ff7a4a"], v: 330, l: .3, s: 6, a: v[3], w: 1.7 }); fx.ring(X, Y, big ? 62 : 44, "#fff", .16, 8);
+      const [X, Y] = at(v[1]), big = v[2] >= 28, t0 = performance.now();
       // 同一波筷子合計，避免數字疊成另一個數字。
-      const number = fx.t.find(p=>p.victim===v[1] && p.by===v[4] && p.l>.68);
+      const number = fx.t.find(p=>p.victim===v[1] && p.by===v[4] && t0-p.at<170);
+      hurtT[v[1]] = HURT; hurtA[v[1]] = v[3];
+      // 同一個人一秒最多閃三次。
+      if (!(t0-white[v[1]]<340)) white[v[1]] = t0;
+      if (!number) { fx.burst(X, Y, 6, { c: ["#fff", "#ffd23f", "#ff7a4a"], v: 330, l: .3, s: 7, a: v[3], w: 1.7 }); fx.ring(X, Y, 52, "#fff", .16, 8); }
       if (number && v[2]) number.t=String((Number(number.t)||0)+v[2]);
       else if (!number) {
         fx.pop(v[2] ? String(v[2]) : "擋", X + (v[1]===me?-48:48), Y - 48, v[1]===me?"#ff5241":v[4]===me?"#ffda35":"#fff3dc", big ? 26 : 21);
-        Object.assign(fx.t[fx.t.length-1], { victim:v[1], by:v[4], origin:Y });
+        Object.assign(fx.t[fx.t.length-1], { victim:v[1], by:v[4], origin:Y, at:t0 });
       }
-      if (v[1] === me) { e.feel.impact(true); fx.shake(big ? 4 : 2); kick = [Math.cos(v[3]) * 4, Math.sin(v[3]) * 4]; buzz(35); sfx("hit"); } else if (v[4] === me) { e.feel.impact(false); fx.shake(big ? 3 : 1); buzz(18); sfx("slam"); } }
+      if (v[1] === me || v[4] === me) {
+        const hurt = v[1] === me;
+        e.feel.impact(hurt); sfx(hurt ? "hit" : "slam");
+        // 這一下有擊倒就留給擊倒那一級，手機的震動才不會被短的蓋掉。
+        if (!ko) { punch(!!v[6], v[3]); buzz(v[6] ? [60, 30, 120] : 28); }
+      } }
     if (v[0] === "ko") {
       const [X, Y] = at(v[1]);
       const gain=v[4];
@@ -614,9 +639,11 @@ function brawl(e) {
       const side=body(v[2])?.[10];
       const deficit=e.g.team && board ? board.avg[1-side]-board.avg[side] : 0;
       const flip=deficit>=0 && gain*2>deficit;
-      const priority=counter && gain ? 4 : e.g.team && gain ? flip?3:2 : v[1]===me || v[2]===me ? 1 : 0;
+      const own=v[1]===me || v[2]===me;
+      const priority=own ? counter && gain ? 6 : 5 : counter && gain ? 4 : e.g.team && gain ? flip?3:2 : 0;
       if(priority>=(feed[0]?.priority || 0) || e.g.team && gain && feed[0]?.l<.8) feed[0]={text:title,l:1.45,priority,by:v[2],victim:v[1]};
-       fx.burst(X, Y, 8, { c: ["#fff", "#ffd23f", "#ff7a4a", "#d5261c"], v: 460, l: .7, s: 10 }); fx.burst(X, Y, 4, { k: "smoke", c: "#fff3dc", v: 110, s: 18, l: .25 }); fx.ring(X, Y, 130, "#fff", .4, 12); sfx("ko"); if (v[1] === me) { fx.shake(5); fx.stop = fx.calm ? 0 : .07; buzz([60, 30, 90]); } if (v[2] === me) { fx.shake(5); fx.stop = fx.calm ? 0 : .07; buzz([40, 20, 60]); } }
+      fx.burst(X, Y, 16, { c: ["#fff", "#ffd23f", "#ff7a4a", "#d5261c"], v: 460, l: .7, s: 10 }); fx.burst(X, Y, 4, { k: "smoke", c: "#fff3dc", v: 110, s: 18, l: .25 }); fx.ring(X, Y, 130, "#fff", .4, 12); sfx("ko");
+      if (own) { punch(true, hurtA[v[1]] || 0); buzz([60, 30, 120]); } }
     if (v[0] === "sk" && v[1] !== me) skFx(v[1], v[2]);
     if (v[0] === "swing" && v[1] !== me) { warnings.delete(v[1]); swingFx(v[1], v[2]); }
     if (v[0]==="sup" && v[1]===me) {
@@ -676,9 +703,9 @@ function brawl(e) {
     if (!sup && ammo()<1) { lastTick=0; return sfx("tick"); }
     const f=my[9], F=A.FIGHTERS[f];
     a = Math.round(a * 1000) / 1000; tag = tag % 9e5 + 1; send({ k: "f", a, d: Math.round(d || F.range), s: tag, u: sup ? 1 : 0, l: Math.round(lag) });
-    firedAt = T; rec = 1; face = a; P.b.cd = A.CD; if (sup) { castTag=tag; supPop = performance.now(); fx.ring(P.x, P.y, 120, "#ffcf33", .4, 12); fx.stop = fx.calm ? 0 : .045; fx.shake(4); buzz(40); sfx("whoosh"); return; } else pend.push(tag);
+    firedAt = T; rec = 1; face = a; P.b.cd = A.CD; if (sup) { castTag=tag; supPop = performance.now(); fx.ring(P.x, P.y, 120, "#ffcf33", .4, 12); buzz(16); sfx("whoosh"); return; } else pend.push(tag);
     if (F.arc) { Object.assign(P.b,approach(P,a)); swingFx(me, a); return; }
-    A.volley(f, P.x, P.y, a, d, sup).forEach((s, n) => shots.mine(s, tag, n)); sfx(F.lob ? "throw" : "shoot"); if (!F.lob) fx.burst(P.x + Math.cos(a) * 34, P.y + Math.sin(a) * 34 - 8, 5, { c: "#fff6dc", v: 160, l: .16, s: 6, a, w: .8 });
+    A.volley(f, P.x, P.y, a, d, sup).forEach((s, n) => shots.mine(s, tag, n)); sfx(F.lob ? "throw" : "shoot"); if (!F.lob) fx.burst(P.x + Math.cos(a) * 34, P.y + Math.sin(a) * 34 - 8, 4, { c: "#fff6dc", v: 160, l: .16, s: 6, a, w: .8 });
   };
   const pt = v => { const b = e.el.getBoundingClientRect(); return [v.clientX - b.left, v.clientY - b.top]; };
   const stopWalk = () => {
@@ -821,7 +848,7 @@ function brawl(e) {
         aim=joy=queued=null;
         if (!shots.hits.some(h=>!h.land)) e.finished=W+":"+H;
       }
-      if (firedAt >= 0 && T - firedAt > (my?.[9] === "wok" ? .35 : 1.35)) { firedAt = -1; sfx("whoosh"); } rec = Math.max(0, rec - rt * 6); capPop = Math.max(0, capPop - dt * 4); lastTick += rt; for (const k of [0, 1]) kick[k] *= .0006 ** rt;
+      if (firedAt >= 0 && T - firedAt > (my?.[9] === "wok" ? .35 : 1.35)) { firedAt = -1; sfx("whoosh"); } if (now >= hold.to) rec = Math.max(0, rec - rt * 6); capPop = Math.max(0, capPop - dt * 4); lastTick += rt;
       let mx = 0, my1 = 0; if (joy) { mx = (joy.x - joy.x0) / 44; my1 = (joy.y - joy.y0) / 44; const d = Math.hypot(mx, my1); if (d < .12) mx = my1 = 0; else { const k = Math.min(1, (d - .1) / .38) / d; /* 推半個圈就是全速，拇指不必一直頂到底 */ mx *= k; my1 *= k; } }
       mx += (key.KeyD || key.ArrowRight ? 1 : 0) - (key.KeyA || key.ArrowLeft ? 1 : 0); my1 += (key.KeyS || key.ArrowDown ? 1 : 0) - (key.KeyW || key.ArrowUp ? 1 : 0); const ml = Math.hypot(mx, my1); if (ml > 1) { mx /= ml; my1 /= ml; } const go = left>0 && e.live();
       // 只代走一次短步，左手轉向或放開攻擊就交還控制。
@@ -861,8 +888,14 @@ function brawl(e) {
       }
       // 子彈：碰到人才演扣血
       if (S) for (const [k, s, h, X, Y] of shots.step(rt, tm, sv, S.b.b.map(b => b[0]), id => { const b = S.b.b.find(q => q[0] === id); return !b || (id === me ? down > 0 : b[6] > 0) && !shots.dying(id) ? null : at(id); }, (o, id) => { const a = body(o), b = body(id); return o !== id && a && b && a[10] !== b[10]; })) {
-        if (k === "boom") { fx.contact(X, Y, s.rad); boomFx(X, Y); } if (k === "gone") splash(s, X, Y);
-        if (k === "touch") { if (s.thru) splash(s, X, Y); if (s.mine || h === me) fx.glance(X, Y, s.mine); } if (k === "land") {
+        if (k === "boom") { fx.contact(X, Y, s.rad); boomFx(X, Y); } if (k === "gone" && !s.felt) splash(s, X, Y);
+        // 碰到那一下只畫一次，隨後的消失不再補水花。酒瓶已有爆開的圈，只留聲音。
+        if (k === "touch") {
+          if (s.mine || h === me) { s.felt=true; if (!s.T) fx.glance(X, Y, s.mine); else if (s.mine) fx.onBrush?.(); }
+          else if (s.thru) splash(s, X, Y);
+        }
+        if (k === "land") {
+          if (s) s.felt=true;
           // 這一格先算了未命中的血量，接觸確定才更新。
           const target = move[h.id];
           if (target) target.hv = Math.max(0, target.hv - h.dmg);
@@ -873,9 +906,34 @@ function brawl(e) {
             if (q && h.id !== me) { q.x = px; q.y = py; }
             fx.contact(x, y, r);
           }
-          if (window.HL && s) { const [a, b] = at(h.id); HL.push([Math.hypot(a - s.x, b - s.y) - A.R - s.rad, 0, s.T ? "lob" : s.k]); } event(h.data); if (h.ko) event(h.ko); }
+          if (window.HL && s) { const [a, b] = at(h.id); HL.push([Math.hypot(a - s.x, b - s.y) - A.R - s.rad, 0, s.T ? "lob" : s.k]); } event(h.data, null, h.ko); if (h.ko) event(h.ko); }
       }
       if (L && (!board || !shots.hits.some(h=>h.ko && !h.land))) score(L);
+      // 大招瞄準每格都算，停格中放手也用最新的方向。
+      const bearing=aim?.sup ? direction() : null;
+      const holding=aim?.sup && P && !down && my[13]>=1;
+      const spinAim=holding && my[9]==="wok";
+      const bottleAim=holding && my[9]==="bottle";
+      if (bottleAim && aim.cast && (!aim.spot || aim.changed)) {
+        const a=bearing ?? aim.cast.a, d=aim.cast.d;
+        aim.spot=[P.x+Math.cos(a)*d,P.y+Math.sin(a)*d];
+        aim.changed=false;
+      }
+      if (bottleAim && aim.spot) {
+        // 右手沒有移動就守住原落點，走出射程時只縮到射程邊緣。
+        const dx=aim.spot[0]-P.x,dy=aim.spot[1]-P.y;
+        superTarget={a:Math.atan2(dy,dx),d:clamp(Math.hypot(dx,dy),60,A.reach("bottle",true)),lit:true};
+      } else superTarget=P && !down && my[13]>=1 && nearest(true,false,spinAim?null:bearing);
+      preview=superTarget?.lit ? superTarget : null;
+      if (holding && preview) aim.cast=preview;
+      const size=W+":"+H+":"+e.el.width+":"+e.el.height;
+      if (hold.lead) {
+        if (!--hold.lead) {
+          hold.to=hold.end=now+hold.len*1000; fx.stop=hold.len;
+          if (hold.big) { hold.bigEnd=hold.to; cut=now; }
+        }
+      } else if (now<hold.to && left>0 && hold.size===size) { e.feel.clock(left); return; }
+      hold.size=size;
       // 鏡頭
       if (e.sess.screen && L) frameArena(cam, L.b, at, W, H, rt, fx.calm);
       else if (!P && L) { const b = L.b.filter(q => !q[6]).map(q => [q[0], ...at(q[0])]), k = 1 - .05 ** rt; if (b.length) { cam.x = lerp(cam.x, b.reduce((s, q) => s + q[1], 0) / b.length, k); cam.y = lerp(cam.y, b.reduce((s, q) => s + q[2], 0) / b.length, k); const sp = i => 2 * Math.max(...b.map(q => Math.abs(q[i] - (i === 1 ? cam.x : cam.y)))); cam.z = lerp(cam.z || .3, clamp(Math.min(W / (sp(1) + 260), H / (sp(2) + 420)), Math.min(W / (A.W + 60), H / (A.H + 60)), 1), k); } }
@@ -907,8 +965,9 @@ function brawl(e) {
         cam.y=lerp(cam.y,y0,follow);
         cy=cam.y-(36+pad/2)/z;
       }
-      const vw=W/z/2, vh=H/z/2, o=fx.off();
-      x.fillStyle = "#1b0c07"; x.fillRect(0, 0, W, H); x.save(); x.translate(W / 2 + o[0] + (fx.calm ? 0 : kick[0]), H / 2 + o[1] + (fx.calm ? 0 : kick[1])); x.scale(z, z); x.translate(-cx, -cy); x.drawImage(floor, -60, -60, A.W + 120, A.H + 120); if (!S) { x.restore(); if (!e.see) controls(x,W,H); return; }
+      const vw=W/z/2, vh=H/z/2, jk=jolt.l/jolt.L, jv=fx.calm ? 0 : jolt.v*jk*jk*Math.cos((jolt.L-jolt.l)*75);
+      jolt.l=Math.max(0,jolt.l-rt);
+      x.fillStyle = "#1b0c07"; x.fillRect(0, 0, W, H); x.save(); x.translate(W / 2 + jv*Math.cos(jolt.a), H / 2 + jv*Math.sin(jolt.a)); x.scale(z, z); x.translate(-cx, -cy); x.drawImage(floor, -60, -60, A.W + 120, A.H + 120); if (!S) { x.restore(); if (!e.see) controls(x,W,H); return; }
       const inV = (X, Y, m = 90) => Math.abs(X - cx) < vw + m && Math.abs(Y - cy) < vh + m;
 
       // 拾取物落點和接觸範圍固定，只有外圈淡出。
@@ -946,22 +1005,6 @@ function brawl(e) {
         const a=direction();
         if (a!=null) aimShape(x,P,a,aim.sup);
       }
-      const bearing=aim?.sup ? direction() : null;
-      const holding=aim?.sup && P && !down && my[13]>=1;
-      const spinAim=holding && my[9]==="wok";
-      const bottleAim=holding && my[9]==="bottle";
-      if (bottleAim && aim.cast && (!aim.spot || aim.changed)) {
-        const a=bearing ?? aim.cast.a, d=aim.cast.d;
-        aim.spot=[P.x+Math.cos(a)*d,P.y+Math.sin(a)*d];
-        aim.changed=false;
-      }
-      if (bottleAim && aim.spot) {
-        // 右手沒有移動就守住原落點，走出射程時只縮到射程邊緣。
-        const dx=aim.spot[0]-P.x,dy=aim.spot[1]-P.y;
-        superTarget={a:Math.atan2(dy,dx),d:clamp(Math.hypot(dx,dy),60,A.reach("bottle",true)),lit:true};
-      } else superTarget=P && !down && my[13]>=1 && nearest(true,false,spinAim?null:bearing);
-      preview=superTarget?.lit ? superTarget : null;
-      if (holding && preview) aim.cast=preview;
       target=aim?.sup ? superTarget : P && !down && nearest(false);
       const bright=target?.lit && (aim?.sup || ammo()>0 && P.b.cd<=0);
       plates.lock(target?.id);
@@ -1001,7 +1044,7 @@ function brawl(e) {
           }
           ell(x, X, Y + 12, 33, 22); x.fillStyle = "rgba(20,5,0,.4)"; x.fill(); ell(x, X, Y, 38, 38); x.strokeStyle = !team && target?.id===b[0] ? "#fffdf3" : col; x.lineWidth = 5; x.globalAlpha = .9; x.stroke(); if (!team && tm0[13] >= 1) { ell(x, X, Y, 54, 54); x.strokeStyle = "#ffcf33"; x.lineWidth = 3; x.stroke(); }
           if (spin) { x.save(); x.translate(X, Y); x.rotate(fx.calm ? 0 : T * 20); for (let k = 0; k < 2; k++) { x.rotate(Math.PI); if (mine) brushArc(spun,X,Y,T*20+(k+1)*Math.PI,-.2,1.5,165,.24); x.beginPath(); x.arc(0, 0, 165, -.2, 1.5); x.arc(0, 0, 95, 1.5, -.2, true); x.closePath(); x.fillStyle = "rgba(255,205,80,.5)"; x.fill(); } x.restore(); }
-          x.globalAlpha = tm0[7] ? .79 : 1; x.save(); const hk = hurtT[b[0]] > 0, an = spin && !fx.calm ? T * 20 : mine && aim?.drag ? Math.atan2(aim.y-aim.y0,aim.x-aim.x0) : q.a, w = q.m > .12; x.translate(X - (mine && !fx.calm ? Math.cos(an) * rec * 9 : 0), Y - (mine && !fx.calm ? Math.sin(an)*rec*9 : 0) - (w && !fx.calm ? Math.abs(Math.sin(q.ph)) * q.m * 3 : 0) - 3); if (hk && !fx.calm) x.scale(1.08, .95); const size = mine ? 1.56 : 1.17; x.scale(size, size); const f=b[9], frame=fx.calm?0:Math.floor(q.ph/TAU*8)&7;
+          x.globalAlpha = tm0[7] ? .79 : 1; x.save(); const hk = fx.calm ? 0 : (hurtT[b[0]] / HURT) ** 2, an = spin && !fx.calm ? T * 20 : mine && aim?.drag ? Math.atan2(aim.y-aim.y0,aim.x-aim.x0) : q.a, w = q.m > .12; x.translate(X - (mine && !fx.calm ? Math.cos(an) * rec * 9 : 0), Y - (mine && !fx.calm ? Math.sin(an)*rec*9 : 0) - (w && !fx.calm ? Math.abs(Math.sin(q.ph)) * q.m * 3 : 0) - 3); if (hk) { x.translate(Math.cos(hurtA[b[0]])*10*hk, Math.sin(hurtA[b[0]])*10*hk); x.scale(1+.1*hk, 1-.07*hk); } const size = mine ? 1.56 : 1.17; x.scale(size, size); const f=b[9], frame=fx.calm?0:Math.floor(q.ph/TAU*8)&7;
           const heading=mine && ml>.15 ? Math.atan2(my1,mx) : mine ? face : q.a;
           const gun=mine && target ? target.a : an;
           const t=frame/8*TAU/(w?15:5);
@@ -1011,7 +1054,12 @@ function brawl(e) {
             x.save(); x.rotate(angle); x.scale(1,Math.cos(angle)<0?-1:1);
             x.drawImage(part,-62,-52,124,104); x.restore();
           }
-          if (hk) { x.globalAlpha = .23; ell(x, 0, 0, 27, 27); x.fillStyle = "#fff"; x.fill(); } x.restore(); x.globalAlpha = 1;
+          // 閃白連停格算在內不超過 0.1 秒，正要停的那格只留給剛中的人。
+          if (white[b[0]]>cut && now-white[b[0]]<(now<hold.to ? 40 : 80)) {
+            x.globalAlpha=.85; x.rotate(heading); x.scale(1,Math.cos(heading)<0?-1:1);
+            x.drawImage(sprite("white"+f,124,104,g=>{ F[f](g,0,0,true); g.globalCompositeOperation="source-atop"; g.fillStyle="#fff"; g.fillRect(-62,-52,124,104); },2),-62,-52,124,104);
+          }
+          x.restore(); x.globalAlpha = 1;
           if (tm0[21]) { ell(x,X,Y,58,46); x.strokeStyle="#e8ecef"; x.lineWidth=5; x.stroke(); }
           if (mine) {
             if (!team) { ell(x,X,Y,46,46); x.strokeStyle="#ffda33"; x.lineWidth=3.5; x.stroke(); }
@@ -1536,7 +1584,56 @@ export function sumo(e) {
   let T = 0, left = U.MATCH, feed = [], ready = null, z = 1, cx = 0, cy = 0;
   const team = id => g.A ? sideOf(g, id) : -1; ids.forEach((id, i) => { const t = team(id); hue[id] = t < 0 ? HUES[i % 12] : t ? "#e8472b" : "#2f7fd0"; e.who(id, "tub"); });
   const X = x => cx + x * z, Y = y => cy + y * z * TILT, pan = id => G.at(id) || [0, 0];
-  const bump = (a, b, X0, Y0, v) => { const k = Math.min(1, v / 900), mine = a === me || b === me; if (!fx.calm) sq[a] = sq[b] = .28 + k * .3; fx.burst(X(X0), Y(Y0) - 6, 4 + k * 10, { c: ["#fff6dc", "#ffcf33", "#fff"], v: 210 + k * 330, l: .34, s: 4, g: 420, up: 60 }); if (k > .35) fx.ring(X(X0), Y(Y0) - 16, 30 + k * 46, "#fff", .18, 7); if (mine) impact(e,Math.hypot(G.w.b[me].vx,G.w.b[me].vy)>v*.55); else sfx("clink"); };
+  // 回饋分三級：小不停不震，中停 48 毫秒，大停 114 毫秒。都只動畫面，預測和送出照常。
+  const GRAZE=320, MID=48, BIG=114, blink={}, pin={}, lag={}, name = id => id===me ? "你" : e.c.raw(id);
+  let stopAt=-1e9, stopLen=0, jolt=null, wash;
+  const held=now=>now-stopAt<stopLen;
+  // 停格中再中只補到較長那一級，從開始算 0.4 秒內不重停，連撞不會一直卡。
+  const stop=ms=>{
+    if(fx.calm) return;
+    const now=performance.now(), age=now-stopAt;
+    if(ms>stopLen && age<stopLen) stopLen=ms;
+    else if(age<(ms>stopLen ? stopLen : 400)) return;
+    else { stopAt=now; stopLen=ms; }
+    e.freeze=stopLen-(now-stopAt);
+  };
+  const sway=now=>{ const p=jolt ? (now-jolt.at)/jolt.L : 1; return p<1 ? jolt.a*(1-p)**2 : 0; };
+  const shake=(a,L,x,y)=>{
+    const now=performance.now(), d=Math.hypot(x,y)||1;
+    if(!fx.calm && a>=sway(now)) jolt={a,L,x:x/d,y:y/d,at:now};
+  };
+  const shift=now=>{ const a=sway(now); if(!a) { jolt=null; return [0,0]; } const c=a*Math.cos((now-jolt.at)*.11); return [jolt.x*c,jolt.y*c]; };
+  const bump = (a, b, X0, Y0, v) => {
+    const k = Math.min(1, v / 900), mine = !e.see && (a === me || b === me), now = performance.now(), sx = X(X0), sy = Y(Y0);
+    if (v < GRAZE) {
+      if (!fx.calm) sq[a] = sq[b] = .16;
+      fx.burst(sx, sy - 6, 3, { c: ["#fff6dc", "#ffcf33"], v: 190, l: .26, s: 4, g: 420, up: 50 });
+      if (mine) { e.feel?.impact(false); buzz(8); }
+      sfx("clink"); return;
+    }
+    const speed = id => Math.hypot(G.w.b[id]?.vx || 0, G.w.b[id]?.vy || 0), hurt = mine && speed(me) > v * .55;
+    const hit = mine ? hurt ? me : a === me ? b : a : speed(a) > speed(b) ? a : b, p = pan(hit), q = pan(hit === a ? b : a);
+    const dx = p[0] - q[0], dy = (p[1] - q[1]) * TILT, d = Math.hypot(dx, dy) || 1;
+    if (!fx.calm) sq[a] = sq[b] = .28 + k * .3;
+    fx.burst(sx, sy - 6, 5 + Math.round(k * 5), { c: ["#fff6dc", "#ffcf33", "#fff"], v: 210 + k * 330, l: .34, s: 4, g: 420, up: 60 });
+    fx.ring(sx, sy - 16, 30 + k * 46, "#fff", .18, 7);
+    // 同一杯一秒最多閃三次
+    if (!(now - blink[hit]?.at < 340)) blink[hit] = { at: now, x: dx / d, y: dy / d };
+    if (!mine) return sfx("clink");
+    e.feel?.impact(hurt); stop(MID); shake(hurt ? 5 : 3.5, 160, dx, dy);
+    buzz(hurt ? 24 : 12); sfx(hurt ? "hit" : "clink");
+  };
+  const knock = (id, by, px, py, vx, vy) => {
+    const own = !e.see && (id === me || by === me), sx = X(px), sy = Y(py);
+    // 落地還有 16 顆，合計自己 38、別人 22。
+    fx.burst(sx, sy - 10, own ? 22 : 6, { c: ["#fff", "#ffcf33", "#ff7a4a"], v: own ? 430 : 260, l: .5, s: own ? 7 : 5, g: 420, up: 80 });
+    if (!own) return sfx("throw");
+    fx.ring(sx, sy - 10, 92, id === me ? "#ff7a4a" : "#ffcf33", .3, 10);
+    const text = by == null ? name(id) + " 掉下桌" : name(by) + " 撞下 " + name(id), size = Math.min(26, (e.W - 40) / [...text].length), half = [...text].length * size / 2 + 10;
+    fx.pop(text, clamp(sx, half, Math.max(half, e.W - half)), clamp(sy - 46, 76, Math.max(76, e.H - 90)) + fx.t.length % 3 * 28, id === me ? "#ffb08a" : "#ffcf33", size);
+    stop(BIG); shake(id === me ? 13 : 9, 360, vx, vy * TILT);
+    if (id === me) { buzz([70, 40, 110]); sfx("ko"); } else { buzz([40, 30, 60]); sfx("slam"); sfx("coin"); }
+  };
   // 畫面上碰到的當格就有手感，不等回包。
   const felt={}, shook={}, apart={}, pair=(a,b)=>a<b?a+" "+b:b+" "+a;
   const feel=dt=>{
@@ -1572,13 +1669,11 @@ export function sumo(e) {
         if (!fx.calm) fall.push({ id, x: px, y: py, vx: vx * .55 + px / R0 * 90, vy: vy * .55 + py / R0 * 90,
           h: 0, vh: 150, a: 0, va: (vx > 0 ? 1 : -1) * (3 + Math.hypot(vx, vy) / 200), t: 0 });
         feed.unshift({ by, id, l: 3 });
-        if (id === me) { fx.shake(16); buzz([70, 40, 110]); sfx("ko"); }
-        else if (by === me) { fx.shake(9); buzz(16); sfx("coin"); }
-        else sfx("throw");
+        knock(id, by, px, py, vx, vy);
       }
     }
   };
-  const go = (a, p) => { const m = G.dash(a, p, performance.now()); if (!m) return; e.sess.live(m); face[me] = a; if (!fx.calm) sq[me] = -.25; sfx("swing"); sfx("jump"); buzz(10); const [q, w] = pan(me); fx.burst(X(q), Y(w), 7, { k: "smoke", c: "#fff3dc", v: 120, s: 13, l: .35, a: a + Math.PI, w: 1 }); };
+  const go = (a, p) => { const m = G.dash(a, p, performance.now()); if (!m) return; e.sess.live(m); face[me] = a; if (!fx.calm) sq[me] = -.25; sfx("swing"); sfx("jump"); buzz(10); const [q, w] = pan(me); fx.burst(X(q), Y(w), 3, { k: "smoke", c: "#fff3dc", v: 120, s: 13, l: .35, a: a + Math.PI, w: 1 }); };
   let prevX=0,prevY=0,sent=0,backAt=0,aim;
   const walk=(dx,dy)=>{
     if(!e.live() || !G.w || e.see) return;
@@ -1625,6 +1720,17 @@ export function sumo(e) {
       if (face) x.drawImage(face, -S * .34, -S * .98, S * .68, S * .68);
     }
     if (!fx.calm && o.hurt) for (let i = 0; i < 3; i++) { const a = T * 7 + i * TAU / 3; txt(x, "★", Math.cos(a) * 30 * s, -S * 1.12 + Math.sin(a) * 8 * s, 17 * s, "#ffcf33", { f: BODY, o: INK, lw: 4 }); } x.restore(); };
+  // 整杯刷白：先畫在小畫布上染白再疊回去，只有閃的那幾格才畫。
+  const white = (x, id, PX, PY, o, a) => {
+    const B = Math.ceil(84 * cupScale() * 2.6), foot = B * .8;
+    wash ??= document.createElement("canvas");
+    if (wash.width !== B * 2) wash.width = wash.height = B * 2;
+    const c = wash.getContext("2d");
+    c.setTransform(2, 0, 0, 2, 0, 0); c.globalCompositeOperation = "source-over"; c.clearRect(0, 0, B, B);
+    cup(c, id, B / 2, foot, { ...o, hurt: 0 });
+    c.globalCompositeOperation = "source-in"; c.fillStyle = "#fff"; c.fillRect(0, 0, B, B);
+    x.globalAlpha = a; x.drawImage(wash, PX - B / 2, PY - foot, B, B); x.globalAlpha = 1;
+  };
   return { off: [e.sess.on("w", apply)], end() { removeEventListener("keydown", kd); removeEventListener("blur", off); }, step(x, dt, W, H) {
     if (W <= 18 || H <= 0) return;
     T += dt; const now = performance.now(), wide = W > H * 1.05; TILT=clamp(.95*H/W,.49,.54);
@@ -1637,12 +1743,15 @@ export function sumo(e) {
     if (e.live() && G.w) {
       G.step(e.raw || dt, now); feel(e.raw || dt || 1/60);
     }
-    const o = fx.off(), Tt = G.w?.extra ? U.edgeOf(G.w) : U.tableR(ids.length, left), kT = Tt / (R0 + 22); x.fillStyle = "#23130d"; x.fillRect(0, 0, W, H); const fl = sumoFloor(); for (let i = -1; i < W / 240 + 1; i++) for (let j = -1; j < H / 200 + 1; j++) x.drawImage(fl, i * 240 + o[0] * .4, j * 192 + o[1] * .4, 240.5, 192.5); const vg = x.createRadialGradient(cx, cy, R0 * z * .7, cx, cy, Math.max(W, H) * .72); vg.addColorStop(0, "rgba(20,6,2,.1)"); vg.addColorStop(1, "rgba(14,4,1,.86)"); x.fillStyle = vg; x.fillRect(0, 0, W, H);
+    const o = shift(now), Tt = G.w?.extra ? U.edgeOf(G.w) : U.tableR(ids.length, left), kT = Tt / (R0 + 22); x.fillStyle = "#23130d"; x.fillRect(0, 0, W, H); const fl = sumoFloor(); for (let i = -1; i < W / 240 + 1; i++) for (let j = -1; j < H / 200 + 1; j++) x.drawImage(fl, i * 240 + o[0] * .4, j * 192 + o[1] * .4, 240.5, 192.5); const vg = x.createRadialGradient(cx, cy, R0 * z * .7, cx, cy, Math.max(W, H) * .72); vg.addColorStop(0, "rgba(20,6,2,.1)"); vg.addColorStop(1, "rgba(14,4,1,.86)"); x.fillStyle = vg; x.fillRect(0, 0, W, H);
     x.save(); x.translate(o[0], o[1]);
     // 只收束出界後的動畫，碰杯仍用原座標。
     for (const q of fall) {
-      q.t+=dt; q.x+=q.vx*dt; q.y+=q.vy*dt;
-      q.h+=(q.vh-750*dt)*dt; q.vh-=1500*dt; q.a+=q.va*dt; q.back=q.y<0;
+      // 停格時掉落也停，之後補快，不拖到回場。
+      q.age=(q.age||0)+dt;
+      const d=held(now) ? 0 : Math.min(dt*1.6,q.age-q.t);
+      q.t+=d; q.x+=q.vx*d; q.y+=q.vy*d;
+      q.h+=(q.vh-750*d)*d; q.vh-=1500*d; q.a+=q.va*d; q.back=q.y<0;
       q.scale=1-.45*clamp(q.t/.44,0,1);
       const size=84*cupScale()*q.scale, r=size*.86;
       q.px=clamp(X(q.x)+o[0],r,W-r)-o[0];
@@ -1688,18 +1797,35 @@ export function sumo(e) {
       bump(a,b,u,v,speed);
     }
     contacts=later;
+    // 停格只釘住畫出來的位置 v，放開後很快追上真正的位置 p。
+    const still=held(now);
+    for (const q of order) {
+      const id=q.b.id;
+      if (q.b.down) { delete pin[id]; delete lag[id]; q.v=q.p; continue; }
+      if (still) { q.v=pin[id] ??= lag[id] ? [q.p[0]+lag[id][0],q.p[1]+lag[id][1]] : q.p; continue; }
+      if (pin[id]) { lag[id]=[pin[id][0]-q.p[0],pin[id][1]-q.p[1]]; delete pin[id]; }
+      const l=lag[id];
+      if (l) { const f=Math.exp(-dt*22); l[0]*=f; l[1]*=f; if (Math.hypot(...l)<.5) delete lag[id]; }
+      q.v=lag[id] ? [q.p[0]+l[0],q.p[1]+l[1]] : q.p;
+    }
+    for (const b of L) if (b.down) { delete pin[b.id]; delete lag[b.id]; }
     // 影子和腳下的圈
-    for (const { b, p } of order) { const s = U.R, mine = b.id === me; ell(x, X(p[0]) + 5 * z, Y(p[1]) + 4 * z, s * z * 1.02, s * z * .74); x.fillStyle = "rgba(35,8,2,.4)"; x.fill(); ell(x, X(p[0]), Y(p[1]), s * z, s * z * TILT); x.fillStyle = shade(hue[b.id], -.1).replace("rgb", "rgba").replace(")", ",.5)"); x.fill(); x.strokeStyle = mine ? "#ffcf33" : hue[b.id]; x.lineWidth = mine ? 4 : 3; x.stroke(); }
-    for (const { b, p } of order.sort((a,b) => a.p[1] - b.p[1])) {
+    for (const { b, v:p } of order) { const s = U.R, mine = b.id === me; ell(x, X(p[0]) + 5 * z, Y(p[1]) + 4 * z, s * z * 1.02, s * z * .74); x.fillStyle = "rgba(35,8,2,.4)"; x.fill(); ell(x, X(p[0]), Y(p[1]), s * z, s * z * TILT); x.fillStyle = shade(hue[b.id], -.1).replace("rgb", "rgba").replace(")", ",.5)"); x.fill(); x.strokeStyle = mine ? "#ffcf33" : hue[b.id]; x.lineWidth = mine ? 4 : 3; x.stroke(); }
+    for (const { b, v:p } of order.sort((a,b) => a.v[1] - b.v[1])) {
       const id = b.id, sp = b.ghost ? 0 : Math.hypot(b.vx, b.vy);
-      sq[id] = (sq[id] || 0) * .0004 ** dt;
+      if (!still) sq[id] = (sq[id] || 0) * .0004 ** dt;
+      if (Math.abs(sq[id])<.01) sq[id]=0;
       if (sp > 60) face[id] = Math.atan2(b.vy, b.vx);
       if (sp > 330 && fx.emit(30)) fx.add({ x: X(p[0]), y: Y(p[1]) + 2, s: 5 + Math.random() * 4, c: "#fff6dc", l: .3 });
       if (b.ghost) x.globalAlpha=.4;
       else if (b.safe) x.globalAlpha=fx.calm ? .65 : .65+.32*Math.sin(T*24);
-      cup(x, id, X(p[0]), Y(p[1]) + 8 * z, { sq: sq[id], lean: fx.calm ? 0 : clamp(b.vx / 2600, -.3, .3), f: face[id], hurt: sq[id] > .2 }); x.globalAlpha=1;
+      // 被撞的杯身往受力方向彈 0.17 秒再回來，腳下的圈不動；閃白 0.09 秒。
+      const hit=blink[id], age=hit ? now-hit.at : 1e9, hop=!fx.calm && age<170 ? 11*z*Math.sin(Math.PI*Math.sqrt(age/170)) : 0;
+      const PX=X(p[0])+(hop && hit.x*hop), PY=Y(p[1])+8*z+(hop && hit.y*hop), look={ sq: sq[id], lean: fx.calm ? 0 : clamp(b.vx / 2600, -.3, .3), f: face[id], hurt: sq[id] > .2 };
+      cup(x, id, PX, PY, look); x.globalAlpha=1;
+      if (age<90) white(x, id, PX, PY, look, .9*(1-age/90));
     }
-    for(const {b,p} of order) if(b.id===me) {
+    for(const {b,v:p} of order) if(b.id===me) {
       ell(x,X(p[0]),Y(p[1]),U.R*z,U.R*z*TILT);
       out(x,6,INK); out(x,3.5,U.ready(b) ? "#ffcf33" : "#c79557");
     }
@@ -1710,7 +1836,7 @@ export function sumo(e) {
       walkKeys(x,W,H,stick,"衝",wait,used,!!self?.down);
     }
     feed = feed.filter(q => (q.l -= dt) > 0);
-    const f = feed[0], name = id => id===me ? "你" : e.c.raw(id);
+    const f = feed[0];
     let title = G.w?.extra ? "同分縮桌，先落桌輸" : left<=U.LAST ? "桌面縮小" : "按衝撞人";
     if (f) {
       if (f.by == null) title = name(f.id)+" 掉下桌 −1";
@@ -1719,10 +1845,10 @@ export function sumo(e) {
     }
     if (e.live() && left>U.MATCH-.55) title="開打";
     labels(x,W,H,L.map(b=>{
-      const p=order.find(q=>q.b===b)?.p || [b.x,b.y];
+      const p=order.find(q=>q.b===b)?.v || [b.x,b.y];
       return {id:b.id,tm:b.tm,x:X(p[0])+o[0],y:Y(p[1])+o[1],r:U.R*z,down:b.down,up:clamp(126*z,(H+32)*.16,(H+32)*.24),score:U.score(b)};
     }),left,title,used);
-    window.App && window.probe?.({ now, me: G.w && pan(me), op: order.filter(q => q.b.id !== me).map(q => [q.b.id, ...q.p]), err: G.err, shots: 0, down: G.w?.b[me]?.down }); } };
+    window.App && window.probe?.({ now, v: Object.fromEntries(order.map(q => [q.b.id, q.v])), o, sq, blink, z, me: G.w && pan(me), op: order.filter(q => q.b.id !== me).map(q => [q.b.id, ...q.p]), err: G.err, shots: 0, down: G.w?.b[me]?.down }); } };
 }
 const sumoFloor = () => sprite("sfloor", 300, 240, x => { x.fillStyle = "#3a2218"; x.fillRect(-150, -120, 300, 240); const r = rng(8); for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const l = (i + j) % 2, b = l ? [120, 92, 68] : [86, 58, 42]; x.fillStyle = `rgb(${b.map(q => q + (r() - .5) * 10 | 0)})`; rr(x, -148 + i * 150, -118 + j * 120, 146, 116, 7); x.fill(); x.fillStyle = "rgba(255,255,255,.06)"; rr(x, -144 + i * 150, -114 + j * 120, 138, 7, 3); x.fill(); } for (let i = 0; i < 60; i++) { ell(x, -150 + r() * 300, -120 + r() * 240, 1 + r() * 2, 1 + r()); x.fillStyle = `rgba(${r() < .5 ? "20,8,4" : "240,215,180"},.25)`; x.fill(); } }, 1.5);
 
@@ -1740,6 +1866,52 @@ function snake(e) {
     else hue[id]=id===me ? "#ffcd35" : HUES[i===2 && mineIndex>=0 ? mineIndex : i];
   });
   const shields=new Map(), bites=new Map(), pops=[];
+  // 小：吃酒滴、剛碰到。中：撞鍋邊、沒掉節。大：敵我相撞掉節。
+  const BLOW=[null,
+    {stop:50,shake:3,fade:.2,n:6,v:210,push:10,sound:"hit",buzz:28},
+    {stop:120,shake:8,fade:.36,n:24,v:300,push:18,sound:"ko",buzz:[80,40,100]}];
+  const hold={at:-1e9,ms:0,until:0}, quake={at:-1e9,v:0,fade:1};
+  const lit=new Map(), bumps=new Map(), shown=new Map(), slips=new Map(), ate=new Map(), flashes=[];
+  let brushed=-1e9;
+  // 停格、震動、手機震動都只給當事人。半秒內只停一次，連撞也不會一直卡。
+  const strike=level=>{
+    const b=BLOW[level], now=performance.now();
+    sfx(b.sound); buzz(b.buzz);
+    if (fx.calm) return;
+    Object.assign(quake,{at:now,v:b.shake,fade:b.fade});
+    if (now-hold.at<500) return;
+    hold.at=now; hold.ms=e.freeze=b.stop;
+  };
+  // 整條閃白面積大，一秒最多三次，留一次給自己。
+  const flash=(id,own)=>{
+    const now=performance.now();
+    while (flashes.length && now-flashes[0]>=1000) flashes.shift();
+    if (flashes[flashes.length-1]!==now) {
+      if (flashes.length>=(own ? 3 : 2)) return;
+      flashes.push(now);
+    }
+    lit.set(id,now+90);
+  };
+  // 只改畫出來的位置：停格時留在原地，放開後追上，被撞的人彈一下。碰撞仍用真的座標。
+  const pose=(id,pts,a,now)=>{
+    const old=shown.get(id);
+    if (old && now<hold.until) return old;
+    if (old && hold.until && !slips.has(id)) {
+      const dx=old.pts[0][0]-pts[0][0], dy=old.pts[0][1]-pts[0][1];
+      slips.set(id,Math.hypot(dx,dy)<60 ? [dx,dy] : [0,0]);
+    }
+    const slip=slips.get(id), bump=bumps.get(id);
+    let dx=0,dy=0;
+    if (slip) { const u=Math.max(0,1-(now-hold.until)/90); dx=slip[0]*u; dy=slip[1]*u; }
+    if (bump && now>=bump.at) {
+      const u=(now-bump.at)/180;
+      if (u>=1) bumps.delete(id);
+      else { const v=bump.push*Math.sin(u*Math.PI); dx+=bump.x*v; dy+=bump.y*v; }
+    }
+    const next={a,pts:dx || dy ? pts.map((p,i)=>i<8 ? [p[0]+dx*(1-i/8),p[1]+dy*(1-i/8)] : p) : pts};
+    shown.set(id,next);
+    return next;
+  };
   const friend=id=>id===me || !e.see && e.g.A && sideOf(e.g,id)===sideOf(e.g,me);
   const apply = m => {
     if (m.k !== "snake") return;
@@ -1754,13 +1926,17 @@ function snake(e) {
     };
     if (s) P.sync(s,performance.now());
     const mine=m.e.find(v=>v[0]==="die" && v[1]===me);
+    let level=0, won=false;
     for (const v of m.e) {
       if (v[0]==="eat") {
-        bites.set(v[1],T);
-        const f=prev?.f.find(q=>q[0]===v[2]);
-        if (f && !fx.calm) pops.push({f,t:T});
+        const f=prev?.f.find(q=>q[0]===v[2]), early=v[1]===me && ate.has(v[2]);
+        if (!early) {
+          bites.set(v[1],T);
+          if (f && !fx.calm) pops.push({f,t:T});
+        }
+        ate.delete(v[2]);
         if (v[1]===me) {
-          sfx("eat"); e.feel.score(false);
+          if (!early) { sfx("eat"); buzz(8); }
           // 連著吃就累加成同一個數字，停口才收掉。
           if (!(streak?.until>T)) streak={gain:0,from:T};
           streak.gain+=v[3] ?? f?.[3] ?? 1;
@@ -1774,22 +1950,29 @@ function snake(e) {
       const lost=v[6] ?? Math.floor((old?.[5] || 0)/2);
       const head=v[8] ?? m.e.some(q=>q[0]==="die" && q[1]===by && q[2]===id);
       const cx=v[9] ?? X, cy=v[10] ?? Y;
+      const own=id===me || by===me, tier=own && by!=="pot" && lost ? 2 : 1, b=BLOW[tier];
+      if (own) level=Math.max(level,tier);
       fx.contact(cx,cy,18);
+      flash(id,own);
       if (!fx.calm) {
-        fx.burst(cx,cy,8,{c:[hue[id] || "#fff","#fff3dc"],v:210,l:.32,s:8});
-        fx.ring(cx,cy,52,"#fff",.28,6);
+        fx.burst(cx,cy,b.n,{c:[hue[id] || "#fff","#fff3dc"],v:b.v,l:.32,s:8});
+        fx.ring(cx,cy,tier>1 ? 80 : 52,"#fff",.28,6);
+        // 鍋邊往鍋心彈，撞到人往反方向彈。停格放開才開始。
+        const dx=by==="pot" ? C-X : X-cx, dy=by==="pot" ? C-Y : Y-cy, d=Math.hypot(dx,dy);
+        if (d) bumps.set(id,{x:dx/d,y:dy/d,push:b.push,at:performance.now()+(own ? b.stop : 0)});
       }
       if (id===me) {
         streak=null;
-        e.feel.chain=e.feel.combo=0;
         const what=by==="pot"?"撞到鍋邊":head?"和"+e.c.raw(by)+"對撞":"撞到"+e.c.raw(by)+"的身體";
         say(what+(lost?"，少 "+lost+" 節":"，剩 1 節"),"#ad2416",null,true);
-        sfx("ko"); buzz([80,40,100]); fx.shake(8);
       } else if (!mine && by===me) {
         say(e.c.raw(id)+"撞到你的身體，"+(v[7]?"掉 "+lost+" 節在旁邊":lost?"少 "+lost+" 節":"沒掉節"),"#106439",v[7],true);
-        sfx("coin");
+        won=true;
       } else if (!e.see && e.g.A && !mine && sideOf(e.g,id)===sideOf(e.g,me)) say("隊友"+e.c.raw(id)+"少 "+lost+" 節","#862918");
     }
+    // 撞擊聲先響，才不會被叮一聲搶走音量。
+    if (level) strike(level);
+    if (won) sfx("coin");
     const rows=m.s.filter(q=>!e.g.cpu?.[q[0]]);
     m.liveScore=e.g.A ? [0,1].map(i=>rows.reduce((n,q)=>n+(sideOf(e.g,q[0])===i?q[9]:0),0)) : rows.map(q=>[q[0],q[9]]);
   };
@@ -1820,7 +2003,7 @@ function snake(e) {
   const kd = v => { const k = { ArrowUp: -1.571, KeyW: -1.571, ArrowDown: 1.571, KeyS: 1.571, ArrowLeft: 3.1416, KeyA: 3.1416, ArrowRight: 0, KeyD: 0 }[v.code]; if (k !== undefined) want=k; }; addEventListener("keydown", kd);
   const lengthOf=id=>buf[buf.length-1].s.find(row=>row[0]===id)?.[9] ?? N.START;
   const tags = [], heads = [], faces=[]; let behind;
-  const body = (x, pts, col, w, id, a, z, W, H, safe) => { if (pts.length < 2) pts.push(pts[0]);
+  const body = (x, pts, col, w, id, a, z, W, H, safe, white) => { if (pts.length < 2) pts.push(pts[0]);
     // 整條在畫面外才略過繪製，碰撞仍用完整座標。
     const dx = W/(2*z)+85, dy = H/(2*z)+85;
     if (Math.abs(pts[0][0]-cam.x) > dx || Math.abs(pts[0][1]-cam.y) > dy) {
@@ -1828,7 +2011,7 @@ function snake(e) {
       if (pts.every(p => (p[0]-cam.x)*sx > dx) || pts.every(p => (p[1]-cam.y)*sy > dy)) return;
     }
     const line = (lw, c, dy = 0) => { x.strokeStyle = c; x.lineWidth = lw; x.lineCap = x.lineJoin = "round"; x.beginPath(); x.moveTo(pts[0][0], pts[0][1] + dy); for (let i = 1; i < pts.length - 1; i++) x.quadraticCurveTo(pts[i][0], pts[i][1] + dy, (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2 + dy); x.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1] + dy); x.stroke(); };
-    x.globalAlpha=safe ? .42 : 1;
+    x.globalAlpha=safe && !white ? .42 : 1;
     const mine=id===me;
     line(w*2+(mine ? 10 : 4),mine ? "#7a360c" : shade(col,-.58));
     if (mine && e.g.A) line(w*2+6,"#ffe260");
@@ -1841,12 +2024,12 @@ function snake(e) {
       ell(x,p[0],p[1],r,r); x.fillStyle=col; x.fill(); out(x,3,"#ffe16f");
     }
     x.globalAlpha=1;
-    faces.push({pts,a,col,w,id,safe});
+    faces.push({pts,a,col,w,id,safe,white});
   };
-  const face=(x,{pts,a,col,w,id,safe},z,W,H,time,opening)=>{
+  const face=(x,{pts,a,col,w,id,safe,white},z,W,H,time,opening)=>{
     const left=shields.get(id)-time;
-    const flash=safe && left>0 && left<=.6 && left%.2>.1;
-    x.globalAlpha=safe ? (!fx.calm && flash ? .68 : .38) : 1;
+    const blink=safe && left>0 && left<=.6 && left%.2>.1;
+    x.globalAlpha=safe && !white ? (!fx.calm && blink ? .68 : .38) : 1;
     const [X, Y] = pts[0]; x.save(); x.translate(X, Y); x.rotate(a); ell(x, N.FACE_OFFSET, 0, N.FACE-1.5, N.FACE-1.5); x.fillStyle = rg(x, 5, -6, 2, w * 1.5, shade(col, .42), col); x.fill(); out(x, 3, shade(col, -.62)); for (const s of [-1, 1]) { ell(x, 9, s * 8.5, 7, 7.4); x.fillStyle = "#fff"; x.fill(); out(x, 2, shade(col, -.62)); ell(x, 11.500, s * 8.5, 3.7, 4.2); x.fillStyle = "#160a06"; x.fill(); ell(x, 13, s * 8.5 - 1.6, 1.4, 1.4); x.fillStyle = "#fff"; x.fill(); ell(x, 2, s * 14, 4, 2.7); x.fillStyle = "rgba(255,120,110,.75)"; x.fill(); }
     ell(x,N.MOUTH,0,3,5); x.fillStyle="#722112"; x.fill();
     x.restore();
@@ -1880,6 +2063,8 @@ function snake(e) {
       cam.y=lerp(cam.y,C+.84*(P.y-C),k);
       cam.z=lerp(cam.z,base,k);
     }
+    const shock=(performance.now()-quake.at)/1000/quake.fade;
+    fx.sh=shock<1 ? quake.v*(1-shock)**2 : 0;
     const z=cam.z,o=fx.off();
     x.fillStyle = "#2b1a12"; x.fillRect(0, 0, W, H); x.save(); x.translate(W / 2 + o[0], H / 2 + o[1]); x.scale(z, z); x.translate(-cam.x, -cam.y); x.drawImage(pot, C - 940, C - 940, 1880, 1880); if (!L) { x.restore(); return; }
     if (!fx.calm) for (let i = 0; i < 26; i++) { const p = (T * .5 + i * .37) % 1, a = i * 2.4, r = 60 + (i * 137) % 690; ell(x, C + Math.cos(a) * r, C + Math.sin(a) * r, 6 + p * 15, 5 + p * 13); x.strokeStyle = `rgba(255,255,255,${(1 - p) * .35})`; x.lineWidth = 3; x.stroke(); }
@@ -1900,9 +2085,22 @@ function snake(e) {
       const latest=L.s.find(row=>row[0]===s[0]) || s; const b = mine ? latest[6] : s[6]; for (let j = 0; j < b.length; j += 2) { const d = Math.hypot(b[j] - pts[0][0], b[j + 1] - pts[0][1]); if (pts.length > 1 && mine || d > 13) pts.push([b[j], b[j + 1]]); }
       const id=s[0],safe=!!latest[7] || L.ghosts?.includes(id);
       bods.push({id,pts,friend:safe || friend(id)});
-      body(x,pts,hue[id] || HUES[0],N.HR,id,ha,z,W,H,safe);
+      const p=pose(id,pts,ha,now), white=now<lit.get(id);
+      body(x,p.pts,white ? "#ffffff" : hue[id] || HUES[0],N.HR,id,p.a,z,W,H,safe,white);
     }
-    for (const f of L.f) put(x,drop(f[3]),f[1],f[2],fx.calm ? 1 : 1+Math.sin(T*6+f[0])*.08);
+    if (hold.ms) { hold.until=now+hold.ms; hold.ms=0; slips.clear(); }
+    else if (hold.until && now-hold.until>90) { hold.until=0; slips.clear(); }
+    // 臉碰到酒滴當格就咬，不等裁判。比裁判的範圍小一點，節數仍等裁判。
+    if (go && P.alive && !P.hit && L.tm<N.LIMIT && L.s.find(q=>q[0]===me)?.[4]) {
+      const X=P.x+Math.cos(P.a)*N.FACE_OFFSET, Y=P.y+Math.sin(P.a)*N.FACE_OFFSET, r=N.FACE-1.5;
+      for (const f of L.f) if (Math.abs(f[1]-X)<r && (f[1]-X)**2+(f[2]-Y)**2<r*r && !ate.has(f[0])) {
+        ate.set(f[0],now); bites.set(me,T);
+        if (!fx.calm) { pops.push({f,t:T}); fx.burst(f[1],f[2],3,{c:"#ffcf33",v:120,l:.22,s:5}); }
+        sfx("eat"); buzz(8);
+      }
+    }
+    if (ate.size>60) for (const [id,t] of ate) if (now-t>3000) ate.delete(id);
+    for (const f of L.f) if (!(now-ate.get(f[0])<900)) put(x,drop(f[3]),f[1],f[2],fx.calm ? 1 : 1+Math.sin(T*6+f[0])*.08);
     for (let i=pops.length-1;i>=0;i--) {
       const {f,t}=pops[i],u=(T-t)/.19;
       if (u>=1) pops.splice(i,1);
@@ -1953,7 +2151,13 @@ function snake(e) {
     heads.length=0;
     if (go && P.alive && L.tm<N.LIMIT) {
       const m=P.touch(bods,R,me,now);
-      if (m) e.sess.live(m);
+      if (m) {
+        e.sess.live(m);
+        // 剛碰到先給白光和輕聲，扣多少等裁判。沒收到會一直重送，只響一次。
+        if (now-brushed>700) fx.glance(P.x,P.y,true);
+        brushed=now;
+        hold.until=0; slips.clear();
+      }
     }
     const dropAt=notice?.until>T && notice.drop && L.f.find(f=>f[0]===notice.drop);
     if (dropAt) {
@@ -2012,6 +2216,8 @@ function run(e) {
   const shirt=id=>shirts[e.g.ids.indexOf(id)] || shirts[0];
   let lead="兩隊平手";
   let T = 0, sent = -1, score, started, falls = 0, heard = -1;
+  const liveTie=d=>{ const m=runMarks(d); return runTie(m.falls,m.good,m.cm); };
+  const endTie=id=>{ const f=e.c.final; return runTie(f?.falls?.[id],f?.good?.[id],f?.cm?.[id]); };
   const clock = () => Math.min(limit,Math.max(T,(e.sess.now()-(local ? started : e.g.since+paused))/1000));
   const send = () => {
     sent = T;
@@ -2076,18 +2282,20 @@ function run(e) {
       const estimate=p.d+(state[2]?0:Math.min(.24,T-p.at)*480);
       const dist=!e.see && Math.abs(estimate-r.d)<1 ? r.d : estimate;
       meters[id]=moved ? state[0] : 0;
-      if (moved !== r.moved ? moved : meters[id]>r.n || meters[id]===r.n && state[4]<r.falls) rank++;
+      if (moved !== r.moved ? moved : meters[id]>r.n || meters[id]===r.n && liveTie(state)>liveTie(runPos(r))) rank++;
       peers.push({id,q:state,d:dist,p});
     }
     if (final) {
       for (const [id,n] of final) meters[id]=n;
       for (const p of peers) p.d=meters[p.id]*50;
-      const {noJump={},falls={}}=e.c.final;
+      const {noJump={}}=e.c.final;
       rank=1+final.filter(([id,n])=>!!noJump[id]!==!!noJump[e.me] ? !noJump[id] :
-        n>score || n===score && falls[id]<falls[e.me]).length;
+        n>score || n===score && endTie(id)>endTie(e.me)).length;
     }
     const fallCount=id=>e.c.final?.falls?.[id] ?? e.pos[id]?.d?.[4] ?? 0;
-    if (e.see) peers.sort((a,b)=>meters[b.id]-meters[a.id] || fallCount(a.id)-fallCount(b.id));
+    const goodCount=id=>e.c.final ? e.c.final.good?.[id] || 0 : runMarks(e.pos[id]?.d).good;
+    const extra=id=>e.c.final ? endTie(id) : liveTie(e.pos[id]?.d);
+    if (e.see) peers.sort((a,b)=>meters[b.id]-meters[a.id] || extra(b.id)-extra(a.id));
     else peers.sort((a,b)=>b.d-a.d);
     const d = e.see ? peers[0]?.d || 0 : final ? score*50 : r.d, y = r.y;
     const slow = fx.calm ? 0 : clamp(T-limit+3,0,1);
@@ -2183,7 +2391,7 @@ function run(e) {
       const tag=fitName(e.c.raw(id),Math.min(122,W/2-110),e.tv?20:15);
       const diff=meters[id]-meters[e.me];
       const note=e.see || final?meters[id]+" 公尺":!q[5] && q[5]!==undefined?"未跳":
-        !diff?(q[4]===r.falls?"並肩":"摔 "+q[4]+" 次"):(diff>0?"+":"")+diff+" 公尺";
+        !diff?(q[4]!==r.falls?"摔 "+q[4]+" 次":runMarks(q).good!==r.good?"好跳 "+runMarks(q).good+" 次":"並肩"):(diff>0?"+":"")+diff+" 公尺";
       const w=tag.width+84, edge=down ? lean+7 : 22, left=body+w+edge<W ? body+edge : Math.max(2,body-edge-w);
       const h=Math.min(36,row*.84);
       x.fillStyle=colors[team(id)] || shirt(id); x.fillRect(left+4,Y-8,3,16);
@@ -2221,12 +2429,12 @@ function run(e) {
     if(e.see && !local && peers.length) {
       const first=final?.[0]?.[0] ?? peers[0].id, face=e.face(first);
       const second=final?.[1]?.[0] ?? peers[1]?.id, next=meters[second];
-      const fewer=fallCount(second)-fallCount(first);
+      const fewer=fallCount(second)-fallCount(first), cleaner=goodCount(first)-goodCount(second);
       const ahead=Math.max(0,meters[first]-(next ?? meters[first]));
       rr(x,W-172,53,166,44,9);x.fillStyle="#481e13";x.fill();
       if(face)x.drawImage(face,W-170,55,40,40);
       drawName(x,fitName(e.c.raw(first),116,14),W-71,66,"#fff2d8");
-      label(x,!second?"起跑":ahead?"領先 "+ahead+" 公尺":fewer>0?"少摔 "+fewer+" 次":"並列領先",W-71,85,14,"#ffce42",{w:900,f:BODY});
+      label(x,!second?"起跑":ahead?"領先 "+ahead+" 公尺":fewer>0?"少摔 "+fewer+" 次":!fewer && cleaner>0?"好跳多 "+cleaner+" 次":final && extra(first)>extra(second)?"多幾公分":"並列領先",W-71,85,14,"#ffce42",{w:900,f:BODY});
     }
   } };
 }
@@ -2372,30 +2580,31 @@ function roach(e) {
     const shoe=sole.map(([x,y])=>[X+x*.58*zoom,Y+y*.58*zoom]);
     const poly=clip(clip(clip(clip(shoe,0,0,1),0,width,-1),1,100,1),1,height,-1);
     if(poly.length<3) return;
-    let hit,near,dist=Infinity,best=Infinity;
+    let hit,best=Infinity;
     for(const o of visible) {
       if(o.dead || o.hurt) continue;
       const p=o.drawn,d=Math.hypot(p[0]-X,p[1]-Y),cat=o.kind==="cat";
-      if(!cat && d<dist){near=p;dist=d;}
       if(cat && hit?.kind==="bug" || d>=best || d>zoom*101) continue;
       if(contact(poly,p,cat)) {
         hit=o; best=d;
       }
     }
     if(Array.isArray(fx.t)) fx.t.length=0;
-    slap.push({x:X,y:Y,l:.26,poly:!hit && poly});
-    const px=clamp(X,52,width-52),py=clamp(Y-36,163,height-25);
+    // 拍到貓，拖鞋馬上拿開，露出貓的臉。
+    slap.push({x:X,y:Y,l:hit?.kind==="cat"?.12:.26,poly:!hit && poly});
+    const py=clamp(Y-36,163,height-25);
     if(hit) e.moved=true;
     if(!hit) {
-      const dx=near && X-near[0],dy=near && Y-near[1];
-      fx.pop(!near?"拍空":Math.abs(dx)>Math.abs(dy)?dx>0?"偏右":"偏左":dy>0?"偏下":"偏上",px,py,"#fff3dc",20);
+      fx.pop("拍空",clamp(X,52,width-52),py,"#fff3dc",20);
       return sfx("land");
     }
     const o=hit;
     if(o.kind==="cat") {
       cats++; o.hurt=t;
-      const loss=Math.min(n, 2); n-=loss;
-      fx.pop(loss?"−"+loss:"打到貓",px,py,"#ff8a70",loss?36:22);
+      const loss=Math.min(n, 2); n-=loss; pop=1;
+      fx.pop("打到貓"+(loss?" −"+loss:""),clamp(X,96,width-96),py,"#ff8a70",36);
+      if(!fx.calm) fx.ring(o.drawn[0],o.drawn[1],80*zoom,"#f45339",.45,10);
+      e.feel.impact(true);
       sfx("meow"); buzz([50,30,50]);
     } else squash(o,X,Y);
   });
@@ -2654,12 +2863,16 @@ function stack(e) {
   // 只記錄收到的實際落點，漏包或舊手機不補造塔形。
   const towers = new Map();
   const value=id=>e.g.v[id]??e.pos[id]?.d[0]??0;
+  // 自己看塔，別人看收到的落點，交卷後以裁判為準。
+  const off=id=>e.g.off?.[id] ?? lean(id===e.me && !e.see ? S.map(b=>b.x) :
+    [...(towers.get(id)?.levels || [])].sort((a,b)=>a[0]-b[0]).map(q=>q[1].x));
+  const higher=(a,b)=>value(b)-value(a) || off(a)-off(b);
   function seats(x,W,H) {
     const ids=e.g.ids.filter(id=>id!==e.me);
     const cols=Math.min(W>H?6:3,ids.length), rows=Math.ceil(ids.length/cols);
     const cw=W/cols, h=H-rows*49-10;
     const live=ids.filter(id=>!(id in e.g.v));
-    if(e.see || !live.includes(focus)) focus=(e.see?ids.slice():live).sort((a,b)=>value(b)-value(a))[0];
+    if(e.see || !live.includes(focus)) focus=(e.see?ids.slice():live).sort(higher)[0];
     sky(x,W,H,0,0);
     if(!e.see) label(x,"你疊了 "+n+" 層　"+msg,W/2,29,17,"#fff3dc",{o:INK,lw:4});
     buttons=ids.map((id,i)=>({id,x:(i%cols+.5)*cw,y:h+Math.floor(i/cols)*49+23,w:cw}));
@@ -2674,6 +2887,7 @@ function stack(e) {
     if(!focus) return;
     const count=clamp(Math.floor(value(focus)),0,110), d=e.pos[focus]?.d, levels=towers.get(focus)?.levels;
     drawName(x,fitName((e.see?"最高 ":"跟看 ")+e.c.raw(focus)+"　"+count+" 層",W-12,21),W/2,e.see?38:68,"#ffcf33");
+    if(e.see && count && ids.some(id=>id!==focus && value(id)===value(focus) && off(id)!==off(focus))) label(x,tieWord("off"),W/2,64,15,"#fff3dc",{o:INK,lw:4});
     const k=Math.min(1.25,W/640,(h-100)/140);
     if(!levels || k<=0) return;
     x.save(); x.translate(W/2,Math.min(h-46*k,128+BH*k*2)); x.scale(k,k);
@@ -2695,7 +2909,7 @@ function stack(e) {
     if (m.d[2] && !tower.fell) tower.fell = performance.now();
     if (!tower.levels.has(i)) tower.levels.set(i,{x:cx,w});
   }
-  return { off:[e.sess.on("pos",record)], score:()=>n,end(){removeEventListener("keydown",kd);},
+  return { off:[e.sess.on("pos",record)], score:()=>n,crooked:off,end(){removeEventListener("keydown",kd);},
     step(x,dt,W,H) {
       // 手機時鐘偏快會早交被退，沒入帳就補交。
       if(bill && !e.c.local && !(e.me in e.g.v) && e.g.ph==="play" && performance.now()-billed>700) {

@@ -106,7 +106,7 @@ console.log("房主與技能規則 ok");
  }
  for(const n of [2,3,4,6,10,12]){
    const T=table(n,"liar"),g=T.S.g;
-   assert.equal(g.due-clock,15000);assert.equal(g.base,Math.ceil(n*5/3));
+   assert.equal(g.due-clock,15000);assert.equal(g.base,Math.ceil(n*5/4));
    assert.deepEqual(T.viewFor("tv").g.d,{});
    for(let j=0;j<7;j++){
      const p=g.t, f=2+j%5, n=minBid(g,f);

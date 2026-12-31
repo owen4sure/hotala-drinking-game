@@ -20,8 +20,8 @@ T.act("p0", "lob", "liar"); T.act("p0", "start");
 const g = T.S.g, a = g.t;
 assert.deepEqual(Object.keys(T.viewFor(a).g.d), [a]);
 assert.deepEqual(T.viewFor("tv").g.d, {});
-assert.equal(g.base,17);
-for (const x of [[17,1],[16,6]]) {
+assert.equal(g.base,13);
+for (const x of [[13,1],[12,6]]) {
   T.act(a,"bid",x,g.r);
   assert.equal(g.bid,null);
   assert.equal(g.t,a);

@@ -1,11 +1,14 @@
 import { html, useEffect, useState } from "../vendor/preact.js";
-import { GAMES, miniTeams, miniText, battleValue } from "../shared/games.js";
+import { GAMES, miniTeams, miniText, battleValue, teamEdge, tieBy, runTie, runMarks } from "../shared/games.js";
 import { teamName } from "../shared/engine.js";
 import { OOPS } from "../shared/react.js";
 import { slideScores } from "../shared/slide.js";
 import { TRAY_LIMIT } from "../shared/mini.js";
 
 const unit=k=>GAMES[k]?.unit || ({snake:"節",brawl:"瓶蓋",tag:"次",floor:"次",seat:"次",tug:"分力",shout:"道"}[k] || "分");
+// 同分時靠哪一項分出高下，場上和結算寫同一句。
+export const tieWord=by=>({off:"同層數，比誰疊得準",falls:"同距離，比摔倒次數",good:"同距離同摔數，比好跳次數",cm:"只差幾公分，比誰跑得遠",
+  m:"同分，比連點下數",beat:"同分同下數，比誰先敲最後一拍"})[by] || "";
 const rounding=n=>Number(n.toFixed(3));
 const groups=g=>g.B?.length?[g.A,g.B]:g.nt || Object.values(g.tms||{}).includes(2)?
   Array.from({length:g.nt||3},(_,i)=>Object.keys(g.tms).filter(id=>g.tms[id]===i)):[];
@@ -30,6 +33,8 @@ function gapLine(c,g,score,live) {
   if(k==="shout" && !score.avg) a=a.map((n,i)=>n/(i?g.B:g.A).length);
   const low=Math.min(...a), high=Math.max(...a);
   if(k==="gun" && mine>=0) return gunGap(a,mine);
+  const e=["stack","run","tug"].includes(k) && score.edge;
+  if(e && a[e.lose]===low && a.indexOf(low)!==a.lastIndexOf(low)) return (mine===e.lose?"你們輸，":mine>=0 && a.length===2?"你們贏，":teamName(c.S,e.lose)+"輸，")+tieWord(e.by);
   if(low===high && k==="race2" && Number.isInteger(score.front)) return mine<0 ? teamName(c.S,1-score.front)+"輸，同分但沒搶到第一" :
     mine===score.front ? "你們贏，同分但先到終點" : "你們輸，同分但對方先到終點";
   if(k==="race2" && mine>=0 && c.g.ph==="play"){
@@ -107,14 +112,15 @@ export function status(c,api,live) {
   }
   let rows;
   if (k==="seat" && teams.length===2) return "場上只剩自己隊就贏";
-  const falls={};
+  const marks={falls:{},good:{},cm:{},off:{}};
   if(GAMES[k].score) {
     const pts={}, held={};
     for(const id of g.ids) {
       const own=id===me?a?.G?.score?.():undefined;
       const d=id===me ? a?.G?.position?.() : a?.pos?.[id]?.d;
       pts[id]=k==="run" ? (d?.[5]===0 ? 0 : d?.[0]) : g.v?.[id] ?? own ?? d?.[0];
-      if (k==="run") falls[id]=d?.[5]===0 ? 0 : d?.[4] || 0;
+      if (k==="run") { const q=runMarks(d?.[5]===0 ? null : d); for (const f in q) marks[f][id]=q[f]; }
+      if (k==="stack") marks.off[id]=g.off?.[id] ?? a?.G?.crooked?.(id) ?? 0;
       if(!Number.isFinite(pts[id])) return k==="rush"?"一關一分":"等大家出手";
       if(k==="tray") {
         // 別人的進度晚到。還有酒的都推算到收盤，才不會每支手機都說自己撐比較久。
@@ -127,10 +133,10 @@ export function status(c,api,live) {
     // 有人的手機沒回報合計，全桌就不比合計。
     if(k==="tray" && !g.ids.every(id=>held[id])) for(const id of g.ids) held[id]=0;
     if(teams.length && !(k==="rush" && S.cup?.mode==="duel")) {
-      const sums=miniTeams(k,teams,pts), gap=gapLine(c,g,sums,true);
+      const sums=miniTeams(k,teams,pts), tie=teamEdge(k,teams,sums.sc || sums.avg,marks), gap=gapLine(c,g,{...sums,edge:tie?.edge},true);
       return k==="run"?sums.sc.map((n,i)=>teamName(S,i)+" "+n).join("　")+"　"+gap:gap;
     }
-    rows=g.ids.map(id=>[id,pts[id],k==="tray" ? held[id] : k==="run" ? -falls[id] : -(g.times?.[id]??(k==="rush"?33000:0))]);
+    rows=g.ids.map(id=>[id,pts[id],k==="tray" ? held[id] : k==="run" ? runTie(marks.falls[id],marks.good[id],marks.cm[id]) : k==="stack" ? -marks.off[id] : -(g.times?.[id]??(k==="rush"?33000:0))]);
   } else if(k==="slide") {
     const tab=slideScores(g);
     if (tab.some(r=>r.idle)) return "等大家出手";
@@ -141,7 +147,7 @@ export function status(c,api,live) {
     rows=g.ids.map(id=>[id,(g.pt[id]||0)-(live?g.fault?.[id]||0:0)*OOPS,-(g.ms?.[id]||0)]);
   } else if(teams.length) {
     if(!score) return "";
-    return gapLine(c,g,k==="tug"?{avg:score}:{sc:score},true);
+    return gapLine(c,g,k==="tug"?{avg:score,edge:score.edge}:{sc:score},true);
   } else rows=score;
   if(!rows?.length) return "";
   const mine=rows.find(q=>q[0]===me);
@@ -168,9 +174,17 @@ export function status(c,api,live) {
     const rest=rows.filter(q=>q!==mine).sort(cmp);
     const tail=rest[rest.length-1], diff=mine[1]-tail[1];
     if(last && tied.length) return title+"並列墊底";
-    if(!diff) return title+(last?"墊底，多摔 ":"安全，少摔 ")+Math.abs(mine[2]-tail[2])+" 次";
+    if(!diff) {
+      const by=tieBy(k,marks,me,tail[0]), n=Math.abs((marks[by]?.[me] || 0)-(marks[by]?.[tail[0]] || 0));
+      if (by==="good") return title+(last?"墊底，好跳少 ":"安全，好跳多 ")+n+" 次";
+      if (by==="cm") return title+(last?"墊底，只差 ":"安全，只多 ")+n+" 公分";
+      return title+(last?"墊底，多摔 ":"安全，少摔 ")+n+" 次";
+    }
     return title+(last?"墊底，落後 "+(-diff):"比墊底多 "+diff)+" 公尺";
   }
+  // 同層的人就在旁邊時，寫出現在比的是哪一項。
+  if(k==="stack" && !tied.length && rows.some(q=>q!==mine && q[1]===mine[1]) &&
+    (!last || Math.min(...rows.filter(q=>q!==mine).map(q=>q[1]))===mine[1])) return title+(last?"目前墊底　":"暫時不用喝　")+tieWord("off");
   if(k==="roach" && !last) {
     const low=Math.min(...rows.map(q=>q[1])), tail=rows.filter(q=>q[1]===low);
     return title+c.raw(tail[0][0])+(tail.length>1?"等 "+tail.length+" 人":"")+"墊底，差 "+(mine[1]-low)+" 分";
@@ -229,7 +243,8 @@ export function Risk({c,api}) {
       a.risk=score=>{
         if(a.c.g.ph!=="play") return;
         const key=k==="dodge" ? score.join(",") : score;
-        if(key===last || k==="tug" && last && last[0]===score[0] && last[1]===score[1]) return;
+        if(key===last || k==="tug" && last && last[0]===score[0] && last[1]===score[1] &&
+          last.edge?.by===score.edge?.by && last.edge?.win===score.edge?.win) return;
         last=key; set(status(a.c,api,score));
       };
       return ()=>{ delete a.risk; };
@@ -299,7 +314,7 @@ export function rankKey(k,g,id) {
   if(r?.idle || g.idle?.[id] || g.noJump?.[id] || g.inactive?.includes(id) || GAMES[k]?.score && g.v && !(id in g.v)) return "idle";
   const n=g.top?.find(q=>q[0]===id)?.[1] ?? g.taps?.[id] ?? (k==="splash" ? r?.k : r?battleValue(k,r):undefined);
   const held=k==="tray" && g.ids?.every(i=>g.held?.[i] || g.idle?.[i] || !(i in (g.v||{})));
-  const extra=k==="react"?g.ms?.[id]:k==="rush"?(g.times?.[id]??33000):k==="run"&&!g.scoreTie?g.falls?.[id]:held?g.held?.[id]:k==="brawl"?r?.ko:0;
+  const extra=k==="react"?g.ms?.[id]:k==="rush"?(g.times?.[id]??33000):k==="run"?!g.scoreTie && runTie(g.falls?.[id],g.good?.[id],g.cm?.[id]):k==="stack"?g.off?.[id]:k==="tug"&&g.rows?g.rows.find(q=>q[0]===id)?.slice(2).join("/"):held?g.held?.[id]:k==="brawl"?r?.ko:0;
   return n==null?id:n+"/"+(extra||0);
 }
 // 只用這一局已公開的結果解釋原因。
@@ -313,6 +328,7 @@ export function reason(c,g,why="") {
   if (k==="slide" && g.A && !c.S.only && !g.void && !g.forfeit && !g.idleLoss && !g.teamTie) return GAMES.slide.teamRule+(g.botLast ? "，電腦代喝" : "");
   if (k==="splash" && g.A && !g.void && !g.forfeit && !g.idleLoss && !g.teamTie) return GAMES.splash.teamRule+(g.botLast ? "，電腦代喝" : "");
   if (k==="nine" && !g.void && g.lose?.length) return g.forfeit?"中途離席加喝一口，其他人照張數喝":"猜錯那疊有幾張，就喝幾口";
+  if (k==="roach" && g.botLast && !g.void && g.avg?.length && gapLine(c,g,g)) return gapLine(c,g,g)+"，你安全";
   if (g.botLast && !g.void) return "電腦代喝，你安全";
   if (k==="timer" && g.idleLoss==="idle" && !g.void) return "沒按停就墊底，其他人免喝";
   if(g.idleLoss && !g.void) return g.idleLoss==="left"?"離席或沒出手，排最後":"沒出手就墊底，其他人免喝";
@@ -353,6 +369,11 @@ export function reason(c,g,why="") {
   if (k==="raid") return !g.hp?"合力打倒魔王":g.idle?.length?"這局沒出手":(g.hearts?"五回合沒打倒":"愛心用完了")+"，出力最少";
   if (k==="haunt") return !n?"大家離鬼一樣遠":g.ev?.got?.length?"被鬼追上了":"十題後離鬼最近";
   if (k==="brow" && g.coop) return "合力猜對 "+g.pt[0]+" 題，"+(n?"還沒到六題":"挑戰成功");
+  if (k==="brow" && n && g.A && g.pt && why!=="未開始或離席" && [g.A,g.B].some(t=>t.length===n && t.every(i=>g.lose.includes(i)))) {
+    const gap=Math.abs(g.pt[0]-g.pt[1]);
+    if (gap) return "只猜對 "+Math.min(...g.pt)+" 題，比對手少 "+gap+" 題";
+    if (g.errors) return "同樣猜對 "+g.pt[0]+" 題，跳過加犯規多 "+Math.abs(g.errors[0]-g.errors[1])+" 次";
+  }
   if (k==="tug" && g.quit) return "有一隊中途離席";
   if ((g.A && !(k==="tug" && g.rows)) || (k==="gun" && g.nt)) return why;
   if (g.idleLoss || g.inactive?.length || (Array.isArray(g.tab) && g.tab.some(r=>r.idle))) {
@@ -387,7 +408,8 @@ function arcadeReason(c,g) {
   const n=g.top?.find(q=>q[0]===id)?.[1];
   if(Number.isFinite(n)) {
     const tied=g.top.filter(q=>q[1]===n).length>1;
-    const tie=tied && ({react:"總反應較慢",run:"摔倒較多",rush:"完成較慢",tray:"逐杯總時間較短"})[k];
+    const next=tied && g.top.filter(q=>q[1]===n && q[0]!==id).pop();
+    const tie=tied && (["run","stack"].includes(k) ? tieWord(tieBy(k,g,id,next[0])) : ({react:"總反應較慢",rush:"完成較慢",tray:"逐杯總時間較短"})[k]);
     return miniText(k,g,{id,n})+(tie && (g.bottom||g.lose)?.length===1?"，"+tie:"墊底");
   }
   const r=Array.isArray(g.tab)?g.tab.find(q=>q.id===id):null;

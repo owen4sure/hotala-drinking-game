@@ -23,7 +23,7 @@ import { goalOf } from "./gun.js";
 import * as SH from "./shout.js";
 import { rushBot, replayRush } from "./rush.js";
 import * as RX from "./react.js";
-import { bugs, CATCH_SECONDS, food, seatSeed, tower, dropBasket, stackBot, roachBot, catchBot, trayBot, CUPS, orderBot, TRAY_LIMIT, ORDER_LIMIT } from "./mini.js";
+import { bugs, CATCH_SECONDS, food, seatSeed, tower, dropBasket, stackBot, lean, roachBot, catchBot, trayBot, CUPS, orderBot, TRAY_LIMIT, ORDER_LIMIT } from "./mini.js";
 
 export const CATS = [
   { id: "vs", n: "大亂鬥", d: "全桌在同一個場子裡對打" },
@@ -268,6 +268,7 @@ export function miniText(kind,g,r) {
   const same=g.top?.some(([id,n])=>id!==r.id && n===r.n && !g.idle?.[id]);
   const time=kind==="react" && same && g.ms?.[r.id]!=null?" · "+g.ms[r.id]+" 毫秒":
     kind==="tray" && same && g.held?.[r.id]?" · 合計 "+(g.held[r.id]/100).toFixed(2)+" 秒":
+    kind==="stack" && same && g.off?.[r.id]!=null && !g.idle?.[r.id]?" · 歪 "+g.off[r.id]+"%":
     kind==="rush" && g.times?.[r.id]!=null?" · "+(g.times[r.id]/1000).toFixed(3)+" 秒":"";
   return (g.idle?.[r.id]?"未出手 · ":"")+(game.fmt?.(r.n)??r.n+" "+(game.unit||"分"))+time;
 }
@@ -317,7 +318,7 @@ export function runCourse(seed,seat=0) {
   return road;
 }
 export function runnerState(seed,seat=0) {
-  return {road:runCourse(seed,seat), i:0, base:0, start:0, jump:-1, previous:-1, falls:0, moved:false,
+  return {road:runCourse(seed,seat), good:0, fine:0, i:0, base:0, start:0, jump:-1, previous:-1, falls:0, moved:false,
     d:0, n:0, y:0, down:0, streak:0, boost:0, land:-1};
 }
 // 最短間距也夠落地衝完，下一障礙的到達時間可直接反推。
@@ -352,6 +353,8 @@ export function advanceRun(r,t) {
       const margin = Math.abs((a+b)/2-mid-jump-flight/2);
       if (!o.pair) r.streak = !high && margin<.095 ? r.streak+1 : 0;
       r.land = high ? b : jump+flight;
+      // 衝刺距離取整數，零頭留給同距離時比公分。
+      if (!o.pair && r.streak) { const f=20*(1-margin/.095); r.good++; r.fine+=f-Math.round(f); }
       r.boost = !o.pair && r.streak ? 28+Math.min(6,r.streak)*6+Math.round(20*(1-margin/.095)) : 0;
     }
     r.i++;
@@ -371,7 +374,21 @@ export function tapRun(r,t) {
   r.moved = true;
   return true;
 }
-export const runPos = r => [r.n,Math.round(r.y),+!!r.down,Math.round(r.d),r.falls,+r.moved];
+export const runPos = r => [r.n,Math.round(r.y),+!!r.down,Math.round(r.d),r.falls,r.moved?1+r.good:0];
+// 同距離先比摔倒，再比好跳，最後比多跑幾公分。
+export const runTie = (falls,good,cm) => -(falls||0)*1e6+(good||0)*1000+(cm||0);
+export const runMarks = d => ({falls:d?.[4] || 0,good:Math.max(0,(d?.[5] || 0)-1),
+  cm:Math.max(0,Math.min(99,(d?.[3] || 0)*2-(d?.[0] || 0)*100)) || 0});
+// 兩個同成績的人，差別出在哪一項。
+export function tieBy(key,g,a,b) {
+  return (key==="run" ? ["falls","good","cm"] : key==="stack" ? ["off"] : []).find(k=>(g[k]?.[a] || 0)!==(g[k]?.[b] || 0));
+}
+// 同距離的人只多寫分出高下的那一項。
+export function runScore(g,id,n) {
+  const same=g.scoreTie ? [] : (g.top || []).filter(([i,v])=>i!==id && v===n && !g.noJump?.[i]).map(([i])=>i);
+  const by=["falls","good","cm"].filter(k=>same.some(i=>tieBy("run",g,id,i)===k)).pop();
+  return n+" 公尺"+(by ? " · "+({falls:"摔 ",good:"好跳 ",cm:"多 "})[by]+(g[by]?.[id] || 0)+(by==="cm"?" 公分":" 次") : "");
+}
 export function runBot(T,g) {
   const r = runnerState(g.seed), taps = [];
   while (crossing(r) < 25.34) {
@@ -418,6 +435,8 @@ export function runHint(T,g,id,m) {
 function recordRun(g,id,r) {
   g.v[id] = r.moved ? r.n : 0;
   (g.falls ||= {})[id] = r.falls;
+  (g.good ||= {})[id] = r.good;
+  (g.cm ||= {})[id] = Math.round((r.d+r.fine)*20)/10-r.n*100;
   if (!r.moved) (g.noJump ||= {})[id] = 1;
 }
 export function progress(plan,ms) {
@@ -442,6 +461,21 @@ export function miniTeams(key,groups,points) {
   return {avg:seconds?ticks.map(n=>n/100):cups,seconds,
     display:cups.map((v,i)=>v.toFixed(1)+" 杯 · "+(ticks[i]/100).toFixed(2)+" 秒")};
 }
+// 隊伍同分時比第二項，用在疊蒸籠和醉步。真的全同才算平手。
+export function teamEdge(key,groups,team,g) {
+  const keys=key==="run" ? ["falls","good","cm"] : key==="stack" && g.off ? ["off"] : [];
+  if (!keys.length || new Set(team).size===team.length) return null;
+  const mean=(l,k)=>l.reduce((n,i)=>n+(g[k]?.[i] || 0),0)/l.length*(k==="good" || k==="cm" ? 1 : -1);
+  const rows=groups.map((l,i)=>[team[i],...keys.map(k=>mean(l,k))]);
+  const split=(a,b)=>rows[a].findIndex((n,j)=>n!==rows[b][j]);
+  const cmp=(a,b)=>{ const j=split(a,b); return j<0 ? 0 : rows[b][j]-rows[a][j]; };
+  const order=rows.map((_,i)=>i).sort(cmp), last=order.length-1;
+  const rank=rows.map((_,i)=>order.filter(j=>cmp(i,j)<0).length);
+  const low=split(order[last],order[last-1]);
+  return {rank,edge:low>0 ? {by:keys[low-1],win:cmp(order[0],order[1]) ? order[0] : null,lose:order[last]} : undefined};
+}
+// 電腦疊到當下為止歪多少。
+const botLean=(plan,ms)=>lean([0,...plan[3].filter(s=>s[0]<=ms).map(s=>s[4])]);
 // 同一張出蟲表供進度、斷線與最後交分驗證。
 export function bugCap(T,g,p) {
   const seed=seatSeed(g,p,T.local);
@@ -469,6 +503,7 @@ function recordMini(T,g,p,key,x,cap) {
   // 收包寬限內才到的電腦也停在截止那一格。
   if(bot && bot[2]>g.stop-g.since && Array.isArray(bot[3])) {
     g.v[p]=progress(bot,g.stop-g.since)[0];
+    if(key==="stack") (g.off ||= {})[p]=botLean(bot,g.stop-g.since);
     return;
   }
   const packet=Array.isArray(x);
@@ -511,7 +546,9 @@ function recordMini(T,g,p,key,x,cap) {
     if(!T.local && !w.dead && elapsed<g.stop-g.since-100) return;
     if (!x[2].length) (g.idle ||= {})[p]=1;
     n=w.levels.length-1;
+    (g.off ||= {})[p]=lean(w.levels.map(b=>b.x));
   }
+  if(key==="stack" && bot && Array.isArray(bot[3])) (g.off ||= {})[p]=botLean(bot,Infinity);
   if(key==="bang") cap=best(chart(seed,g.seed));
   if(key==="roach") {
     cap=bugCap(T,g,p);
@@ -572,6 +609,7 @@ const arcade = (key, d, cap) => ({
       const plan=T.bw?.[i]?.a;
       if(plan && plan[0]==="score" && Array.isArray(plan[3])) {
         g.v[i]=progress(plan,Math.min(T.now(),g.stop||T.now())-g.since)[0];
+        if(key==="stack") (g.off ||= {})[i]=botLean(plan,Math.min(T.now(),g.stop||T.now())-g.since);
       } else {
         // 進度只供顯示，不能代替交卷或重播。
         (g.idle ||= {})[i]=1;
@@ -611,10 +649,12 @@ const arcade = (key, d, cap) => ({
     if (key==="order") delete g.menus;
     // 舊手機沒有逐杯時間，整桌就不比總和
     const held=key==="tray" && ids.every(i=>g.held?.[i] || g.idle?.[i] || !(i in g.v)) && g.held;
+    // 舊手機沒交每籠的落點，整桌就不比歪多少
+    if (key==="stack" && !ids.every(i=>g.off?.[i]!=null || g.idle?.[i] || !(i in g.v))) delete g.off;
     for (const id of ids) {
       if (!(id in g.v) || g.idle?.[id] || g.noJump?.[id]) idle.push(id);
       points[id]=key==="run" && g.noJump?.[id] ? 0 : g.v[id] ?? 0;
-      secondary[id]=key==="run" ? -(g.falls?.[id] || 0) : key==="rush" ? -(g.times?.[id] ?? 33000) : held ? held[id] || 0 : 0;
+      secondary[id]=key==="run" ? runTie(g.falls?.[id],g.good?.[id],g.cm?.[id]) : key==="stack" ? -(g.off?.[id] || 0) : key==="rush" ? -(g.times?.[id] ?? 33000) : held ? held[id] || 0 : 0;
       if (id in g.v) T.best(id,key,points[id]);
     }
     const top=Object.entries(points).sort(([a,x],[b,y])=>idle.includes(a)-idle.includes(b) || y-x || secondary[b]-secondary[a]);
@@ -626,6 +666,8 @@ const arcade = (key, d, cap) => ({
       if (key==="rush" && T.S.cup?.mode==="duel" && groups.length===2 && team[0]===team[1]) {
         team=groups.map(l=>secondary[l[0]]);
       }
+      const tie=teamEdge(key,groups,team,g);
+      if (tie) { team=tie.rank; patch.edge=tie.edge; }
     }
     const why=key==="tray" && top[0]?.[1]>=10000?"剩杯最少":d.why;
     T.judge(points,team?.length===3?"三隊墊底":team?"整隊"+why:idle.length?"沒有操作":why,patch,{idle,secondary,team});
@@ -1378,14 +1420,17 @@ export const GAMES = {
     },
     over(T,g,r,preview=false) {
       if (g.rows) {
-        const rows = [...g.rows,[g.t,r.taps[g.t]]];
+        const rows = [...g.rows,[g.t,r.taps[g.t],...(r.marks?.[g.t] || [])]];
         if (rows.length<T.roster.length) return T.go(this.turn(T,rows));
         const taps = Object.fromEntries(rows);
+        // 同分力比連點下數，再比最後一拍誰敲得早。
+        const secondary = Object.fromEntries(rows.map(([id,,m,last])=>[id,(m||0)*100-(last||0)]));
         g.A = T.roster; g.B = []; g.cpu = {}; g.order = T.roster;
-        return finishScores(T,T.roster,taps,[],"力氣最小",{rows,taps});
+        return T.judge(taps,"力氣最小",{rows,taps,n:1,idle:[]},{secondary});
       }
-      return T.judge(r.taps || {},"掉進麻辣鍋",{pos:r.pos,taps:r.taps,avg:r.avg,quit:r.quit,idle:[]},
-        {team:[-r.pos,r.pos],preview,inactive:r.idle});
+      const lead=r.pos || (r.edge ? r.edge.win ? 1 : -1 : 0);
+      return T.judge(r.taps || {},"掉進麻辣鍋",{pos:r.pos,taps:r.taps,avg:r.avg,quit:r.quit,idle:[],...(r.edge && {edge:r.edge})},
+        {team:[-lead,lead],preview,inactive:r.idle});
     },
   }),
   timer: {
@@ -1462,7 +1507,7 @@ export const GAMES = {
       const first=prev.first || prev.log?.[0]?.[0] || cup?.liarFirst;
       const t=first ? T.next(first,ids) : T.any;
       if (cup) cup.liarFirst=t;
-      return {ph:"bid",ids,first:t,d:Object.fromEntries(ids.map(i=>[i,roll(T, 5)])),t,bid:null,log:[],wild:true,k:T.rnd(1e9),base:Math.ceil(ids.length*5/3),...turnClock(T,15000)};
+      return {ph:"bid",ids,first:t,d:Object.fromEntries(ids.map(i=>[i,roll(T, 5)])),t,bid:null,log:[],wild:true,k:T.rnd(1e9),base:Math.ceil(ids.length*5/4),...turnClock(T,15000)};
     },
     hide(g,id) { g.d=g.d[id] ? {[id]:g.d[id]} : {}; },
     act(T,g,p,a,x) {
@@ -1493,7 +1538,7 @@ export const GAMES = {
       const warming=T.S?.mode==="solo" && g.ids.includes(T.S.host) && !g.log.some(b=>b[0]===T.S.host);
       const wait=warming ? 850+T.rnd(400) : 1300+T.rnd(800);
       const o=[2,3,4,5,6].map(f=>[minBid(g,f),f]).filter(b=>bidOk(g,...b)).map(([n,f])=>[est(f)-n+T.rnd(60)/10,n,f]).sort((a,b)=>b[0]-a[0]);
-      if (!o.length || !warming && g.bid && g.bid[0]>est(g.bid[1])+(T.rnd(44)-19)/10) return ["catch",null,wait];
+      if (!o.length || !warming && g.bid && g.bid[0]>est(g.bid[1])+(T.rnd(44)-6)/10) return ["catch",null,wait];
       const [,n,f]=o[0];
       const bold=est(f)>=n+1 && T.rnd(3)===0;
       return ["bid",[bold && bidOk(g,n+1,f)?n+1:n,f],wait];
@@ -2542,7 +2587,7 @@ export const GAMES = {
     },
     book(g,r,i) {
       const pages=g?.books?.[i];
-      if (g?.ph==="poll" && r===g.r && Number.isInteger(i) && pages?.length)
+      if ((g?.ph==="poll" || g?.ph==="pick" && i===g.winning) && r===g.r && Number.isInteger(i) && pages?.length)
         return {t:"book",r,i,pages:pages.map(([,v])=>["",v])};
       if (g?.ph==="end" && r===g.r && Number.isInteger(i) && pages?.length)
         return {t:"book",r,i,pages};

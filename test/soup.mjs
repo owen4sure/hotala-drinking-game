@@ -201,8 +201,8 @@ for(const mode of ["room","local"])for(const action of ["none","hint","asker","a
   time(T);
   assert.equal(g.ph,"end");
   if(action==="ans"){
-    assert.equal(g.ok,false);
-    assert.deepEqual(g.lose,T.ids.filter(i=>i!==g.t));
+    assert.equal(g.ok,true);
+    assert.deepEqual(g.lose,[g.t]);
   }else{
     assert.equal(g.void,"idle");
     assert(!T.S.sip && T.S.players.every(p=>!p.sips&&!p.rounds));

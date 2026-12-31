@@ -266,6 +266,8 @@ export function catchBot(T,g) {
   return ["score",n,CATCH_SECONDS*1000,steps];
 }
 
+// 每籠放歪多少加起來，一整籠寬算一百。xs 是由下往上每籠的中心。
+export const lean=xs=>Math.round(xs.reduce((sum,x,i)=>sum+Math.abs(x-(i?xs[i-1]:0)),0)*200/194);
 export function tower(seed) {
   return {r:random(seed),at:0,levels:[{x:0,w:194}],dead:false};
 }

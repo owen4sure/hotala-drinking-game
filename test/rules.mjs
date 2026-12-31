@@ -180,7 +180,7 @@ const rules = {
     ["破案","shared/soup.js","T.drink([g.t],1,"],
     ["沒破案","shared/soup.js","T.drink(lose,1,"],
   ],
-  gossip: [["勝負","shared/gossip.js","e.p===e.guess?e.p:e.x"],
+  gossip: [["勝負","shared/gossip.js","e.guess&&(e.fill||e.p===e.guess)?e.p:e.x"],
     ["配一人","shared/gossip.js","deck[(i+1)%deck.length]"],["三選一","shared/gossip.js","[0,1,2].map"],
     ["最多一口", "shared/gossip.js", 'T.judge({},"沒交、猜錯或被認出",{v:{},L:[],why:"猜對作者喝，猜錯自己喝"},{hitLosers:lose,hitWinners:safe})'],
   ],

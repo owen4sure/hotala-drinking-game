@@ -3,16 +3,16 @@ import { Panel, End } from "./quipview.js";
 import { ANS } from "../shared/soup.js";
 export function Soup(c){
   const {g,me,sess}=c,host=!sess.screen&&g.t===me;
-  if(g.ph==="end") return html`<${End} c=${c}><h2>${g.ok?c.raw(g.solver)+"破案，湯主喝一口":"時間到，猜的人各喝一口"}</h2>
-    <p>${g.f}</p><p class="key92 soupTruth113">${g.bt}</p><//>`;
+  if(g.ph==="end") return html`<${End} c=${c}>${!g.void&&html`<h2>${g.ok?(g.solver?c.raw(g.solver)+"猜中":"猜中了")+"，湯主"+c.raw(g.t)+"喝一口":"沒人猜中，湯主"+c.raw(g.t)+"免喝"}</h2>`}
+    ${g.bt&&html`<p class="key92 soupTruth113">${g.bt}</p>`}${g.f&&html`<p>${g.f}</p>`}<//>`;
   const guests=c.ids.filter(i=>i!==g.t);
   if(g.ph==="who") return html`<${Panel} c=${c} title="誰猜中了？">
     ${host?html`<button class="b pap" onClick=${()=>c.act("back")}>回到問答</button>
       <div class="choices92 names113">${guests.map(i=>html`
         <button key=${i} onClick=${()=>c.act("winner",i)}>${c.raw(i)}</button>`)}</div>`:html`<p>等湯主${c.raw(g.t)}確認</p>`}
   <//>`;
-  const answers=g.answers||[];
-  return html`<${Panel} c=${c} title=${host?"你是湯主":"輪到"+c.raw(g.asker)+"提問"}>
+  const answers=g.answers||[], mine=!sess.screen&&!c.local&&g.asker===me;
+  return html`<${Panel} c=${c} title=${host?"你是湯主":mine?"輪到你，開口問"+c.raw(g.t):"輪到"+c.raw(g.asker)+"提問"}>
     <div class="soupCase">
     <p><b class="key92">《${g.ti}》</b>${!host&&html`<span class="soupName113">${c.raw(g.t)}當湯主</span>`}</p>
     <p class="story113">${g.f}</p>

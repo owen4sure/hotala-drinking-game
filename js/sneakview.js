@@ -2,7 +2,7 @@ import { RoundWait } from "./quipview.js";
 import { buzz,sfx } from "./audio.js";
 import { html,useRef,useEffect,useState } from "../vendor/preact.js";
 import { FULL } from "../shared/sneak.js";
-import { Pan, Gap, Next, penalty, drinkTitle } from "./play.js";
+import { Pan, Gap, Next, drinkTitle } from "./play.js";
 import { useVote } from "./voteview.js";
 import { useLeft } from "./word.js";
 
@@ -21,7 +21,7 @@ function Cask({ wine }) {
   </svg>`;
 }
 // 按鈕離場就丟掉手指，避免最後一次按回跨到下一局。
-function Thumb({c,cooling,press}) {
+function Thumb({c,press}) {
   const {g}=c, finger=useRef(null), [held,setHeld]=useState(false), [early,setEarly]=useState(false);
   const release=(e,a)=>{
     if(finger.current!==e.pointerId) return;
@@ -43,7 +43,7 @@ function Thumb({c,cooling,press}) {
     data-wait=${g.peek?"yes":"no"} onContextMenu=${e=>e.preventDefault()}
     onPointerDown=${down} onPointerUp=${e=>release(e,"lift")}
     onPointerCancel=${e=>release(e,"cancel")} onLostPointerCapture=${e=>release(e,"cancel")}>
-    ${early&&g.peek?"太快，沒偷到":held?g.peek?"按好了，等開始":cooling?"按住，等一下":"已按住":"拇指按住這裡"}
+    ${early&&g.peek?"太快，沒偷到":held?g.peek?"按好了，等開始":"已按住":"拇指按住這裡"}
   </div>`;
 }
 export function sneak(c) {
@@ -57,35 +57,50 @@ export function sneak(c) {
     return ()=>clearTimeout(timer);
   },[g.dropAt,g.ph,pressed]);
   useEffect(()=>{
-    if(g.wine<last.current){sfx("gulp");if(g.progress)buzz("tap");}
+    // 全桌一起震，抬著頭也知道剛被偷；只震賊等於告密。
+    if(g.wine<last.current){sfx("gulp");buzz("hit");}
     last.current=g.wine;
   },[g.wine]);
   if(g.ph==="end"){
     const thief=g.ids.find(i=>g.card?.[i]==="thief"), lost=new Set([...g.lose,...(g.nap||[])]);
-    const why=g.how==="none"?g.left?"有人離席":g.nap?.length===g.ids.length?"全桌漏投":"投票未過半":g.how==="caught"?"賊被抓到了":g.hit.length>1?"平票，賊逃走":"賊逃走了";
-    const right=g.ids.filter(i=>g.votes?.[i]===thief);
+    const votes=g.votes||{}, wrong=[...lost].some(i=>i!==thief&&votes[i]);
+    const why=g.how==="none"?g.left?"有人離席":Object.keys(votes).length?"投票未過半，漏投的喝":"全桌漏投":
+      g.short?(g.wine===FULL?"一次都沒偷":"只偷了 "+(FULL-g.wine)+" 次，沒偷完"):g.how==="caught"?"被抓到了":(g.hit.length>1?"平票溜掉了":"溜掉了")+(wrong?"，猜錯的喝":"");
+    // 兩三個人喝就直接點名，喝的人排最前面。
+    const ids=[...lost].sort((a,b)=>(b===me)-(a===me));
+    const hero=ids.length<2||ids.length>3?drinkTitle(c,ids):
+      ids.map(c.nm).join("、")+"各喝一口"+(!inn?"":!lost.has(me)?"，你免喝":c.P(me)?.dry?"，你喝飲料":"");
+    const line=i=>{
+      const sip="，喝一口"+(c.P(i)?.dry?"飲料":""), to=votes[i];
+      if(lost.has(i)) return [i===thief&&g.how==="caught"?"被抓到"+sip:to?"投"+c.raw(to)+sip:"漏投"+sip,"drinkLine"];
+      if(i===thief) return ["賊"+(g.how==="escape"?"，溜掉了":"")];
+      return to===thief?["投"+c.raw(to)+"，猜對","rightGuess"]:[to?"投"+c.raw(to)+"，免喝":"漏投"];
+    };
     return html`<${Gap} scene=${c}/><${Pan} c kind="thiefEnd">
-      <h2 class="roundHero">${drinkTitle(c,[...lost])}</h2>
-      ${thief&&html`<p>賊是${c.raw(thief)}</p>`}
-      <div class="thiefDetails" key=${g.r}>
-        <p>${g.short?"只偷了 "+(FULL-g.wine)+" 次":why}${g.votes?.[me]?" · 你投給"+c.raw(g.votes[me]):""}</p>
-        ${!g.short&&!g.left&&html`<p class="rightGuess">${right.length?"猜對了 · "+right.map(c.raw).join("、"):"沒人猜對"}</p>`}
-        ${[...lost].map(i=>html`<p class="drinkLine">${penalty(c,i,g.short?"沒偷完":!g.votes?.[i]?"漏投":i===thief?"被抓到了":"猜錯人")}</p>`)}
-        ${!g.short&&!g.left&&html`<ul class="li sneakResult">${g.ids.map(i=>html`<li><span>${c.raw(i)}</span><em>${g.c[i]||0} 票</em></li>`)}</ul>`}
-      </div>
+      <h2 class="roundHero">${hero}</h2>
+      <p>${thief?"賊是"+c.raw(thief)+"，":""}${why}</p>
+      ${!g.short&&!g.left&&Object.keys(votes).length>0&&html`<div class="thiefDetails" key=${g.r}>
+        <ul class="li sneakResult">${[...ids,...g.ids.filter(i=>!lost.has(i))].map(i=>{
+          const [say,kind]=line(i);
+          return html`<li><span>${c.raw(i)}</span><em class=${kind}>${say}</em></li>`;
+        })}</ul>
+      </div>`}
       <${Next} c=${c}/><//>`;
   }
   const thief=g.me==="thief" || g.progress!=null;
-  const title=!g.wine?"桶空了！":g.peek?thief?"你是賊":inn?"你是客人":"大家按住":thief?flash?"等一下再偷":"鬆手再按回":"抬頭看大家的手";
+  // 大家都盯著手看，開始後大字和按鈕全桌一樣，賊的提示只放小字。
+  const title=!g.wine?"桶空了！":g.peek?thief?"你是賊":inn?"你是客人":"大家按住":"賊開始偷了！";
   return html`<${Gap} scene=${c}/><${Pan} c kind="sixWatch">
     ${g.ph==="night"?html`<h2>${title}</h2>
       <div class="caskMeter"><${Cask} wine=${g.wine}/>
         <div aria-hidden="true">${[1,2,3,4,5].map(i=>html`<i class=${i<=FULL-g.wine?"lit":""}/>`)}</div>
       </div>
-      <p>${!!g.wine&&left+" 秒 · "}${!g.wine?"鬆手，準備投票":g.peek?thief?"隔兩秒鬆手按回，偷五次":"抬頭看大家的手":thief?"還要偷 "+g.wine+" 次":"抓鬆手又按回的人"}</p>
-      ${inn&&!!g.wine&&html`<${Thumb} key=${g.r} c=${c} press=${press} cooling=${thief&&flash}/>`}`:
-    html`<h2>${thief?"讓誰背鍋？":"誰偷喝？"} · ${left} 秒</h2><p>${vote.locked?vote.note(c.raw(vote.choice)):"抓到賊只罰賊，漏投也喝一口"}</p>
-      ${inn&&!vote.locked&&html`<div class="choices92 sixNames" data-size=${g.need.length-1}>${g.need.filter(i=>i!==me).map(i=>html`<button key=${i} onClick=${()=>vote.send(i)}>${c.raw(i)}</button>`)}</div>`}
+      <p>${!!g.wine&&left+" 秒 · "}${!g.wine?"鬆手，準備投票":g.peek?thief?"隔兩秒鬆手按回，偷五次":"抬頭看大家的手":thief?(flash?"先按住":"鬆手再按回")+"，還要偷 "+g.wine+" 次":"抬頭看誰鬆手又按回"}</p>
+      ${inn&&!!g.wine&&html`<${Thumb} key=${g.r} c=${c} press=${press}/>`}`:
+    html`<h2>${vote.locked?vote.note(c.raw(vote.choice)):"誰偷喝？"} · ${left} 秒</h2>${!vote.locked&&html`<p>${thief?"挑個人背鍋，漏投也喝一口":"抓到賊只罰賊，漏投也喝一口"}</p>`}
+      ${inn&&!vote.locked&&html`<div class="choices92 sixNames" data-size=${g.need.length-1}>${g.need.filter(i=>i!==me).map(i=>
+        // 拇指還沒放開時，另一手點的不是主要手指，瀏覽器不會補 click。
+        html`<button key=${i} onClick=${()=>vote.send(i)} onPointerUp=${e=>{if(!e.isPrimary)vote.send(i);}}>${c.raw(i)}</button>`)}</div>`}
       <${RoundWait} c=${c}/>`}
   <//>`;
 }

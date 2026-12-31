@@ -55,7 +55,8 @@ export const gossip={
     if(g.ph==="guess"){
       for(const e of g.L){
         e.guess=g.v[e.x]||null;
-        e.lost=e.p===e.guess?e.p:e.x;
+        // 沒交的人用現成句，猜的人沒線索，猜錯不罰
+        e.lost=e.guess&&(e.fill||e.p===e.guess)?e.p:e.x;
       }
       g.v={};
     }

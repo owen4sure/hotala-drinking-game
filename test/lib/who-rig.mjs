@@ -247,8 +247,11 @@ export function expected({ T, g, log, k }) {
   if (d.score) {
     const val = Object.fromEntries(g.top), out = uniq([...st.filter(i => g.idle?.[i] || g.noJump?.[i]), ...quit]);
     if (out.length) return out;
-    if (L) return k === "run" ? teamLow(sum(i => val[i])) : k === "tray" ? (() => { const c = L.map(mean(i => Math.floor(val[i] / 10000))); return c[0] !== c[1] ? L[+(c[1] < c[0])] : teamLow(mean(i => val[i] % 10000)); })() : teamLow(mean(i => val[i]));
-    return bottom(st, by(i => k === "rush" ? [val[i], -(g.times?.[i] ?? 33000)] : k === "run" ? [val[i], -g.falls[i]] : k === "tray" ? [val[i], st.every(j => g.held?.[j]) ? g.held[i] : 0] : [val[i]]));
+    const lowBy = (...fs) => { const v = L.map(l => fs.map(f => f(l))), c = (a, b) => { const j = a.findIndex((n, j) => n !== b[j]); return j < 0 ? 0 : a[j] - b[j]; }, o = v.map((_, i) => i).sort((a, b) => c(v[a], v[b])); return c(v[o[0]], v[o[1]]) ? L[o[0]] : []; };
+    if (L && k === "run") return lowBy(sum(i => val[i]), mean(i => -(g.falls?.[i] || 0)), mean(i => g.good?.[i] || 0), mean(i => g.cm?.[i] || 0));
+    if (L && k === "stack") return lowBy(mean(i => val[i]), mean(i => -(g.off?.[i] || 0)));
+    if (L) return k === "tray" ? (() => { const c = L.map(mean(i => Math.floor(val[i] / 10000))); return c[0] !== c[1] ? L[+(c[1] < c[0])] : teamLow(mean(i => val[i] % 10000)); })() : teamLow(mean(i => val[i]));
+    return bottom(st, by(i => k === "rush" ? [val[i], -(g.times?.[i] ?? 33000)] : k === "run" ? [val[i], -(g.falls?.[i] || 0), g.good?.[i] || 0, g.cm?.[i] || 0] : k === "stack" ? [val[i], -(g.off?.[i] || 0)] : k === "tray" ? [val[i], st.every(j => g.held?.[j]) ? g.held[i] : 0] : [val[i]]));
   }
   if (d.live) {
     const row = Object.fromEntries((Array.isArray(g.tab) ? g.tab : []).map(r => [r.id, r]));
@@ -293,8 +296,8 @@ export function expected({ T, g, log, k }) {
     case "quip": return uniq(g.D.flatMap(z => { const no = z.p.filter((p, i) => !z.a[i]); if (no.length) return no; const m = Math.min(...z.n); return z.n.every(x => x === m) ? [] : z.p.filter((p, i) => z.n[i] === m); }));
     case "sign": return uniq([...st.filter(i => !g.cards.some(c => c.ids.includes(i))), ...Object.values(g.named)]);
     case "letter": return uniq([...(g.missing || []), ...g.log.flatMap(e => { const o = Object.values(e.votes).filter(Boolean); return o.filter(x => e.authors.includes(x)).length * 2 > o.length ? e.authors : Object.values(e.named); })]);
-    // 猜對作者喝，猜錯自己喝，沒交也喝。場上已經公布過的都算
-    case "gossip": return uniq([...(g.miss || []), ...g.log.map(e => e.guess === e.p ? e.p : e.x)]).filter(i => !quit.includes(i));
+    // 猜對作者喝，猜錯自己喝，沒交也喝；猜到沒交的人那句，猜錯不罰。場上已經公布過的都算
+    case "gossip": return uniq([...(g.miss || []), ...g.log.map(e => e.guess && (e.fill || e.guess === e.p) ? e.p : e.x)]).filter(i => !quit.includes(i));
     case "brow": {
       const out = uniq(g.log.filter(l => l.miss || l.left).map(l => l.t)); if (out.length) return out;
       if (g.coop) return g.pt[0] < 6 ? st : [];

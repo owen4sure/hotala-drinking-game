@@ -1,9 +1,9 @@
 import { raceScore, raceTime } from "./race3.js";
 // 每款遊戲的操作面板。3D 道具的對應動作在最下面的 SCENE。
 import { clearSprites, canvasLoop, tableHidden } from "./fx.js";
-import { replayLine, botVerdict, places, noLoss, teamScores, reason, verdictTitle } from "./seen.js";
+import { replayLine, botVerdict, places, noLoss, teamScores, reason, verdictTitle, tieWord } from "./seen.js";
 import { h, html, useState, useEffect, useLayoutEffect, useRef } from "../vendor/preact.js";
-import { countSeconds, finalRows, miniText, runText, GAMES, has, bidOk, minBid, ANTE, sibala } from "../shared/games.js";
+import { countSeconds, finalRows, miniText, runText, runScore, tieBy, GAMES, has, bidOk, minBid, ANTE, sibala } from "../shared/games.js";
 import { threeCup, teamName, teamMode, regroup, optionAllowed, WAIT } from "../shared/engine.js";
 
 import { FIGHTERS, FK, MAPS, GMAPS } from "../shared/arena.js";
@@ -207,7 +207,8 @@ function MyDice({dice,face}) {
 }
 function OpenCups({c}) {
   const {g}=c, b=g.bid, show=b && !g.timeout && !g.void, counting=show && !c.settled;
-  const step=1350/(g.ids.length+(g.n || 0));
+  // 數完留半秒多看清楚誰喝，再換結算單。
+  const step=900/(g.ids.length+(g.n || 0));
   let tick=0;
   const times=[];
   const rows=g.ids.map(id=>{
@@ -227,6 +228,7 @@ function OpenCups({c}) {
       ${counting ? html`<h2>${c.nm(g.by)} 抓！</h2>` : html`<div class="cupLoser">${g.loser && html`<img alt="" src=${c.pose(g.loser,"blue")}/>`}
         <${Res} c=${c} p=${g.timeout?"十五秒沒出手":show?g.loser===g.by?"抓錯了！":"牛皮吹破了！":""}/></div>`}
       ${show && html`<div class="cupSum">${c.nm(b[2])} 喊 ${b[0]} 個${K[b[1]-1]} · ${counting?html`共 <strong class="cupCount">0${times.map((t,i)=>html`<i style=${"--at:"+t+"ms"}>${i+1}</i>`)}</strong> 個`:c.nm(g.by)+"抓，開出 "+g.n+" 個"}</div>`}
+      ${counting && g.loser && html`<h2 style="animation:cupNumber .01s 1330ms both">${g.loser===g.by?"夠了":"不夠"}，${c.nm(g.loser)}喝！</h2>`}
     </div>
     <div class=${"cupGrid"+(g.ids.length>4?" full":"")}>${rows}</div>
     ${c.settled && html`<${Next} c=${{...c,owe:null}}/>`}
@@ -455,7 +457,7 @@ function roundScores({ S, g }) {
   if (g.early || g.void && !g.scoreTie) return [];
   if (d.score || k==="react") return (g.top || []).map(([id,n])=>[id,
     g.noJump?.[id] ? "沒起跳" : g.idle?.[id] ? "未出手" :
-    k==="run" ? n+" 公尺" : miniText(k,g,{id,n})]);
+    k==="run" ? runScore(g,id,n) : miniText(k,g,{id,n})]);
   if (k==="liar" && g.bid && !g.timeout && !g.void && g.by)
     return [[g.bid[2],"喊 "+g.bid[0]+" 個"+K[g.bid[1]-1]],[g.by,"抓，開出 "+g.n+" 個"]];
   if (k==="timer") return (g.fin || []).map(([id,n])=>{
@@ -466,10 +468,15 @@ function roundScores({ S, g }) {
   if (k==="brow") return [...new Set((g.log||[]).map(r=>r.t))].map(id=>{
     const rows=g.log.filter(r=>r.t===id);
     return [id,rows.some(r=>r.left)?"離席":rows.every(r=>r.miss)?"沒開始":rows.reduce((sum,r)=>sum+r.n,0)+" 題"];
-  });
+  }).sort(byLoss(g,r=>r[0]));
   if (k==="fib"&&g.numeric) return g.tab.map(r=>[r.id,r.n<0?"漏交":(r.total??r.n)+" 分，填 "+(g.hit[r.id]?g.a:g.box.find(b=>b[1].includes(r.id))?.[0])]);
   if(k==="shout" && g.tab) return Object.entries(g.tab).sort((a,b)=>a[1][1]-b[1][1]).map(([id,[n,l]])=>[id,n+" 道，漏 "+l]);
-  if (k==="tug" && g.taps) return Object.entries(g.taps).sort((a,b)=>b[1]-a[1]).map(([id,v])=>[id,v+" 分力"]);
+  if (k==="tug" && g.taps) {
+    // 輪流比時同分的人排好先後，並寫出連點下數。
+    const row=id=>g.rows?.find(r=>r[0]===id) || [], rank=id=>(row(id)[2]||0)*100-(row(id)[3]||0);
+    const list=Object.entries(g.taps).sort((a,b)=>b[1]-a[1] || rank(b[0])-rank(a[0]));
+    return list.map(([id,v])=>[id,v+" 分力"+(row(id)[2]!=null && list.some(q=>q[0]!==id && q[1]===v)?" · 連點 "+row(id)[2]+" 下":"")]);
+  }
   if (k==="far" && g.cards) return g.ids.map(id=>{
     const a=g.cards[id][1], n=g.no[id];
     return [id,n==null?"沒答":"差 "+(100*Math.abs(n-a)/a).toFixed(2)+"%"];
@@ -582,7 +589,7 @@ export function RoundSummary({c,more}) {
   const team=!g.coop && !(k==="tug" && g.rows) && (g.A || k==="gun" && g.nt), sides=new Set([...due].map(id=>side(g,id)));
   const oneTeam=team && sides.size===1 && !sides.has(-1) &&
     (k==="brow"?wholeSide(g,[...due]):c.ids.every(id=>!sides.has(side(g,id)) || due.has(id)));
-  const who=oneTeam ? teamName(S,[...sides][0]) : due.size===1 ? c.nm([...due][0]) : due.size+" 人";
+  const who=oneTeam ? teamName(S,[...sides][0]) : k==="brow" && g.coop && g.ids?.every(id=>due.has(id)) ? "全桌" : due.size===1 ? c.nm([...due][0]) : due.size+" 人";
   const longName=due.size===1 && [...who].length>6;
   const amount=id=>g.ns?.[id] ?? sip?.ns?.[id] ?? (sip?.who.includes(id)?sip.n:1);
   const counts=new Set([...due].map(amount));
@@ -597,7 +604,7 @@ export function RoundSummary({c,more}) {
       const cups=ids=>ids.reduce((n,id)=>n+Math.floor(scores.get(id)/10000),0)/ids.length;
       why=cups(g.A)===cups(g.B)?"平均剩杯相同，比撐多久":"平均剩杯較少";
     }
-    else if (k==="run" && !g.A && g.top?.length>1 && g.top[g.top.length-1][1]===g.top[g.top.length-2][1]) why="同距離，比摔倒次數";
+    else if (k==="run" && !g.A && g.top?.length>1 && g.top[g.top.length-1][1]===g.top[g.top.length-2][1]) why=tieWord(tieBy(k,g,g.top[g.top.length-1][0],g.top[g.top.length-2][0])) || "同距離，比摔倒次數";
     else if (k==="far" && !g.cards && g.a!=null) why="答案 "+g.a+g.u+"，"+why;
     else if (k==="liar" && g.bid && !g.timeout) why+="，喊 "+g.bid[0]+" 顆，實際 "+g.n+" 顆";
     else if (g.sums) why=Number.isInteger(g.front)?"名次合計相同，沒搶到第一":"整隊名次合計較大";
@@ -630,7 +637,7 @@ export function RoundSummary({c,more}) {
       !g.nap?.length && [...counts].every(n=>n===1)) {
     const lost=teamName(S,1-g.winner);
     title=teamName(S,g.winner)+"勝";
-    why=g.botLast ? lost+"全是電腦，電腦代喝" : lost+"每人一口"+(g.bottom?.some(id=>c.P(id)?.bot)?"，電腦代喝自己的份":"");
+    why=(g.edge ? tieWord(g.edge.by)+"，" : "")+(g.botLast ? lost+"全是電腦，電腦代喝" : lost+"每人一口"+(g.bottom?.some(id=>c.P(id)?.bot)?"，電腦代喝自己的份":""));
     rows.sort(([a],[b])=>Number(side(g,b)===g.winner)-Number(side(g,a)===g.winner));
   }
   if (k==="gate" && g.rd===3 && g.pt && !g.early && !g.void && !g.idleLoss && !g.forfeit && !g.nap?.length && !g.ex?.length && !g.departed?.length) {
@@ -638,6 +645,7 @@ export function RoundSummary({c,more}) {
     why=g.scoreTie?"三輪同分，免喝":"三輪最低 "+(low<0?"−"+-low:low)+" 分"+(g.botLast?"，電腦代喝":g.bottom?.length>1?"，並列一起喝":"");
   }
   let fact="";
+  if (k==="liar" && g.d) fact=encore(c);
   if (k==="gun" && !g.void && !g.forfeit) {
     const last=g.tab?.find(r=>r.lastVictim);
     if(last) fact=(g.nt?"勝隊最後一分":"最後得分")+"　"+c.nm(last.id)+" 放倒 "+c.nm(last.lastVictim);
@@ -839,7 +847,7 @@ export const Res = ({ c, h, p, lose = c.g.lose, n = 1 }) => {
     if (S.game==="tug" && g.avg && g.winner!=null && !g.quit && !g.rows) {
       const w=g.winner, l=1-w;
       return html`<div class="c" role="status"><h2>${teamName(S,w)}勝</h2>
-        <p>隊平均 ${g.avg[w]} 比 ${g.avg[l]}，${teamName(S,l)}${g.botLast?"全是電腦，電腦代喝":"每人一口"}</p></div>`;
+        <p>隊平均 ${g.avg[w]} 比 ${g.avg[l]}，${g.edge ? tieWord(g.edge.by)+"，" : ""}${teamName(S,l)}${g.botLast?"全是電腦，電腦代喝":"每人一口"}</p></div>`;
     }
     if (S.game==="gate" && g.botLast && g.pt)
       return html`<div class="c" role="status"><h2>電腦代喝</h2><p>三輪最低 ${Math.min(...Object.values(g.pt))} 分</p></div>`;
@@ -1043,6 +1051,14 @@ export const VIEW = {
   liar(c) {
     const {g,me}=c, b=g.bid, active=g.ids.includes(me) && !c.sess.screen, mine=g.t===me && active, left=useLeft(c);
     const [offer,set]=useState(null), f=offer?.r===g.r ? offer.f : 0, n=offer?.n;
+    const [sent,setSent]=useState(null), wait=sent?.r===g.r ? sent.a : "";
+    useEffect(()=>{
+      if (!sent) return;
+      // 線路漏掉這一手時，兩秒後按鈕會回來。
+      const h=setTimeout(()=>setSent(null),2000);
+      return ()=>clearTimeout(h);
+    },[sent]);
+    const send=(a,x)=>{ if (wait) return; setSent({r:g.r,a}); sfx(a==="catch"?"slam":"card"); c.act(a,x); };
     if (g.ph==="end") return html`<${OpenCups} c=${c} key=${g.r}/>`;
     const max=g.ids.length*5, ok=f && bidOk(g,n,f), forced=b && b[0]===max && b[1]===6;
     const canCatch=active && b && b[2]!==me;
@@ -1059,7 +1075,7 @@ export const VIEW = {
       ${mine && !forced ? html`<div class="calls" onPointerUp=${another}>${[2,3,4,5,6].map(x=>html`<button disabled=${minBid(g,x)>max} aria-pressed=${f===x} onClick=${()=>set({r:g.r,f:x,n:minBid(g,x)})}><${Die} f=${x}/>${minBid(g,x)>max?"已滿":minBid(g,x)+" 個"}</button>`)}</div>
       <div class="adjust" onPointerUp=${another}><button disabled=${!ok || n<=minBid(g,f)} onClick=${()=>set({...offer,n:n-1})}>少一顆</button><b>${ok?n+" 個"+K[f-1]:"選點數"}</b><button disabled=${!ok || n>=max} onClick=${()=>set({...offer,n:n+1})}>多一顆</button></div>` :
         html`<div class="bidWait">${!b?"等第一聲喊價":forced?"喊到頂了！":b[2]===me?"你喊了 "+b[0]+" 個"+K[b[1]-1]:"湊得出 "+b[0]+" 個"+K[b[1]-1]+" 嗎？"}</div>`}
-      <div class="row mt advance" onPointerUp=${another}>${canCatch && html`<button class=${forced||!mine?"b":"b pap"} onClick=${()=>c.act("catch")}>抓！</button>`}${mine && !forced && html`<button class="b" disabled=${!ok} onClick=${()=>c.act("bid",[n,f])}>喊出去</button>`}</div><//>`;
+      <div class="row mt advance" onPointerUp=${another}>${canCatch && html`<button class=${forced||!mine?"b":"b pap"} disabled=${!!wait} onClick=${()=>send("catch")}>${wait==="catch"?"抓了！":"抓！"}</button>`}${mine && !forced && html`<button class="b" disabled=${!ok || !!wait} onClick=${()=>send("bid",[n,f])}>${wait==="bid"?"喊了！":"喊出去"}</button>`}</div><//>`;
   },
   bowl(c) { return html`<${Bowls} c=${c}/>`; },
   gate(c) {
@@ -1316,7 +1332,7 @@ export const VIEW = {
     return html`<${Gap}/><${Pan}><${Res} c=${c} p=${g.lose.length ? g.ev?.got?.length ? "被鬼追上了。" : "十題結束，離鬼最近。" : "大家同距離，免喝。"}/><${Awards} c=${c} kind="haunt" rows=${g.tab} v=${r => `${r.dead ? "被抓" : `離鬼 ${r.n} 格`}，答對 ${r.ok} 題`}/><${Next} c=${c} t="再住一晚"/><//>`;
   },
   shout(c) { const { g } = c; if (g.ph !== "end") return html`<${Arcade} c=${c} kind="shout" key=${g.seed}/>`; const T = !!g.A, rows = g.order.map(id => ({ id, n: g.tab?.[id]?.[0] || 0, l: g.tab?.[id]?.[1] || 0 })).sort((a, b) => a.l - b.l || b.n - a.n); return html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.void ? "大家都斷線了，這局不算" : g.lose.length ? null : T ? "兩間廚房一樣快，碰個杯" : "零失誤打烊，沒人喝"} p=${g.void ? "" : T ? `${g.quit ? "有一隊的人都斷線了，留下來的那隊贏。" : g.lose.length ? "平均每人出菜比較少的那隊喝。" : ""}${teamName(c.S, 0)} ${g.A.length} 人出 ${g.sc[0]} 道，${teamName(c.S, 1)} ${g.B.length} 人出 ${g.sc[1]} 道` : g.win < 0 ? `出了 ${g.sc[0]} 道，漏了 ${g.miss[0]} 張單，客人翻桌了，漏單最多的喝。` : `${g.lose.length ? "漏單最多的喝。" : ""}準時打烊，出了 ${g.sc[0]} 道${g.hi ? g.sc[0] > g.hi ? "，破本桌紀錄！" : `，本桌紀錄 ${g.hi} 道` : ""}`}/>${!g.void && html`<${Awards} c=${c} kind="shout" rows=${rows} v=${r => `${r.n} 道${r.l ? `，漏 ${r.l}` : ""}`}/>`}<${Next} c=${c} t="再開一餐"/><//>`; },
-  tug(c) { const { g, me } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : g.botLast ? "拉贏了" : "拉成平手，碰個杯"} p=${g.rows ? "比每個人的力氣。" : g.quit ? "有一隊離席了。" : g.avg ? "平均力氣 "+g.avg.join(" 比 ") : ""}/>${!g.void && html`<${Awards} c=${c} kind="tug" rows=${[...g.A, ...g.B].map(id => ({ id, n: g.taps[id] || 0 })).sort((a,b)=>Number(side(g,b.id)===g.winner)-Number(side(g,a.id)===g.winner) || b.n-a.n)} v=${r => `${r.n} 分力`}/>`}<${Next} c=${c} t="再拉一次"/><//>` : html`<${Arcade} c=${c} kind="tug" key=${g.seed}/>`; },
+  tug(c) { const { g, me } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : g.botLast ? "拉贏了" : "拉成平手，碰個杯"} p=${g.rows ? "比每個人的力氣。" : g.quit ? "有一隊離席了。" : g.avg ? "平均力氣 "+g.avg.join(" 比 ")+(g.edge ? "，"+tieWord(g.edge.by) : "") : ""}/>${!g.void && html`<${Awards} c=${c} kind="tug" rows=${[...g.A, ...g.B].map(id => ({ id, n: g.taps[id] || 0 })).sort((a,b)=>Number(side(g,b.id)===g.winner)-Number(side(g,a.id)===g.winner) || b.n-a.n)} v=${r => `${r.n} 分力`}/>`}<${Next} c=${c} t="再拉一次"/><//>` : html`<${Arcade} c=${c} kind="tug" key=${g.seed}/>`; },
 };
 // 舊局只剩判決時，沿用共用結算，不讀已清掉的明細。
 for (const [k,field] of Object.entries({draw:"rows",sheep:"log",spy:"out",stroke:"ink",fib:"box",gate:"pt",tug:"taps"})) {
@@ -1354,7 +1370,7 @@ function TrayResult({c}) {
   <//>`;
 }
 VIEW.tray=c=>c.g.ph==="end"?html`<${TrayResult} c=${c}/>`:html`<${Arcade} c=${c} kind="tray" key=${(c.local?c.me:"x")+c.g.seed}/>`;
-for (const k of ["rush", "run", "roach", "catch", "stack", "bang", "order"]) VIEW[k] = c => { const { g, me } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : noLoss(c,g,k==="rush" && g.A && !c.S.only?"平均同分，免喝":"平手，沒人喝")} p=${(g.lose.length ? !g.A && k==="run" && g.lose.some(id=>g.noJump?.[id]) ? "沒起跳，排最後。" : g.A && !c.S.only ? k==="run" ? "整隊總距離最短的喝。" : ["rush","catch","order"].includes(k) && g.avg ? "平均差 "+Math.round(Math.abs(g.avg[0]-g.avg[1])*100)/100+" 分。" : "平均成績比較低的那隊喝。" : k === "run" ? "跑最短的喝，同距離比誰摔得少。" : g.lose.some(id=>g.idle?.[id])?"未出手排最後。": k==="tray"?"先比剩杯數，同杯比撐多久。":k==="rush"?"一關一分，同分先完成的贏。":`${GAMES[k].why}的喝。` : ["rush","catch","order"].includes(k) && g.avg ? "隊平均　"+g.avg.map((v,i)=>teamName(c.S,i)+" "+v).join("　") : "")}/>${!g.void && html`<${Awards} c=${c} kind=${k} rows=${finalRows(k,g)} v=${r => k === "run" ? runText(g,r) : miniText(k,g,r)}/>`}<${Next} c=${c}/><//>` : k !== "run" && k !== "stack" && !(k === "bang" && c.S.only) && !g.ids.includes(me) ? html`<${Watch} c=${c}/>` : html`<${Arcade} c=${c} kind=${k} key=${(c.local ? me : "x") + g.seed}/>`; };
+for (const k of ["rush", "run", "roach", "catch", "stack", "bang", "order"]) VIEW[k] = c => { const { g, me } = c; return g.ph === "end" ? html`<${Gap}/><${Pan}><${Res} c=${c} h=${g.lose.length ? null : noLoss(c,g,k==="rush" && g.A && !c.S.only?"平均同分，免喝":"平手，沒人喝")} p=${(g.lose.length ? !g.A && k==="run" && g.lose.some(id=>g.noJump?.[id]) ? "沒起跳，排最後。" : g.A && !c.S.only ? k==="run" ? "整隊總距離最短的喝。" : ["rush","catch","order","roach"].includes(k) && g.avg ? "平均差 "+Math.round(Math.abs(g.avg[0]-g.avg[1])*100)/100+" 分。" : "平均成績比較低的那隊喝。" : k === "run" ? "跑最短的喝，同距離比誰摔得少。" : g.lose.some(id=>g.idle?.[id])?"未出手排最後。": k==="tray"?"先比剩杯數，同杯比撐多久。":k==="rush"?"一關一分，同分先完成的贏。":k==="roach" && g.v?.[g.lose[0]]!=null?g.v[g.lose[0]]+" 分墊底。":`${GAMES[k].why}的喝。` : ["rush","catch","order","roach"].includes(k) && g.avg ? "隊平均　"+g.avg.map((v,i)=>teamName(c.S,i)+" "+v).join("　") : "")}/>${!g.void && html`<${Awards} c=${c} kind=${k} rows=${finalRows(k,g)} v=${r => k === "run" ? runText(g,r) : miniText(k,g,r)}/>`}<${Next} c=${c}/><//>` : k !== "run" && k !== "stack" && !(k === "bang" && c.S.only) && !g.ids.includes(me) ? html`<${Watch} c=${c}/>` : html`<${Arcade} c=${c} kind=${k} key=${(c.local ? me : "x") + g.seed}/>`; };
 function Fighter({ f }) { const r = useRef(), ok = useViews(); useEffect(() => { if (!ok) return; const c = r.current, d = Math.min(3, devicePixelRatio || 1); c.width = 130 * d; c.height = 92 * d; const x = c.getContext("2d"); x.scale(d, d); x.translate({ shrimp: 74, wok: 56, bottle: 63, chop: 68 }[f], { shrimp: 48, wok: 40, bottle: 45, chop: 46 }[f]); AR.drawFighter(x, f, 0, { s: { shrimp: .92, wok: 1.05, bottle: 1.4, chop: 1.2 }[f], a: .45 }); }, [f, ok]); return html`<canvas ref=${r} style="width:130px;height:92px"/>`; }
 
 // ── 畫板 ── 座標固定 1000×1000，筆畫一小段一小段送

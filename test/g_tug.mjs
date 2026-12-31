@@ -144,7 +144,7 @@ for (const [n, rounds] of [[2, 40], [4, 20], [10, 8]]) for (const foe of ["spam"
   for (let k = 0; k < rounds; k++) {
     const R = room(n, 60, 32), A = R.T.S.g.A, play = {}; for (const id in R.phones) play[id] = styles[A.includes(id) ? "good" : foe]();
     const g = R.run(() => { for (const id in R.phones) { const p = R.phones[id]; if (p.v && p.e.g.ph === "play") play[id](p, p.time()); } });
-    assert.equal(g.ph, "end", "卡住沒結束"); const d = R.world.pos, lose = [...g.lose].sort().join();
+    assert.equal(g.ph, "end", "卡住沒結束"); const e = G.edge(R.world), d = R.world.pos || (e ? e.win ? 1 : -1 : 0), lose = [...g.lose].sort().join();
     const want = foe === "idle" ? g.B : d < 0 ? g.B : d > 0 ? g.A : []; if (lose !== [...want].sort().join()) wrong++;
     if (!d) tie++; else if (d < 0) win++;
   }
@@ -158,7 +158,7 @@ for (const [kind, spread, rate] of [["兩邊都很準", 0, .045], ["程度不一
   for (let k = 0; k < N; k++) {
     const ids = Array.from({ length: n }, (_, i) => "p" + i), w = G.newTug(ids.slice(0, n / 2), ids.slice(n / 2), k), P = ids.map(id => { const sd = .06 + Math.random() * spread; return { id, e: Array.from({ length: 8 }, () => .04 + gauss() * sd), i: 0, m: MASH + .1 + Math.random() * .15, r: .12 + Math.random() * rate }; });
     while (w.win === null) { G.step(w, 1 / 60); for (const p of P) { const T = w.beats[p.i] + p.e[p.i]; if (p.i < 8 && w.t >= T) { const j = judge(T, w.beats); if (j.near) G.hit(w, p.id, j.i, j.q); p.i++; } if (w.t >= p.m && w.t < END) { G.mash(w, p.id, 1); p.m = w.t + p.r * (.8 + Math.random() * .4); } } }
-    if (!w.pos) tie++;
+    if (!w.pos && !G.edge(w)) tie++;
   }
   return (100 * tie / N).toFixed(1) + "%";
 });

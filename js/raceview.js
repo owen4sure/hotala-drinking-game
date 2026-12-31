@@ -415,7 +415,8 @@ function baseRing(x,r,c,mine) {
 const ring = (r,c,mine) => sprite("rcRing"+r+(mine?"me":c), 3*r+6, 2*r+16, x => baseRing(x,r,c,mine), 2);
 function rider(x, e, p, c, t, dt) {
   const q = p.q, mine = p.id === e.me, a = p.a, r = G.radius(p);
-  x.save(); x.translate(p.x,p.y);
+  const hop=p.hop>0 ? p.hop*p.hop : 0;
+  x.save(); x.translate(p.x+(hop && p.hopX*hop),p.y+(hop && p.hopY*hop));
   if(p.brake){
     oval(x,0,0,r+4,r+4,"#b52e23",3,CREAM);
     if(!e.fx.calm)x.rotate(.24*p.brake*Math.sign(q[21]));
@@ -442,6 +443,7 @@ function rider(x, e, p, c, t, dt) {
   }
   oval(x,4*Math.cos(a),4*Math.sin(a),16,16,c,2,CREAM);
   put(x,trunk(c),-19*Math.cos(a),-19*Math.sin(a),.65,a);
+  if(p.flash>0){x.globalAlpha=.85;oval(x,0,-6,r+4,r+8,"#fff");}
   x.restore();
 }
 // 搖桿指哪開哪。鏡頭不跟著車頭轉，所以比的是畫面方向，不是車子的左右。
@@ -496,6 +498,9 @@ function mini(m) {
     box(x,-2,G.point(m,0).y*.033-6,4,12,1,GOLD);
   },2);
 }
+// 打擊回饋只有三級。小：動作、聲音、最多 4 顆粒子。中和大的數字都在這裡，停格與震動只給當事人。
+const MID={stop:0,shake:3,settle:200,buzz:28,bits:10,rest:6}, BIG={stop:70,shake:7,settle:250,buzz:[35,25,65],bits:30,rest:20};
+const APART=500, CATCH=100;
 export function race2(e) {
   const { me, fx, see, sess } = e, net = new RaceSync(me,e.g.map,m=>sess.live(m),e.g.circuit), color = q => e.g.A ? (q[10] ? "#ef392b" : "#137ace") : q[0]===me ? GOLD : PAINT[q[9]%12];
   if(e.g.variant || e.g.bends)net.map=G.course(e.g);
@@ -518,7 +523,9 @@ export function race2(e) {
     }
     if(!e.live())return;
     if(net.gas(performance.now())){
-      empty=0; say("氮氣衝刺！",.8); sfx("whoosh"); pulse([28,22,48]);
+      const b=net.P.b;
+      empty=0; say("氮氣衝刺！",.8); sfx("whoosh"); pulse(16);
+      fx.burst(b.x-28*Math.cos(b.a),b.y-28*Math.sin(b.a),4,{a:b.a+Math.PI,w:1,c:[GOLD,CREAM],v:170,l:.24,s:8});
     }else if(net.fuel<100){empty=.8;pulse(8);}
   }
   const reset = () => { steer=null; for(const k in keys) keys[k]=0; };
@@ -545,29 +552,76 @@ export function race2(e) {
   for(const k of ["pointerup","pointercancel","lostpointercapture"]) e.on(k,v=>{ if(steer?.id===v.pointerId){steer=null;} });
   const back=()=>{reset(); net.rejoin=true; };
   const say=(s,d=1.1)=>{banner=s;life=d;};
-  function event(v,focus) {
+  // 停格記下每台車當時的樣子，只在畫的時候借用，畫完就還。模擬、送出和倒數不知道有停格。
+  let held=null, quake=null, stopped=-1e9, scraped=-1e9, ko=null;
+  const posed=[];
+  function strike(tier,now,L) {
+    pulse(tier.buzz);
+    if(fx.calm || now-stopped<APART)return;
+    stopped=now;
+    // 高速中一般擦撞停格會像卡頓，只有撞飛和衝線才停。
+    if(tier.stop){
+      e.freeze=tier.stop; held={until:now+tier.stop,at:{}};
+      for(const b of L)held.at[b.id]=[b.x,b.y,b.a,b.q[13]];
+    }
+    quake={from:now+tier.stop,size:tier.shake,ms:tier.settle};
+  }
+  function hurt(b,dx,dy) {
+    const d=Math.hypot(dx,dy)||1;
+    b.flash=.08;
+    if(!fx.calm){b.hop=1;b.hopX=dx/d*10;b.hopY=dy/d*10;}
+  }
+  function pose(now,L) {
+    if(!held)return;
+    // 放開的那一格就開始追，追回剩下的一小段，不跳格。
+    const k=now<held.until-4 ? 1 : 1-(now-held.until+16)/CATCH;
+    if(k<=0){held=null;return;}
+    for(const b of L){
+      const h=held.at[b.id];
+      if(!h || Math.hypot(h[0]-b.x,h[1]-b.y)>150)continue;
+      posed.push([b,b.x,b.y,b.a,b.q[13]]);
+      const f=Math.min(1,k);
+      b.x+=(h[0]-b.x)*f; b.y+=(h[1]-b.y)*f; b.a+=G.angle(h[2]-b.a)*f; b.q[13]+=(h[3]-b.q[13])*f;
+    }
+  }
+  function unpose() {
+    for(const [b,x,y,a,s] of posed){b.x=x;b.y=y;b.a=a;b.q[13]=s;}
+    posed.length=0;
+  }
+  function event(v,focus,now,L,mine,eye) {
     const [k,id]=v, p=net.players[id]; if(!p) return;
     const own=id===focus, contact=k==="bump" && v[2]===focus;
-    if(k==="bump" && net.players[v[3]])net.players[v[3]].brake=.68;
-    if(k==="bump" || k==="wall") {
-      p.pop=1; fx.burst(p.x,p.y,12,{c:[CREAM,GOLD,RED],k:"tri",v:220,l:.36,s:10});
-      if(own||contact){
-        if(k==="wall") say("碰到護欄",.42);
-        else {
-          const rival=own?v[2]:id, other=e.c.raw(rival);
-          // 追撞仍在後方時，不搶先宣告超車。
-          const at=who=>net.shown.b.find(row=>row[0]===who)?.[13];
-          const ahead=v[3]===rival && at(focus)>at(rival);
-          say(v[3]===focus?other+" 擠開你":(ahead?"擠開 ":"擦撞 ")+other,.95);
-        }
+    // 3D 的粒子以鏡頭跟的車為準，太遠的不畫。
+    const near=!road || Math.hypot(p.x-eye.x,p.y-eye.y)<260;
+    if(k==="wall") {
+      if(own && now-scraped<850)return;
+      if(own)scraped=now;
+      p.pop=1; if(near)fx.burst(p.x,p.y,own?4:2,{c:[CREAM,GOLD,RED],k:"tri",v:220,l:.36,s:10});
+      if(own){say("碰到護欄",.42);sfx("brush");pulse(8);}
+    }
+    if(k==="bump") {
+      const q=net.players[v[2]], loser=net.players[v[3]] || p, winner=loser===p?q:p;
+      loser.brake=.68; p.pop=1;
+      // 開著氮氣把人撞開，是這一款的大招。
+      const tier=winner && winner.q[16]>0 && winner.q[17]===3 ? BIG : MID, party=own||contact;
+      if(winner)hurt(loser,loser.x-winner.x,loser.y-winner.y);
+      if(near)fx.burst((loser.x+(winner||loser).x)/2,(loser.y+(winner||loser).y)/2,party?tier.bits:tier.rest,{c:[CREAM,GOLD,RED],k:"tri",v:tier===BIG?330:220,l:tier===BIG?.5:.36,s:tier===BIG?13:10});
+      if(party){
+        const rival=own?v[2]:id, other=e.c.raw(rival);
+        // 追撞仍在後方時，不搶先宣告超車。
+        const at=who=>net.shown.b.find(row=>row[0]===who)?.[13];
+        const ahead=v[3]===rival && at(focus)>at(rival);
+        if(tier===BIG){ko={text:nm(winner.id)+" 撞飛 "+nm(loser.id),age:0};life=0;}
+        else say(v[3]===focus?other+" 擠開你":(ahead?"擠開 ":"擦撞 ")+other,.95);
         if(contact)net.players[focus].pop=1;
-        e.feel?.impact(true);if(!fx.calm)fx.shake(3);sfx("hit");pulse(12);
+        e.feel?.impact(v[3]===focus);sfx(tier===BIG?"slam":"hit");
+        if(mine)strike(tier,now,L);
       }
     }
     if(k==="finish") {
-      fx.burst(p.x,p.y,85,{k:"bit",c:[GOLD,RED,CREAM,"#7bdddb"],s:16,l:1.5,v:320,g:400,up:170});
+      if(near)fx.burst(p.x,p.y,own?40:20,{k:"bit",c:[GOLD,RED,CREAM,"#7bdddb"],s:16,l:1.5,v:320,g:400,up:170});
       if(!own && e.see) sfx("goal");
-      if(own){say("送到啦！",1.8);slow=.84;fx.stop=.09;sfx("goal");pulse([35,25,65]);}
+      if(own){say("送到啦！",1.8);slow=.84;sfx("goal");if(mine)strike(BIG,now,L);}
     }
     if(!own) return;
     if(k==="bend" && life<=0)say(v[2]===1?"右彎":"左彎",.26);
@@ -575,11 +629,16 @@ export function race2(e) {
     if(k==="smoke")pulse(9);
 
     if(k==="draft" && life<=0) say("尾流加速",.5);
-    if(k==="drift"||k==="pad"||k==="start"){fx.ring(p.x,p.y,65,GOLD,.3,7);sfx("whoosh");pulse(k==="start"?19:k==="drift"?[12,16,25]:10);}
+    if(k==="drift"||k==="pad"||k==="start"){fx.ring(p.x,p.y,65,GOLD,.3,7);sfx("whoosh");pulse(k==="pad"?10:16);}
     if(k==="drift")say(net.P?.b.thrust===3 && net.P.b.boost?"氮氣衝刺！":"甩尾加速",.76);
     if(k==="cut")say("抄近路！",.7);
     if(k==="start")say(v[2]?"完美起步！":"起步加速",.85);
-    if(k==="water"){spray=.58;say("打滑！",.5);fx.burst(p.x,p.y,15,{c:["#74cbe8",CREAM],v:210,s:8,l:.3});sfx("scratch");}
+    if(k==="water"){
+      const at=G.point(m,p.q[13]).road, side=p.q[14]<0?1:-1;
+      spray=.58;say("打滑！",.5);fx.burst(p.x,p.y,4,{c:["#74cbe8",CREAM],v:210,s:8,l:.3});sfx("scratch");
+      hurt(p,-Math.sin(at)*side,Math.cos(at)*side);e.feel?.impact(true);
+      if(mine)strike(MID,now,L);
+    }
   }
   const nm=id=>id===me&&!see?"你":e.c.raw(id);
   const gap=(a,b)=>Math.abs(a.q[13]-b.q[13])/Math.max(1,b.q[4]);
@@ -677,7 +736,8 @@ export function race2(e) {
   return {
     off:[sess.on("back",back),sess.on("w",m=>{if(m.k==="race2" && m.r===e.g.r) net.push(m,performance.now());})],
     end(){ road?.end(); heat(false); if(!see){removeEventListener("keydown",key);removeEventListener("keyup",key);removeEventListener("blur",reset);} },
-    step(x,dt,W,H) {
+    step(x,dt,W,H) { try{this.frame(x,dt,W,H);}finally{unpose();} },
+    frame(x,dt,W,H) {
       if(road?.lost){road.end();road=null;net.chase=true;scene=scenery(m,e.g.map);reset();}
       const rt=e.raw??dt,now=performance.now(),kx=+!!(keys.ArrowRight||keys.KeyD) - +!!(keys.ArrowLeft||keys.KeyA);
       const stick=steer||(kx?{x:kx}:null), turn=stick?.x||0;
@@ -695,7 +755,19 @@ export function race2(e) {
       const podium=see && (M.end || e.c.over) && L.find(b=>b.q[5]===1 && !e.g.cpu[b.id]);
       const p=watch?leaders[0]:podium||own||L.find(b=>b.id===watched)||lead||idle[0];
       if(!p) return;
-      for(const v of ev) event(v,own?.id||p.id);
+      for(const b of L){
+        if(b.flash>0)b.flash-=rt;
+        if(b.hop>0)b.hop=Math.max(0,b.hop-dt/.18);
+      }
+      if(ko && (ko.age+=rt)>1.1)ko=null;
+      // 裁判的擦牆事件晚幾格才到，自己的車看本機預測，間隔和裁判一樣。
+      if(own && !see && !M.pre && !M.end && !own.q[23] && net.P?.b.scrape && !ev.some(v=>v[0]==="wall" && v[1]===me))ev.push(["wall",me]);
+      for(const v of ev) event(v,own?.id||p.id,now,L,own && !see,p);
+      if(quake){
+        const k=1-Math.max(0,now-quake.from)/quake.ms;
+        fx.sh=now<quake.from-4?0:quake.size*Math.max(0,k)**2;
+        if(k<=0)quake=null;
+      }
       if(own && net.P && !own.q[23] && !M.end && !M.pre){
         // 先讓車身跟手，輪胎位置仍用同一格的裁判座標。
         own.lean=turn || (own.lean||0)*Math.exp(-rt*4);
@@ -703,6 +775,7 @@ export function race2(e) {
           own.q[4]=Math.max(own.q[4],net.P.b.v); own.q[16]=net.P.b.boost;
         }
       }
+      pose(now,L);
       const q=p.q, gridView=clamp((320-q[13])/360,0,1), zoom=clamp(Math.min(W,H)/(W>H?565:500),.5,1.22)*(q[16] && !fx.calm ? .9 : 1);
       const z=zoom+gridView*Math.max(0,Math.min(.79,H/433)-zoom);
       e.feel?.clock(M.l);
@@ -732,7 +805,13 @@ export function race2(e) {
       const access=gate?G.gateState(m,gate,q[13],q[14],p.x,p.y,p.a):0;
       let sign;
       if(road){
-        sign=road.draw(x,W,H,p,L,t,rt,gate);
+        sign=road.draw(x,W,H,p,L,t,held && now<held.until-4?dt:rt,gate);
+        // 3D 路面上補畫粒子，和平面版同一組座標，以跟拍的車為中心。
+        if(fx.p.length){
+          const k=H/300;
+          x.save();x.translate(p.sx,p.sy);x.scale(k,k);x.rotate(-Math.PI/2-G.point(m,q[13]).road);x.translate(-p.x,-p.y);
+          fx.draw(x);x.restore();
+        }
       }else{
         const axis=G.point(m,q[13]).road, angle=-Math.PI/2-axis, c=Math.cos(angle), sn=Math.sin(angle);
         const offset=L.reduce((sum,b)=>sum+b.q[13]-q[13],0)/L.length;
@@ -804,7 +883,7 @@ export function race2(e) {
       }
       if(spray>0 && !fx.calm){
         x.save();x.globalAlpha=spray/.58;
-        for(let i=0;i<18;i++){
+        for(let i=0;i<8;i++){
           const t=1-spray/.58, r=18+t*(34+i%5*9);
           oval(x,p.sx+(i%2?1:-1)*r,p.sy+12-(30+i%4*14)*Math.sin(t*3+i*.05),3,6,i%3?"#57dfff":CREAM);
         }
@@ -833,6 +912,7 @@ export function race2(e) {
       word(x,detail,speedX,28,15,CREAM,Math.min(1,(wide-69)/nameWidth(detail,15)));
       const speed=Math.round(q[4]*.36);
       txt(x,speed+" km/h",speedX,51,14,GOLD,{w:900,f:BODY});
+      if(ko)word(x,ko.text,W/2,H*.3,28,GOLD,Math.min(1,(W-40)/nameWidth(ko.text,28))*(fx.calm?1:1+.35*Math.max(0,1-ko.age*8)));
       if(see || e.tv)word(x,e.c.raw(p.id),W/2,33,18,GOLD);
       if(see || !own)return;
       if(!road && (q[16]||q[24]) && !fx.calm){

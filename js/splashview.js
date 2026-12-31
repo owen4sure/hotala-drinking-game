@@ -284,6 +284,12 @@ const water = wet => sprite("spWater"+wet,64,64,x=>{
   }
 }, 1.5);
 
+// 打擊回饋分三級，全款共用：停格毫秒、震動、粒子數、彈開距離。
+// 小：放球、撿道具、水花擦過。中：被自己的水球暈到。大：噴倒對手、被對手噴倒。
+const SMALL = { n:4 }, MID = { stop:50, shake:3, n:10, push:9 }, BIG = { stop:120, shake:10, n:28, push:16 };
+// 兩次停格至少隔這麼久，放開後用 EASE 秒追上實際位置；閃白和震動都照真實時間結束。
+const STOP_GAP = .45, EASE = .09, WHITE = .09, PUSH = .18, SHAKE = .36;
+
 export function splash(e) {
   const { me, fx, see } = e, map = e.g.map, team = !!e.g.A, net = new SplashSync(me, map, m => e.sess.live(m));
   const keys = {}, ids = [...e.g.order, ...Object.keys(e.g.cpu || {})], backdrop = floor(map), chest = [null, crate(1,map), crate(2,map), crate(3,map)];
@@ -292,9 +298,15 @@ export function splash(e) {
   const scores = [], hits = [], paint = new Map(ids.map((id,i)=>[id,team ? COLORS[before.b[i][10]] : id===me ? GOLD : PAINT[i%PAINT.length]]));
   const color = id => paint.get(id) || CREAM;
   let t = 0, joy, button, press = 0, hint = "", hintT = 0, pattern, lastRound = 0;
+  // t 在停格時幾乎不動，real 一直照真實時間走。
+  let real = 0, stopAt = -1, shookAt = -1, still = -1, seen, popped, mask;
   const name = id => id === e.me && !e.tv && !e.c.local ? "你" : e.g.cpu?.[id]?.name || e.c.raw(id);
   function fire() { if (e.live() && net.press()) tap(); }
-  function tap() { press = .16; buzz(10); sfx("tap"); }
+  function tap() {
+    press = .16; buzz(10); sfx("tap");
+    popped = { i:net.placed, at:real };
+    fx.burst(X(net.placed),Y(net.placed),SMALL.n,{ c:["#fff",SKY], v:120, l:.26, s:5, up:50, g:390 });
+  }
   function pointer(v) {
     const rect = e.el.getBoundingClientRect(), a = v.clientX - rect.left, b = v.clientY - rect.top;
     v.preventDefault();
@@ -336,32 +348,80 @@ export function splash(e) {
     if (m.k !== "splash" || m.r !== e.g.r) return;
     net.push(m, performance.now());
   };
+  // 被噴的人往水流方向彈。站在球上就往背後彈。
+  function strike(p,a,b,by,tier,ev) {
+    const jet = ev.find(v => v[0]==="jet" && v[1]===by && v[2].includes(G.cell(a,b)));
+    let dx = jet ? a-X(jet[2][0]) : 0, dy = jet ? b-Y(jet[2][0]) : 0;
+    if (Math.hypot(dx,dy)<1) { dx=-Math.cos(p.a); dy=-Math.sin(p.a); }
+    const d = Math.hypot(dx,dy);
+    p.hit = { t, real, x:tier.push*dx/d, y:tier.push*dy/d };
+  }
+  // 回傳這一格有沒有開始停格。
   function effects(ev) {
-    let sprayed = false, chain = 0;
+    let sprayed = false, chain = 0, tier = null, scored = false, wet = false, down = false;
+    const self = net.players[me];
     for (const [k,id,a,b,by] of ev) {
       if (k === "jet") {
-        if (!sprayed) { sfx("spray"); if (!fx.calm) fx.shake(2); sprayed = true; }
+        if (!sprayed) { sfx("spray"); sprayed = true; }
         if (b && ++chain<=4) {
           if (chain===1) sfx("clink");
           if (!fx.calm) fx.ring(X(a[0]),Y(a[0]),85,GOLD,.28,7);
         }
-        for (const i of a) fx.burst(X(i),Y(i),5,{ c:["#fff",SKY,"#54efea"], v:150, l:.38, s:6, up:75, g:390 });
+        fx.burst(X(a[0]),Y(a[0]),SMALL.n,{ c:["#fff",SKY,"#54efea"], v:190, l:.38, s:8, up:75, g:390 });
+        if (self && a.includes(G.cell(self.x,self.y))) wet = true;
       }
       if (k === "out") {
+        const level = id===by ? MID : BIG;
         fx.ring(a,b,62,CREAM,.26,6);
+        fx.burst(a,b,level.n,{ c:["#fff",SKY,GOLD], v:level===BIG ? 330 : 210, l:.42, s:8, up:60, g:420 });
+        strike(net.players[id],a,b,by,level,ev);
         if (by) {
-          hits.push({id,by,at:t});
+          hits.push({id,by,at:t,real});
           if (id!==by) net.players[id].point = {at:t,by};
         }
-        if (by === me && id !== me) { e.feel?.impact(false); buzz(12); }
-        if (id === me) { e.feel?.impact(true); buzz([48,25,75]); sfx("ko"); }
+        if (id === me) {
+          down = true; e.feel?.impact(true);
+          buzz(level===BIG ? [48,25,75] : 28); sfx(level===BIG ? "ko" : "hit");
+        } else if (by === me) { e.feel?.impact(false); buzz(40); sfx("ko"); }
+        if ((id === me || by === me) && tier!==BIG) tier = level;
       }
       if (k === "item") {
-        fx.burst(X(a),Y(a),9,{c:GOLD, k:"bit", v:115});
+        fx.burst(X(a),Y(a),SMALL.n,{c:GOLD, k:"bit", v:115});
         if (id === me) { hint = G.ITEMS[b-1]; hintT = b<=2 ? 1.2 : 0; sfx("coin"); buzz(12); }
       }
-      if (k==="point" && id===net.players[me]?.row[10]) e.feel?.score(false);
+      if (k==="point" && id===self?.row[10]) scored = true;
     }
+    // 得分的短震排在擊倒後面，不蓋掉擊倒的震動。
+    if (scored) e.feel?.score(false);
+    if (wet && !down && !self.row[6] && !self.row[19]) fx.glance(self.x,self.y,true);
+    if (!tier || fx.calm) return false;
+    fx.shake(tier.shake); shookAt = real;
+    if (stopAt>=0 && real-stopAt<STOP_GAP) return false;
+    stopAt = real; e.freeze = tier.stop;
+    for (const p of Object.values(net.players)) p.still = { x:p.x, y:p.y, ph:p.ph };
+    return true;
+  }
+  // 停格只換畫的位置，畫完馬上還原，預測和對帳用的位置都不動。
+  function hold(k,draw) {
+    const moved = [];
+    for (const p of Object.values(net.players)) if (p.still) {
+      moved.push([p,p.x,p.y,p.ph]);
+      p.x = lerp(p.still.x,p.x,k); p.y = lerp(p.still.y,p.y,k);
+      if (!k) p.ph = p.still.ph;
+    }
+    try { draw(); } finally { for (const [p,a,b,ph] of moved) { p.x=a; p.y=b; p.ph=ph; } }
+  }
+  // 照人物的輪廓塗白，只在被打中的瞬間用到。
+  function whiten(x,alpha,draw) {
+    mask ||= Object.assign(document.createElement("canvas"),{ width:240, height:240 });
+    const ctx = mask.getContext("2d"), old = x.globalAlpha;
+    ctx.globalCompositeOperation = "source-over";
+    ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,240,240);
+    ctx.setTransform(2,0,0,2,120,160); draw(ctx);
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.globalCompositeOperation = "source-in";
+    ctx.fillStyle = "#fff"; ctx.fillRect(0,0,240,240);
+    x.globalAlpha = alpha; x.drawImage(mask,-60,-80,120,120); x.globalAlpha = old;
   }
   const field = { grid:[], occ:Array(W*H) }, cells = [], danger=new Uint8Array(W*H);
   const names = [], alive = p => p && !p.row[19];
@@ -378,10 +438,21 @@ export function splash(e) {
     },1.5);
     put(x,base,a,b);
     const actor = e.who?.(id, "kid"), moving = p.m > .12 && !side;
-    x.save(); x.translate(a+p.shift,b-jump);
+    let pushX = 0, pushY = 0, white = 0;
+    if (p.hit) {
+      const age = real-p.hit.real, u = Math.max((t-p.hit.t)/PUSH,(age-.25)/.15);
+      if (u<1 && !fx.calm) { pushX = p.hit.x*(1-u)**2; pushY = p.hit.y*(1-u)**2; }
+      if (age<WHITE) white = Math.min(1,(WHITE-age)/.04);
+      if (u>=1 && age>=WHITE) p.hit = null;
+    }
+    x.save(); x.translate(a+p.shift+pushX,b-jump+pushY);
     if (crowded) x.scale(.9,.9);
-    if (actor) actor.draw(x,0,11,96,{ a:p.a, ph:p.ph, m:moving && !fx.calm });
-    else { x.translate(0,-15); x.rotate(p.a); x.scale(.77,Math.cos(p.a)<0?-.77:.77); put(x,poseS(q[9],+moving,fx.calm?0:Math.floor(p.ph*8/TAU)&7),0,0); }
+    const body = x => {
+      if (actor) actor.draw(x,0,11,96,{ a:p.a, ph:p.ph, m:moving && !fx.calm });
+      else { x.translate(0,-15); x.rotate(p.a); x.scale(.77,Math.cos(p.a)<0?-.77:.77); put(x,poseS(q[9],+moving,fx.calm?0:Math.floor(p.ph*8/TAU)&7),0,0); }
+    };
+    if (white) { x.save(); body(x); x.restore(); whiten(x,white,body); }
+    else body(x);
     x.restore();
     if (mine) { x.beginPath(); x.arc(a,b,R,.15,Math.PI-.15); stroke(x,6,c); }
     x.restore();
@@ -488,7 +559,8 @@ export function splash(e) {
         oval(ctx,0,0,29,29,INK,6,color(id));
         put(ctx,balloon(),0,0,.88);
       },1.5);
-      put(x,ball,a,b);
+      const age = popped && id===me && i===popped.i && !fx.calm ? real-popped.at : 1;
+      put(x,ball,a,b,1+.22*Math.max(0,1-age/.14));
       x.beginPath(); x.arc(a,b,23,-Math.PI/2,TAU*time/G.FUSE-Math.PI/2); stroke(x,4,time<.8?RED:CREAM);
     }
   }
@@ -559,9 +631,17 @@ export function splash(e) {
       if (!see) for (const k in listeners) removeEventListener(k,listeners[k]);
       for (const row of scores) row.canvas.width=row.canvas.height=0;
       scores.length=0;
+      if (mask) mask.width=mask.height=0;
     },
     step(x,dt,w,h) {
-      t+=dt; press=Math.max(0,press-dt); hintT-=dt;
+      // 終局時外框會放慢再停住，回饋仍照真實時間收完，不留在定格上。
+      const clock=performance.now(), raw=clamp((clock-(seen??clock))/1000,0,.25);
+      seen=clock; t+=dt; real+=raw; press=Math.max(0,press-raw); hintT-=dt;
+      // 停格時震動照真實時間變小，時間到就歸零。
+      if (fx.sh>0) {
+        if (raw>dt) fx.sh*=.0008**(raw-dt);
+        if (real-shookAt>SHAKE) fx.sh=0;
+      }
       const dx = joy ? joy.dx : (keys.KeyD||0)-(keys.KeyA||0), dy = joy ? joy.dy : (keys.KeyS||0)-(keys.KeyW||0);
       const len = Math.hypot(dx,dy), strength = len && (!joy || joy.active) ? 1/len : 0;
       const ev = net.step(performance.now(),e.raw??dt,dx*strength,dy*strength);
@@ -571,30 +651,42 @@ export function splash(e) {
       const width=BW-2*crop, height=BH-2*crop;
       const z = h>w ? (w-20)/width : Math.min((h-25)/(height+(crop?22:82)),(w-216)/width);
       const top = h>w ? (h-BH*z)/2 : h-11-(BH-crop)*z;
-      if (lastRound!==m.rd) { lastRound=m.rd; hintT=0; fx.p.length=fx.t.length=0; }
-      effects(ev);
+      if (lastRound!==m.rd) { lastRound=m.rd; hintT=0; fx.p.length=fx.t.length=0; still=-1; fx.sh=0; }
+      const began=effects(ev);
+      if (began) still=real;
+      else if (still>=0 && fx.stop>0) { still=real; for (const v of net.jets) v.life+=raw; }
+      const back=still<0 ? 1 : clamp((real-still)/EASE,0,1);
+      if (back===1 && still>=0) { still=-1; for (const p of Object.values(net.players)) p.still=null; }
       pattern ||= x.createPattern(fabric(),"repeat");
       x.fillStyle = pattern; x.fillRect(0,0,w,h);
       const [sx,sy] = fx.calm ? [0,0] : fx.off();
       x.save(); x.translate((w-BW*z)/2+sx,top+sy); x.scale(z,z);
       if (crop) { x.beginPath(); x.rect(crop,crop,width,height); x.clip(); }
-      arena(x,m,z,h>w ? crop : crop || ((hits.length?44:3)-top)/z,crop); x.restore();
+      const scene=()=>arena(x,m,z,h>w ? crop : crop || ((hits.length?44:3)-top)/z,crop);
+      if (still<0) scene(); else hold(back,scene);
+      x.restore();
       if (hits.length) {
         const groups=new Map();
-        for (const {by,id} of hits) {
+        for (const hit of hits) {
+          const {by,id}=hit;
           if (!groups.has(by)) groups.set(by,{targets:[],points:0});
           const g=groups.get(by);
+          if (by===me || id===me) g.hit=hit;
           g.targets.push(by===id?"自己":name(id));
           if (by!==id) g.points++;
         }
-        const lines=[];
-        for (const [by,g] of groups) lines.push(name(by)+(g.points?" +"+g.points:"")+" 噴到 "+g.targets.join("、"));
+        const lines=[], pops=[];
+        for (const [by,g] of groups) {
+          lines.push(name(by)+(g.points?" +"+g.points:"")+" 噴到 "+g.targets.join("、"));
+          // 跟我有關的那一行先放大再收回。
+          pops.push(!g.hit || fx.calm ? 1 : 1+.4*Math.max(0,1-Math.max((t-g.hit.at)/.16,(real-g.hit.real)/.36)));
+        }
         const cols=Math.ceil(lines.length/3), span=(w-(h>w?12:Math.max(168,(w-width*z)/2+86)))/cols;
         const dense=lines.length>2;
         lines.forEach((msg,i)=>{
           const row=Math.floor(i/cols), n=Math.min(cols,lines.length-row*cols);
           const size=dense?12:15, y=dense?10+row*13:13+row*17;
-          word(x,msg,w/2+(i%cols-(n-1)/2)*span,(h>w?h-48:0)+y,size,row%2?CREAM:GOLD,3,Math.min(1,(span-6)/nameWidth(msg,size)));
+          word(x,msg,w/2+(i%cols-(n-1)/2)*span,(h>w?h-48:0)+y,size,row%2?CREAM:GOLD,3,Math.min(dense?1:pops[i],(span-6)/nameWidth(msg,size)));
         });
       }
       if (h>w) {

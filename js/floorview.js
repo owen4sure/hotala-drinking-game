@@ -197,6 +197,7 @@ export class FloorSync {
 function airborne(b, dt) { F.move(b, dt, true); }
 function still() {}
 const EDGE = .08;
+const REST = 400, THAW = 70, WHITE = 85, KICK = 170; // 毫秒：停格間隔、停完追上、閃白、彈一下
 
 const INK = "#2a1610", PAPER = "#fff3dc", GOLD = "#ffcf33", RED = "#db321c", BLUE = "#2178bb", PITCH = .76;
 const line = (x, w, c = INK) => { x.strokeStyle = c; x.lineWidth = w; x.lineJoin = x.lineCap = "round"; x.stroke(); };
@@ -315,7 +316,28 @@ export function floor(e) {
     const m=F.snap(F.fromGame(e.g));
     net.push({...m,ph:"count",at:0,r:e.g.r},performance.now());
   }
-  let T=0, view=0, stretch=1, cx, cy, unit, note="", noteEnd=0;
+  let T=0, view=0, stretch=1, cx, cy, unit, note="", noteEnd=0, keep=0;
+  // 停格只停人物和裂磚的畫法。腳步預測、送出和倒數不看這幾個值。
+  let now=0, held=0, since=-REST, bigAt=-REST, art=0, leapt=-10, quake=0, quakeAt=0, quakeFor=1;
+  const paint=document.createElement("canvas"), px=paint.getContext("2d");
+  paint.width=paint.height=240;
+  // 正在停就不往後疊，剛停過也不再停，連續被撞才不會一直卡。
+  const pause=(ms,big)=>{
+    if(!fx.calm) {
+      if(now<held) held=Math.max(held,since+ms);
+      else if(now-(big?bigAt:since)>=REST) { since=now; held=now+ms; }
+      if(big && held===since+ms) bigAt=since;
+    }
+    e.freeze=Math.max(0,held-now);
+  };
+  const shake=(power,ms)=>{
+    if(fx.calm || power<fx.sh) return;
+    fx.sh=quake=power; quakeAt=now; quakeFor=ms;
+  };
+  const tell=(text,big)=>{
+    if(!big && keep>T) return;
+    note=text; noteEnd=T+(big?1.4:1); if(big) keep=noteEnd;
+  };
   const pieces=[], drawList=[], tags=[], bg=wood(), napkin=cloth(), rest=sticks(), dish=saucer(), tray=plate();
   const jump=(x,y)=>{
     if(!e.live() || e.see) return;
@@ -347,20 +369,28 @@ export function floor(e) {
       const X=cx+unit*stretch*t.c.x, Y=cy+unit*PITCH*t.c.y;
       if(X < -80 || X>e.W+80 || Y < -100 || Y>e.H+80) continue;
       const warn=d<=(t.at===t.end ? .9 : F.HOLD + .001), drop=clamp(-d*12.5,0,1);
-      const wiggle=warn && !fx.calm ? Math.sin(T*57+j)*(.55+Math.max(0,.4-d)*4) : 0;
-      const highlight=warn ? d<.21 && (fx.calm || Math.sin(T*18)>0)?2:1 : 0;
-      const art=cake(pieces,0,highlight,false);
-      put(x,art,t.c.x+wiggle,t.c.y*PITCH+drop*42,1-drop*.53,wiggle*.025,1-drop);
+      const wiggle=warn && !fx.calm ? Math.sin(art*57+j)*(.55+Math.max(0,.4-d)*4) : 0;
+      const highlight=warn ? d<.21 && (fx.calm || Math.sin(art*18)>0)?2:1 : 0;
+      const piece=cake(pieces,0,highlight,false);
+      put(x,piece,t.c.x+wiggle,t.c.y*PITCH+drop*42,1-drop*.53,wiggle*.025,1-drop);
     }
     x.restore();
   }
   function player(x,p) {
     // 自己的護身圈照腳步那一刻倒數，圈轉完才會踩空。
-    const mine=p.id===me, at=mine && net.latest.ph==="play" && !p.drop ? net.current(performance.now()) : net.clock, shield=p.row[20] && !(mine && p.row[21]<=at), fall=p.drop?clamp(1-(p.drop-net.clock)/(F.DROP-F.FREEZE),0,1):0;
-    const X=cx+p.x*unit*stretch,Y=Math.min(e.H-17,cy+p.y*PITCH*unit);
+    const mine=p.id===me, at=mine && net.latest.ph==="play" && !p.drop ? net.current(performance.now()) : net.clock, shield=p.row[20] && !(mine && p.row[21]<=at);
+    if(now<held) p.still ??= {x:p.x,y:p.y,height:p.height,a:p.a,ph:p.ph,m:p.m,clock:net.clock};
+    // 停完用一小段追上真正的位置，不用跳的。
+    const s=p.still, k=s?clamp((now-held)/THAW,0,1):1;
+    const seen=lerp(s?s.clock:0,net.clock,k), pose=k===0?s:p;
+    if(k===1) p.still=null;
+    const fall=p.drop?clamp(1-(p.drop-seen)/(F.DROP-F.FREEZE),0,1):0;
+    const X=cx+lerp(s?s.x:0,p.x,k)*unit*stretch,Y=Math.min(e.H-17,cy+lerp(s?s.y:0,p.y,k)*PITCH*unit);
     const r=F.R*unit,color=mine?GOLD:e.g.A?(p.tm?RED:BLUE):RED;
     const height=Math.min(90,(e.H+32)*.19)*(1-fall*(mine?.4:.9)); // 自己掉下去也要一直看得到
-    const h=Math.min(23,p.height*unit*F.D), hurt=clamp(1-(net.clock-p.hit)*4,0,1);
+    const h=Math.min(23,lerp(s?s.height:0,p.height,k)*unit*F.D), hurt=clamp(1-(seen-p.hit)*4,0,1);
+    // 彈開只推人物的圖，腳圈留在判定的位置。
+    const push=p.kick && !fx.calm ? 9*Math.sin(Math.PI*clamp((now-p.kick.at)/KICK,0,1)) : 0;
     x.save();
     if(p.drop) {
       const tile=net.g.tiles[p.row[22]];
@@ -389,13 +419,19 @@ export function floor(e) {
         line(x,3,PAPER); x.restore();
       }
     }
-    x.save(); x.translate(X,Y-h+fall*fall*Math.min(23,e.H-Y-2)-(fx.calm?0:Math.abs(Math.sin(p.ph))*(p.m?1.8:.5)));
+    x.save(); x.translate(X+(push?push*p.kick.x:0),Y+(push?push*p.kick.y:0)-h+fall*fall*Math.min(23,e.H-Y-2)-(fx.calm?0:Math.abs(Math.sin(pose.ph))*(pose.m?1.8:.5)));
     if(!fx.calm) x.rotate(.15*Math.sin(hurt*Math.PI));
-    const A=e.who?.(p.id,"kid");
-    if(A) A.draw(x,0,0,height,{a:p.a,ph:fx.calm?0:p.ph,m:p.m&&!p.air&&!p.drop&&!fx.calm});
-    else {
-      const face=e.face?.(p.id), size=height*.78;
-      if(face) x.drawImage(face,-size/2,-size,size,size);
+    const A=e.who?.(p.id,"kid"), face=A?null:e.face?.(p.id);
+    const body=(c,size)=>{
+      if(A) A.draw(c,0,0,size,{a:pose.a,ph:fx.calm?0:pose.ph,m:pose.m&&!p.air&&!p.drop&&!fx.calm});
+      else if(face) c.drawImage(face,-size*.39,-size*.78,size*.78,size*.78);
+    };
+    body(x,height);
+    if(now-p.white<WHITE) {
+      px.setTransform(1,0,0,1,0,0); px.globalCompositeOperation="source-over"; px.clearRect(0,0,240,240);
+      px.translate(120,200); body(px,240);
+      px.globalCompositeOperation="source-atop"; px.fillStyle="#fff"; px.fillRect(-120,-200,240,240);
+      x.globalAlpha*=.85; x.drawImage(paint,-height/2,-height*200/240,height,height);
     }
     x.restore();
     if(mine) {
@@ -415,21 +451,32 @@ export function floor(e) {
       const other=net.players[to];
       if(mine || to===me){
         const name=e.c.raw(mine?to:id);
-        note=by==null?"和"+name+"互撞":by===me?name+" 被你撞開":"你被"+name+"撞開";
-        noteEnd=T+1;
+        tell(by==null?"和"+name+"互撞":by===me?name+" 被你撞開":"你被"+name+"撞開");
+      }
+      for(const [a,b] of [[p,other],[other,p]]) if(by!==a.id){
+        // 被撞的人閃白、往外彈，順便記住是誰撞的。
+        const u=(a.x-b.x)*stretch, v=(a.y-b.y)*PITCH, d=Math.hypot(u,v);
+        a.white=now; a.kick={at:now,x:d?u/d:a===p?-1:1,y:d?v/d:0}; a.foe={id:b.id,at:net.clock};
       }
       const xx=cx+(p.x+other.x)*unit*stretch/2, yy=cy+(p.y+other.y)*unit*PITCH/2;
-      fx.burst(xx,yy,15,{c:[GOLD,PAPER,RED],v:165,l:.24,k:"tri"}); fx.ring(xx,yy,26,GOLD,.19,4);
-      if(mine || to===me) impact(e,by!==me); else sfx("hit");
+      fx.burst(xx,yy,10,{c:[GOLD,PAPER,RED],v:165,l:.24,k:"tri"}); fx.ring(xx,yy,26,GOLD,.19,4);
+      if(mine || to===me){ const hurt=by!==me; impact(e,hurt); pause(hurt?48:44); shake(hurt?6:4,220); }
+      else sfx("hit");
     }
-    if(k==="land" && F.tile(net.g,p.z,p.x,p.y)?.at>net.age){p.landed=T;fx.burst(X,Y,12,{k:"smoke",c:PAPER,v:94,l:.38,s:10}); if(mine){sfx("land");fx.shake(7);buzz(18);}}
+    if(k==="land"){
+      p.still=p.foe=null;
+      if(F.tile(net.g,p.z,p.x,p.y)?.at>net.age){fx.burst(X,Y,4,{k:"smoke",c:PAPER,v:94,l:.38,s:10}); if(mine){sfx("land");buzz(9);}}
+    }
     if(k==="fall"){
-      fx.burst(X,Y,10,{c:[PAPER,"#cf7328",GOLD],v:80,g:180,k:"bit",l:.36});
-      if(mine){sfx("whoosh");buzz(42);}
+      // 被撞後一秒二內掉下去，算撞人的那個。
+      const foe=p.foe && net.clock-p.foe.at<1.2 ? p.foe.id : null, own=mine || foe===me;
+      p.foe=null; p.white=now;
+      fx.burst(X,Y,24,{c:[PAPER,"#cf7328",GOLD],v:170,g:180,k:"bit",l:.4});
+      if(own || e.see && foe) tell(mine?foe?e.c.raw(foe)+" 把你撞下去":"你踩空了":(foe===me?"你":e.c.raw(foe)+" ")+"把 "+e.c.raw(id)+" 撞下去",true);
+      if(own){ e.feel?.impact(mine); pause(mine?130:110,true); shake(mine?13:11,360); buzz(60); sfx("ko"); }
+      if(mine)sfx("whoosh");
     }
-    if(!mine) return;
-    if(k==="jump"){sfx("jump");buzz(9);}
-    if(k==="crack")sfx("step");
+    if(mine && k==="crack")sfx("step");
   }
   function hud(x,W,H,self,off) {
     const m=net.frame;
@@ -447,8 +494,10 @@ export function floor(e) {
     off:[e.sess.on("back",()=>{net.rejoin=true;clear();}),e.sess.on("w",m=>{if(m.k==="floor" && m.r===e.g.r)net.push(m,performance.now());})],
     end(){removeEventListener("keydown",key);removeEventListener("keyup",key);removeEventListener("blur",clear);},
     step(x,dt,W,H){
-      const rt=e.raw||dt, now=performance.now();
-      T+=dt;
+      const rt=e.raw||dt;
+      now=performance.now();
+      T+=dt; if(now>=held) art+=dt;
+      if(quake) { fx.sh=quake*Math.max(0,1-(now-quakeAt)/quakeFor)**2; if(!fx.sh) quake=0; }
       const [mx,my]=stick.step();
       let dx=mx||+!!keys.KeyD-+!!keys.KeyA,dy=my||+!!keys.KeyS-+!!keys.KeyW;
       const len=Math.hypot(dx,dy);
@@ -467,6 +516,14 @@ export function floor(e) {
       stage(x,W,H);
       layer(x);
       for(const v of ev)effect(v);
+      // 自己起跳不等伺服器，離地那一格就有聲音和腳下的灰。
+      if(self && net.jumpAt!==leapt){
+        leapt=net.jumpAt;
+        if(leapt>=0){
+          sfx("jump");buzz(9);
+          fx.burst(cx+self.x*unit*stretch,cy+self.y*unit*PITCH,3,{k:"smoke",c:PAPER,v:70,l:.26,s:8});
+        }
+      }
       drawList.sort((a,b)=>(a.id===me)-(b.id===me) || a.y-b.y);
       for(const p of drawList) player(x,p);
       fx.draw(x);x.restore();hud(x,W,H,self,off);

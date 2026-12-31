@@ -21,6 +21,14 @@ export const newTug=(A,B,seed,local=false)=>({
   p:Object.fromEntries([...A,...B].map(i=>[i,{b:{},n:0,m:0,on:true}])),
   ev:[],win:null,fin:0,at:{},sum:[0,0]
 });
+// 同分先比連點下數，人數不同就比平均；再一樣，看哪隊先敲到最後一拍。
+export function edge(w) {
+  if (w.pos || w.quit || !w.sum[0] && !w.sum[1]) return null;
+  const [a,b]=[w.A,w.B].map(l=>l.reduce((n,i)=>n+w.p[i].m,0));
+  const m=Math.sign(b*w.A.length-a*w.B.length), side=m || (w.first==null ? 0 : w.first ? 1 : -1);
+  return side ? {by:m?"m":"beat",win:+(side>0),lose:+(side<0)} : null;
+}
+const leader=w=>{ const e=edge(w); return e ? e.win ? 1 : -1 : Math.sign(w.pos); };
 function finish(w,win) {
   w.win=win; w.ev.push(["win",win]);
 }
@@ -37,6 +45,7 @@ export function hit(w,id,i,q) {
   const p=Object.prototype.hasOwnProperty.call(w.p,id) && w.p[id];
   if (!p || !p.on || w.win!==null || !Number.isInteger(i) || i<0 || i>=w.beats.length ||
       ![0,1,2].includes(q) || i in p.b || w.t<w.beats[i]-[.31,.23,.14][q] || w.t>w.beats[i]+.75) return false;
+  if (i===w.beats.length-1) { w.first ??= +w.B.includes(id); p.last=+(w.t-w.beats[i]).toFixed(3); }
   p.b[i]=q; w.ev.push(["h",id,q]); push(w,id,force(q));
   return true;
 }
@@ -54,7 +63,7 @@ export function step(w,dt) {
   if (w.win!==null) { w.fin+=dt; return; }
   const a=w.A.some(i=>w.p[i].on),b=w.B.some(i=>w.p[i].on);
   if (!a || !b) { w.quit=true; return finish(w,Number(b)-Number(a)); }
-  if (w.t>=LATEST) finish(w,Math.sign(w.pos));
+  if (w.t>=LATEST) finish(w,leader(w));
 }
 export const done=w=>w.win!==null && w.fin>=FIN;
 const offset=()=>-.15+Math.random()*.37;
@@ -77,6 +86,7 @@ export const snap=w=>{
   const e=w.ev; w.ev=[];
   // 連點只回傳依隊序排列的有效次數，舊版可忽略。
   const counts=w.t>=MASH ? [...w.A,...w.B].map(id=>w.p[id].m) : undefined;
-  return {counts,t0:+w.t.toFixed(3),pos:Math.max(-100,Math.min(100,100*w.pos/LIMIT)),n:scores(w),avg:averages(w),w:w.win,e};
+  return {counts,t0:+w.t.toFixed(3),pos:Math.max(-100,Math.min(100,100*w.pos/LIMIT)),n:scores(w),avg:averages(w),edge:edge(w) || undefined,last:w.local ? w.p[w.A[0]].last : undefined,w:w.win,e};
 };
-export const result=w=>({pos:w.quit?w.win:w.pos,taps:scores(w),avg:averages(w),quit:!!w.quit});
+export const result=w=>({pos:w.quit?w.win:w.pos,taps:scores(w),avg:averages(w),quit:!!w.quit,edge:edge(w),
+  marks:Object.fromEntries(Object.entries(w.p).map(([i,p])=>[i,[p.m,p.last ?? 9]]))});

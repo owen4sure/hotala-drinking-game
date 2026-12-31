@@ -42,10 +42,15 @@ export const soup={
     if(a==="solved"&&g.n) T.go({ph:"who"});
   },
   tick(T,g){
-    // 確認中也沿用問答期限，給提示、選提問者或誤按猜中都不算問答。
+    // 確認中也沿用問答期限，給提示或選提問者都不算問答。
     if(!g.n){
       T.S.idleUntil=T.now()+1;
       return T.closeRound();
+    }
+    // 湯主已經按了猜中，只差點名，拖到時間到還是湯主喝。
+    if(g.ph==="who"){
+      T.drink([g.t],1,"猜中湯主喝");
+      return T.end({lose:[g.t],ok:true,H:[]});
     }
     const lose=T.ids.filter(i=>i!==g.t);
     T.drink(lose,1,"時間到沒破案");

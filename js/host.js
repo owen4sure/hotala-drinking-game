@@ -90,7 +90,7 @@ export function cue(S) {
     minor: () => g.ph === "pick" && `二選一。${g.q[0]}，還是，${g.q[1]}？`,
     know: () => g.ph === "pick" && g.q[0].replace("{n}", N(g.t)),
     letter: () => g.ph==="write"?g.q:g.ph==="read"?g.box[g.i][1]+"，誰寫的？":g.e&&Object.keys(g.e.named||{}).length?Object.entries(g.e.named).map(([p,x])=>N(p)+"點"+N(x)+"喝").join("、"):g.e&&g.e.authors.map(N).join("、")+"寫的，"+(g.e.caught?"過半猜中，作者喝一口。":"換作者點人。"),
-    gossip: () => g.ph==="pick"?!g.sealed&&"挑一句，改成你的口氣。":g.ph==="guess"?"大家猜，誰寫給你的？":g.ph==="show"&&g.q+"，"+N(g.t)+"喝一口。",
+    gossip: () => g.ph==="pick"?!g.sealed&&"挑一句，改成你的口氣。":g.ph==="guess"?"大家猜，誰寫給你的？":g.ph==="show"&&g.q+"，"+N(g.t)+(g.log?.slice(0,-1).some(e=>e.lost===g.t)?"已經要喝了。":"喝一口。"),
     sheep: () => g.ph==="check"?"大家吃還是掀？":g.ph==="play"?"看真假，選一句話，騙過下家贏一盤。":g.ph==="show"&&"第"+g.round+"輪揭曉！",
     soup: () => g.ph==="ask"?g.last?N(g.asked?.[g.asked.length-1])+"，"+g.last:"開口問湯主。"+g.f:g.ph==="who"?"誰猜中了？":g.ph==="end"&&g.bt,
     deep: () => g.ph === "talk" && g.q.replace("【全場】",""),

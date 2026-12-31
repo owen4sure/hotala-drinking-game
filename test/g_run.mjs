@@ -2,7 +2,7 @@
 // node test/g_run.mjs [每組局數] 或 node test/g_run.mjs 200 report 只印數字不判斷。
 import assert from "node:assert/strict";
 import { Table, freshState } from "../shared/engine.js";
-import { runnerState, advanceRun, tapRun, crossing, runHint, runCourse, jumpHeight } from "../shared/games.js";
+import { runnerState, advanceRun, tapRun, crossing, runHint, runCourse, jumpHeight, runTie } from "../shared/games.js";
 
 const ROUNDS=+process.argv[2] || 12, REPORT=process.argv[3]==="report";
 let clock=1.8e12;
@@ -120,7 +120,7 @@ export function play({n,kinds,lag=0,seed=1,team=0,cut,away,fps=60}) {
   for (const q of phones) q.game.end();
   const last=phones.map(q=>{
     advanceRun(q.shadow,Math.min(25,(clock-start-lag/2-(q.gap || 0))/1000));
-    return {id:q.id,kind:q.kind,seen:[q.shadow.moved?q.shadow.n:0,q.shadow.falls],judge:[g.v[q.id],g.falls?.[q.id] ?? 0],
+    return {id:q.id,kind:q.kind,seen:[q.shadow.moved?q.shadow.n:0,q.shadow.falls,q.shadow.moved?runTie(q.shadow.falls,q.shadow.good,Math.round((q.shadow.d+q.shadow.fine)*20)/10-q.shadow.n*100):0],judge:[g.v[q.id],g.falls?.[q.id] ?? 0],
       noJump:!!g.noJump?.[q.id],presses:q.presses,ignored:q.ignored};
   });
   return {g,last,lose:g.lose,end:clock-start};
@@ -167,7 +167,7 @@ for (const lag of [0,200,400]) {
       if (p.judge[0]!==p.seen[0]) metres++;
       if (p.noJump && p.seen[0]) voided++;
     }
-    const cmp=(a,b)=>b.seen[0]-a.seen[0] || a.seen[1]-b.seen[1], low=[...r.last].sort(cmp).at(-1);
+    const cmp=(a,b)=>b.seen[0]-a.seen[0] || b.seen[2]-a.seen[2], low=[...r.last].sort(cmp).at(-1);
     const real=cmp([...r.last].sort(cmp)[0],low)===0 ? [] : r.last.filter(p=>!cmp(p,low)).map(p=>p.id);
     if ([...real].sort().join()!==[...r.lose].sort().join()) wrong++;
   }
@@ -184,7 +184,7 @@ for (const [a,b] of [[6,7.2],[6,9],[6,14]]) {
     if (p.judge[1]>p.seen[1]) hits++;
     if (p.noJump) voided++;
     lost+=p.seen[0]-p.judge[0];
-    const cmp=(x,y)=>y.seen[0]-x.seen[0] || x.seen[1]-y.seen[1], low=[...r.last].sort(cmp).at(-1);
+    const cmp=(x,y)=>y.seen[0]-x.seen[0] || y.seen[2]-x.seen[2], low=[...r.last].sort(cmp).at(-1);
     if (r.lose.includes(p.id) && cmp(p,low)) wrong++;
   }
   const row={斷線秒數:+(b-a).toFixed(1),局數:ROUNDS,沒碰卻判中:hits,整局作廢:voided,平均少算公尺:+(lost/ROUNDS).toFixed(1),被冤枉喝酒:wrong};

@@ -78,7 +78,7 @@ const Pass = ({ c, t }) => { const n = useLeft(c); return html`<${Gap}/><${Pan} 
 const bookNo=(g,i)=>(g.bookNos?.[i]||i+1)+" 號本";
 const bookPic = (c, b) => ({ t: "以訛傳訛", s: `${c.raw(b[0][0])} 的本子`, L: b.map((x, i) => Array.isArray(x[1]) ? { who: `${c.raw(x[0])} 畫的`, d: x[1] } : { who: `${c.raw(x[0])} ${i ? "看著畫寫下" : "出的題目"}`, t: x[1], hot: i > 0 && i === b.length - 1 }) });
 function Books({ c }) {
-  const { g, me, sess } = c, [view, setView] = useState(0), [page, setPage] = useState(0);
+  const { g, me, sess } = c, [view, setView] = useState(0), [page, setPage] = useState(g.sum[g.winning]?g.winning:0);
   const [busy, setBusy] = useState(false), [retry, setRetry] = useState(false), box = useRef(), stop = useRef();
   useEffect(() => () => stop.current?.(), [g.r]);
   const mine = !c.local && !sess.screen && g.ids.includes(me);
@@ -137,7 +137,7 @@ function Books({ c }) {
 function useBooks(c,ids,initial={}){
   const {sess,g}=c, [books,set]=useState(initial);
   useEffect(()=>{
-    if(!g.printable&&!g.ballot || ids.every(i=>books[i])) return;
+    if(!g.printable&&!g.ballot&&g.stage!=="pick" || ids.every(i=>books[i])) return;
     const off=sess.on("book",m=>{
       if(m.r===g.r&&ids.includes(m.i)) set(prev=>({...prev,[m.i]:m.pages}));
     });
@@ -157,23 +157,31 @@ function Poll({c,left,mine,album}){
     <div>${g.ballot.map(([i,pages])=>html`<section key=${i}>
       <div class="cellGrid" style=${"--cells:"+(pages.length===6?3:Math.min(pages.length,4))}>${pages.map(([t,ok],j)=>{
         const v=t??books[i]?.[j]?.[1], selected=choice?.[0]===i&&choice[1]===j;
-        return html`<div key=${j}><button disabled=${!can||!ok||!v} aria-pressed=${selected} onClick=${()=>vote(i,j)}>
+        return html`<div key=${j}><button disabled=${!v||c.sess.screen} aria-pressed=${selected} onClick=${()=>set({i,j,v,ok,t:pages[0][0]})}>
           ${Array.isArray(v)?html`<${Pic} d=${v}/>`:v||"讀圖中"}
-          <small>${j?j+1+"格":bookNo(g,i)+" · 1格"}${!ok?" · 自己":selected?" · 已投":""}</small></button>
-          ${Array.isArray(v)&&html`<button class="enlarge" onClick=${()=>set({i,j,v,ok,t:pages[0][0]})}>放大</button>`}</div>`;
+          <small>${j?j+1+"格":bookNo(g,i)+" · 1格"}${!ok?" · 自己":selected?" · 已投":""}</small></button></div>`;
       })}</div></section>`)}</div>
     ${zoom&&html`<aside class="zoomPage"><b>${bookNo(g,zoom.i)} · ${zoom.t} · 第${zoom.j+1}格 · ${left}秒</b>
-      <${Pic} d=${zoom.v}/><footer><button onClick=${()=>set(null)}>返回</button>
+      ${Array.isArray(zoom.v)?html`<${Pic} d=${zoom.v}/>`:html`<h2>${zoom.v}</h2>`}<footer><button onClick=${()=>set(null)}>返回</button>
       ${can&&zoom.ok&&html`<button onClick=${()=>vote(zoom.i,zoom.j)}>投這格</button>`}</footer></aside>`}</div>`;
 }
 function Flip({c}){
-  const {g}=c, pages=g.pages||g.cur.map(x=>x[1]);
+  const {g}=c, pages=g.pages||g.cur.map(x=>x[1]), step=Math.min(.7,2.8/pages.length);
   return html`<div class="htBook flipBook">
     <p>${bookNo(g,g.b)} · 第 ${(g.index||0)+1} / ${g.bookCount||g.ids.length} 本</p>
     <h2>${pages[0]}</h2>
-    <div class="relay" style=${"--pages:"+Math.max(1,Math.min(3,pages.length-1))+";--rows:"+Math.max(1,Math.ceil((pages.length-1)/3))}>${pages.slice(1).map((v,j)=>html`<section key=${j}>
+    <div class="relay" style=${"--pages:"+Math.max(1,Math.min(3,pages.length-1))+";--rows:"+Math.max(1,Math.ceil((pages.length-1)/3))}>${pages.slice(1).map((v,j)=>html`<section key=${j} style=${`animation-delay:${(.5+j*step).toFixed(2)}s`}>
       ${Array.isArray(v)?html`<${Pic} d=${v}/>`:html`<strong>${v}</strong>`}
       <b>第 ${j+2} 格</b></section>`)}</div></div>`;
+}
+// 最歪那一格。翻本時看過的直接拿來用，電視不能另外要
+function Winner({c,album}){
+  const {g}=c, i=g.winning, seen=album[g.bookNos?g.bookNos[i]-1:i];
+  const v=useBooks(c,[i],seen&&{[i]:seen})[i]?.[g.page-1]?.[1];
+  const won=!g.void&&!g.early&&!g.lose?.includes(g.hero);
+  return html`<h2>${c.raw(g.hero)}最歪${won?"，贏了":""}</h2>
+    <p>${c.raw(g.by)}出題「${g.sum?.[i]?.[0]||g.topic}」${g.page>1?"，第 "+g.page+" 格變這樣":""}${g.ties>1?" · 同票抽出":""}</p>
+    ${g.page>1&&v&&html`<div class="pageStrip winCell"><div>${Array.isArray(v)?html`<${Pic} d=${v}/>`:html`<h2>${v}</h2>`}</div></div>`}`;
 }
 export function chain(c) {
   const {g,me}=c, left=useLeft(c), mine=g.ids.includes(me) && !c.sess.screen;
@@ -181,21 +189,20 @@ export function chain(c) {
   if(!cache.current||cache.current.id!==g.album) cache.current={id:g.album,books:{}};
   if(g.ph==="show"&&g.pages) cache.current.books[g.b]=g.pages.map(v=>["",v]);
   if (g.empty) return html`<${Gap}/><${Pan} c><h2>全桌白卷，沒人喝</h2><${Next} c=${c}/><//>`;
-  const hero=g.hero && html`<h2>${c.raw(g.hero)} · 第 ${g.page} 格最歪</h2><p>${bookNo(g,g.winning)} · ${g.sum?.[g.winning]?.[0]||g.topic} · ${c.raw(g.by)}出題${g.ties>1?" · 同票抽出":""}</p>`;
+  const hero=g.hero && html`<${Winner} c=${c} album=${cache.current.books} key=${g.ph+g.r}/>`;
   // 舊局面可能只有判定，沒有完整的本子。
   const summary=g.ph==="end" && Array.isArray(g.sum) && g.sum.every(b=>Array.isArray(b?.[2])) ? g.sum : null;
   if (g.ph==="end") return html`<${Gap}/><${Pan} c kind="review">
-    <div class="bookVote"><${Res} c=${c}/>${hero}
+    <div class="bookVote"><${Res} c=${c}/>
+    ${g.by&&!g.blank?.length&&!g.void&&!g.early&&html`<p>${c.raw(g.by)}${g.lose.length?"點"+c.raw(g.lose[0])+"喝":"沒點人"}</p>`}${hero}
     ${g.short&&html`<p>沒收到票</p>`}
-    ${g.by&&!g.blank?.length&&g.lose.length>0&&html`<p>${c.raw(g.by)}點${c.raw(g.lose[0])}喝</p>`}
     ${g.choice&&summary?.[g.choice[0]]&&html`<p>你投了${bookNo(g,g.choice[0])}「${summary[g.choice[0]][0]}」第${g.choice[1]+1}格</p>`}
-    ${summary&&g.scores?.map((counts,i)=>summary[i]&&html`<p class="cellCount"><b>${bookNo(g,i)} · ${summary[i][0]} · ${c.raw(summary[i][2][0])}</b>
-      ${counts.map((n,j)=>html`<span class=${n?"hit":""}>${j+1}格 ${n}票</span>`)}</p>`)}</div>
+    ${summary&&g.scores?.map((counts,i)=>summary[i]&&counts.some(Boolean)&&html`<p class="cellCount"><b>${bookNo(g,i)} · ${summary[i][0]}</b>
+      ${counts.map((n,j)=>n>0&&html`<span class="hit">${j+1}格 ${n}票</span>`)}</p>`)}</div>
     ${summary&&html`<${Books} c=${c} key=${g.r}/>`}<div class="bookNext"><${Next} c=${c} t="再傳一輪"/></div><//>`;
   if (g.ph==="show") return html`<${Flip} c=${c} key=${g.r}/>`;
-  if (g.stage==="pick") return html`<${Gap}/><${Pan} c>${hero}<p>${me===g.by?"點誰喝一口":"等"+c.raw(g.by)+"點名"} · ${left} 秒</p>
-    ${g.choice&&html`<p>你投了${bookNo(g,g.choice[0])}「${g.pickedTopic}」第${g.choice[1]+1}格</p>`}
-    ${me===g.by && html`<div class="pk two">${g.ids.filter(i=>i!==me && i!==g.hero && c.P(i)?.on && !c.P(i).off).map(i=>html`<button class="o" onClick=${()=>c.act("pick",i)}>${c.raw(i)}</button>`)}</div>`}<//>`;
+  if (g.stage==="pick") return html`<${Gap}/><${Pan} c>${me!==g.by&&hero}<p>${me===g.by?"點誰喝一口":"等"+c.raw(g.by)+"點名"} · ${left} 秒</p>
+    ${me===g.by && html`<div class="pk two">${g.ids.filter(i=>i!==me && i!==g.hero && c.P(i)?.on && !c.P(i).off).map(i=>html`<button class="o" onClick=${()=>c.act("pick",i)}>${c.raw(i)}</button>`)}</div>${hero}`}<//>`;
   if (g.stage==="poll") return html`<${Poll} c=${c} album=${cache.current.books} mine=${mine} left=${left} key=${g.r}/>`;
   const step="第 "+(g.i+1)+" / "+g.n+" 棒", hint=g.fill?c.raw(g.fill)+(g.ph==="draw"?"沒畫":"沒寫")+"，換你補":step;
   if (!mine || me in g.v || g.rest) return html`<${Pass} key=${g.r} c=${c} t=${step+" · "+(g.rest?"白卷，這局旁觀":mine?"交好了":"大家正在接力")}/>`;

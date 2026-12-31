@@ -180,7 +180,8 @@ const old=this.pos[id];
         } else {
           events.push(["land", id, e[2], e[4], ball?.contact?.id === id ? ball.contact.pos : this.pos[id] || e.slice(5, 7), ball]);
         }
-      } else if (kind === "gone") events.push(["dust", shot.x, shot.y]);
+      // 碰到車的已經有火花，撞牆或飛完才揚灰。
+      } else if (kind === "gone" && !shot.seen.length) events.push(["dust", shot.x, shot.y]);
     }
     return events;
   }
@@ -396,6 +397,11 @@ export function tankTag(used, bodies, W, H, X, Y, w, radius) {
   return best;
 }
 
+// 打擊回饋分三級。小的不停格不震動；中是破盾，大是擊倒。毫秒都是實際時間。
+// 停格取 45 和 115，六十格的手機剛好停 50 和 117 毫秒，不會多卡一格。
+const MID = { stop:45, shake:4, fade:200, buzz:24 }, BIG = { stop:115, shake:10, fade:360, buzz:60 };
+const REST = 400, FLASH = 70, CATCH = 90;
+
 // 同桌換局或有人離席，原本的人仍用原色。
 const tableColors=new WeakMap();
 export function tank(e) {
@@ -404,6 +410,48 @@ export function tank(e) {
   let cols=G.N, fieldSize=G.W;
   const names = [], plates = [], bodies = [], notices = [], contact = [], tracks = {}, impacts = [];
   let cam, look, lastAim = 0, now = 0;
+  let halt={at:-1e9,until:-1e9,stop:0}, hold=null, slip=null, jolt=null;
+  const glows=[];
+  // 停格只凍住畫出來的位置，net 裡的預測照走。放開後在九十毫秒內追上。
+  const seen=id=>{
+    const p=net.pos[id];
+    if (!p || !hold && !slip) return p;
+    if (hold) return hold.pos[id] || p;
+    const q=slip.pos[id];
+    return q ? [p[0]+q[0]*slip.k,p[1]+q[1]*slip.k] : p;
+  };
+  const shotAt=s=>{
+    const q=hold ? hold.shots.get(s) : slip?.shots.get(s);
+    return !q ? [s.x,s.y] : hold ? q : [s.x+q[0]*slip.k,s.y+q[1]*slip.k];
+  };
+  function grip() {
+    const pos={}, shots=new Map();
+    for (const id of net.ids) { const p=seen(id); if (p) pos[id]=[p[0],p[1]]; }
+    for (const s of net.shots.L) shots.set(s,shotAt(s));
+    slip=null; hold={pos,shots,v};
+  }
+  function letGo(rt) {
+    const pos={}, shots=new Map(), gap=(a,x,y)=>Math.hypot(a[0]-x,a[1]-y)<80 ? [a[0]-x,a[1]-y] : null;
+    for (const id in hold.pos) { const p=net.pos[id], d=p && gap(hold.pos[id],p[0],p[1]); if (d) pos[id]=d; }
+    for (const [s,q] of hold.shots) { const d=gap(q,s.x,s.y); if (d) shots.set(s,d); }
+    hold=null; slip={pos,shots,at:now-rt*1000,k:1}; contact.length=0;
+  }
+  // 只有當事人會進來。同級四百毫秒內只停一次，停到一半被擊倒就從頭算補到大的長度。
+  function punch(level) {
+    buzz(level.buzz);
+    if (fx.calm) return;
+    if (level.shake>=tremor()) jolt={at:now,...level};
+    if (now-halt.at<REST && level.stop<=halt.stop) return;
+    const at=now<halt.until ? halt.at : now;
+    halt={at,until:at+level.stop,stop:level.stop};
+    fx.stop=(halt.until-now)/1000;
+  }
+  const tremor=()=>jolt ? jolt.shake*Math.max(0,1-(now-jolt.at)/jolt.fade)**2 : 0;
+  // 大圈一秒最多三個，別人的最多用掉兩個。
+  function glow(mine,...ring) {
+    while (glows.length && now-glows[0]>=1000) glows.shift();
+    if (glows.length<(mine ? 3 : 2)) { glows.push(now); fx.ring(...ring); }
+  }
   const colors=tableColors.get(e.sess) || new Map();
   tableColors.set(e.sess,colors);
   const seats=e.c.S?.players || [];
@@ -422,10 +470,10 @@ export function tank(e) {
     }
     return colors.get(id);
   };
-  function ball(x,s) {
+  function ball(x,s,X=s.x,Y=s.y) {
     const own = s.o === me, c = color(s.o);
-    if (own && s.hops) artOval(x,s.x,s.y,13,13,null,3,CREAM);
-    put(x, ballS(c, !!(own && s.hops)), s.x, s.y);
+    if (own && s.hops) artOval(x,X,Y,13,13,null,3,CREAM);
+    put(x, ballS(c, !!(own && s.hops)), X, Y);
   }
   const send = m => e.sess.live({ ...m, r:e.g.r }), raw = id => e.c.raw(id), team = i => teamName(e.c.S, i);
   let joy, aim, mouse, t = 0, v, rd, firstHit, face = 0, rec = 0, opening;
@@ -476,9 +524,9 @@ export function tank(e) {
     if (notices.length>2) notices.shift();
   }
   function flash(id, a) {
-    const p = net.pos[id]; if (!p) return;
+    const p = seen(id); if (!p) return;
     kick[id] = 1; sfx("cap");
-    fx.burst(p[0] + Math.cos(a) * 44, p[1] + Math.sin(a) * 44, 7, { c: [CREAM, GOLD], a, w: 1.2, s: 8, v: 220, l: .15 });
+    fx.burst(p[0] + Math.cos(a) * 44, p[1] + Math.sin(a) * 44, 4, { c: [CREAM, GOLD], a, w: 1.2, s: 8, v: 220, l: .15 });
   }
   function release(event) {
     if (joy?.id === event.pointerId) joy = null;
@@ -495,7 +543,7 @@ export function tank(e) {
   }
   function fire(a,id) {
       const m = net.shoot(a, performance.now(), id);
-      if (m) { face = m.a; rec = .38; send(m); flash(me, face); buzz(14); fx.shake(4); }
+      if (m) { face = m.a; rec = .38; send(m); flash(me, face); buzz(14); }
       else sfx("tick");
   }
   e.on("pointermove", move); for (const k of ["pointerup", "lostpointercapture", "pointercancel"]) e.on(k, release);
@@ -506,31 +554,30 @@ export function tank(e) {
     if (k === "s" && !n) flash(by, shot);
     if (k === "box") {
       const X = (id % cols + .5) * G.CELL, Y = (Math.floor(id / cols) + .5) * G.CELL;
-      fx.burst(X, Y, 19, { k: "bit", c: ["#7c380e", "#faaa34", CREAM], s: 19, l: .52, v: 370, g: 400 }); sfx("crash");
+      fx.burst(X, Y, 4, { k: "bit", c: ["#7c380e", "#faaa34", CREAM], s: 19, l: .52, v: 370, g: 400 }); sfx("crash");
     }
     if (k === "brush") fx.glance(id, by, why === me);
-    if (k === "dust") fx.burst(id, by, 6, { c: ["#c3faff", "#fff"], v: 120, l: .2 });
+    if (k === "dust") fx.burst(id, by, 4, { c: ["#c3faff", "#fff"], v: 120, l: .2 });
     if (k === "item" && by === 3) {
       fx.ring(why, p, 62, GOLD, .27, 10);
       if (id===me) report("護盾可擋一發",0);
-      if (id === me) { buzz(22); sfx("coin"); }
+      if (id === me) { buzz(14); sfx("coin"); }
     }
     if (k !== "land") return;
     const [X, Y] = p;
     if (shot) contact.push({ id, p, shot });
     const source = shot && Number.isFinite(shot.vx) ? [-shot.vx,-shot.vy] : shot ? [shot.x-X,shot.y-Y] : null;
     const from = source ? Math.atan2(source[1],source[0]) : 0;
-    impacts.push({id,p,from,at:t,guard:why === "guard"});
+    impacts.push({id,p,from,at:t,born:now,guard:why === "guard"});
     const name = i => i === me ? "你" : raw(i);
     const cause = (e.g.A ? team(net.rows[by][10])+" " : "") + name(by) + "打爆" + name(id) + " +1";
     if (id===me || by===me || e.see || e.g.A && why!=="guard") {
       const guard=why==="guard";
       report(guard ? name(by)+"打碎"+name(id)+"的盾" : cause,guard ? 1 : id===me ? 3 : 2);
     }
-    if (id === me || by === me) {
-      buzz(why === "guard" ? 16 : 30);
-    }
-    if (why === "guard") { fx.ring(X, Y, 88, "#7df9ff", .3, 12); fx.burst(X, Y, 14, { k: "tri", c: "#bcffff" }); sfx("clink"); return; }
+    const mine = id === me || by === me;
+    if (mine) punch(why === "guard" ? MID : BIG);
+    if (why === "guard") { glow(mine, X, Y, 88, "#7df9ff", .3, 12); fx.burst(X, Y, 8, { k: "tri", c: "#bcffff" }); sfx("clink"); return; }
     if (by===me && !firstHit) firstHit={X,Y,until:t+.42};
     scars.push([X,Y,t]); if (scars.length>16) scars.shift();
     for (let i = 0; i < (fx.calm ? 0 : 1); i++) {
@@ -539,8 +586,7 @@ export function tank(e) {
     }
     fx.burst(X, Y, 14, { c: [CREAM, GOLD, "#ff7026", RED], v: 480, s: 14, l: .46 });
     fx.burst(X, Y, 10, { k: "smoke", c: "#432618", v: 193, s: 28, l: .62 });
-    fx.ring(X, Y, 110, CREAM, .3, 16); sfx("boom");
-    const mine = id === me || by === me; fx.shake(mine ? 5 : 1); fx.stop = fx.calm ? 0 : mine ? .065 : .025;
+    glow(mine, X, Y, 110, CREAM, .3, 16); sfx("boom");
     if (by === me) e.feel?.score(false);
     if (id === me) { aim=null; rec=0; }
   }
@@ -579,6 +625,7 @@ export function tank(e) {
       send({k:"aim", rd, a:look}); lastAim = now + 120;
     }
     const {width:w,height:h} = v;
+    if (hold && hold.v.width===w && hold.v.height===h) { Object.assign(v,hold.v); return; }
     if (e.see || !net.my) {
       const rows=e.g.A ? 1 : Math.ceil(net.ids.length/(w<490?4:6));
       v.oy=22+rows*21;
@@ -630,8 +677,10 @@ export function tank(e) {
       const f = clamp((m.time - born) / .32, 0, 1);
       artOval(x, X, Y + 10, 26, 15, "#59270669", 4, GOLD); put(x, shieldS(), X, Y + (fx.calm ? 0 : Math.sin(t * 5 + X) * 3), fx.calm ? 1 : 1 + Math.sin(f * Math.PI) * .24);
     }
+    const shove=o=>hold || fx.calm ? 0 : 14*Math.sin(clamp((t-o.at)/.2,0,1)*Math.PI);
     for (let i=net.nameOrder.length-1;i>=0;i--) {
-      const id=net.nameOrder[i], p = net.pos[id]; if (!p || net.fallen[id]) continue;
+      const id=net.nameOrder[i]; let p = seen(id); if (!p || net.fallen[id]) continue;
+      for (const o of impacts) if (o.guard && o.id===id) { const d=shove(o); if (d) p=[p[0]-d*Math.cos(o.from),p[1]-d*Math.sin(o.from)]; }
       const q = net.rows[id], u = net.angles[id], own = id === me;
       if (!visible(p)) continue;
       const warn = net.warn[id], wind = !own && warn && warn.until > now;
@@ -655,8 +704,8 @@ export function tank(e) {
         words(x,"保護"+(tenths/10).toFixed(1)+"秒",p[0],p[1]+25,14,"#b9faff");
       }
     }
-    if (mine && net.aimId && net.pos[net.aimId] && !aim?.drag && !m.end && net.ammo && now>=net.next) reticle(x,...net.pos[net.aimId],40);
-    if (mine) e.locate?.(...net.pos[me],38);
+    if (mine && net.aimId && net.pos[net.aimId] && !aim?.drag && !m.end && net.ammo && now>=net.next) reticle(x,...seen(net.aimId),40);
+    if (mine) e.locate?.(...seen(me),38);
     for (const s of net.shots.L) if (s.mine || s.lag !== undefined) {
       if (mine && !s.mine && net.rows[s.o][10] !== net.my[10]) {
         const dx = net.walk.x-s.x, dy = net.walk.y-s.y, along = (dx*s.vx+dy*s.vy)/G.BALL;
@@ -666,10 +715,11 @@ export function tank(e) {
         s.along = along; s.close = along > 0 && along < 95 && Math.abs(dx*s.vy-dy*s.vx)/G.BALL < 65;
       }
 
-      if (s.hops !== (s.bounced || 0)) { s.bounced = s.hops; sfx("ding"); fx.burst(s.x, s.y, 6, { c: CREAM, l: .2 }); }
-      if (Math.abs(s.x-v.cx)*v.z>v.width/2+44*v.z || Math.abs(s.y-v.cy)*v.z>v.height/2+44*v.z) continue;
-      artLine(x, s.x, s.y, s.x - s.vx * .075, s.y - s.vy * .075, 7, color(s.o) + "ae");
-      ball(x,s);
+      if (s.hops !== (s.bounced || 0)) { s.bounced = s.hops; sfx("ding"); fx.burst(s.x, s.y, 4, { c: CREAM, l: .2 }); }
+      const [sx,sy]=shotAt(s);
+      if (Math.abs(sx-v.cx)*v.z>v.width/2+44*v.z || Math.abs(sy-v.cy)*v.z>v.height/2+44*v.z) continue;
+      artLine(x, sx, sy, sx - s.vx * .075, sy - s.vy * .075, 7, color(s.o) + "ae");
+      ball(x,s,sx,sy);
     }
     for (let i = bits.length - 1; i >= 0; i--) {
       const o = bits[i], f = (t - o.at) / .64;
@@ -679,7 +729,7 @@ export function tank(e) {
     for (let i=impacts.length-1; i>=0; i--) {
       const o=impacts[i], f=(t-o.at)/.32;
       if (f>=1) { impacts.splice(i,1); continue; }
-      const [X,Y]=o.p, d=fx.calm ? 0 : 13*Math.sin(f*Math.PI);
+      const [X,Y]=o.p;
       if (o.guard) {
         for (const side of [-1,1]) {
           x.save(); x.translate(X+22+side*(4+(fx.calm ? 0 : f*32)),Y+14);
@@ -688,11 +738,10 @@ export function tank(e) {
           put(x,shieldS(),0,0,.78); x.restore();
         }
       }
-      if (!o.guard && f < .55) {
-        const u=net.angles[o.id];
-        drawTank(x,[X-d*Math.cos(o.from),Y-d*Math.sin(o.from)],color(o.id),u[1]+d*.03,u[0],0,0,false);
+      if (!o.guard && t-o.at<.2) {
+        const u=net.angles[o.id], d=shove(o);
+        drawTank(x,[X-d*Math.cos(o.from),Y-d*Math.sin(o.from)],color(o.id),u[1]+d*.03,u[0],0,0,false,e.who?.(o.id,"bust"));
       }
-      if (f<.4) artOval(x,X,Y,26,26,"#fff7caaf");
     }
     fx.draw(x);
     // 即使這一格就爆，也要畫出車與彈珠接觸的瞬間。
@@ -702,7 +751,10 @@ export function tank(e) {
 
       ball(x,shot);
     }
-    contact.length = 0; x.restore();
+    if (now>=halt.until) contact.length = 0;
+    // 閃白疊在最上面，才不會被接觸那一格的車蓋掉。
+    for (const o of impacts) if (now-o.born<FLASH) artOval(x,...(o.guard && seen(o.id) || o.p),27,27,"#fffdf0e0");
+    x.restore();
     x.restore();
   }
   function tags(x,m) {
@@ -720,11 +772,11 @@ export function tank(e) {
       names.push({x:joy?.x0 ?? 82,y:joy?.y0 ?? H-84,w:62,h:64},{x:W-82,y:H-84,w:62,h:72});
     }
     for (const s of net.shots.L) {
-      const x=ox+s.x*z, y=oy+s.y*z;
+      const [sx,sy]=shotAt(s), x=ox+sx*z, y=oy+sy*z;
       if (x>=-12*z && y>=-12*z && x<=W+12*z && y<=H+12*z) names.push({x,y,w:12*z,h:12*z});
     }
     for (const id of net.ids) {
-      const p=net.pos[id]; if (!p || net.fallen[id]) continue;
+      const p=seen(id); if (!p || net.fallen[id]) continue;
       const X=ox+p[0]*z, Y=oy+p[1]*z, c=color(id);
       if (mine && !m.ghosts?.includes(id) && net.rows[id][10]!==net.my[10]) {
         const d=(p[0]-net.walk.x)**2+(p[1]-net.walk.y)**2;
@@ -737,7 +789,7 @@ export function tank(e) {
 
     const start=plates.length;
     for (const id of net.nameOrder) {
-      const p=net.pos[id];
+      const p=seen(id);
       if (!p || net.fallen[id]) continue;
       const X=ox+p[0]*z, Y=oy+p[1]*z, own=id===me;
       if (X<0 || X>W || Y<0 || Y>H) continue;
@@ -840,8 +892,12 @@ export function tank(e) {
       let my = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
       if (joy) { mx += (joy.x - joy.x0) / 21; my += (joy.y - joy.y0) / 21; }
       const d = Math.hypot(mx, my), k = d < .15 || !e.live() && e.g.ph!=="count" ? 0 : 1 / Math.max(d, 1);
-      for (const ev of net.frame(now, rt, mx * k, my * k, send)) event(ev);
+      const events=net.frame(now, rt, mx * k, my * k, send);
+      if (hold && now>=halt.until) letGo(rt);
+      if (slip && !(slip.k=Math.max(0,1-(now-slip.at)/CATCH))) slip=null;
+      for (const ev of events) event(ev);
       if (!net.show) return;
+      fx.sh=tremor();
       camera(rt);
       if (net.my && !net.fallen[me]) {
         net.view=v;
@@ -857,6 +913,8 @@ export function tank(e) {
       scene(x, net.show);
       x.restore(); hud(x, net.show, W, H);
       x.save(); x.translate(...off); tags(x,net.show); x.restore();
+      // 命中那一格照常畫完，下一格起才凍住。
+      if (!hold && now<halt.until) grip();
     }
   };
 }

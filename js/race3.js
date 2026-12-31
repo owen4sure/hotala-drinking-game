@@ -43,13 +43,14 @@ export function chaseView(e, m, color) {
   const wheel = pool(new T.CylinderGeometry(.5,.5,1,14),60), disc = pool(new T.CircleGeometry(.5,128),100);
   const flame = pool(new T.CylinderGeometry(0,.5,1,8),48,keep(new T.MeshBasicMaterial()));
   const frame = new T.Matrix4(), base = new T.Object3D();
+  let white = false;
   function anchor(p,h,a,lean=0,pitch=0,scale=1) {
     base.position.set(p.y,h,-p.x); base.rotation.set(pitch,-a,lean,"YXZ"); base.scale.setScalar(scale); base.updateMatrix();
   }
   function part(mesh,c,x,y,z,w,h,d,rx=0,rz=0,ry=0) {
     obj.position.set(x,y,z); obj.scale.set(w,h,d); obj.rotation.set(rx,ry,rz); obj.updateMatrix();
     frame.multiplyMatrices(base.matrix,obj.matrix);
-    mesh.setMatrixAt(mesh.count,frame); mesh.setColorAt(mesh.count++,tint.set(c));
+    mesh.setMatrixAt(mesh.count,frame); mesh.setColorAt(mesh.count++,tint.set(white?"#ffffff":c));
   }
   const box = (...args) => part(cube,...args), orb = (...args) => part(ball,...args);
   // 招牌共用圖集，每塊只佔兩個三角形。
@@ -143,12 +144,15 @@ export function chaseView(e, m, color) {
   function scooter(p,focus,h,time){
     p.drawn=true;
     const q=p.q, c=color(q), power=q[16] && !calm ? q[17] || 1 : 0;
-    anchor(p,h,p.a);
+    // 挨撞時只有車的圖閃白、彈開，鏡頭和名牌仍照原位置。
+    const hop=p.hop>0 ? p.hop*p.hop : 0, at=hop ? {x:p.x+p.hopX*hop,y:p.y+p.hopY*hop} : p;
+    white=p.flash>0;
+    anchor(at,h,p.a);
     part(disc,focus?gold:c,0,.9,0,G.R*2,G.R*2,1,-Math.PI/2);
     part(disc,ink,0,1,0,46,46,1,-Math.PI/2);
     for(const z of [-G.AXLE,G.AXLE])part(wheel,ink,0,10,z,20,9,20,0,Math.PI/2);
     box(ink,0,14,0,9,7,57);
-    anchor(p,h,p.a,calm?0:-q[25]*.68-(p.lean||0)*.24+(p.pop||0)*.12*Math.sin(time*60));
+    anchor(at,h,p.a,calm?0:-q[25]*.68-(p.lean||0)*.24+(p.pop||0)*.12*Math.sin(time*60));
     if(power){base.scale.z=1+.046*power; base.updateMatrix();}
     orb(c,0,18,5,35,21,45);box(ink,0,26,3,30,6,34);
     box(c,0,26,-18,26,24,9);box(ink,0,38,-18,46,3,4);
@@ -172,6 +176,7 @@ export function chaseView(e, m, color) {
       part(flame,power===3?"#1ecfe7":power===2?"#ff4716":"#ffac13",i*13,11,26+length/2,17,length,16,Math.PI/2);
       part(flame,power===3?"#f6ffff":"#fff58a",i*13,14,25+length*.34,11,length*.68,12,Math.PI/2);
     }
+    white=false;
   }
   let yaw,focus,zoom=0,low=stage.low,bad=0,size="",lost=false;
   const loss=()=>{lost=true;};canvas.addEventListener("webglcontextlost",loss);
@@ -204,8 +209,9 @@ export function chaseView(e, m, color) {
       const dist=254+18*zoom+grid*155, rise=162+63*edge+7*zoom+grid*284;
       const center=grid && L.length>1 ? L.reduce((sum,b)=>sum+b.along-s,0)/L.length*grid : 0;
       cam.aspect=W/H;cam.fov=54+zoom*11+Math.max(0,2-W/H)*14;cam.updateProjectionMatrix();
-      cam.position.set(p.y-Math.sin(yaw)*dist,h+rise,-p.x+Math.cos(yaw)*dist-center);
-      cam.lookAt(p.y+Math.sin(yaw)*(194-grid*144),h+13,-p.x-Math.cos(yaw)*(194-grid*144)-center);
+      const [ox,oy]=calm?[0,0]:e.fx.off(), sx=ox*Math.cos(yaw), sz=ox*Math.sin(yaw);
+      cam.position.set(p.y-Math.sin(yaw)*dist+sx,h+rise+oy,-p.x+Math.cos(yaw)*dist-center+sz);
+      cam.lookAt(p.y+Math.sin(yaw)*(194-grid*144)+sx,h+13+oy,-p.x-Math.cos(yaw)*(194-grid*144)-center+sz);
       cam.updateMatrixWorld();
       const visible=u=>delta(u,s)>-160-grid*120 && delta(u,s)<(low?850:1450);
       for(const a of shops)if(visible(a.s) && delta(a.s,s)>55 &&

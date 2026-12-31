@@ -336,7 +336,13 @@ export class Live {
       if (w.ev.length || this.n % 3 === 0 || U.done(w)) this.out({ t: "w", k: "sumo", at: now - Math.round(this.due * 1000), ...this.frame() });
       if (U.done(w)) this.finish();
     } else if (this.kind === "tug") {
-      TU.step(w, dt); if (w.ev.length || this.n % 3 === 0 || TU.done(w)) this.out({ t: "w", k: "tug", at: now, ...(w.win!==null ? this.announce(TU.snap(w)) : this.standings(TU.snap(w))) }); if (TU.done(w)) this.finish();
+      TU.step(w, dt);
+      if (w.ev.length || this.n % 3 === 0 || TU.done(w)) {
+        const m=w.win!==null ? this.announce(TU.snap(w)) : this.standings(TU.snap(w));
+        if (m.verdict) m.verdict.edge=this.decision.result.edge;
+        this.out({ t: "w", k: "tug", at: now, ...m });
+      }
+      if (TU.done(w)) this.finish();
     } else if (this.kind === "shout") {
       SH.step(w, dt); if (w.ev.length || this.n % 5 === 0) this.out({ t: "w", k: "shout", at: now, ...(w.win!==null ? this.announce(SH.snap(w)) : this.standings(SH.snap(w))) }); if (SH.done(w)) this.finish();
     }
