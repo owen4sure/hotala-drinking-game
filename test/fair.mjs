@@ -444,6 +444,8 @@ function simulation(k,n,opt) {
   assert(L.w,k);
   return {T,L};
 }
+// 這段的賽車情境看亂數。固定起點，加新遊戲才不會換掉原本驗的局面。
+seed = 3603974017;
 for (const k of games.filter(k => GAMES[k].live)) {
   const {T,L} = simulation(k,4,0);
   for (let n=0;n<2400 && L.w;n++) { now+=100; L.loop(); }

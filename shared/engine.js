@@ -17,7 +17,7 @@ const rnd32 = () => crypto.getRandomValues(new Uint32Array(1))[0];
 export const LAWMAX = 2, LEAD = 90000, WAIT = 15000;
 const party = ["king","mine","bottle","bomb","shrimp","stroke","chain","draw"];
 // 第九十三版的按鍵、拍點或場地已無法和新裁判對照。
-const changed93 = new Set("sumo seat tag floor tug race2 timer bowl gate raid mine stroke king shrimp likely deep chain bottle know never minor dodge draw".split(" "));
+const changed93 = new Set("sumo seat tag floor tug race2 timer bowl gate nine raid mine stroke king shrimp likely deep chain bottle know never minor dodge draw".split(" "));
 export const incompatible93 = k => changed93.has(k) || GAMES[k]?.score || GAMES[k]?.tableTalk ||
   ["sneak","gossip","letter","sign"].includes(k);
 
@@ -38,7 +38,7 @@ export const PLANS = [
 // 只記已結算的公開結果，不留題目和選票
 // 有倒數、漏交會被罰的階段
 const TAIL = { order:["play"], sneak:["night","vote"], haunt:["ask"], raid:["ask"], far:["guess"], fib:["write","vote"],
-  bottle:["choose","card"], mine:["play"], gate:["bet"], bowl:["roll"], liar:["bid"], shrimp:["bet"] };
+  bottle:["choose","card"], mine:["play"], gate:["bet"], nine:["pick"], bowl:["roll"], liar:["bid"], shrimp:["bet"] };
 const nightIndex = S => Math.floor(S.at / 86400000) + Math.floor(S.at / 60000) % 1440;
 const minutes = (S, now) => (now - S.at) / 60000;
 export function pace(S, now = Date.now()) {
@@ -599,6 +599,7 @@ export class Table {
     const idle = !!S.idleUntil, lose = this.roster.filter(i => i !== last && !this.P(i)?.bot);
     const top=[];
     const winner = S.cup ? S.side[last] : null;
+    const sips = S.game === "nine" && g.sum; // 九疊牌局中已記多口，提早收桌也要寫對
     for (const key of Object.keys(g)) if (!["r","ph","since","seed","ids","order","A","B","tms","retryIdle"].includes(key)) delete g[key];
     Object.assign(g, { v:{}, early:1, top, tab:[], sc:[], taps:{}, lose:[] });
     if (d.judged || d.live || d.score) g.departed=this.departed();
@@ -606,7 +607,8 @@ export class Table {
     if (!last && fixed.size) {
       const pending=[...fixed].filter(i=>!S.hit?.includes(i));
       if (pending.length) this.drink(pending,1,"已判定");
-      return this.end({partial:true,lose:[...S.hit],winner:null});
+      if (sips) S.hit.sort((a,b)=>sips[b]-sips[a]);
+      return this.end({partial:true,lose:[...S.hit],winner:null,...(sips && {n:sips[S.hit[0]],ns:Object.fromEntries(S.hit.map(i=>[i,sips[i]]))})});
     }
     if (idle || !last) {
       this.moved();
@@ -625,6 +627,7 @@ export class Table {
   // 滿八口或連局被點名，多口改成一口
   amount(id, n) {
     const S = this.S;
+    if (S.game === "nine") return n; // 老闆指定：疊幾張就喝幾口，不減量
     if (n > 1 && S.game !== "mine" && S.game !== "bomb") return 1;
     return n > 1 && (this.P(id)?.sips >= 8 || !S.cup && S.g && S.g.ph !== "end" && S.historyBook?.chain?.[id]) ? 1 : n;
   }
@@ -1279,7 +1282,7 @@ export class Table {
         return true;
       }
       if (!(S.game==="dodge" && g.paused) && (g.party || S.mode === "room" || d.ballot || S.game === "deep") && this.now() - g.since < 2000) return false;
-      if (!(S.game==="dodge" && g.paused) && (g.lastHere || g.forfeit || S.cup || d.score || ["react","slide","timer","tug","shrimp","liar","bowl","gate","far","king","bottle","raid","haunt","spy","draw","sneak","chain","stroke"].includes(S.game)) && (g.lastHere || g.forfeit || S.cup || x !== "skip") && !this.P(p).bot && this.now() - g.since < 2000) return false;
+      if (!(S.game==="dodge" && g.paused) && (g.lastHere || g.forfeit || S.cup || d.score || ["react","slide","timer","tug","shrimp","liar","bowl","gate","nine","far","king","bottle","raid","haunt","spy","draw","sneak","chain","stroke"].includes(S.game)) && (g.lastHere || g.forfeit || S.cup || x !== "skip") && !this.P(p).bot && this.now() - g.since < 2000) return false;
       if (S.mode === "room") {
         if (x === "all") { if (!boss || this.now() - g.since < WAIT) return false; }
         else { if (g.rdy?.[p]) return false; (g.rdy ??= {})[p] = 1; if (!this.ready()) return true; }

@@ -27,7 +27,7 @@ async function version(root) {
 }
 const before=await version(old), after=await version(".");
 const keys=Object.keys(after.GAMES), removed=Object.keys(before.GAMES).filter(k=>!keys.includes(k));
-assert.equal(keys.length,52);
+assert.equal(keys.length,53);
 assert.deepEqual(removed.sort(),["cipher","shout","wave"]);
 assert.equal(readFileSync(old+"/worker/schema.sql","utf8"),readFileSync("worker/schema.sql","utf8"));
 let now=1e12,seed=930165;
@@ -425,7 +425,7 @@ async function clients(){
 }
 await clients();
 Date.now=real;Math.random=random;crypto.getRandomValues=values;
-assert.equal(ends.size,52);
+assert.equal(ends.size,52); // 九疊牌是新增的，舊版沒有
 const directlyPlayable=rows.filter(r=>!r.legacy&&!r.loaded&&r.ph==="end"&&r.m.S.g).map(r=>r.k);
 assert(rows.some(r=>r.k==="slide"&&!r.legacy&&!r.loaded&&r.ph==="roll"&&r.m.S.game==="talk92"&&!r.m.S.g));
 assert.deepEqual(directlyPlayable,"brawl splash tank gun snake react liar spy haunt far bomb".split(" "));

@@ -191,8 +191,8 @@ function threeRounds(t) {
     t.rnd=rnd;
     assert.equal(g.ph,"flip");
     assert.equal(g.outs[id],"post");
-    assert.equal(g.delta[id],[-6,0,-9][rd-1]);
-    assert.equal(g.pt[id],[-6,-6,-15][rd-1]);
+    assert.equal(g.delta[id],[-2,-1,-1][rd-1]);
+    assert.equal(g.pt[id],[-2,-3,-4][rd-1]);
     now=g.due; t.pump();
   }
   assert.equal(g.ph,"end");

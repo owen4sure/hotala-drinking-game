@@ -201,7 +201,8 @@ const quickLook = {
   splash:"路口放球堵對手，轉彎躲十字水花",slide:"全桌一起滑，被撞下桌扣分",dodge:"搶飯糰，瞄準放手就丟",far:"猜整數，比誰離答案最近",haunt:"搶先答對能多走一步",
   never:"匿名回答，猜全桌幾人做過",minor:"猜哪邊人多，同票抽一邊",likely:"點最像的朋友，同票抽免喝籤",
   know:"主角先選，猜他選了什麼",deep:"聊完再換題，還想聊就按等等",
-  raid:"喊好誰擋，剩下的人打",sneak:"抬頭看大家的手，抓偷喝的賊",bowl:"留著收手，整碗最多再擲兩次",gate:"門越寬，射中賺越多，不射拿越少",
+  raid:"喊好誰擋，剩下的人打",sneak:"抬頭看大家的手，抓偷喝的賊",bowl:"留著收手，整碗最多再擲兩次",gate:"看自己兩張牌，猜第三張落不落中間",
+  nine:"點一疊猜大小，猜錯照張數喝",
   liar:"按住偷看，一點萬用",timer:"看到開再數，到點按停",tug:"橫拿跟鼓點，八拍後連點五秒"
 };
 const miniPreview={
@@ -228,7 +229,7 @@ const Old = () => {
     ${s.me===s.S.host && !s.screen ? html`<button class="b mt" onClick=${() => s.act("menu")}>換一款</button>` : html`<button class="b mt" onClick=${() => location.reload()}>重新整理</button>`}</div>`;
   return html`<div class="bar"><${Ic} n="back" l="回首頁" on=${() => stand()}/><h1>要更新</h1></div><div class="gap" data-stage></div><div class="pan c"><h2>這款是新遊戲</h2><p>你的版本比較舊，更新一下就能一起玩。座位會幫你留著。</p><button class="b mt" onClick=${() => location.reload()}>更新，回到這桌</button></div>`;
 };
-const tableGames = new Set(["bowl", "liar", "gate", "far", "king", "bottle", "shrimp"]);
+const tableGames = new Set(["bowl", "liar", "gate", "nine", "far", "king", "bottle", "shrimp"]);
 const later = S => { const f = SIPWAIT[S.game], w = typeof f === "function" ? f(S.g || {}) : f ?? 350; return S.g?.ph !== "end" ? w : holds(S.game) && !S.g.void ? HOLD + 1700 : Math.max(w, HOLD); }; // 先看懂為什麼，再跳喝酒畫面
 function onState(s) {
   if (s.fan && s.my) { const l = s.my.last, id = l?.id || null; if (App.fanL === undefined || App.fanS !== s) { App.fanS = s; App.fanL = id; } else if (id !== App.fanL) { App.fanL = id; setTimeout(() => { if (App.sess !== s) return; sfx(l.n ? "win" : "bad"); toast(l.n ? `猜中了，加 ${l.n} 分` : "沒猜中，再猜下一個"); }, 900); } }
@@ -280,8 +281,8 @@ function onState(s) {
   if (id === lastSip) return;
   lastSip = id;
   if (!id || s.screen && S.game === "minor") return;
-  if(S.game==="bottle" && S.sip.paid) {
-    if(stage.ok) stage.liftCup(S.sip.who[0]);
+  if((S.game==="bottle" || S.game==="nine") && S.sip.paid) {
+    if(stage.ok && S.game==="bottle") stage.liftCup(S.sip.who[0]);
     Mc.tell(s,S.sip);
     return;
   }
@@ -432,7 +433,7 @@ const aliases = {
   run:"走直線 酒醉走路 走回家", rush:"忙中出錯 手速挑戰 反應力", roach:"小強 拍蟑螂 打小強", catch:"接豆子 撿毛豆 接菜",
   stack:"疊疊樂 疊高高 疊籠子", bang:"敲碗公 打碗 節奏敲碗", tray:"端盤子 平衡 端啤酒", order:"記菜名 點餐 記憶點菜",
   react:"搶酒杯 比反應 搶杯子", tug:"拉繩子 拔河比賽 拉鋸", timer:"默數 計時 數秒", liar:"大話骰 吹牛 骰盅 骰子",
-  bowl:"十八仔 十八豆 擲骰子", gate:"射門 撞柱 夾牌", spy:"臥底 白板 誰是卧底", sneak:"抓小偷 偷喝酒 偷酒",
+  bowl:"十八仔 十八豆 擲骰子", gate:"射門 撞柱 夾牌", nine:"九宮格 猜大小 比大小 疊牌 撲克牌", spy:"臥底 白板 誰是卧底", sneak:"抓小偷 偷喝酒 偷酒",
   haunt:"找替死鬼 抓替身 交替", raid:"打王 打魔王 打酒桶", far:"比大小 差多少 猜數字", stroke:"冒牌畫家 假畫家 接力畫 畫畫 畫圖",
   fib:"瞎掰王 說謊大賽 唬爛", bottle:"轉瓶子 真心話大冒險 轉酒瓶", bomb:"傳炸彈 炸彈接龍 燙手山芋", mine:"踩地雷 掃雷 地雷酒",
   king:"國王遊戲 抽國王 國王命令", shrimp:"賭蝦 跑蝦 蝦子賽跑", draw:"你畫我猜 畫畫猜題 猜圖 畫圖 畫家", chain:"傳話 畫畫接龍 傳聲筒",
@@ -832,7 +833,7 @@ function Rules({ c, k, playOnly, brief }) {
     <details key=${k} class="ruleMore" open=${App.openRules === k} onToggle=${toggle}>
     <summary>看其他規則</summary>
     ${list(steps.slice(3))}
-    ${c.S.slow && !d.live && !d.score && !["mine","draw","stroke","chain","spy","king","shrimp","gate","bowl","bottle","brow", "react", "timer", "bomb"].includes(k) && html`<p class="ruleNote">這桌選了「慢慢來」，作答秒數看倒數。</p>`}
+    ${c.S.slow && !d.live && !d.score && !["mine","draw","stroke","chain","spy","king","shrimp","gate","nine","bowl","bottle","brow", "react", "timer", "bomb"].includes(k) && html`<p class="ruleNote">這桌選了「慢慢來」，作答秒數看倒數。</p>`}
 
     </details>`;
 }
@@ -879,7 +880,7 @@ function Intro({ c }) {
       <div class="foot go">${c.boss ? html`<button class="b" disabled=${n > d.max || n < d.min || lone(c, k)} onClick=${() => { sfx("ok"); c.act("start"); }}>${n < d.min ? `還差 ${d.min - n} 人` : lone(c, k) ? "請先分隊" : N ? `上菜，${N.p[N.i][1]} 回合` : k==="tug"?"橫拿開始":"開始"}</button>${!N && menuKeys.some(x => x !== k && !whyNot(c, x, n)) && html`<button class="b pap" onClick=${() => { drawDish(c, menuKeys); }}>隨機換款</button>`}` : html`<${Dots}>${teamMode(c.S, k) === "pick" && n >= teamMin(k) ? "可先換隊，" : ""}等${c.raw(c.S.host)}按開始<//>`}</div></div>`;
 }
 const handTask = {
-  gate: { bet: "看兩張牌，選射或不射" }, bowl: { roll: "選留著或再擲" },
+  gate: { bet: "看兩張牌，押幾分或不射" }, bowl: { roll: "選留著或再擲" },
   liar: { bid: "看骰子，猜全桌有幾顆" },
   spy: { talk:"寫線索，別寫答案", word: "記住自己的詞", vote: "選好再按投他" }, stroke: { word: "記住題目", draw: "畫一筆", vote: "點你懷疑的畫家" },
   shrimp:{bet:"押一隻蝦"},king:{king:"選題叫號",do:"輪流演完再投票"},
@@ -910,7 +911,7 @@ const reveal = { fib: "seal", spy: "card", stroke: "seal", draw: "settle", ciphe
 const resultDelay = { timer: 2150, far: 120, bowl: 450, spy: 740, liar: 2000, sheep: 950, mine: 660 };
 // 只對已公開且需要本人操作的回合提示。
 const turns = {
-  liar: ["bid"], gate: ["bet"], spy: ["talk"],
+  liar: ["bid"], gate: ["bet"], nine: ["pick"], spy: ["talk"],
   draw: ["draw"], mine: ["play"],
   king: ["king"], sheep: ["play", "check"], wave: ["clue"]
 };
@@ -955,6 +956,10 @@ function useShow(c, stay) {
         at(650,"whoosh");
         at(960,g.out==="in"?"goal":g.out==="post"?"boom":"tap");
       }
+    }
+    if (k==="nine" && g.ph==="flip" && g.last) {
+      at(0,"card");
+      at(320,g.last.ok?"ding":"slam",!g.last.ok && g.last.p===c.me?"result":null);
     }
     if (k==="sheep" && (g.ph==="show" || g.ph==="flip")) {
       const last=g.log?.[g.log.length-1];
@@ -1130,7 +1135,7 @@ function EarlyResult(c) {
   const g = c.g;
   return html`<div class="gap"></div><div class="pan">
     <div class="c" role="status"><h2>${g.partial ? "只算已判定的結果" : g.strokeReason ? g.strokeReason+"，這局不算" : g.forfeit ? "中途離席，判負" : g.legacy ? (g.void==="few" ? "規則已更新，這局不算" : "這局已結束") : g.timeout ? "時間到" : g.void === "few" ? "參與人數不足，這局不算" : g.void ? g.void==="idle"?"沒人動，這局不算":"平手，這局不算" : c.nm(g.lastHere) + " 留到最後，贏了"}</h2>
-    ${g.lose.length > 0 && html`<p>${c.names(g.lose)} 喝一口</p>`}</div>
+    ${g.lose.length > 0 && html`<p>${c.S.game==="nine" && g.ns ? g.lose.map(i=>c.nm(i)+"喝 "+g.ns[i]+" 口").join("、") : c.names(g.lose)+" 喝一口"}</p>`}</div>
     ${!g.void && GAMES[c.S.game].score && g.top.length > 0 && html`<ul class="li">${g.top.map(([i,n]) => html`<li>${c.nm(i)}<em>${n}</em></li>`)}</ul>`}
     </div>${c.settled && !c.sess.screen && html`<${ResultDock} c=${c}/>`}`;
 }
@@ -1337,7 +1342,7 @@ function Tv({ c }) {
     </section></div>${ctl}`;
   if (S.game==="timer" && g && !g.early) return html`<div class="readTV"><h1>${t}</h1><${V} key=${S.game} ...${c}/></div>${ctl}`;
   if (live) return html`<div class="tva"><${V} key=${S.game} ...${c}/></div>${ctl}`;
-  return html`<div class=${S.rcp ? "tvp closingTv" : g && ["gate","bowl","shrimp"].includes(S.game) ? "tvp tableBroadcast" : "tvp"} data-round=${g?.ph} style=${`--z:${z}`}><div data-stage class="tvs"></div>${home ? html`<h1 class="tvh"><span>呼</span><span>乾</span><span>啦</span></h1><div class="gap"></div><div class="pan c"><h2>${L.length < 2 ? "拿手機掃碼入座" : `${L.length} 個人到了`}</h2><p>${L.length < 2 ? `或在首頁輸入桌號 ${S.code}` : `等房主 ${c.raw(S.host)} 挑遊戲`}</p>${L.length < 2 ? html`<${QR} t=${url(S.code)}/><div class="c num" style="letter-spacing:.14em;text-indent:.14em;color:var(--red)">${S.code}</div>` : html`<ul class="li">${rank.slice(0, 12).map(p => html`<li key=${p.id}><img class="cup" src=${pic(p.av)} alt=""/><span>${p.name}</span><em>${p.rounds ? `贏 ${p.wins}　喝 ${drank(p)}` : "剛坐下"}</em></li>`)}</ul>${rank.length > 12 && html`<p>還有 ${rank.length - 12} 個人</p>`}`}</div>` : S.rcp ? html`<${Bill} c=${c}/>` : g ? html`<div class="tvt">${t}${g.ph === "end" && (!["fib","bowl"].includes(S.game) || c.settled) && html`<${Drinkers} c=${c}/>`}</div><${V} key=${S.game} ...${c}/>` : S.lob ? html`<${Intro} c=${c}/>` : html`<${Cup} c=${c}/>`}</div>${!S.rcp && !(home && L.length < 2) && join}${ctl}`;
+  return html`<div class=${S.rcp ? "tvp closingTv" : g && ["gate","nine","bowl","shrimp"].includes(S.game) ? "tvp tableBroadcast" : "tvp"} data-round=${g?.ph} style=${`--z:${z}`}><div data-stage class="tvs"></div>${home ? html`<h1 class="tvh"><span>呼</span><span>乾</span><span>啦</span></h1><div class="gap"></div><div class="pan c"><h2>${L.length < 2 ? "拿手機掃碼入座" : `${L.length} 個人到了`}</h2><p>${L.length < 2 ? `或在首頁輸入桌號 ${S.code}` : `等房主 ${c.raw(S.host)} 挑遊戲`}</p>${L.length < 2 ? html`<${QR} t=${url(S.code)}/><div class="c num" style="letter-spacing:.14em;text-indent:.14em;color:var(--red)">${S.code}</div>` : html`<ul class="li">${rank.slice(0, 12).map(p => html`<li key=${p.id}><img class="cup" src=${pic(p.av)} alt=""/><span>${p.name}</span><em>${p.rounds ? `贏 ${p.wins}　喝 ${drank(p)}` : "剛坐下"}</em></li>`)}</ul>${rank.length > 12 && html`<p>還有 ${rank.length - 12} 個人</p>`}`}</div>` : S.rcp ? html`<${Bill} c=${c}/>` : g ? html`<div class="tvt">${t}${g.ph === "end" && (!["fib","bowl"].includes(S.game) || c.settled) && html`<${Drinkers} c=${c}/>`}</div><${V} key=${S.game} ...${c}/>` : S.lob ? html`<${Intro} c=${c}/>` : html`<${Cup} c=${c}/>`}</div>${!S.rcp && !(home && L.length < 2) && join}${ctl}`;
 }
 // 同名、舊的那支已經斷線：多半是換了手機
 const twins = c => !c.boss || c.sess.mode !== "room" || !canMerge(c.S) ? [] : c.S.players.filter(o => (!o.on || o.off) && (o.rounds || o.sips)).map(o => [o, c.S.players.find(n => n !== o && n.on && !n.off && n.nm && n.nm === o.nm)]).filter(L => L[1]);
@@ -1478,7 +1483,7 @@ function Root() {
       const b = el?.getBoundingClientRect();
       const small = !wide && b && (!S?.game || S.g?.ph === "end") && b.height < 50;
       // 交接和開牌都只畫牌桌，不在按開始時編譯背景。
-      const tableOnly=S?.g && (S.game==="bowl" || S.game==="gate") && (S.g.ph!=="end" || root.querySelector(".finalDish"));
+      const tableOnly=S?.g && (S.game==="bowl" || S.game==="gate" || S.game==="nine") && (S.g.ph!=="end" || root.querySelector(".finalDish"));
       const flat = S?.g && S.g.ph !== "end" && ["liar","shrimp"].includes(S.game);
       stage.hidden = bill || !!tableOnly || small || !b?.width || b.bottom <= 0 || b.top >= innerHeight || b.right <= 0 || b.left >= innerWidth ||
         !!stage.drawn && (flat || !!S?.rcp || App.page === "night" || document.documentElement.classList.contains("no3d"));

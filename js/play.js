@@ -3,7 +3,7 @@ import { raceScore, raceTime } from "./race3.js";
 import { clearSprites, canvasLoop, tableHidden } from "./fx.js";
 import { replayLine, botVerdict, places, noLoss, teamScores, reason, verdictTitle } from "./seen.js";
 import { h, html, useState, useEffect, useLayoutEffect, useRef } from "../vendor/preact.js";
-import { countSeconds, finalRows, miniText, runText, GAMES, has, bidOk, minBid, prize, sibala } from "../shared/games.js";
+import { countSeconds, finalRows, miniText, runText, GAMES, has, bidOk, minBid, ANTE, sibala } from "../shared/games.js";
 import { threeCup, teamName, teamMode, regroup, optionAllowed, WAIT } from "../shared/engine.js";
 
 import { FIGHTERS, FK, MAPS, GMAPS } from "../shared/arena.js";
@@ -476,6 +476,8 @@ function roundScores({ S, g }) {
   });
   if (k==="minor" && g.q) return (g.order || Object.keys(g.v)).map(i=>[i,g.q[g.v[i]]]);
   if (k==="know" && g.t && g.ids) return g.ids.map(id=>[id,id===g.t?"主角":g.miss?.includes(id)?"沒猜":g.allWrong || (g.bottom || g.lose).includes(id)?"猜錯":"猜中"]);
+  // 真人的口數寫在右邊那格，電腦的另外標明。
+  if (k==="nine" && g.sum) return nineOrder(g).map(id=>[id,g.sum[id] && !g.lose?.includes(id)?"電腦代喝 "+g.sum[id]+" 口":""]);
   const values = {bowl:g.points,gate:g.pt,likely:g.totals,far:g.no}[k];
   if (values) return Object.entries(values).sort((a,b)=>k==="far" ? Math.abs(a[1]-g.a)-Math.abs(b[1]-g.a) : b[1]-a[1])
     .map(([id,v])=>[id,k==="far"?"猜 "+v:v+({bowl:" 點",likely:" 票"}[k] || " 分")]);
@@ -501,6 +503,69 @@ function roundScores({ S, g }) {
   });
 }
 
+// 九疊牌：喝最多的排最前面。
+const nineOrder = g => g.ids.slice().sort((a,b)=>g.sum[b]-g.sum[a]);
+function nineTitle(c) {
+  const {g}=c, high=Math.max(0,...Object.values(g.sum)), top=g.ids.filter(i=>g.sum[i]===high);
+  if (!high) return "這局沒人喝";
+  return (top.length>2?top.length+" 人都":top.map(c.raw).join("、"))+"喝最多，"+(top.length>1?"各 ":"")+high+" 口";
+}
+function NinePiles({c}) {
+  const {g,me}=c, left=useLeft(c), [draft,setDraft]=useState({r:0,list:[],sent:0});
+  const ranks="A 2 3 4 5 6 7 8 9 10 J Q K".split(" "), word={up:"大",down:"小"};
+  const end=g.ph==="end", pick=g.ph==="pick", last=g.ph==="flip"?g.last:null;
+  const mine=pick && g.t===me && !c.sess.screen;
+  // 自己的手指最準，不等伺服器回傳；重新連線才拿桌上那份。
+  const own=draft.r===g.r?draft:{r:g.r,list:g.sel || [],sent:0};
+  const list=mine?own.list:pick?g.sel || []:last?g.q:[];
+  const ask=mine ? list.find(z=>!z[1]) || (list.length===1 ? list[0] : null) : null;
+  const ready=list.length>0 && list.every(z=>z[1]), top=i=>g.piles[i].c[g.piles[i].c.length-1];
+  useEffect(()=>{
+    if (!draft.sent) return;
+    // 線路漏掉這一手時，兩秒後按鈕會回來。
+    const h=setTimeout(()=>setDraft(d=>({...d,sent:0})),2000);
+    return ()=>clearTimeout(h);
+  },[draft.sent]);
+  const go=next=>{ setDraft({r:g.r,list:next,sent:own.sent+1}); sfx("card"); c.act("flip",next); };
+  const save=next=>{ setDraft({r:g.r,list:next,sent:0}); sfx("tap"); c.act("sel",next); };
+  const tap=i=>{ if (!own.sent) save(list.some(z=>z[0]===i)?list.filter(z=>z[0]!==i):[...list,[i,null]]); };
+  const guess=v=>{
+    if (!ask || own.sent) return;
+    const next=list.map(z=>z===ask?[z[0],v]:z);
+    // 只選一疊，點大小就直接翻。
+    if (next.length===1) go(next); else save(next);
+  };
+  const who=c.raw(g.t), dry=c.P(g.t)?.dry?"飲料":"";
+  const say=last ? last.ok ? "翻到 "+ranks[last.card%13]+"，猜對了" :
+      last.sip ? c.raw(last.p)+"喝 "+last.sip+" 口"+dry : "翻到 "+ranks[last.card%13]+"，這疊收掉" :
+    !mine ? list.length ? who+"選了 "+list.length+" 疊" : "等"+who+"選牌" :
+    own.sent ? "翻牌中" : !list.length ? "點一疊，猜下一張大或小" :
+    ready && list.length>1 ? "猜好 "+list.length+" 疊了，翻牌吧" : "下一張比 "+ranks[top(ask[0])%13]+" 大還是小？";
+  const note=last ? last.auto ? "時間到，自動選一疊" : last.ok ? "這疊變 "+(last.n+1)+" 張" :
+      "翻到 "+ranks[last.card%13]+"，猜"+word[last.dir]+"猜錯" : "猜錯就喝那疊的張數";
+  return html`<section class=${"banquet nineGame"+(end?" nineEnd":last?last.ok?" nineHit":" nineMiss":"")}>
+    ${end?html`<div class="dishResult"><div class="c" role="status"><h2>${nineTitle(c)}</h2><p>猜錯那疊有幾張，就喝幾口</p></div><${Next} c=${c} t="再翻一局"/></div>`:
+    html`<div class="nineHead"><b class=${[...who].length>5 && !mine?"long":""}>${mine?"輪到你":"輪到 "+who}</b><span>公牌 ${g.left} 張</span>${pick && g.endAt>0 && html`<em class=${left<=3?"late":""}>${left} 秒</em>`}</div>`}
+    <div class="nineGrid">${g.piles.map((z,i)=>{
+      const shown=last?.i===i, dead=z.out>0 && !shown, at=list.find(q=>q[0]===i), mark=shown?last.dir:at?.[1];
+      const n=shown && !last.ok?last.n:z.c.length;
+      return html`<button key=${i} disabled=${!mine || dead} aria-pressed=${!!at}
+        aria-label=${dead?"第 "+(i+1)+" 疊收掉了":"第 "+(i+1)+" 疊，"+ranks[top(i)%13]+"，"+n+" 張"}
+        class=${"ninePile"+(dead?" dead":"")+(at?" chosen":"")+(ask && ask[0]===i?" asking":"")+(shown?last.ok?" hit":" miss":"")} onClick=${()=>tap(i)}>
+        <${PaperCard} key=${dead?"back":top(i)} value=${dead?null:top(i)}/>
+        <span>${dead?html`<small>收掉</small>`:html`<strong>${n}</strong><small>張</small>${(at || shown) && html`<em>${word[mark] || "？"}</em>`}`}</span>
+      </button>`;
+    })}</div>
+    ${!end && html`<strong class="nineSay" role="status">${say}</strong>`}
+    ${!end && (mine ? html`<div class="row">
+      ${["up","down"].map(v=>html`<button key=${v} class="b pap" disabled=${!ask || own.sent>0} onClick=${()=>guess(v)}>${word[v]}</button>`)}
+      ${(list.length>1 || ready) && html`<button key="go" class="b" disabled=${!ready || own.sent>0} onClick=${()=>go(list)}>翻牌</button>`}</div>` :
+      html`<div class="nineNote">${note}</div>`)}
+    <div class=${g.ids.length===2?"tableList tablePair":"tableList"}>${(end?nineOrder(g):g.ids).map(i=>html`<div key=${i} class=${end?g.sum[i]?"loss":"":i===g.t?"yourSeat":""}>
+      <span>${c.raw(i)}</span><b>${g.sum[i]} 口</b></div>`)}</div>
+  </section>`;
+}
+
 function wholeSide(g,ids){
   return [g.A,g.B].some(team=>team?.length===ids.length&&team.every(id=>ids.includes(id)));
 }
@@ -523,6 +588,7 @@ export function RoundSummary({c,more}) {
   const counts=new Set([...due].map(amount));
   let title=due.size ? who+(counts.size>1?"分別喝":(due.size>1?"各":"")+"喝"+SIPS([...counts][0])) :
     k==="likely" && c.local ? "最多人指的喝一口" : noLoss(c,g);
+  if (k==="nine" && g.sum && !g.void) title=nineTitle(c);
   let why = sip?.why || g.why || "";
   if (g.scoreTie) why="成績全部一樣";
   else if (due.size) {
@@ -569,7 +635,7 @@ export function RoundSummary({c,more}) {
   }
   if (k==="gate" && g.rd===3 && g.pt && !g.early && !g.void && !g.idleLoss && !g.forfeit && !g.nap?.length && !g.ex?.length && !g.departed?.length) {
     const low=Math.min(...Object.values(g.pt));
-    why=g.scoreTie?"三輪同分，免喝":"三輪最低 "+low+" 分"+(g.botLast?"，電腦代喝":g.bottom?.length>1?"，並列一起喝":"");
+    why=g.scoreTie?"三輪同分，免喝":"三輪最低 "+(low<0?"−"+-low:low)+" 分"+(g.botLast?"，電腦代喝":g.bottom?.length>1?"，並列一起喝":"");
   }
   let fact="";
   if (k==="gun" && !g.void && !g.forfeit) {
@@ -1000,40 +1066,45 @@ export const VIEW = {
     const {g,me}=c, ranks="A 2 3 4 5 6 7 8 9 10 J Q K".split(" "),lo=g.a%13,hi=g.b%13,left=useLeft(c);
     const flip=g.ph==="flip", end=g.ph==="end";
     const mine=g.ids?.includes(me) && !c.sess.screen && !(c.local && flip);
+    const [tap,setTap]=useState(null);
     const points=i=>g.pt[i];
     const last=Math.min(...g.ids.map(points)), first=Math.max(...g.ids.map(points));
-    const pick=flip?g.side[me]:g.v[me], final=flip && g.rd===3;
+    const final=flip && g.rd===3;
+    // 舊局存的是 y 和 n。按下先亮自己那顆，裁判收到才鎖住。
+    const pick=g.v[me]==="y"?1:g.v[me]==="n"?0:g.v[me], sent=pick!=null;
+    const shown=sent?pick:tap?.r===g.r && tap.me===me?tap.n:null;
+    const wait=g.ids.length-Object.keys(g.v).length;
     const risk=mine && points(me)===last;
     const lead=first===last?"全桌同分":risk ? (final?"總分最低":"目前最低") :
       "比最低多 "+(points(me)-last)+" 分";
-    const signed=n=>(n>0?"+":"")+n;
-    const delta=i=>signed(g.delta[i]);
-    const gap=hi-lo-1;
-    const result=i=>g.played && g.played[i]!==g.rd && !g.delta[i]?"沒選":g.side[i]!=="y"?"不射":g.outs[i]==="in"?"射中":g.outs[i]==="post"?"撞柱":"沒進";
-    const effect=mine && flip && pick==="y"?g.out:"";
+    const signed=n=>n>0?"+"+n:n<0?"−"+-n:"0";
+    const shot=i=>g.side[i]==="y";
+    const result=i=>g.played && g.played[i]!==g.rd?"沒選":!shot(i)?"不射":g.outs[i]==="in"?"射進":g.outs[i]==="post"?"撞柱":"射偏";
+    const mark=i=>!flip || !shot(i)?"":g.outs[i]==="in"?"hitMark":g.outs[i]==="post"?"postMark":"";
+    const effect=mine && flip && shot(me)?g.out:"";
     const rows=end?g.ids.slice().sort((a,b)=>Number(g.lose.includes(b))-Number(g.lose.includes(a))||points(a)-points(b)):g.ids;
     return html`<section class=${"banquet gateGame gate-"+effect+(final?" gateLast":"")}>
-      ${end?html`<div class="dishResult"><${Res} c=${c} h=${g.lose.length?null:g.botLast?"電腦代喝":"同分，沒人喝"} p=${g.idle?.length?"整局沒選，列最後。":""}/><${Next} c=${c} t="再射一局"/></div>`:html`
+      ${end?html`<div class="dishResult"><${Res} c=${c} h=${g.lose.length?null:g.botLast?"電腦代喝":"同分，沒人喝"} p=${g.idle?.length?"整局沒選，列最後。":g.lose.length?"三輪最低 "+signed(last)+" 分。":""}/><${Next} c=${c} t="再射一局"/></div>`:html`
       <div class="gateFocus">
         <div>第 ${g.rd} / 3 輪　<b class=${!flip && left<=1?"gateDue":""}>${flip?"一起開牌":left+" 秒"}</b></div>
         <div class="feltGate">${(mine?[g.a,flip?g.c:null,g.b]:[flip?g.c:null]).map((v,i)=>html`<${PaperCard} key=${i+"/"+v} value=${v}/>`)}</div>
-        <strong>${flip?mine?result(me)+(g.delta[me]?" "+delta(me)+" 分":"，不加扣分"):"翻到 "+ranks[g.c%13]:mine?gap+" 格　中 +"+prize(gap)+"　失手 −6　不射 "+signed(prize(gap,true)):"門越寬，射中賺越多，不射拿越少"}</strong>
+        <strong role="status" class=${flip?"gateNews":""}>${flip?mine?result(me)+" "+signed(g.delta[me])+" 分":"翻到 "+ranks[g.c%13]:!mine?"各自看牌押分":shown==null?"第三張會落在中間嗎？":(shown?"押 "+shown+" 分":"這輪不射")+(sent?"，等 "+wait+" 人":"")}</strong>
         ${mine && html`<div class="gateRanks">${ranks.map((r,i)=>html`<b class=${flip && i===g.c%13?"publicRank":i===lo||i===hi?"post":i>lo&&i<hi?"goalRank":""}>${r}</b>`)}</div>`}
-        <div>${mine?"你 "+points(me)+" 分　"+lead:"最高 "+first+" 分　最低 "+last+" 分"}</div>
+        ${!flip && html`<div>射進加分　射偏扣分　同點撞柱扣兩倍</div>`}
+        <div>${mine?"你 "+signed(points(me))+" 分　"+lead:"最高 "+signed(first)+" 分　最低 "+signed(last)+" 分"}</div>
       </div>`}
       <div class=${g.ids.length===2?"tableList tablePair":"tableList"}>${rows.map(i=>{
-        const w=g.widths?.[i] || (g.gates && g.gates[i][1]%13-g.gates[i][0]%13-1);
         return html`<div class=${(end || final) && first!==last && points(i)===last?"loss":mine && i===me?"yourSeat":""}>
           <span>${i===me && !c.local && !end?"你":c.raw(i)}</span>
-          ${!end && html`<em>${points(i)}分</em>`}
-          <b>${end?(g.idle?.includes(i)?"沒選":points(i)+" 分"):flip?result(i)+(g.delta[i]?delta(i):""):i in g.v?"選好":w+"格"}</b>
+          ${!end && html`<em>共 ${signed(points(i))} 分</em>`}
+          <b class=${mark(i)}>${end?(g.idle?.includes(i)?"沒選":signed(points(i))+" 分"):flip?result(i)+" "+signed(g.delta[i]):i in g.v?"選好":"看牌中"}</b>
         </div>`;
       })}</div>
-      ${mine && !end && !flip && !pick && html`<div class="row">${["y","n"].map(v=>html`<button class=${v==="y"?"b":"b pap"} onClick=${()=>c.act("stand",v)}>${v==="y"?"射":"不射"}</button>`)}</div>`}
-      ${mine && !end && (flip || pick) && html`<div class="gateChoice" role="status">${flip ?
-        final?first===last?"全桌同分":"最高 "+first+" 分　最低 "+last+" 分":"第 "+g.rd+" 輪結束" : "已選"+(pick==="y"?"射":"不射")+"，等 "+(g.ids.length-Object.keys(g.v).length)+" 人開牌"}</div>`}
+      ${mine && !end && !flip && html`<div class=${shown==null?"row":"row gatePicked"}>${[0,1,2,3].map(n=>html`<button class=${n?"b":"b pap"} disabled=${sent} aria-pressed=${shown===n} onClick=${()=>{ setTap({r:g.r,me,n}); c.act("stand",n); }}>${n?"押 "+n+" 分":"不射 −"+ANTE}</button>`)}</div>`}
+      ${mine && flip && html`<div class="gateChoice">${final?first===last?"全桌同分":"總分最低 "+signed(last)+" 分":"第 "+g.rd+" 輪結束"}</div>`}
     </section>`;
   },
+  nine(c) { return html`<${NinePiles} c=${c}/>`; },
   bottle(c) {
     const {g,me}=c, my=me===g.t&&!c.sess.screen;
     useLeft(c);
@@ -1334,6 +1405,7 @@ export const SCENE = {
   liar(s) { s.set("idle"); },
   bowl(s) { s.set("idle"); },
   gate(s) { s.set("idle"); },
+  nine(s) { s.set("idle"); },
 
   bottle(s, g, c, first) { s.set("bottle"); if (g.ph === "spin" && s.P.k !== g.r) { s.P.k = g.r; s.spinTo(g.t, g.turns, Math.max(.05,2.2-(c.sess.now()-g.since)/1000)); } else if (g.ph==="choose" || g.ph==="card" || g.ph==="ready" && g.count) s.pointAt(g.t||g.from); },
   bomb(s, g, c, first) { if (g.ph === "set" && s.P?.gone) s.mode = ""; s.set("bomb"); s.bombLit(g.ph === "run"); if (g.ph === "end") { if (!s.P.gone) { s.P.gone = 1; if (!first) { const prop = s.P; pauseBand(680); s.cue(.12, () => {}).then(() => { if (s.P === prop) s.boom(); }); } } } else s.bombTo(g.t); },

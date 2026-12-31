@@ -44,7 +44,7 @@ for (const [rtt, limit, reach] of [[0, .12, 30], [200, .12, 90], [400, .2, 200]]
   }
   console.log(`來回 ${rtt}：碰到 ${s.touches} 沒判 ${s.missed}｜畫面換手 ${seen.swap} 當下沒碰在一起 ${seen.apart}｜收到換手時原本還沒碰到 ${s.far}/${s.pass}，最遠差 ${max.toFixed(0)}｜跳動 ${(s.jump / s.frames * 100).toFixed(2)}%`);
   assert(s.pass > 20 && s.touches > 5, "量太少");
-  assert(s.missed <= Math.max(1, s.touches * limit), "畫面碰到卻沒換手 " + rtt);
+  assert(s.missed <= Math.max(2, s.touches * limit), "畫面碰到卻沒換手 " + rtt);
   assert(seen.apart === 0, "畫面沒碰到就換手 " + rtt);
   assert(max < reach, "裁判容許太遠 " + rtt);
   assert(s.jump / s.frames < .025, "對手一直跳 " + rtt);

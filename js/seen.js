@@ -312,6 +312,7 @@ export function reason(c,g,why="") {
   }
   if (k==="slide" && g.A && !c.S.only && !g.void && !g.forfeit && !g.idleLoss && !g.teamTie) return GAMES.slide.teamRule+(g.botLast ? "，電腦代喝" : "");
   if (k==="splash" && g.A && !g.void && !g.forfeit && !g.idleLoss && !g.teamTie) return GAMES.splash.teamRule+(g.botLast ? "，電腦代喝" : "");
+  if (k==="nine" && !g.void && g.lose?.length) return g.forfeit?"中途離席加喝一口，其他人照張數喝":"猜錯那疊有幾張，就喝幾口";
   if (g.botLast && !g.void) return "電腦代喝，你安全";
   if (k==="timer" && g.idleLoss==="idle" && !g.void) return "沒按停就墊底，其他人免喝";
   if(g.idleLoss && !g.void) return g.idleLoss==="left"?"離席或沒出手，排最後":"沒出手就墊底，其他人免喝";

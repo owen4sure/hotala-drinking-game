@@ -74,14 +74,14 @@ for (const [k, n, score] of [["tray", 20900, "2 杯 · 9.00 秒"], ["order", 12,
   const T=table(5); for(const p of T.S.players) delete p.bot; T.act("p0","lob","gate");T.act("p0","start");
   const g=T.S.g, shooter=T.ids[0];
   T.act(shooter,"shoot",1,g.r); T.drop(shooter,true,true);
-  ok(g.ph==="bet" && !g.t && g.v[shooter]==="y","離席保留選擇");
+  ok(g.ph==="bet" && !g.t && g.v[shooter]===1,"離席保留選擇");
   for(const i of T.ids) T.act(i,"stand","n",g.r);
   const score=g.pt[shooter]; ok(score!==0,"已選照計");
   for(let n=0;n<3 && g.ph!=="end";n++){
     clock=g.due; T.pump();
     if(g.ph==="bet"){for(const i of T.ids)T.act(i,"stand","n",g.r);clock=g.due;T.pump();}
   }
-  ok(g.ph==="end" && g.pt[shooter]===score && g.lose.join()===shooter && !T.P(shooter).wins,"三輪保留已得分");
+  ok(g.ph==="end" && g.pt[shooter]===score-2 && g.lose.join()===shooter && !T.P(shooter).wins,"保留已得分，後兩輪沒選各賠底注");
 }
 { // 電腦想好要抓，喊的人剛好離席：它要重新想，不能停在那裡
   const T = table(5); T.act("p0", "lob", "liar"); T.act("p0", "start"); const g = T.S.g, [a, b] = T.ids; g.t = b; g.bid = [9, 6, a]; T.bw = {};

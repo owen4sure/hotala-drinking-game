@@ -37,9 +37,9 @@ export const sibala = d => { const c = {}; d.forEach(x => c[x] = (c[x] || 0) + 1
 export const rank = f => f;
 export const minBid = (g,f) => g.bid ? g.bid[0]+Number(f<=g.bid[1]) : g.base||1;
 export const bidOk = (g,n,f) => Number.isInteger(n) && Number.isInteger(f) && f>=2 && f<=6 && n>=minBid(g,f) && n<=g.ids.length*5;
-// 窄、中、寬門各一輪，三輪都不射也有十二種總分。
-const foldPoints=[6,5,2,0,-2,-3,-9];
-export const prize = (gap,fold=false) => fold ? foldPoints[gap-3] : gap;
+// 射龍門不射賠的底注；舊版只送射或不射，射當作押一分。
+export const ANTE = 1;
+const stake = x => x==="y" ? 1 : Number(x) || 0;
 const hand = t => ({ph:"handoff",t,due:0,endAt:0});
 const turnClock = (T,ms) => {
   const at=T.local ? 0 : T.now()+ms;
@@ -1574,8 +1574,8 @@ export const GAMES = {
   },
   gate: {
     judged:true,
-    n:"射龍門", f:"wit", min:2, mins:1, d:"看門寬押射或不射，三輪比總分",
-    lead:3, how:["公牌在兩張之間，射中得格數", "射偏或撞柱扣六，不射照標分", "三輪總分最低的都喝一口"],
+    n:"射龍門", f:"wit", min:2, mins:1, d:"看自己兩張牌押分，三輪比總分",
+    lead:3, how:["第三張落在中間，押幾分加幾分", "射偏扣，同點扣兩倍，不射扣一分", "三輪總分最低的喝一口"],
     phones:1, localMax:4,
     start(T) {
       const ids=T.ids;
@@ -1596,45 +1596,43 @@ export const GAMES = {
         gates[id]=[a+13*T.rnd(4),b+13*T.rnd(4)];
       }
       const [a,b]=gates[ids[0]];
-      return {ph:"bet",rd,gates,a,b,t:null,v:{},side:{},delta:{},c:null,out:null,...turnClock(T,8000)};
+      return {ph:"bet",rd,gates,a,b,t:null,v:{},side:{},bet:{},delta:{},c:null,out:null,...turnClock(T,8000)};
     },
     hide(g,id) {
       delete g.plan;
       if (!g.gates) return;
       [g.a,g.b]=g.gates[id] || [null,null];
-      if (g.ph==="bet") {
-        g.widths=Object.fromEntries(g.ids.map(i=>[i,g.gates[i][1]%13-g.gates[i][0]%13-1]));
-        delete g.gates; delete g.played; delete g.outs;
-      }
+      if (g.ph==="bet") { delete g.gates; delete g.played; delete g.outs; }
       else g.out=g.outs[id] || "miss";
     },
     need:(T,g)=>g.ph==="bet"?g.ids:null,
     act(T,g,p,a,x) {
       if (g.ph!=="bet" || p in g.v || !g.ids.includes(p) || serve(T,g,p,a,8000)) return;
-      if (a==="shoot" && [1,2,3].includes(x)) x="y";
-      else if (a==="fold") x="n";
-      else if (a!=="stand" || !["y","n"].includes(x)) return;
+      if (a==="fold") x=0;
+      else if (a==="shoot" ? ![1,2,3].includes(x) : a!=="stand" || !["y","n",0,1,2,3].includes(x)) return;
+      else x=stake(x);
       g.v[p]=x; g.played[p]=g.rd; passAlong(T,g);
       // 首輪等八秒，之後若只剩整局未選的人，這輪最多等三秒半。
       if (!T.local && g.rd>1 && g.ids.every(i=>i in g.v || !g.played[i]))
         g.due=g.endAt=Math.min(g.due,Math.max(T.now(),g.since+3500));
     },
     open(T,g) {
-      const side={...g.v}, outs={},delta={},pt={...g.pt};
+      const side={},bet={},outs={},delta={},pt={...g.pt};
       const posts=new Set(Object.values(g.gates).flat());
       let c; do c=T.rnd(52); while (posts.has(c));
       for (const id of g.ids) {
         const [a,b]=g.gates[id], v=c%13, lo=a%13, hi=b%13;
         outs[id]=v>lo && v<hi?"in":v===lo || v===hi?"post":"miss";
-        // 逾時沿用不射的牌面，只有本人選擇才計門寬分。
-        delta[id]=g.played[id]!==g.rd?0:side[id]!=="y"?prize(hi-lo-1,true):outs[id]==="in"?prize(hi-lo-1):-6;
+        // 沒選當作不射，一樣賠底注，拖時間不會比較划算。
+        bet[id]=stake(g.v[id]); side[id]=bet[id]?"y":"n";
+        delta[id]=!bet[id]?-ANTE:outs[id]==="in"?bet[id]:outs[id]==="post"?-2*bet[id]:-bet[id];
         pt[id]+=delta[id];
       }
-      T.go({ph:"flip",side,c,outs,delta,pt,out:outs[g.ids[0]],v:{},endAt:0,due:T.now()+2000});
+      T.go({ph:"flip",side,bet,c,outs,delta,pt,out:outs[g.ids[0]],v:{},endAt:0,due:T.now()+2000});
     },
     tick(T,g) {
       if (g.ph==="bet") {
-        for (const i of waiting(g,T.local)) g.v[i]="n";
+        for (const i of waiting(g,T.local)) g.v[i]=0;
         return passAlong(T,g);
       }
       if (g.rd<3) {
@@ -1648,8 +1646,103 @@ export const GAMES = {
     bot(T,g,id) {
       if (g.ph!=="bet" || id in g.v || !g.gates[id]) return null;
       const [a,b]=g.gates[id], gap=b%13-a%13-1;
-      const odds=gap>=8?7:gap>=6?6:gap===5?3:1;
-      return ["stand",T.rnd(8)<odds?"y":"n",800+T.rnd(1100)];
+      // 門寬多押、門窄不射，偶爾手癢多押或手軟少押一分。
+      const base=gap>=8?3:gap===7?2:gap>=5?1:0, mood=T.rnd(10);
+      return ["stand",Math.max(0,Math.min(3,base+(mood<2?1:mood<4?-1:0))),800+T.rnd(1100)];
+    },
+  },
+  nine: {
+    judged:true,
+    n:"九疊牌", f:"wit", min:2, max:10, mins:3, d:"九疊牌猜大小，猜錯照張數喝！",
+    lead:3, how:["點一疊或好幾疊，各猜大或小", "猜對就疊上去，同點也算猜錯", "猜錯那疊收掉，疊幾張就喝幾口"],
+    start(T,prev={}) {
+      const ids=T.ids, deck=T.shuf([...Array(52).keys()]);
+      // out 是收攤時該喝的口數，0 代表這疊還能猜。
+      const piles=Array.from({length:9},()=>({c:[deck.pop()],out:0}));
+      return {ids,deck,piles,sum:Object.fromEntries(ids.map(i=>[i,0])),last:null,...this.turn(T,T.spotlight(prev))};
+    },
+    turn(T,t) { return {ph:"pick",t,sel:[],q:[],...turnClock(T,12000)}; },
+    need:(T,g)=>g.ph==="pick"?[g.t]:null,
+    hide(g) { g.left=g.deck.length; delete g.deck; },
+    alive:g=>g.piles.map((z,i)=>i).filter(i=>!g.piles[i].out),
+    // 選牌格式是 [[第幾疊, "up"／"down"／null], ...]，不合格就整手不收。
+    picks(g,x) {
+      if (!Array.isArray(x) || x.length>9 || !x.every(z=>Array.isArray(z) && z.length===2)) return null;
+      const alive=this.alive(g);
+      if (new Set(x.map(z=>z[0])).size<x.length) return null;
+      return x.every(([i,v])=>alive.includes(i) && ["up","down",null].includes(v)) ? x.map(([i,v])=>[i,v]) : null;
+    },
+    act(T,g,p,a,x) {
+      if (g.ph!=="pick" || p!==g.t) return;
+      const list=this.picks(g,x);
+      if (!list) return;
+      if (a==="sel") g.sel=list;
+      else if (a==="flip" && list.length && list.every(z=>z[1])) this.flip(T,g,list);
+    },
+    flip(T,g,[[i,dir],...q],auto=false) {
+      const pile=g.piles[i], p=g.t, n=pile.c.length, was=pile.c[n-1], card=g.deck.pop();
+      const diff=card%13-was%13, ok=dir==="up"?diff>0:diff<0;
+      pile.c.push(card);
+      if (!ok) pile.out=n;
+      const last={p,i,dir,was,card,n,ok,auto,sip:0};
+      T.go({ph:"flip",sel:[],q,last,due:T.now()+(ok?900:2000),endAt:0});
+      if (!ok) last.sip=this.pay(T,g,p,n,"猜錯");
+    },
+    // 當場記帳，不用再按我喝了。回傳實際記下的口數。
+    pay(T,g,p,n,why) {
+      const player=T.P(p), old=T.S.sip?.id;
+      if (!player?.bot || T.local) {
+        T.drink([p],n,why);
+        const sip=T.S.sip;
+        if (!sip || sip.id===old) return 0;
+        player.du=(player.du||[]).filter(z=>z[0]!==sip.id);
+        sip.paid=true;
+      }
+      g.sum[p]=(g.sum[p]||0)+n;
+      return n;
+    },
+    tick(T,g) {
+      const here=T.active(g.t);
+      if (g.ph==="pick") {
+        if (!here) return this.seat(T,g);
+        // 已經猜好大小的照翻，都沒猜才替他選張數最少的。
+        const ready=g.sel.filter(z=>z[1]);
+        if (ready.length) return this.flip(T,g,ready);
+        const alive=this.alive(g), low=Math.min(...alive.map(i=>g.piles[i].c.length));
+        return this.flip(T,g,[[T.pick(alive.filter(i=>g.piles[i].c.length===low)),T.pick(["up","down"])]],true);
+      }
+      if (!g.deck.length || !this.alive(g).length) return this.finish(T,g);
+      if (here && g.q.length) return this.flip(T,g,g.q);
+      this.seat(T,g);
+    },
+    // 換下一位，不在場的人跳過。
+    seat(T,g) {
+      const here=g.ids.filter(i=>T.active(i));
+      T.go(this.turn(T,T.next(g.t,here.length?here:g.ids)));
+    },
+    gone(T,g,id) { if (g.t===id && g.ph==="pick") this.seat(T,g); },
+    // 只剩一個人就提早收桌，離席的人照現有牌桌款多喝一口。
+    finishScore(T,g) {
+      const out=T.forfeits();
+      for (const i of out) this.pay(T,g,i,1,"中途離席");
+      this.finish(T,g,{...(out.length && {forfeit:true}),departed:T.departed()});
+    },
+    finish(T,g,patch={}) {
+      const ids=g.ids.filter(i=>T.P(i)), here=ids.filter(i=>T.active(i));
+      const lose=ids.filter(i=>g.sum[i]>0).sort((a,b)=>g.sum[b]-g.sum[a]);
+      const low=Math.min(...here.map(i=>g.sum[i])), high=Math.max(0,...ids.map(i=>g.sum[i]));
+      if (low<high) T.win(here.filter(i=>g.sum[i]===low));
+      const left=g.deck.length;
+      delete g.deck;
+      T.end({...patch,sel:[],q:[],left,endAt:0,lose,...(lose.length && {n:high,ns:Object.fromEntries(lose.map(i=>[i,g.sum[i]]))})});
+    },
+    bot(T,g,id) {
+      if (g.ph!=="pick" || g.t!==id) return null;
+      const top=i=>g.piles[i].c.at(-1)%13+1, alive=this.alive(g);
+      // 平常挑離七最遠的，偶爾貪心挑張數少的。
+      const score=T.rnd(4) ? i=>-Math.abs(top(i)-7) : i=>g.piles[i].c.length;
+      const low=Math.min(...alive.map(score)), i=T.pick(alive.filter(z=>score(z)===low));
+      return ["flip",[[i,top(i)===7?T.pick(["up","down"]):top(i)<7?"up":"down"]],1000+T.rnd(1000)];
     },
   },
   spy: {

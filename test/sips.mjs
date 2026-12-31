@@ -17,6 +17,7 @@ for (const k of keys) {
   for (const lines of [d.how,d.localHow].filter(Boolean)) {
     const amounts = lines.join(" ").match(/[零一二兩三四五六七八九十0-9]+口/g) || [];
     if (k === "deep") assert.match(lines.join(""),/不用喝/);
+    else if (k === "nine") assert.match(lines[2],/幾張就喝幾口/);
     else assert.ok(amounts.length,k);
     for (const n of amounts) assert.equal(n,"一口",k);
   }
@@ -227,6 +228,7 @@ check("liar","喊價逾時","a",{ph:"bid",bid:null},tick);
 check("tug","掉進麻辣鍋","cd",teams,over({pos:-1,quit:true}));
 check("tug","掉進麻辣鍋","cd",teams,over({pos:-1,taps:{a:0,b:6,c:1,d:1}}));
 check("tug","力氣最小","a",{...teams,t:"d",rows:[["a",3],["b",6],["c",7]]},over({taps:{d:10}}));
+for (const card of [0,12]) check("nine",card?"":"猜錯",card?"":"a",{ph:"pick",sel:[],q:[],sum:map(()=>0),deck:[card],piles:Array.from({length:9},()=>({c:[6],out:0}))},(d,T,g)=>{d.flip(T,g,[[0,"up"]]);d.tick(T,g);});
 check("gate","整局沒選","c",{rd:3,ph:"flip",pt:{a:1,b:2,c:0,d:3},played:{a:1,b:1,d:1}},tick);
 check("gate","離席或沒出手","a",{rd:3,ph:"flip",pt:{a:5,b:2,c:0,d:3},played:map(()=>1)},(d,T,g)=>{T.S.bench=["a"];tick(d,T,g);});
 check("gate","整局沒選","c",{rd:3,ph:"flip",pt:map(()=>0),played:{a:1,b:1,d:1}},tick);

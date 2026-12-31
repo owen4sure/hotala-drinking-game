@@ -240,7 +240,8 @@ const newPhases = {
 };
 for(const mod of [legacy,current]){
   const extra=mod===legacy?oldPhases:newPhases;
-  for(const k of Object.keys(GAMES).filter(k=>!GAMES[k].retired)){
+  // 第八十八版沒有後來才加的遊戲，舊流程只跑它認得的。
+  for(const k of Object.keys(GAMES).filter(k=>!GAMES[k].retired && mod.GAMES[k])){
     phases[k]=new Set();
     for(let i=0;i<(mod.GAMES[k].o?.length||1);i++) await play(mod,k,null,i);
     for(let n=0;n<50 && extra[k]?.some(ph=>!phases[k].has(ph));n++) await play(mod,k,null,k==="spy"?1:0);

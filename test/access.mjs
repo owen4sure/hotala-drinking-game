@@ -132,10 +132,10 @@ try {
       }
     }
   }
-  await p.waitForFunction(()=>document.getElementById("dishCount").innerText.trim()==="52 款");
+  await p.waitForFunction(()=>document.getElementById("dishCount").innerText.trim()==="53 款");
   await p.evaluate(async()=>{
     const {menu}=await import("/shared/look.js"),{GAMES}=await import("/shared/games.js");
-    if(new Set(menu).size!==52 || Object.keys(GAMES).length!==52 || menu.some(k=>!GAMES[k]?.d || GAMES[k].how.length!==3)) throw Error("菜單或三句說明不符");
+    if(new Set(menu).size!==53 || Object.keys(GAMES).length!==53 || menu.some(k=>!GAMES[k]?.d || GAMES[k].how.length!==3)) throw Error("菜單或三句說明不符");
   });
   await matrix("home");
   if(fontRequests.length>1 || fontRequests.some(u=>!u.includes("&text="))) failures.push("首頁只准載入招牌三個字");
@@ -380,7 +380,7 @@ try {
       const s=App.sess,t=s.T,g=t.S.g;
       t.ids.forEach((id,i)=>t.act(id,"stand",i%2?"n":"y",g.r));
       s.changed();
-      return g.ids.map(id=>g.side[id]==="n"?"不射":g.outs[id]==="in"?"射中":g.outs[id]==="post"?"撞柱":"沒進");
+      return g.ids.map(id=>g.side[id]==="n"?"不射":g.outs[id]==="in"?"射進":g.outs[id]==="post"?"撞柱":"射偏");
     });
     await p.waitForTimeout(1100);
     const sides=await p.locator(".gateGame .tableList b").allInnerTexts();

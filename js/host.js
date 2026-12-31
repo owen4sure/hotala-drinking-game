@@ -37,6 +37,7 @@ export const WHY = {
   猜得最遠: ["這個數字是怎麼想出來的？", "差得有點遠，遠到要坐車。", "你的直覺需要休息一下。"],
   炸彈爆了: ["砰！在你手上爆的，不要看別人。", "話講到一半就炸了。", "下次講快一點。"],
   踩到地雷: ["那瓶有人搖過，不是我。", "噴了，衛生紙在旁邊。", "這麼多瓶，你偏偏挑這瓶。"],
+  猜錯: ["牌不聽你的，喝吧。", "那疊是你養大的，自己收。"],
   放棄挑戰: ["不想講沒關係，喝了就過。", "嘴巴閉得很緊，那就用來喝。"],
   總分最低: ["畫家已經盡力了。", "這幅畫，只有畫家自己看得懂。"], 沒人猜中: ["沒有人看懂，這叫當代藝術。", "畫得很有想法，可惜只有你知道。"],
   交白卷: ["這一頁留給大家想像了。"], 原作者指定: ["這一口，原作者請的。"],
@@ -94,6 +95,7 @@ export function cue(S) {
     soup: () => g.ph==="ask"?g.last?N(g.asked?.[g.asked.length-1])+"，"+g.last:"開口問湯主。"+g.f:g.ph==="who"?"誰猜中了？":g.ph==="end"&&g.bt,
     deep: () => g.ph === "talk" && g.q.replace("【全場】",""),
     gate: () => g.ph === "flip" && "第"+num(g.rd||1).replace("兩","二")+"輪，大家一起開牌！",
+    nine: () => g.ph === "pick" && `換${N(g.t)}猜。`,
     brow: () => g.ph==="ready"&&N(g.t)+"猜，"+(g.coop?"大家給線索，意思對就算。":"隊友按猜對，對手抓犯規。"),
     quip: () => g.ph==="write"?"填一句最好笑的。":g.ph==="vote"&&g.q+g.box.join("，還是，"),
     fib: () => g.ph==="write"?g.q+"，每騙一人加一分。":g.ph==="vote"?"哪個是真的？"+(g.house?"店家也掰了"+g.house+"個。":""):g.ph==="end"&&"答案是"+g.a,
@@ -117,7 +119,7 @@ export function cue(S) {
 let last = "", row = 0;
 export function drinks(S, o) {
   if (o.who.some(i => S.players.find(p => p.id === i)?.sips >= 8)) return "這回看手機，換水或飲料就好。";
-  if (["sneak","king","bottle"].includes(S.game) && !o.ns)
+  if (["sneak","king","bottle","nine"].includes(S.game) && !o.ns)
     return o.who.map(i=>nameOf(S,i)+"，"+(S.g?.nap?.includes(i)||S.game==="sneak"&&S.g?.votes&&!S.g.short&&!S.g.votes[i]?"沒投":o.why)+"，喝"+num(o.n)+"口"+(S.players.find(p=>p.id===i)?.dry?"飲料":"")).join("。");
   const one = o.who.length === 1, id = o.who.join(); row = id === last ? row + 1 : 0; last = id; const all = S.players.filter(p => p.on).every(p => o.who.includes(p.id)) && o.who.length > 2, W = WHY[o.why] || (/^整隊/.test(o.why) ? TEAM : []);
   const dry = o.who.filter(i => S.players.find(p => p.id === i)?.dry).length, j = dry ? pick("soft", SOFT) : one && row > 0 ? pick("again", AGAIN) : all ? pick("all", ALL) : W.length && Math.random() < .75 ? pick("w" + o.why, W) : pick("r", ROAST), who = crowd(S, o.who);

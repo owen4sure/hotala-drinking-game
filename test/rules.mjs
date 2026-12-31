@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { GAMES, prize } from "../shared/games.js";
+import { GAMES, ANTE } from "../shared/games.js";
 import { Table, freshState, teamMin } from "../shared/engine.js";
 import * as arena from "../shared/arena.js";
 import * as raid from "../shared/raid.js";
@@ -104,7 +104,8 @@ const rules = {
   bowl: [["勝負","shared/games.js","sibala(g.c[i])[0]"],
     ["擲四顆", "shared/games.js", "roll(T, 4)"],
   ],
-  gate: [["勝負","shared/games.js","prize(hi-lo-1,true):outs[id]===\"in\"?prize(hi-lo-1):-6"],["不射","shared/games.js","side[id]!==\"y\"?prize(hi-lo-1,true)"],["撞柱", "shared/games.js", '"post"']],
+  gate: [["押幾分加幾分","shared/games.js",'outs[id]==="in"?bet[id]'],["同點扣兩倍","shared/games.js",'outs[id]==="post"?-2*bet[id]:-bet[id]'],["不射扣一分","shared/games.js","!bet[id]?-ANTE"],["最低喝一口","shared/games.js",'"總分最低"']],
+  nine: [["大小","shared/games.js",'dir==="up"?diff>0:diff<0'],["幾張喝幾口","shared/games.js","n=pile.c.length"],["收掉","shared/games.js","if (!ok) pile.out=n"],["記帳","shared/games.js",'this.pay(T,g,p,n,"猜錯")']],
   spy: [["臥底跟好人一樣多", "shared/games.js", 's >= a.length - s']],
   sneak: [["勝負","shared/sneak.js","!caught&&g.v[i]!==thief"],["十五秒", "shared/sneak.js", "clock(T,15)"],["五次","shared/sneak.js","GOAL = 5"],["鬆手按回","shared/sneak.js","if(g.held && g.release && g.wine>0)"]],
   haunt: [["勝負","shared/haunt.js","g.pos[i] === back"],["十題", "shared/haunt.js", "MAXR = 10"],["六秒","shared/haunt.js","T.now() + 6000"]],
@@ -241,6 +242,7 @@ const limits = {
   liar: [2],
   bowl: [2],
   gate: [2],
+  nine: [2],
   spy: [4],
   sneak: [3],
   haunt: [2],
@@ -297,7 +299,8 @@ const reviewed = {
   timer: ["不看鐘，誰能準時喊停？", "看到開就默數，數到指定秒數按停", "最接近目標的人贏", "離目標最遠的都喝一口"],
   liar: ["猜全桌有幾顆，不信就抓！", "按住看骰，喊全桌幾顆，一點萬用", "別人喊太多，按抓就贏", "抓錯或吹牛被抓的人喝一口"],
   bowl: ["點數比大小，留著還是再擲？", "點留著收手，或點再擲換整碗", "消一對加剩下兩顆，四顆同點最大", "點數最小的都喝一口"],
-  gate: ["看門寬押射或不射，三輪比總分", "公牌在兩張之間，射中得格數", "射偏或撞柱扣六，不射照標分", "三輪總分最低的都喝一口"],
+  gate: ["看自己兩張牌押分，三輪比總分", "第三張落在中間，押幾分加幾分", "射偏扣，同點扣兩倍，不射扣一分", "三輪總分最低的喝一口"],
+  nine: ["九疊牌猜大小，猜錯照張數喝！", "點一疊或好幾疊，各猜大或小", "猜對就疊上去，同點也算猜錯", "猜錯那疊收掉，疊幾張就喝幾口"],
   spy: ["讀線索，選人再按投他", "各寫一句，出局也能投票", "臥底跟好人一樣多就贏", "抓光臥底就贏，輸方各喝一口"],
   sneak: ["抬頭看大家的手，抓偷喝的賊", "都按住，賊隔兩秒鬆手按回共五次", "偷不完或獨得最高票，賊喝", "賊逃走才罰猜錯，漏投也喝一口"],
   haunt: ["答對往前跑，別讓鬼追上。", "看題目，趕快點正確答案", "答對走兩格，最快多走一格", "被抓或最後離鬼最近的喝一口"],
@@ -345,7 +348,8 @@ for (const k of Object.keys(rules)) {
         assert.doesNotMatch(line,/[。！？；]|平手|並列|同票|平票|逾時|斷線|棄權|互投|免喝|沒動|沒投|沒答|沒寫/);
       }
       assert.doesNotMatch(steps.slice(0,2).join(""),/喝一口/);
-      assert.match(steps[2],k==="deep"?/全桌都不用喝/:/.+喝一口/,d.n);
+      // 九疊牌照張數喝，老闆指定可以超過一口。
+      assert.match(steps[2],k==="deep"?/全桌都不用喝/:k==="nine"?/.+幾張就喝幾口/:/.+喝一口/,d.n);
       for(const u of units(steps.join("。")).filter(u=>u.endsWith("口"))) assert.equal(u,"1口",d.n);
     }
   }
@@ -406,8 +410,7 @@ assert.equal(raid.MAXR,5);
 check("sneak","次",5);
 check("tug","秒",5,5);
 check("tug","分",5);
-assert.deepEqual([3,4,5,6,7,8,9].map(n=>prize(n,true)),[6,5,2,0,-2,-3,-9]);
-assert.deepEqual([3,4,5,6,7,8,9].map(n=>prize(n)),[3,4,5,6,7,8,9]);
+assert.equal(ANTE,1);
 check("brow","秒",60,60);
 check("brow","題",6,6);
 check("rush","關",8,8);

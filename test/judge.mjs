@@ -132,6 +132,7 @@ function run(k,d,n,team,scene) {
         for(const id of quit) assert.equal(g.v[id],score[id]);
         d.open(T,g);
       }
+      else if(k==="nine") { if(!zero && !equal) d.pay(T,g,last,1,"猜錯"); d.finish(T,g,{departed:T.departed()}); }
       else if(d.finishScore) d.finishScore(T,g);
       else if(k==="brow") {Object.assign(g,{ph:"play",pt:sc,k:g.L.length-1,n:0});d.tick(T,g);}
       else if(k==="far"){g.v=map(ids,id=>g.a+n-score[id]);d.open(T,g);}

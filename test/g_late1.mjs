@@ -4,7 +4,7 @@ import { registerHooks } from "node:module";
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 registerHooks({resolve:(s,c,n)=>s==="cloudflare:workers"?{url:"data:text/javascript,export class DurableObject{constructor(c,e){this.ctx=c;this.env=e}}",shortCircuit:true}:n(s,c)});
-const N=+process.argv[2]||12, LIST=(process.argv[3]||"order,sneak,haunt,raid,far,fib,bottle,mine,gate,bowl,liar,shrimp,bomb").split(",");
+const N=+process.argv[2]||12, LIST=(process.argv[3]||"order,sneak,haunt,raid,far,fib,bottle,mine,gate,nine,bowl,liar,shrimp,bomb").split(",");
 const wall=performance.now.bind(performance), real=globalThis.setTimeout, rest=()=>new Promise(r=>real(r,0));
 const rng=s=>()=>{ s=s+0x6D2B79F5|0; let t=Math.imul(s^s>>>15,1|s); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; };
 // 計時工作記住是誰排的：手機的工作用手機的時鐘跑
@@ -96,6 +96,7 @@ function player(p,k,R,quiet){
       return at(g.since+(p.skip?3700+R()*900:3500+R()*200),()=>{ if(room.now()<room.S.g.endAt) press("stand","y"); });
     }
     if(k==="gate" && g.ph==="bet") last(()=>press("stand",R()<.5?"y":"n"));
+    if(k==="nine" && g.ph==="pick" && g.t===me) last(g=>press("flip",g.piles.map((z,i)=>[i,R()<.5?"up":"down"]).filter(([i])=>!g.piles[i].out)));
     if(k==="mine" && g.ph==="play" && g.need.includes(me)) last(g=>{ const free=[...Array(g.size).keys()].filter(i=>!g.op.includes(i)); press("cap",free[Math.floor(R()*free.length)]); });
     if(k==="bowl" && g.ph==="roll") last(g=>{ const c=g.tries?.[me]||0; press(!c&&R()<.5?"again":"keep",c); });
     if(k==="liar" && g.ph==="bid" && g.t===me) last(g=>{ const n=minBid(g,6); g.bid && (g.log.length>4 || n>g.ids.length*5)?press("catch"):press("bid",[n,6]); });

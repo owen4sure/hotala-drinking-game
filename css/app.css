@@ -4433,6 +4433,9 @@ html.tvon #app .tvp[data-round=recap] .drawRecap{max-height:none}
 .gateGame .tableList b{min-width:3em;text-align:right}
 .gateGame .gateFocus strong{font-size:clamp(20px,4.2vh,31px)}
 .gateChoice{min-height:48px;display:grid;place-items:center;font-size:18px;color:#ffdc60}
+.gateGame .row .b{font-size:18px;padding-inline:2px;white-space:nowrap;letter-spacing:0}
+.gateGame .gatePicked .b[aria-pressed=false]{opacity:.54}
+.gateGame .gateFocus .gateNews{font-size:30px}
 .banquet:is(.gateGame,.diceGame) .row button:active{background:#fff4c9;transform:translateY(3px);box-shadow:none;transition:none}
 @media(prefers-reduced-motion:no-preference){
  .diceGame .diceFocus .dishDice>.rollingDie,.diceGame .diceFocus .setAside,.diceGame .rollingDie>span{animation-duration:.4s}
@@ -4455,12 +4458,16 @@ html.tvon #app .tvp[data-round=recap] .drawRecap{max-height:none}
 .banquet .tableList.tablePair>div{font-size:17px;min-height:44px;padding:6px 12px;gap:12px}
 @media(orientation:landscape) and (min-width:660px){
  .banquet .tableList.tablePair>div{min-height:58px;font-size:19px}
+ .gateGame .tableList{grid-row:1}
+ .banquet.gateGame>:is(.row,.gateChoice){grid-column:1/-1}
 }
 .gateGame .tableList:not(.tablePair)>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 3px;line-height:1.08}
 .gateGame .tableList:not(.tablePair) span{grid-row:1/3}
 .gateGame .tableList:not(.tablePair) em{grid-column:2;grid-row:2;text-align:right;color:#ffde81}
 .gateGame .tableList:not(.tablePair) :is(.yourSeat,.loss) em{color:#622419}
 .gateGame .tableList:not(.tablePair) b{grid-column:2;grid-row:1}
+.gateGame .tableList :is(.hitMark,.postMark){padding:1px 3px;border-radius:4px;color:#fffbe9;background:#146548}
+.gateGame .tableList .postMark{background:#ab2717}
 .gateGame .gateRanks .publicRank{background:#ffdc64;color:#541708}
 .gateGame.gateLast .feltGate,.gateGame.gateLast .feltGate .feltCard,.gateGame.gateLast .feltCard canvas{animation:none;transform:none}
 .diceGame .diceFocus .dishDice{overflow:hidden}
@@ -4474,7 +4481,7 @@ html.tvon #app .tvp[data-round=recap] .drawRecap{max-height:none}
 .arc .tugServe .c p:first-child{font-size:23px!important;color:#ffe18a;white-space:nowrap}
 .arc .tugServe p+p{font-size:14px;margin-bottom:14px;color:#fff4de}
 @media(min-width:900px) and (orientation:landscape){
- #app:is([data-dish=bowl],[data-dish=gate]) .tvp.tableBroadcast{width:calc(78vw / var(--z));max-width:none}
+ #app:is([data-dish=bowl],[data-dish=gate],[data-dish=nine]) .tvp.tableBroadcast{width:calc(78vw / var(--z));max-width:none}
  .tableBroadcast .banquet:is(.gateGame,.diceGame){grid-template-columns:2fr 3fr;gap:16px;font-size:24px}
  .tableBroadcast :is(.gateGame,.diceGame) .tableList>div{font-size:21px;min-height:62px;padding:4px 9px}
  .tableBroadcast :is(.gateGame,.diceGame) .tableList{gap:8px}
@@ -4630,3 +4637,59 @@ html.tvon #app[data-dish=slide] :is(.tvp,.tva) .slideRanks>div small{font-size:.
 .gunStatus strong:empty{display:none}
 .gunStatus{white-space:nowrap}
 #app[data-dish=gun] .arc.ended>canvas{animation:none}
+
+/* 九疊牌：九宮格吃掉剩下的高度，按鈕和口數固定在下面 */
+#app[data-dish=nine]:not(.intro)[data-phase]:not([data-phase=""]){width:100%;margin:auto;padding-inline:var(--sl) var(--sr)}
+.nineHead{display:flex;align-items:center;gap:8px;min-height:26px;font-size:16px;line-height:1.2}
+.nineHead b{flex:1;min-width:0;text-align:left;font-size:18px;overflow-wrap:anywhere}
+.nineHead b.long{font-size:15px}
+.nineHead span,.nineHead em{flex:none;white-space:nowrap;font-style:normal;font-variant-numeric:tabular-nums}
+.nineHead em{min-width:48px;padding:2px 6px;border-radius:8px;background:#fff6de;color:#9f1a0b}
+.nineHead em.late{background:#ffda62;color:#691506}
+.banquet>.nineGrid{flex:1 1 0;min-height:198px;max-height:440px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:8px}
+.ninePile{display:flex;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:0;margin:0;padding:4px;border:0;border-radius:10px;background:#681709;color:#fff4d9;font:700 14px/1.1 system-ui}
+.ninePile:disabled{opacity:1;filter:none}
+.ninePile .feltCard{flex:none;width:auto;height:min(100%,calc((33.3vw - 60px)*1.4),112px);animation:none;box-shadow:inset 0 0 0 2px #fff5e0,0 2px 5px #380904}
+.ninePile .feltCard:before{font-size:18px;inset:28% 14%}
+.ninePile>span{display:flex;flex-direction:column;align-items:center;width:34px;flex:none}
+.ninePile strong{font:400 30px/1 var(--sign);color:#ffda62;font-variant-numeric:tabular-nums}
+.ninePile small{font-size:13px}
+.ninePile em{margin-top:2px;min-width:24px;border-radius:6px;background:#ffda62;color:#691506;font:700 16px/22px system-ui}
+.ninePile.chosen{background:#21695b;box-shadow:inset 0 0 0 2px #ffd358}
+.ninePile.asking{box-shadow:inset 0 0 0 3px #fff4d9}
+.ninePile.hit{background:#21695b}
+.ninePile.miss{background:#fff6de;color:#9f1a0b}
+.ninePile.miss strong{color:#9f1a0b}
+.ninePile.dead{background:#741a0e}
+.ninePile.dead>*{opacity:.5}
+.ninePile:active:not(:disabled){background:#21695b}
+.nineSay{min-height:32px;font:400 clamp(20px,5.6vw,28px)/32px var(--sign);color:#ffda62}
+.nineMiss .nineSay{border-radius:8px;background:#ffda62;color:#691506}
+.nineNote{min-height:48px;display:grid;place-items:center;font-size:16px}
+.nineGame .row button:active{background:#fff4c9;transform:translateY(3px);box-shadow:none;transition:none}
+#app .nineGame .row .b:disabled{opacity:.54}
+@media(prefers-reduced-motion:no-preference){
+ .ninePile:is(.hit,.miss) .feltCard canvas{animation:publicCard .31s both}
+ .nineMiss .nineSay{animation:dishPop .23s .3s both}
+}
+@media(min-width:600px) and (orientation:landscape){
+ .banquet.nineGame{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);grid-template-rows:auto auto auto minmax(0,1fr);align-items:start;gap:8px 14px}
+ .banquet.nineGame>*{grid-column:2;grid-row:auto}
+ .banquet.nineGame>.nineGrid{grid-column:1;grid-row:1/5;height:100%;max-height:none}
+ .ninePile .feltCard{height:min(100%,112px)}
+ .banquet.nineGame .tableList{align-self:stretch;align-content:start;min-height:0;overflow:auto}
+}
+.tableBroadcast .banquet.nineGame{gap:12px 18px;font-size:24px}
+.tableBroadcast .nineHead,.tableBroadcast .nineNote{font-size:22px}
+.tableBroadcast .nineHead b{font-size:26px}
+.tableBroadcast .ninePile>span{width:64px}
+.tableBroadcast .ninePile strong{font-size:54px}
+.tableBroadcast .ninePile small{font-size:20px}
+.tableBroadcast .ninePile em{font-size:26px;line-height:34px;min-width:38px}
+.tableBroadcast .ninePile .feltCard{height:min(100%,140px)}
+.tableBroadcast .nineHead{flex-wrap:wrap;gap:4px 12px}
+.tableBroadcast .nineHead b,.tableBroadcast .nineHead b.long{flex:1 0 100%;font-size:26px}
+.tableBroadcast .banquet.nineGame .tableList{grid-template-columns:minmax(0,1fr);gap:3px}
+.tableBroadcast .banquet.nineGame .tableList>div{min-height:31px;padding:0 10px;font-size:20px}
+.tableBroadcast .nineNote{min-height:34px}
+.tableBroadcast .nineSay{font-size:32px;line-height:40px}

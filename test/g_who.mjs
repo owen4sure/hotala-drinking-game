@@ -1,4 +1,4 @@
-// 判錯誰喝：五十二款隨機打法，獨立計算、裁判口數、成績頁三邊比對。
+// 判錯誰喝：五十三款隨機打法，獨立計算、裁判口數、成績頁三邊比對。
 // node test/g_who.mjs [款,款|all] [每組局數] [種子]
 import assert from "node:assert/strict";
 const noop = () => {};
@@ -27,7 +27,15 @@ export function audit(r) {
   if (log.stuck) return ["卡住 " + log.stuck];
   if (!g || g.ph !== "end") return ["沒有結束"];
   const paid = st.filter(i => log.paid[i]), lose = [...new Set([...(g.lose || []), ...(g.nap || [])])];
-  if (r.k !== "bottle" && st.some(i => log.paid[i] > 1)) out.push("多喝 " + JSON.stringify(log.paid));
+  if (!["bottle", "nine"].includes(r.k) && st.some(i => log.paid[i] > 1)) out.push("多喝 " + JSON.stringify(log.paid));
+  // 九疊牌一局喝很多次：每個人的帳要等於桌上寫的，全桌加起來要等於收掉那幾疊翻牌前的張數
+  if (r.k === "nine") {
+    const sum = g.sum || g.ns || {}; // 提早收桌只留口數，不留牌桌
+    for (const i of st) if (!T.P(i)?.bot && (log.paid[i] || 0) !== (sum[i] || 0)) out.push("帳上 " + log.paid[i] + " 口 ≠ 桌上 " + sum[i]);
+    const all = Object.values(sum).reduce((a, b) => a + b, 0), due = g.piles?.reduce((s, z) => s + (z.out ? z.c.length - 1 : 0), 0);
+    const left = all - due; // 中途離席每人多一口；全桌都沒碰手機的時候不記帳
+    if (g.piles && (left > (g.forfeit ? log.quit.size : 0) || left < 0 && !log.lazy.size)) out.push("全桌 " + all + " 口，收掉的疊 " + due + " 張");
+  }
   if (T.S.players.some(p => p.bot && p.sips)) out.push("電腦被記口數");
   if (r.k !== "bottle" && !same(paid, g.void ? [] : lose)) out.push("口數 " + paid + " ≠ 結果 " + lose);
   for (const me of ["p0", "tv"]) { const d = shown(T, me); if (!same(d, g.void ? [] : lose)) out.push("成績頁 " + d + " ≠ 結果 " + lose); }

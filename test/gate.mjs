@@ -16,7 +16,7 @@ for (const mode of ["room","local"]) for (let z=0;z<300;z++) {
       eq([view.a,view.b],g.gates[id],"自己門柱正確");
       const gap=view.b%13-view.a%13-1;
       ok(gap>=3 && gap<=9,"不發太窄太寬");
-      ok(tv.widths[id]===gap && view.widths[id]===gap && !tv.outs,"只開門寬");
+      ok(!tv.widths && !view.widths && !tv.outs,"不公開別人的門寬");
       eq(tv.side,{},"翻牌前看不到射或不射");
       if (T.local) {
         go(T,16000);ok(!g.due && !(id in g.v),"交接不計時");
@@ -32,7 +32,7 @@ for (const mode of ["room","local"]) for (let z=0;z<300;z++) {
       if (g.ph==="bet") {
         eq(T.viewFor(T.next(id)).g.v[id],1,"選邊保密");
         A(T,id,"stand",picks[id]==="y"?"n":"y");
-        eq(g.v[id],picks[id],"鎖定");
+        eq(g.v[id],+(picks[id]==="y"),"鎖定");
       }
     }
     ok(g.ph==="flip","全部選好翻牌");
@@ -42,9 +42,8 @@ for (const mode of ["room","local"]) for (let z=0;z<300;z++) {
       const out=rank>a%13 && rank<b%13?"in":rank===a%13 || rank===b%13?"post":"miss";
       seen[out]=(seen[out]||0)+1;
       eq(T.viewFor(id).g.out,out,"各自判定");
-      const idx=b%13-a%13-4;
-      const change=picks[id]==="n"?[6,5,2,0,-2,-3,-9][idx]:out==="in"?[3,4,5,6,7,8,9][idx]:-6;
-      eq(g.delta[id],change,"各門寬射與不射逐席計分");
+      const change=picks[id]==="n"?-1:out==="in"?1:out==="post"?-2:-1;
+      eq(g.delta[id],change,"舊格式射與不射逐席計分");
       points[id]+=change;
     }
     eq(g.pt,points,"翻牌分數"); ok(Object.values(g.pt).every(Number.isInteger),"整數計分");
@@ -66,14 +65,6 @@ ok(Object.keys(seen).length===3,"三種結果");
 {
   const T=mk(4),g=T.S.g; A(T,"p0","shoot",1);T.drop("p0",false,true);
   go(T,8000);eq(g.side,{p0:"y",p1:"n",p2:"n",p3:"n"},"離席不重發，逾時不射");
-}
-// 同桌約好不射，窄中寬三輪的十二種組合仍能分出不同成績。
-{
-  const {prize}=await import("../shared/games.js");
-  const totals=new Set();
-  for(const a of [3,4]) for(const b of [5,6,7]) for(const c of [8,9])
-    totals.add(prize(a,true)+prize(b,true)+prize(c,true));
-  eq(totals.size,12,"三輪不射有十二種總分");
 }
 // 命運酒瓶只由被點的人決定
 const mb = (n, mode) => { const T = mk(n, mode); T.act("p0", "menu"); T.act("p0", "lob", "bottle"); T.act("p0", "start"); const g=T.S.g;
@@ -104,16 +95,16 @@ for (const mode of ["local","room"]) for (const a of ["done","drink"]) {
     wait+=g.due-clock;
     go(T,g.due-clock);
     eq(g.ph,"flip","等不到人也照常開牌");
-    eq(g.delta.p0,0,"逾時不替本人押不射分數");
+    eq(g.delta.p0,-1,"沒選跟不射一樣賠底注");
     go(T,2000);
   }
   eq(wait,15000,"三輪等同一席合計最多十五秒");
   eq(g.ph,"end","三次開牌後結算");
 }
-// 同一批牌，六格起射要比兩種固定選法少墊底。
+// 同一批牌對電腦，看門寬押分要比永遠不射少墊底。
 for(const n of [2,4,10]){
-  const losses=[0,0,0];
-  for(let i=0;i<300;i++) for(let k=0;k<3;k++){
+  const losses=[0,0];
+  for(let i=0;i<300;i++) for(let k=0;k<2;k++){
     let seed=1773+n*901+i*7919;
     const T=new Table(freshState("solo"));
     T.rnd=m=>Math.floor((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296*m);
@@ -121,8 +112,8 @@ for(const n of [2,4,10]){
     T.S.host="p0";T.act("p0","lob","gate");T.act("p0","start");
     const g=T.S.g;
     for(let r=1;r<=3;r++){
-      const [a,b]=g.gates.p0;
-      A(T,"p0","stand",k===1 || k===0 && b%13-a%13-1>=6?"y":"n");
+      const [a,b]=g.gates.p0, w=b%13-a%13-1;
+      A(T,"p0","stand",k?0:w>=8?3:w===7?2:w>=5?1:0);
       for(let j=0;j<20 && g.ph==="bet";j++)go(T,T.dueAt()-clock);
       eq(g.ph,"flip","策略對照確實開牌");
       go(T,2000);
@@ -130,6 +121,6 @@ for(const n of [2,4,10]){
     eq(g.ph,"end","策略對照確實結算");
     losses[k]+=Number(g.lose.includes("p0"));
   }
-  ok(losses[0]+30<Math.min(losses[1],losses[2]),n+" 人看門寬少墊底逾十個百分點 "+losses);
+  ok(losses[0]<losses[1],n+" 人看門寬少墊底 "+losses);
 }
 console.log(bad ? `射龍門：${bad} 個問題` : `射龍門、命運酒瓶 ok ${JSON.stringify(seen)}`); process.exit(bad ? 1 : 0);

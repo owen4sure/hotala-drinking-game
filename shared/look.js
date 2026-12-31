@@ -1,5 +1,5 @@
 // 首頁只讀菜單，不載入整包題庫與規則。
-const keys = "brawl slide splash tank gun sumo floor dodge race2 tag seat snake run rush roach catch stack bang tray order react tug timer liar bowl gate spy sneak haunt raid far stroke fib bottle bomb mine king shrimp draw chain sheep quip sign brow soup gossip letter likely never minor know deep".split(" ");
+const keys = "brawl slide splash tank gun sumo floor dodge race2 tag seat snake run rush roach catch stack bang tray order react tug timer liar bowl gate nine spy sneak haunt raid far stroke fib bottle bomb mine king shrimp draw chain sheep quip sign brow soup gossip letter likely never minor know deep".split(" ");
 export const catalogue = {
   ...Object.fromEntries(keys.map(k => [k, {}])),
   shout: { retired: true }, wave: { retired: true }, cipher: { retired: true }
